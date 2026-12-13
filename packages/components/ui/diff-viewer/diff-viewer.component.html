@@ -200,7 +200,7 @@
       #body
       data-slot="diff-viewer-body"
       [class]="bodyClasses()"
-      [attr.tabindex]="virtual() ? null : 0"
+      [attr.tabindex]="virtual() || linesScroll() ? null : 0"
       [attr.aria-label]="t().changes" [attr.data-virtual]="virtual() ? '' : null" [attr.data-rail]="railed() ? '' : null"
       (pointerdown)="onPointerDown($event)"
       (focusin)="onBodyFocusIn($event)"
@@ -214,7 +214,7 @@
           </ng-template>
         </ui-virtual-scroll>
       } @else {
-        <div data-slot="diff-viewer-lines" [class]="linesClasses()">
+        <div data-slot="diff-viewer-lines" [class]="linesClasses()" [attr.tabindex]="linesScroll() ? 0 : null">
           @for (line of lines(); track line.id) {
             <ng-container *ngTemplateOutlet="lineTemplate; context: { $implicit: line }" />
           } @empty {
@@ -225,6 +225,9 @@
       @if (railed()) {
         <div data-slot="diff-viewer-rail" class="diff-rail" [style.min-height.px]="virtual() ? null : railExtent()">
           <div #railTrack class="diff-rail-track">
+            @for (marker of railMarkers(); track marker.line) {
+              <span data-slot="diff-viewer-rail-marker" class="diff-rail-marker" aria-hidden="true" [attr.data-for-line]="marker.line" [style.top.px]="marker.top">{{ marker.numbers }}</span>
+            }
             @for (entry of railShown(); track entry.line.id) {
               <div data-slot="diff-viewer-rail-thread" class="diff-rail-thread" [attr.data-rail-line]="entry.line.id" [style.top.px]="entry.top">
                 @if (entry.number !== null) {
@@ -265,7 +268,7 @@
     </div>
   } @else if (line.type === 'gap') {
     @let hidden = line.gap.end - line.gap.start;
-    <div data-slot="diff-viewer-collapsed" [attr.data-gap]="line.gap.key" class="diff-collapsed flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+    <div data-slot="diff-viewer-collapsed" [attr.data-gap]="line.gap.key" [attr.data-line]="line.id" class="diff-collapsed flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
       @if (line.gap.afterChange && hidden > expandStep) {
         <span class="inline-flex" [uiTooltip]="expandLabel(t().expandDown)">
           <ui-button
@@ -321,7 +324,6 @@
       [marks]="findMarks().get(line.id) ?? null"
       [currentMark]="currentMatch()?.lineId === line.id ? currentMatch() : null"
       [threadMarks]="lineThreadMarks().get(line.id) ?? null"
-      [railMarks]="railMarks().get(line.id) ?? null"
       [commentable]="canWrite()"
       [armed]="armedLine() === line.id"
       [t]="t()"

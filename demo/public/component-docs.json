@@ -7509,12 +7509,6 @@
               "default": "false"
             },
             {
-              "name": "railMarks",
-              "type": "readonly DiffRailMark[] | null",
-              "description": "The rail threads that follow this row, numbered as the rail numbers them.",
-              "default": "null"
-            },
-            {
               "name": "t",
               "type": "DiffViewerLocale",
               "description": "The resolved locale dictionary of the viewer.",

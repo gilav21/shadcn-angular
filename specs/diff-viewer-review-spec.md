@@ -977,3 +977,37 @@ survivor (keeping the lines from stretching beside a taller rail) was removed; t
 sideways scroll guard was equivalent and removed. ⚠️ jsdom (portable leg) reports failures in
 `diff-viewer.component.spec.ts` that read computed CSS variables jsdom cannot resolve; none
 touch the rail.
+
+### 2026-12-13 — review after task 5b, round 1 (implementation agent)
+
+`/code-review high` on 8e574c6e found 7 issues. All were checked against the code. 5 were
+real defects and all 5 were fixed; the 2 nits were fixed too:
+
+1. A thread after a folded run (an anchor past the file's end falls back to the hidden last
+   line) never rendered in the rail. Fixed: the rail measures gap bars as well as rows.
+2. In a virtual body, threads stacked past the last line were clipped with no way to scroll
+   to them. Fixed: the virtual scroller gets end padding for the rail's extent while the rail
+   shows (removed with the rail; the scroller belongs to `ui-virtual-scroll`).
+3. In a virtual body, a tall thread vanished as soon as its line left the rendered window, and
+   the threads below it jumped up. Fixed: the rail remembers where each thread was (for as long
+   as the lines are the same), keeps a thread placed while it is on screen, and lets a thread
+   whose line is not rendered still push the ones below it.
+4. Beside a rail, long lines scrolled sideways inside the lines, not the body, so the keyboard
+   could not reach them. Fixed: the lines are then the focusable scroll region in place of the body.
+5. The marker covered the sign column, line numbers, or (without line numbers) the code.
+   Fixed: markers moved out of the row into the rail's edge, level with their line; the row
+   component is back as it was.
+6. (nit) The rail wrote a style and read layout in the same render hook. Fixed: the write runs
+   in the write phase, the measure in the read phase.
+7. (nit) `autoInlineBelow` had no story control. Fixed: the rail story has controls for it and
+   for `threadLayout`.
+
+Found on the way: the rule keeping the lines from stretching beside a taller rail had been
+removed after round 0's mutation survived. That test compared two rows that stretch alike. A
+rail taller than its code (a folded file) then loops change detection; the debug log showed
+the rows moving down each pass. The rule is back, and the test now compares a row's height
+with the inline layout's.
+
+Tests: the cases join the two rail tests (folded-run thread, threads past the end, a tall
+thread scrolled half out, keyboard sideways scroll, markers off the code). Mutation: 9
+mutants, 9 killed (2 after a second pass).

@@ -89,7 +89,7 @@ import { DiffViewerChangeActionsComponent } from './sub/diff-viewer-change-actio
 import { DiffViewerComposerComponent, type DiffComposerSubmit } from './sub/diff-viewer-composer.component';
 import { DiffViewerFindComponent } from './sub/diff-viewer-find.component';
 import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
-import { DiffViewerRowComponent, type DiffLineAt, type DiffRailMark } from './sub/diff-viewer-row.component';
+import { DiffViewerRowComponent, type DiffLineAt } from './sub/diff-viewer-row.component';
 import { DiffAvatarTemplateDirective } from './sub/diff-viewer-avatar.directive';
 import { anchorLabel, DiffViewerThreadComponent, severityName, type DiffThreadDraft } from './sub/diff-viewer-thread.component';
 
@@ -433,21 +433,24 @@ export class DiffViewerComponent implements DiffViewerHost {
         }
         return entries;
     });
-    /** The rail numbers each code line shows, keyed by line id. */
-    protected readonly railMarks = computed(() => {
-        const marks = new Map<string, DiffRailMark[]>();
-        for (const { line, row, number } of this.railEntries()) {
+    /** The numbers of the threads each line has in the rail, keyed by line id: "1", or "2 3". */
+    private readonly railNumbers = computed(() => {
+        const numbers = new Map<string, string>();
+        for (const { row, number } of this.railEntries()) {
             if (number === null) continue;
-            marks.set(row, [...(marks.get(row) ?? []), { side: line.side, number }]);
+            const before = numbers.get(row);
+            numbers.set(row, before === undefined ? String(number) : `${before} ${number}`);
         }
-        return marks;
+        return numbers;
     });
     /**
      * Where each rail thread sits, by line id: beside the line it follows, pushed down below the
-     * one above when they would overlap. A thread whose line is not rendered (a virtual body
-     * scrolled away from it) has no place and does not render.
+     * one above when they would overlap. A virtual body places a thread while its line is rendered
+     * or the thread is on screen; others have no place and do not render.
      */
     private readonly railTops = signal<ReadonlyMap<string, number>>(new Map(), { equal: sameTops });
+    /** Where each rendered line with rail threads sits, by line id: its marker's place. */
+    private readonly railLineTops = signal<ReadonlyMap<string, number>>(new Map(), { equal: sameTops });
     /** How far down the rail's lowest thread ends; a body that does not scroll grows to hold it. */
     protected readonly railExtent = signal(0);
     /** The rail threads that have a place, with it. */
@@ -458,20 +461,36 @@ export class DiffViewerComponent implements DiffViewerHost {
             return top === undefined ? [] : [{ ...entry, top }];
         });
     });
+    /** The rail's markers: level with each rendered line that has threads, their numbers. */
+    protected readonly railMarkers = computed(() =>
+        [...this.railLineTops()].flatMap(([line, top]) => {
+            const numbers = this.railNumbers().get(line);
+            return numbers === undefined ? [] : [{ line, top, numbers }];
+        }),
+    );
+    /**
+     * Beside a rail, an unwrapped body's lines scroll sideways on their own (a virtual one's
+     * scroller already does): the lines, not the body, then take the keyboard's focus.
+     */
+    protected readonly linesScroll = computed(() => this.railed() && !this.virtual() && !this.wrapped());
     private readonly railTrack = viewChild<ElementRef<HTMLElement>>('railTrack');
     /**
      * After each render the rail measures its lines and threads again: rows wrap, density and
      * replies change heights, and a virtual body renders other rows. A placement that changes
      * renders once more, which measures the threads it placed.
      */
-    protected readonly placeRail = afterEveryRender({ read: () => this.measureRail() });
+    protected readonly placeRail = afterEveryRender({ write: () => this.shiftRail(), read: () => this.measureRail() });
     /** A virtual body scrolls its rows inside itself: the rail moves with them, in the same frame. */
     protected readonly followRail = effect((onCleanup) => {
         const body = this.bodyRef()?.nativeElement;
         if (!body || !this.railed()) return;
         const follow = (): void => this.shiftRail();
         body.addEventListener('scroll', follow, { capture: true, passive: true });
-        onCleanup(() => body.removeEventListener('scroll', follow, { capture: true }));
+        onCleanup(() => {
+            body.removeEventListener('scroll', follow, { capture: true });
+            this.railPort?.style.removeProperty('padding-block-end');
+            this.railPort = null;
+        });
     });
     /** The mark of every anchored line, keyed by row and side. */
     protected readonly threadMarks = computed(() => {
@@ -689,7 +708,9 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** The lines' grid: as wide as the longest line, and beside a rail a scroller of its own. */
     protected readonly linesClasses = computed(() => {
         if (this.wrapped()) return 'grid';
-        return this.railed() ? 'diff-rail-lines grid min-w-0 overflow-x-auto' : 'grid w-max min-w-full';
+        return this.railed()
+            ? 'diff-rail-lines grid min-w-0 overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+            : 'grid w-max min-w-full';
     });
 
     protected readonly classes = computed(() =>
@@ -1183,7 +1204,7 @@ export class DiffViewerComponent implements DiffViewerHost {
             () => {
                 const root = this.element.nativeElement;
                 const toggle = root.querySelector<HTMLElement>('[data-slot="diff-viewer-find-toggle"] button');
-                const body = root.querySelector<HTMLElement>('[data-slot="virtual-scroll"], [data-slot="diff-viewer-body"][tabindex]');
+                const body = root.querySelector<HTMLElement>(SCROLL_REGION);
                 const opener = back?.isConnected && root.contains(back) ? back : null;
                 (opener ?? toggle ?? body)?.focus();
             },
@@ -1502,7 +1523,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         const root = this.element.nativeElement;
         if (root.contains(document.activeElement) && document.activeElement !== document.body) return;
         const bar = root.querySelector<HTMLElement>(`[data-gap="${key}"] [data-slot="diff-viewer-expand"] button`);
-        const body = root.querySelector<HTMLElement>('[data-slot="virtual-scroll"], [data-slot="diff-viewer-body"][tabindex]');
+        const body = root.querySelector<HTMLElement>(SCROLL_REGION);
         (bar ?? body)?.focus();
     }
 
@@ -1578,40 +1599,72 @@ export class DiffViewerComponent implements DiffViewerHost {
         return this.lines().findIndex((line) => line.id === target);
     }
 
-    /** Place each rail thread whose line is rendered, top to bottom, none overlapping the one above. */
+    /**
+     * Place the rail's threads top to bottom, none overlapping the one above. A thread's line is
+     * measured while rendered; a virtual body remembers where it was, so a thread still on screen
+     * stays, and the threads below it stay pushed down, after its line scrolls out of the window.
+     */
     private measureRail(): void {
         const track = this.railTrack()?.nativeElement;
         if (!track) return;
-        this.shiftRail();
-        const rows = new Map<string, HTMLElement>();
-        for (const row of this.element.nativeElement.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-row"]')) rows.set(row.dataset['line'] ?? '', row);
-        const heights = new Map<string, number>();
-        for (const item of track.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-rail-thread"]')) heights.set(item.dataset['railLine'] ?? '', item.offsetHeight);
+        const seen = this.railMemory();
+        const lines = elementsBy(this.element.nativeElement, '[data-slot="diff-viewer-row"], [data-slot="diff-viewer-collapsed"]', 'line');
+        const threads = elementsBy(track, '[data-slot="diff-viewer-rail-thread"]', 'railLine');
         const origin = track.getBoundingClientRect().top;
-        const tops = new Map<string, number>();
-        let floor = 0;
-        for (const entry of untracked(this.railEntries)) {
-            const row = rows.get(entry.row);
-            if (!row) continue;
-            const top = Math.max(row.getBoundingClientRect().top - origin, floor);
-            tops.set(entry.line.id, top);
-            floor = top + (heights.get(entry.line.id) ?? 0) + RAIL_GAP;
-        }
+        const measured = untracked(this.railEntries).map((entry): RailMeasure => {
+            const line = lines.get(entry.row);
+            const known = seen.get(entry.line.id);
+            const want = line ? line.getBoundingClientRect().top - origin : known?.want;
+            const height = threads.get(entry.line.id)?.offsetHeight ?? known?.height ?? 0;
+            if (want !== undefined) seen.set(entry.line.id, { want, height });
+            return { entry, rendered: line !== undefined, want, height };
+        });
+        const { tops, lineTops, floor } = stackRail(measured, this.railView());
         this.railTops.set(tops);
+        this.railLineTops.set(lineTops);
         // Whole pixels: a fractional height the body grows to can come back a fraction off, and re-place forever.
         this.railExtent.set(Math.ceil(floor));
+        this.railRoom = this.railPort?.firstElementChild instanceof HTMLElement ? this.railPort.firstElementChild.offsetHeight : 0;
     }
 
-    /** Move the rail's threads by the virtual body's scroll, so they stay beside their lines. */
+    /** A virtual body's scroll window, with a screen's margin either way, in the rail's coordinates. */
+    private railView(): { readonly from: number; readonly to: number } | null {
+        const port = this.railPort;
+        return port ? { from: port.scrollTop - port.clientHeight, to: port.scrollTop + 2 * port.clientHeight } : null;
+    }
+
+    /** The rail's last measured places, kept for as long as the lines they were measured on. */
+    private railMemory(): Map<string, { want: number; height: number }> {
+        const key = [this.result().rows, this.gaps(), this.effectiveMode(), this.wrapped(), this.hostWidth()];
+        if (key.some((part, i) => part !== this.railSeenKey[i])) {
+            this.railSeen = new Map();
+            this.railSeenKey = key;
+        }
+        return this.railSeen;
+    }
+    private railSeen = new Map<string, { want: number; height: number }>();
+    private railSeenKey: readonly unknown[] = [];
+    /** The virtual body's scroller, which the rail follows; `null` for a body that does not scroll. */
+    private railPort: HTMLElement | null = null;
+    /** The height of the virtual body's lines, last measured. */
+    private railRoom = 0;
+
+    /**
+     * Move the rail by the virtual body's scroll, so its threads stay beside their lines, and give
+     * the scroll room below the last line for threads stacked past it.
+     */
     private shiftRail(): void {
         const track = this.railTrack()?.nativeElement;
-        const port = this.bodyRef()?.nativeElement.querySelector<HTMLElement>('[data-slot="virtual-scroll"]');
-        if (track) track.style.translate = port ? `0 ${-port.scrollTop}px` : '';
+        if (!track) return;
+        this.railPort = this.bodyRef()?.nativeElement.querySelector<HTMLElement>('[data-slot="virtual-scroll"]') ?? null;
+        track.style.translate = this.railPort ? `0 ${-this.railPort.scrollTop}px` : '';
+        // The scroller belongs to ui-virtual-scroll: its end padding is ours only while the rail is, and the rail's cleanup removes it.
+        this.railPort?.style.setProperty('padding-block-end', `${Math.max(0, untracked(this.railExtent) - this.railRoom)}px`);
     }
 
     /** Focus the body's scroll region, where the keyboard reads the diff from. */
     private focusBody(): void {
-        this.element.nativeElement.querySelector<HTMLElement>('[data-slot="virtual-scroll"], [data-slot="diff-viewer-body"][tabindex]')?.focus({ preventScroll: true });
+        this.element.nativeElement.querySelector<HTMLElement>(SCROLL_REGION)?.focus({ preventScroll: true });
     }
 
     /** Focus a thread's region and bring it into view; `false` when it is not rendered yet. */
@@ -1744,6 +1797,46 @@ interface RailEntry {
     readonly line: DiffThreadLine;
     readonly row: string;
     readonly number: number | null;
+}
+
+/** A rail thread as measured: whether its line is rendered, where that line is (or was), and its height. */
+interface RailMeasure {
+    readonly entry: RailEntry;
+    readonly rendered: boolean;
+    readonly want: number | undefined;
+    readonly height: number;
+}
+
+/**
+ * Stack the rail's threads in render order: each level with its line, or below the one above
+ * when they would overlap. A thread whose line is not rendered still pushes the ones below it,
+ * and is placed only while it is in `view`.
+ */
+function stackRail(
+    measured: readonly RailMeasure[],
+    view: { readonly from: number; readonly to: number } | null,
+): { tops: Map<string, number>; lineTops: Map<string, number>; floor: number } {
+    const tops = new Map<string, number>();
+    const lineTops = new Map<string, number>();
+    let floor = 0;
+    for (const { entry, rendered, want, height } of measured) {
+        if (want === undefined) continue;
+        const top = Math.max(want, floor);
+        floor = top + height + RAIL_GAP;
+        if (rendered) lineTops.set(entry.row, want);
+        if (rendered || (view && top < view.to && top + height > view.from)) tops.set(entry.line.id, top);
+    }
+    return { tops, lineTops, floor };
+}
+
+/** The body's keyboard scroll region: the virtual scroller, the lines beside a rail, or the body. */
+const SCROLL_REGION = '[data-slot="virtual-scroll"], [data-slot="diff-viewer-lines"][tabindex], [data-slot="diff-viewer-body"][tabindex]';
+
+/** The elements under `root` matching `selector`, keyed by a data attribute. */
+function elementsBy(root: HTMLElement, selector: string, key: string): Map<string, HTMLElement> {
+    const found = new Map<string, HTMLElement>();
+    for (const element of root.querySelectorAll<HTMLElement>(selector)) found.set(element.dataset[key] ?? '', element);
+    return found;
 }
 
 function sameTops(a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): boolean {

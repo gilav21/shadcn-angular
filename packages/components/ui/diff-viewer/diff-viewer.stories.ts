@@ -331,6 +331,7 @@ const AGENT_ANSWER = 'Good point. The clamp keeps a **bad** discount from turnin
             [mode]="mode()"
             [locale]="locale()"
             [threadLayout]="layout()"
+            [autoInlineBelow]="autoInlineBelow()"
             [threads]="threads()"
             [(threadFilter)]="filter"
             [commentable]="commentable()"
@@ -351,6 +352,7 @@ const AGENT_ANSWER = 'Good point. The clamp keeps a **bad** discount from turnin
 class DiffViewerReviewStoryComponent {
     readonly mode = input<'split' | 'unified'>('unified');
     readonly layout = input<'inline' | 'rail'>('inline');
+    readonly autoInlineBelow = input(900);
     readonly locale = input('en');
     readonly commentable = input(true);
 
@@ -450,9 +452,13 @@ export const ReviewThreadsRail: Story = {
     render: (args) => ({
         props: args,
         moduleMetadata: { imports: [DiffViewerReviewStoryComponent] },
-        template: `<diff-viewer-review-story [mode]="mode" layout="rail" [locale]="locale" />`,
+        template: `<diff-viewer-review-story [mode]="mode" [layout]="threadLayout" [autoInlineBelow]="autoInlineBelow" [locale]="locale" />`,
     }),
-    args: { mode: 'unified' },
+    argTypes: {
+        threadLayout: { control: 'radio', options: ['inline', 'rail'], description: 'Threads under their lines, or in a rail beside the code.' },
+        autoInlineBelow: { control: 'number', description: 'Host width (px) below which a rail renders inline; 0 never falls back.' },
+    },
+    args: { mode: 'unified', threadLayout: 'rail', autoInlineBelow: 900 },
 };
 
 /** Hebrew: thread chrome, dates and announcements follow the locale, right to left. */

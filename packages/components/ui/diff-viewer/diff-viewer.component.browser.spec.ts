@@ -902,8 +902,8 @@ function railThread(id: string, lines: readonly string[], line: number, bodies: 
                 [oldText]="oldText()"
                 [newText]="newText()"
                 language="typescript"
-                [mode]="mode()"
-                [collapseUnchanged]="false"
+                mode="unified"
+                [collapseUnchanged]="collapse()"
                 [threads]="threads()"
                 [threadLayout]="layout()"
                 commentable
@@ -916,7 +916,7 @@ class RailHost {
     readonly dir = signal<'ltr' | 'rtl'>('ltr');
     readonly width = signal(1200);
     readonly layout = signal<DiffThreadLayout>('rail');
-    readonly mode = signal<DiffViewerMode>('unified');
+    readonly collapse = signal(false);
     readonly oldText = signal(LONG_OLD.slice(0, 14).join('\n'));
     readonly newText = signal(LONG_NEW.slice(0, 14).join('\n'));
     readonly threads = signal<readonly DiffThread[]>([
@@ -948,12 +948,18 @@ describe('DiffViewerComponent rail (browser)', () => {
         const row = (n: number): Element | null => root.querySelector(`[data-slot="diff-viewer-cell"][data-new-line="${n}"]`)?.closest('[data-slot="diff-viewer-row"]') ?? null;
         const railed = (id: string): Element | null =>
             root.querySelector(`[data-slot="diff-viewer-thread"][data-thread="${id}"]`)?.closest('[data-slot="diff-viewer-rail-thread"]') ?? null;
-        return { fixture, host: fixture.componentInstance, root, row, railed };
+        /** The numbers of the rail marker level with new line `n`, if it has one. */
+        const marker = (n: number): string | undefined => {
+            const line = row(n);
+            const markers = Array.from(root.querySelectorAll('[data-slot="diff-viewer-rail-marker"]'));
+            return line ? (markers.find((mark) => Math.abs(rectOf(mark).top - rectOf(line).top) <= 3)?.textContent ?? undefined) : undefined;
+        };
+        return { fixture, host: fixture.componentInstance, root, row, railed, marker };
     }
 
     /** T-14, UC-18 */
     it('puts threads beside their lines, numbered as their lines\' markers, stacked without overlap, and inline below autoInlineBelow', async () => {
-        const { fixture, host, root, row, railed } = await renderRail();
+        const { fixture, host, root, row, railed, marker } = await renderRail();
         const code = rectOf(root.querySelector('[data-slot="diff-viewer-lines"]'));
         expect(root.querySelector('[data-slot="diff-viewer-thread-line"]')).toBeNull();
         // Beside its line: level with it, in a column after the code.
@@ -963,13 +969,12 @@ describe('DiffViewerComponent rail (browser)', () => {
         expect(rectOf(railed('caller')).top).toBeGreaterThan(rectOf(row(3)).top + 1);
         expect(rectOf(railed('caller')).top).toBeGreaterThanOrEqual(rectOf(railed('rename')).bottom + 7.5);
         expect(rectOf(railed('later')).top).toBeGreaterThanOrEqual(Math.max(rectOf(row(10)).top, rectOf(railed('caller')).bottom + 7.5) - 0.5);
-        // Each line's marker carries its thread's number; the body grows to hold the last thread.
-        const marker = (n: number) => row(n)?.querySelector('[data-slot="diff-viewer-rail-marker"]')?.textContent;
+        // Each line has a marker level with it, at the rail's edge, not over its code, with its thread's number.
         expect([marker(2), marker(3), marker(10), marker(4)]).toEqual(['1', '2', '3', undefined]);
+        expect(rectOf(root.querySelector('[data-slot="diff-viewer-rail-marker"]')).left).toBeGreaterThanOrEqual(code.right - 0.5);
         expect(['rename', 'caller', 'later'].map((id) => railed(id)?.querySelector('[data-slot="diff-viewer-rail-number"]')?.textContent)).toEqual(['1', '2', '3']);
         expect(rectOf(root.querySelector('[data-slot="diff-viewer-body"]')).bottom).toBeGreaterThanOrEqual(rectOf(railed('later')).bottom - 0.5);
-        // The taller rail does not stretch the lines beside it.
-        expect(rectOf(row(13)).height).toBe(rectOf(row(1)).height);
+        const lineHeight = rectOf(row(1)).height;
 
         // A reply grows a thread: the ones below it move down with it.
         const before = rectOf(railed('later')).top;
@@ -992,12 +997,34 @@ describe('DiffViewerComponent rail (browser)', () => {
         expect(marker(6)).toBeUndefined();
         composer?.querySelector('textarea')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
-        // Split: the marker is in the column of the thread's side only.
-        host.mode.set('split');
+        // Long lines scroll sideways beside the rail, from the keyboard too: the lines are the scroll region.
+        host.newText.set([...LONG_NEW.slice(0, 11), `export const wide = '${'x'.repeat(300)}';`, ...LONG_NEW.slice(12, 14)].join('\n'));
         await settle(fixture);
         await settle(fixture);
-        expect(Array.from(row(2)?.querySelectorAll('[data-slot="diff-viewer-rail-marker"]') ?? []).map((mark) => mark.closest<HTMLElement>('[data-slot="diff-viewer-cell"]')?.dataset['side'])).toEqual(['new']);
-        host.mode.set('unified');
+        const lines = root.querySelector<HTMLElement>('[data-slot="diff-viewer-lines"]');
+        if (!lines) throw new Error('no lines');
+        // Chrome focuses a scroller by itself; other browsers need the tab stop.
+        expect([root.querySelector('[data-slot="diff-viewer-body"]')?.hasAttribute('tabindex'), lines.getAttribute('tabindex')]).toEqual([false, '0']);
+        lines.focus();
+        await userEvent.keyboard('{ArrowRight}');
+        await expect.poll(() => lines.scrollLeft).toBeGreaterThan(0);
+        expect(rectOf(railed('rename')).left).toBeGreaterThanOrEqual(rectOf(lines).right - 0.5);
+
+        // A thread whose line is hidden in a folded run (an anchor past the file's end falls back to
+        // the last line) follows the run's bar, in the rail too.
+        host.oldText.set(LONG_OLD.slice(0, 40).join('\n'));
+        host.newText.set(LONG_NEW.slice(0, 40).join('\n'));
+        host.collapse.set(true);
+        host.threads.set([...host.threads(), { ...railThread('gone', LONG_NEW, 1, ['Was this removed?']), anchor: { side: 'new', startLine: 60, endLine: 60, text: 'gone' }, outdated: true }]);
+        await settle(fixture);
+        await settle(fixture);
+        const bars = Array.from(root.querySelectorAll('[data-slot="diff-viewer-collapsed"]'));
+        expect(row(40)).toBeNull();
+        const bar = rectOf(bars.at(-1));
+        expect(rectOf(railed('gone')).top).toBeGreaterThanOrEqual(bar.top - 0.5);
+        const markers = Array.from(root.querySelectorAll('[data-slot="diff-viewer-rail-marker"]'));
+        expect(markers.find((mark) => Math.abs(rectOf(mark).top - bar.top) <= 3)?.textContent).toBe('4');
+        host.collapse.set(false);
 
         // Right to left, the rail is on the left of the code.
         host.dir.set('rtl');
@@ -1011,25 +1038,33 @@ describe('DiffViewerComponent rail (browser)', () => {
         await settle(fixture);
         await settle(fixture);
         expect(root.querySelector('[data-slot="diff-viewer-rail"]')).toBeNull();
-        expect(root.querySelectorAll('[data-slot="diff-viewer-thread-line"] [data-slot="diff-viewer-thread"]')).toHaveLength(3);
+        expect(root.querySelectorAll('[data-slot="diff-viewer-thread-line"] [data-slot="diff-viewer-thread"]')).toHaveLength(4);
         expect(root.querySelector('[data-slot="diff-viewer-rail-marker"]')).toBeNull();
+        // The taller rail had not stretched the lines beside it: they are as tall as inline.
+        expect(rectOf(row(1)).height).toBe(lineHeight);
     });
 
     /** T-14 */
     it('places only the threads of the rendered lines of a virtual body, moves them as it scrolls, and navigates to one far down', async () => {
         const long = Array.from({ length: 1200 }, (...[, i]) => `export const setting${i} = ${i};`);
         const changed = long.map((text, i) => (i === 2 || i === 1099 ? text.replace(';', ' * 2;') : text));
-        const { fixture, root, row, railed } = await renderRail((host) => {
+        const replies = ['Why double it?', 'Every caller doubles too.', 'Then the name should say so.', 'Renaming in the next commit.', 'Thanks.'];
+        const { fixture, root, row, railed, marker } = await renderRail((host) => {
             host.oldText.set(long.join('\n'));
             host.newText.set(changed.join('\n'));
-            host.threads.set([railThread('near', changed, 3, ['Why double it?']), railThread('far', changed, 1100, ['And here?'])]);
+            host.threads.set([
+                railThread('near', changed, 3, ['Why double it?']),
+                railThread('tall', changed, 600, replies),
+                railThread('below', changed, 601, ['Same here.']),
+                railThread('far', changed, 1100, ['And here?']),
+                ...[1198, 1199, 1200].map((n) => railThread(`end${n}`, changed, n, replies.slice(0, 3))),
+            ]);
         });
         const port = root.querySelector<HTMLElement>('[data-slot="virtual-scroll"]');
         if (!port) throw new Error('not virtual');
         expect([railed('near') !== null, railed('far')]).toEqual([true, null]);
         expect(Math.abs(rectOf(railed('near')).top - rectOf(row(3)).top)).toBeLessThanOrEqual(1);
-        // Scrolled, it stays beside its line.
-        // In the same frame: the rail moves with the scroll, not a render later.
+        // Scrolled, it stays beside its line, in the same frame: the rail moves with the scroll, not a render later.
         port.scrollTop = 30;
         port.dispatchEvent(new Event('scroll'));
         expect(Math.abs(rectOf(railed('near')).top - rectOf(row(3)).top)).toBeLessThanOrEqual(1);
@@ -1037,13 +1072,33 @@ describe('DiffViewerComponent rail (browser)', () => {
         const rail = rectOf(root.querySelector('[data-slot="diff-viewer-rail"]'));
         expect(rail.bottom).toBeLessThanOrEqual(rectOf(port).bottom + 0.5);
 
+        const scrollBy = async (delta: number): Promise<void> => {
+            port.scrollTop += delta;
+            port.dispatchEvent(new Event('scroll'));
+            for (let frame = 0; frame < 3; frame++) await settle(fixture);
+        };
+        // A tall thread whose line scrolls out of the rendered window stays while any of it is on
+        // screen, and still pushes the thread below it down.
+        await scrollBy(599 * rectOf(row(3)).height - 100 - port.scrollTop);
+        expect(Math.abs(rectOf(railed('tall')).top - rectOf(row(600)).top)).toBeLessThanOrEqual(1);
+        await scrollBy(rectOf(railed('tall')).bottom - rectOf(port).top - 40);
+        expect(row(600)).toBeNull();
+        // Its line is gone, and its marker with it.
+        expect(Array.from(root.querySelectorAll('[data-slot="diff-viewer-rail-marker"]')).map((mark) => mark.textContent)).not.toContain('2');
+        expect(Math.abs(rectOf(railed('tall')).bottom - rectOf(port).top - 40)).toBeLessThanOrEqual(2);
+        expect(rectOf(railed('below')).top).toBeGreaterThanOrEqual(rectOf(railed('tall')).bottom + 7.5);
+
         root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next-thread"] button')?.click();
         await settle(fixture);
-        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next-thread"] button')?.click();
+        for (let press = 0; press < 3; press++) root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next-thread"] button')?.click();
         for (let frame = 0; frame < 6 && document.activeElement?.closest('[data-thread="far"]') == null; frame++) await settle(fixture);
         expect(document.activeElement).toBe(railed('far')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
         expect(Math.abs(rectOf(railed('far')).top - rectOf(row(1100)).top)).toBeLessThanOrEqual(1);
         expect(railed('near')).toBeNull();
-        expect(row(1100)?.querySelector('[data-slot="diff-viewer-rail-marker"]')?.textContent).toBe('2');
+        expect(marker(1100)).toBe('4');
+
+        // Threads stacked past the last line can still be scrolled to: the body makes room below it.
+        for (let pass = 0; pass < 3; pass++) await scrollBy(port.scrollHeight);
+        expect(rectOf(railed('end1200')).bottom).toBeLessThanOrEqual(rectOf(port).bottom + 0.5);
     });
 });

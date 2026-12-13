@@ -6525,6 +6525,12 @@
       "projectsContent": false,
       "inputs": [
         {
+          "name": "autoInlineBelow",
+          "type": "number",
+          "description": "",
+          "default": "900"
+        },
+        {
           "name": "commentable",
           "type": "boolean",
           "description": "",
@@ -7006,12 +7012,6 @@
           "type": "boolean",
           "description": "Prose lines take their own direction (`dir=\"auto\"`); code is always left-to-right.",
           "default": "false"
-        },
-        {
-          "name": "railMarks",
-          "type": "readonly DiffRailMark[] | null",
-          "description": "The rail threads that follow this row, numbered as the rail numbers them.",
-          "default": "null"
         },
         {
           "name": "t",

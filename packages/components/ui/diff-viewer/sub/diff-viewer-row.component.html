@@ -54,9 +54,6 @@
         (click)="commentLine.emit(at)"
       >+</button>
     }
-    @if (railNumbers(cell.side); as numbers) {
-      <span data-slot="diff-viewer-rail-marker" class="diff-rail-marker" aria-hidden="true">{{ numbers }}</span>
-    }
     @if (cell.prefix) {
       <span class="sr-only select-none">{{ cell.prefix }}</span>
     }
