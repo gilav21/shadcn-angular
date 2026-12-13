@@ -180,3 +180,34 @@ A4 (invite an agent) is task 5c of `diff-viewer-review-spec.md`.
 Owner approved F1–F7 and A1–A7 (A3 with doubt; case in 0.2). F4 adds
 `hideAccepted`; F5 adds the file-viewer markdown toggle; F6 adds copying each
 side. Spec written; open questions per feature in 0.2.
+
+### 2026-12-13 — N8 done: file-viewer markdown Rendered / Text toggle
+
+Branch `file-viewer/markdown-toggle` (from `c5df389c`).
+
+- **API.** `markdownRenderer: FileViewerMarkdownRenderer | null` (a loader,
+  `() => Promise<Type>`; the component gets the file's text on `value`) and
+  `markdownView = model<'rendered' | 'text'>('rendered')`. The usual value is
+  `() => import('./ui/rich-text-view').then(m => m.RichTextViewComponent)`.
+- **Why a loader input, not `import('../rich-text-view')` inside the viewer.**
+  In the copy model a static path to a component the consumer did not install
+  fails their build, so "plain text when it is not installed" (review spec D9)
+  needs the app to name the renderer. A loader keeps it lazy: it runs only when
+  a markdown file opens, once per loader. Unset, pending or rejected: the text
+  view stays and no toggle shows. The registry lists `rich-text-view` under
+  `optionalDependencies`; the hard dependency added is `toggle-group`.
+- **Default `rendered`.** A markdown file is written to be read rendered; the
+  source is one click away, and without a renderer the text shows anyway.
+- **Markdown is known by** `.md` / `.markdown` (the `filename` input or the
+  file's own name, URL loads included) or a `text/markdown` / `text/x-markdown`
+  type; the bytes alone cannot tell markdown from text.
+- Pressing the pressed toggle item keeps it pressed (as the diff viewer's
+  split / unified toggle). The toolbar row now wraps (320 px).
+- Locales: `markdownView`, `markdownRendered`, `markdownText` in all ten.
+- Tests: unit (shipped, stub renderer) for the toggle, MIME detection and
+  `markdownView="text"`, a non-markdown file (no toggle, loader never called),
+  and the fallback (no renderer / loader rejects / renderer removed while
+  loading); browser, with the real `rich-text-view`, for sanitized untrusted
+  markdown (`<script>`, `javascript:` link, `onerror`) and 44 px touch targets.
+  11 mutants of the change, all killed.
+- N9 (diff viewer) can reuse the same input shape for its own toggle.
