@@ -182,6 +182,7 @@ class WrappedTabComponent {}
                 @for (format of formats; track format) {
                     <ui-tabs-trigger [value]="format">{{ format }}</ui-tabs-trigger>
                 }
+                <ui-tabs-trigger value="all">All</ui-tabs-trigger>
                 <app-wrapped-tab />
             </ui-tabs-list>
             <ui-tabs-content value="general settings">General panel</ui-tabs-content>
@@ -197,8 +198,8 @@ class GeneratedHostComponent {
 
 describe('TabsComponent with generated and wrapped triggers (browser)', () => {
     it.each([
-        ['', ['0', '-1', '-1']],
-        ['general settings', ['-1', '-1', '0']],
+        ['', ['0', '-1', '-1', '-1']],
+        ['general settings', ['-1', '-1', '-1', '0']],
     ])('with "%s" selected puts exactly one trigger in the tab order', async (selected, tabindexes) => {
         const fixture = TestBed.createComponent(GeneratedHostComponent);
         fixture.componentInstance.selected = selected;
@@ -208,12 +209,12 @@ describe('TabsComponent with generated and wrapped triggers (browser)', () => {
 
         expect(triggers.map(t => t.getAttribute('tabindex'))).toEqual(tabindexes);
 
-        triggers[2].click();
+        triggers[3].click();
         await fixture.whenStable();
         const panel = root.querySelector('[role="tabpanel"]')!;
-        expect(triggers[2].getAttribute('aria-controls')).toBe(panel.id);
+        expect(triggers[3].getAttribute('aria-controls')).toBe(panel.id);
         expect(panel.id).not.toMatch(/\s/);
-        expect(panel.getAttribute('aria-labelledby')).toBe(triggers[2].id);
+        expect(panel.getAttribute('aria-labelledby')).toBe(triggers[3].id);
     });
 });
 
@@ -226,6 +227,6 @@ describe('TabsComponent after its skeleton list (browser)', () => {
         await fixture.whenStable();
 
         const triggers = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('[role="tab"]'));
-        expect(triggers.map(t => t.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
+        expect(triggers.map(t => t.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1']);
     });
 });

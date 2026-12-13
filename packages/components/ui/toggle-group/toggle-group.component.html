@@ -12,9 +12,6 @@
         [disabled]="item.disabled ?? false"
         [ariaLabel]="item.label"
       >
-        @if (item.icon) {
-          <span aria-hidden="true">{{ item.icon }}</span>
-        }
         {{ item.label ?? item.value }}
       </ui-toggle-group-item>
     }

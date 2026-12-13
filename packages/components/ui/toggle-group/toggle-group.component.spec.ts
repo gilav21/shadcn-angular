@@ -158,15 +158,6 @@ describe('ToggleGroup Data-Driven Mode', () => {
         expect(items[2].nativeElement.textContent.trim()).toBe('U');
     });
 
-    it('shows an item icon beside its label, hidden from the accessible name', () => {
-        component.items.set([{ value: 'bold', label: 'Bold', icon: '★' }]);
-        fixture.detectChanges();
-
-        const item = fixture.nativeElement.querySelector('[data-slot="toggle-group-item"]');
-        expect(item.querySelector('[aria-hidden="true"]').textContent).toBe('★');
-        expect(item.getAttribute('aria-label')).toBe('Bold');
-    });
-
     it('should respect disabled on individual items', () => {
         component.items.set([
             { value: 'bold', label: 'B' },

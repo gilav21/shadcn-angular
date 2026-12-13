@@ -10,6 +10,7 @@ import {
   TemplateRef,
   Type,
   OnInit,
+  afterEveryRender,
 } from '@angular/core';
 import { NgTemplateOutlet, NgComponentOutlet } from '@angular/common';
 import { cn } from '../../lib/utils';
@@ -32,11 +33,12 @@ export interface TabsTriggerRef {
 
 let tabsIdCounter = 0;
 
-function byDocumentOrder(a: TabsTriggerRef, b: TabsTriggerRef): number {
-  const position = a.element.compareDocumentPosition(b.element);
-  // Not inserted yet (a skeleton list): their order is arbitrary, so keep the order they registered in.
-  if (position & Node.DOCUMENT_POSITION_DISCONNECTED) return 0;
-  return position & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+function firstInDocument(triggers: readonly TabsTriggerRef[]): TabsTriggerRef | undefined {
+  return triggers.reduce<TabsTriggerRef | undefined>(
+    (first, next) =>
+      first && next.element.compareDocumentPosition(first.element) & Node.DOCUMENT_POSITION_PRECEDING ? first : next,
+    undefined
+  );
 }
 
 /** ARIA id references are space-separated, so a tab value cannot go into an id as it is. */
@@ -141,16 +143,27 @@ export class TabsComponent implements OnInit {
   private readonly triggers = signal<readonly TabsTriggerRef[]>([]);
 
   /**
+   * The first trigger's value as the page shows it. Read after rendering: while the view is being
+   * built the triggers are not yet inserted, and the order they are created in is not their order.
+   */
+  private readonly firstTriggerValue = signal<string | undefined>(undefined);
+
+  constructor() {
+    afterEveryRender(() => this.firstTriggerValue.set(firstInDocument(this.triggers())?.value()));
+  }
+
+  /**
    * The value whose trigger is in the page's tab order: the active one, or the first enabled
    * trigger when no trigger matches it, so the tab list can always be reached by keyboard.
-   * "First" is as of the last trigger added or removed; reordering them alone keeps it.
    */
   readonly tabbableValue = computed(() => {
-    const values = this.tabs().length > 0
-      ? this.tabs().filter(tab => !tab.disabled).map(tab => tab.value)
-      : [...this.triggers()].sort(byDocumentOrder).map(trigger => trigger.value());
     const active = this.activeTab();
-    return values.includes(active) ? active : values[0] ?? active;
+    if (this.tabs().length > 0) {
+      const enabled = this.tabs().filter(tab => !tab.disabled).map(tab => tab.value);
+      return enabled.includes(active) ? active : enabled[0] ?? active;
+    }
+    const matched = this.triggers().some(trigger => trigger.value() === active);
+    return matched ? active : this.firstTriggerValue() ?? active;
   });
 
   /** Counts a `<ui-tabs-trigger>` towards {@link tabbableValue}; returns the function that removes it. */
