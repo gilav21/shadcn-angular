@@ -275,6 +275,8 @@ function lineSpans(text: string): LineSpan[] {
 /** The anchor's lines as they read in `text`, or `undefined` when they do not read as written. */
 function anchoredSpans(text: string, spans: readonly LineSpan[], anchor: DiffAnchor): LineSpan[] | undefined {
     const lines = anchorLines(anchor);
+    // slice() would count a negative line from the end of the file.
+    if (!Number.isInteger(anchor.startLine) || anchor.startLine < 1) return undefined;
     if (anchor.endLine - anchor.startLine + 1 !== lines.length) return undefined;
     const range = spans.slice(anchor.startLine - 1, anchor.endLine);
     const holds =

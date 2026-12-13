@@ -208,6 +208,8 @@ describe('applySuggestion', () => {
         for (const [startColumn, endColumn] of [[Number.NaN, 10], [-3, 10], [4, 10.5]]) {
             expect(applySuggestion(text(CART), withSuggestion(threadOn(13, 13, {}, { startColumn, endColumn }), 'x'))).toBeUndefined();
         }
+        const fromTheEnd = withSuggestion(threadOn(1, 2, {}, { startLine: -2, endLine: -1, text: CART.slice(23, 25).join('\n') }), '');
+        expect(applySuggestion(text(CART), fromTheEnd)).toBeUndefined();
         const pastEnd = withSuggestion(threadOn(27, 27, {}, { text: '' }), '// end');
         expect(applySuggestion(text(CART), pastEnd)).toBeUndefined();
     });

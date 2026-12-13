@@ -100,7 +100,10 @@ export interface DiffReviewWrite<T> {
  * A review format. `read` turns the host's data into threads; the optional
  * `write` turns threads back into it, listing in `dropped` every field the
  * host cannot hold (a column on GitHub, a severity on GitLab) — never
- * silently lost. Import-only formats (SARIF, rdjson) leave `write` out.
+ * silently lost. The contract covers the fields in {@link DIFF_REVIEW_FIELDS};
+ * an author's `avatarUrl` and a message's `status` and `meta` are the app's
+ * presentation and data, which hosts are not expected to keep. Import-only
+ * formats (SARIF, rdjson) leave `write` out.
  */
 export interface DiffReviewFormat<TIn, TOut = TIn> {
     /** A short stable name: `'github'`, `'acme-review'`. */
@@ -255,7 +258,10 @@ export function parseSuggestionFence(markdown: string): DiffSuggestionBody {
             continue;
         }
         const content = lines.slice(i + 1, end).map((line) => unindent(line, opening.indent));
-        const body = withoutBlankEdges([...lines.slice(0, i), ...lines.slice(end + 1)]);
+        // Prose on both sides of the block stays two paragraphs, not one.
+        const body = [withoutBlankEdges(lines.slice(0, i)), withoutBlankEdges(lines.slice(end + 1))]
+            .filter((part) => part !== '')
+            .join('\n\n');
         const suggestion = {
             text: suggestionText(content),
             linesAbove: Number(info[1] ?? 0),
@@ -425,13 +431,24 @@ const byOrder = <T>(a: Indexed<T>, b: Indexed<T>): number => a.order - b.order;
 const byTime = <T>(a: Indexed<T>, b: Indexed<T>): number => a.time - b.time || a.order - b.order;
 
 /**
- * Replies oldest first when every one has a time, else all in input order:
- * mixing the two is not a total order, and sorting by one would leave the
- * result to the engine.
+ * Replies oldest first when every one has a time, else all in input order
+ * (mixing the two is not a total order, and would leave the result to the
+ * engine), then moved so no reply comes before the comment it answers: a
+ * reply stamped earlier than its parent (clock skew, an edit) waits for it.
  */
-function orderReplies<T>(replies: Indexed<T>[]): Indexed<T>[] {
+function orderReplies<T>(rootId: string, replies: Indexed<T>[]): Indexed<T>[] {
     const timed = replies.every((entry) => !Number.isNaN(entry.time));
-    return replies.sort(timed ? byTime : byOrder);
+    const waiting = [...replies].sort(timed ? byTime : byOrder);
+    const placed = new Set([rootId]);
+    const ordered: Indexed<T>[] = [];
+    while (waiting.length > 0) {
+        // Every reply descends from the root, so each pass places at least one.
+        const next = waiting.findIndex((entry) => placed.has(entry.link.replyTo ?? rootId));
+        const [entry] = waiting.splice(next, 1);
+        ordered.push(entry);
+        placed.add(entry.link.id);
+    }
+    return ordered;
 }
 
 /**
@@ -439,7 +456,8 @@ function orderReplies<T>(replies: Indexed<T>[]): Indexed<T>[] {
  * (GitHub `in_reply_to_id`, Bitbucket `parent.id`, Gerrit `in_reply_to`).
  * Replies of replies join the same chain; each link keeps the id it answers.
  * Chains come in the order of their first comments; replies oldest first
- * when every reply has a time, otherwise in input order.
+ * when every reply has a time, otherwise in input order, and never before the
+ * comment they answer.
  * Nothing is dropped silently: every comment that cannot be placed is in
  * `skipped` with the reason, ready for {@link DiffReviewRead.skipped}.
  */
@@ -461,7 +479,7 @@ export function buildReplyChains<T>(items: readonly T[], keys: DiffReplyKeys<T>)
         .sort(([a], [b]) => (byId.get(a)?.order ?? 0) - (byId.get(b)?.order ?? 0))
         .map(([rootId, list]) => {
             const root = list.find((entry) => entry.link.id === rootId) ?? list[0];
-            const replies = orderReplies(list.filter((entry) => entry !== root));
+            const replies = orderReplies(root.link.id, list.filter((entry) => entry !== root));
             return { root: root.link, items: [root, ...replies].map((entry) => entry.link) };
         });
     return { chains, skipped };
@@ -547,6 +565,10 @@ function messageProblems(message: DiffMessage, earlier: ReadonlySet<string>): st
     if (!isText(message.id)) problems.push('a message has no id');
     else if (earlier.has(message.id)) problems.push(`${label} repeats an id`);
     if (typeof message.body !== 'string') problems.push(`${label} has no body`);
+    const { mentions } = message;
+    if (mentions !== undefined && !(Array.isArray(mentions) && mentions.every(isText))) {
+        problems.push(`${label} mentions are not a list of author ids`);
+    }
     if (!ISO_TIME.test(String(message.createdAt)) || Number.isNaN(Date.parse(message.createdAt))) {
         problems.push(`${label} createdAt ${message.createdAt} is not an ISO 8601 time`);
     }
@@ -560,6 +582,7 @@ function messageProblems(message: DiffMessage, earlier: ReadonlySet<string>): st
 function threadProblems(thread: DiffThread): string[] {
     if (!isObject(thread)) return ['a thread is not an object'];
     const problems = anchorProblems(thread.anchor);
+    if (!isText(thread.id)) problems.push('it has no id');
     if (!STATES.has(thread.state)) problems.push(`state ${String(thread.state)} is not open or resolved`);
     if (thread.severity !== undefined && !SEVERITIES.has(thread.severity)) problems.push(`severity ${thread.severity} is unknown`);
     const messages: readonly DiffMessage[] = Array.isArray(thread.messages) ? thread.messages : [];
@@ -698,6 +721,10 @@ function roundTripProblems<TIn, TOut>(
     const invalid = reread.threads.flatMap(threadProblems);
     if (invalid.length > 0) return invalid.map((found) => `after write, ${found}`);
     const dropped = new Map<string, Set<DiffReviewField>>();
+    const fields: ReadonlySet<unknown> = new Set(DIFF_REVIEW_FIELDS);
+    if (!written.dropped.every((drop) => isText(drop?.threadId) && fields.has(drop.field))) {
+        return ['write dropped an entry that is not { threadId, field } with a known field'];
+    }
     for (const drop of written.dropped) dropped.set(drop.threadId, (dropped.get(drop.threadId) ?? new Set()).add(drop.field));
     return threads.flatMap((before, i) => {
         const fields = dropped.get(before.id) ?? new Set<DiffReviewField>();

@@ -279,7 +279,7 @@ describe('checkReviewFormat', () => {
         {
             broken: 'a write that loses reply order',
             format: { ...ACME, write: writeWith((comments) => comments.map((c) => ({ ...c, created_at: at(0) })).reverse()) },
-            problem: 'after write, thread 101: message 103 replies to 102, not an earlier message of its thread',
+            problem: 'thread 201: round trip lost messages.id, messages.author, messages.body, messages.createdAt, messages.suggestion without listing it in dropped',
         },
         {
             broken: 'a read that loses malformed items instead of skipping them',
@@ -338,6 +338,9 @@ describe('checkReviewFormat on invalid threads', () => {
         { name: 'messages that are not a list', data: [{ ...AGENT_THREAD, messages: 5 as unknown as DiffMessage[] }], problem: 'thread t-total: it has no messages' },
         { name: 'columns past their line', data: [{ ...AGENT_THREAD, anchor: { ...AGENT_THREAD.anchor, endColumn: 400 } }], problem: 'thread t-total: anchor columns 21..400 are not whole offsets inside their lines' },
         { name: 'columns running backwards', data: [{ ...AGENT_THREAD, anchor: { ...AGENT_THREAD.anchor, endLine: 15, text: CART[14], startColumn: 20, endColumn: 4 } }], problem: 'thread t-total: anchor columns 20..4 run backwards' },
+        { name: 'a thread id that is not a string', data: [{ ...AGENT_THREAD, id: 7 as unknown as string }], problem: 'thread 7: it has no id' },
+        { name: 'mentions that are not author ids', data: [withMessage({ mentions: [4521] as unknown as string[] })], problem: 'thread t-total: message m1 mentions are not a list of author ids' },
+        { name: 'a reply before the message it answers', data: [{ ...AGENT_THREAD, messages: [...AGENT_THREAD.messages].reverse() }], problem: 'thread t-total: message m2 replies to m1, not an earlier message of its thread' },
         { name: 'a time that is not ISO 8601', data: [withMessage({ createdAt: 'Dec 11 2026 10:04' })], problem: 'thread t-total: message m1 createdAt Dec 11 2026 10:04 is not an ISO 8601 time' },
     ])('reports $name', ({ data, problem }) => {
         expect(checkReviewFormat(JSON_FORMAT, [{ data, ctx: CTX }])).toContain(`json sample 1: ${problem}`);
@@ -352,6 +355,10 @@ describe('checkReviewFormat on invalid threads', () => {
             'json sample 1: after write, thread t-total: message m1 has no valid author (id, name, person or agent)',
             'json sample 1: after write, thread t-total: message m2 has no valid author (id, name, person or agent)',
         ]);
+        for (const drop of [null, { threadId: 't-total', field: 'avatar' }]) {
+            const badDrop: DiffReviewFormat<DiffThread[]> = { ...JSON_FORMAT, write: (list) => ({ data: [...list], dropped: [drop as unknown as DiffReviewDrop] }) };
+            expect(checkReviewFormat(badDrop, JSON_SAMPLES)).toEqual(['json sample 1: write dropped an entry that is not { threadId, field } with a known field']);
+        }
     });
 });
 
@@ -365,6 +372,7 @@ describe('suggestion fences', () => {
         { name: 'an indented fence', body: '  ```suggestion\n    if (x) {\n  ```', text: '  if (x) {', above: 0, below: 0, rest: '' },
         { name: 'a tab-indented fence line as content', body: '```suggestion\n\t```\n```', text: '\t```', above: 0, below: 0, rest: '' },
         { name: 'a fence line with an info string as content', body: '```suggestion\n```js\n```', text: '```js', above: 0, below: 0, rest: '' },
+        { name: 'between two paragraphs', body: 'Use cents.\n```suggestion\nx\n```\nAlso rename it.', text: 'x', above: 0, below: 0, rest: 'Use cents.\n\nAlso rename it.' },
         { name: 'after an indented code example', body: '    npm test\n\n```suggestion\nx\n```', text: 'x', above: 0, below: 0, rest: '    npm test' },
         { name: 'deleting the lines', body: '```suggestion\n```', text: '', above: 0, below: 0, rest: '' },
         { name: 'one empty line', body: '```suggestion\n\n```', text: '\n', above: 0, below: 0, rest: '' },
@@ -415,11 +423,12 @@ describe('buildAuthor', () => {
 });
 
 describe('buildReplyChains', () => {
-    it('orders replies by time when all have one, otherwise by input order', () => {
+    it('orders replies by time when all have one, otherwise by input order, never before their parent', () => {
         const comments = [
             { id: 1, parent: undefined, time: at(1) },
             { id: 2, parent: 1, time: at(5) },
-            { id: 3, parent: 2, time: at(3) },
+            { id: 3, parent: 1, time: at(3) },
+            { id: 4, parent: 2, time: at(2) },
             { id: 10, parent: undefined, time: at(1) },
             { id: 11, parent: 10, time: undefined },
             { id: 12, parent: 10, time: at(4) },
@@ -427,7 +436,7 @@ describe('buildReplyChains', () => {
         ];
         const { chains } = buildReplyChains(comments, { id: (c) => c.id, parentId: (c) => c.parent, createdAt: (c) => c.time });
         expect(chains.map((chain) => chain.items.map((link) => `${link.id}<${link.replyTo ?? ''}`))).toEqual([
-            ['1<', '3<2', '2<1'],
+            ['1<', '3<1', '2<1', '4<2'],
             ['10<', '11<10', '12<10', '13<10'],
         ]);
     });
