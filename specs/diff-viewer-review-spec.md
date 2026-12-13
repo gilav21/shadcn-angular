@@ -456,11 +456,31 @@ Readings taken while building (each documented in the JSDoc):
 - `dropped[].field` is the typed `DiffReviewField` rather than `string`.
   Samples given to `checkReviewFormat` say how many threads and skips a read
   must yield, which is how the checker knows malformed items were skipped.
+- With several suggestion blocks in one body, the **last** is the message's
+  suggestion (a later one revises an earlier one; a writer appending its block
+  after the body then reads back the same) and the others stay in the body.
+  ⚠️ Task 10a should check what GitHub does with two blocks in one comment.
+- Replies are ordered oldest first when every reply has a time, otherwise in
+  input order, and never before the comment they answer.
+- A format whose `write` output differs from its `read` input (GitHub: comment
+  list in, create-review payload out) passes `checkReviewFormat` a `toInput`
+  adapter. Threads whose `id` the host renumbers are matched by anchor and
+  first message. `avatarUrl`, `status` and `meta` are app-side and outside
+  the round-trip contract.
 - Not verified here: GitHub's suggestion syntax and outdated fields against
   current docs (task 10a). The fences follow CommonMark.
 
-Tests: `diff-review.spec.ts` 20, `diff-review-format.spec.ts` 38 (T-1, T-2,
-T-3 plus the helpers). Mutation check: 62 mutants across the three tasks, all
-killed but one: choosing the anchor's rarest line as the search pivot only
-saves time, so it cannot change a result; the budget belongs to T-13. A
-bounds guard that no mutant could reach was removed as redundant.
+Tests: `diff-review.spec.ts` 21, `diff-review-format.spec.ts` 56 (T-1, T-2,
+T-3 plus the helpers). Mutation check: about 100 mutants over the tasks and
+the review fixes, all killed but one: choosing the anchor's rarest line as
+the search pivot only saves time, so it cannot change a result; the budget
+belongs to T-13. A bounds guard that no mutant could reach was removed as
+redundant.
+
+Review: three `/code-review high` rounds, 23 findings, all fixed with a test
+input each: column and line validation in `applySuggestion`, CommonMark
+closing-fence rules, blank-edge trimming, reply ordering (a total order, then
+parents first), and a sturdier checker (no throws on malformed output,
+thread ids, author kind vs agent, ISO times, column bounds, duplicated or
+skipped threads after a write, renumbered ids). Round 3's fixes have not had
+a fourth review.

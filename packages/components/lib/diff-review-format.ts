@@ -236,40 +236,56 @@ function suggestionText(lines: readonly string[]): string {
     return lines.at(-1) === '' ? joined + '\n' : joined;
 }
 
+/** Where a suggestion block sits: its opening and closing line indexes, its fence and its info match. */
+interface SuggestionBlock {
+    readonly start: number;
+    readonly end: number;
+    readonly opening: FenceOpening;
+    readonly info: RegExpExecArray;
+}
+
+/** The last closed suggestion block of `lines`, other fenced blocks skipped whole. */
+function lastSuggestionBlock(lines: readonly string[]): SuggestionBlock | undefined {
+    let found: SuggestionBlock | undefined;
+    let i = 0;
+    while (i < lines.length) {
+        const opening = fenceOpening(lines[i]);
+        const end = opening ? fenceEnd(lines, i, opening.marker) : i;
+        if (end < 0) break;
+        const info = opening && SUGGESTION_INFO.exec(opening.info);
+        if (opening && info) found = { start: i, end, opening, info };
+        i = end + 1;
+    }
+    return found;
+}
+
 /**
- * Find the first suggested change in a markdown body: a fenced code block
+ * Find the suggested change in a markdown body: a fenced code block
  * whose info string is `suggestion` (GitHub) or `suggestion:-N+M` (GitLab).
  * Fences follow CommonMark: backticks or tildes, three or more, closed by at
  * least as many of the same; other code blocks are skipped whole, so an
  * example inside one is not mistaken for a suggestion. An unclosed suggestion
  * fence is not a suggestion (a truncated body must not delete code); it stays
- * in the body.
+ * in the body. With several suggestion blocks the last one is the suggestion,
+ * as a later suggestion revises an earlier one, and the others stay in the
+ * body: a writer appending its block after the body then reads back the same.
  */
 export function parseSuggestionFence(markdown: string): DiffSuggestionBody {
     const lines = markdown.split(LINE_BREAK);
-    let i = 0;
-    while (i < lines.length) {
-        const opening = fenceOpening(lines[i]);
-        const end = opening ? fenceEnd(lines, i, opening.marker) : i;
-        const info = opening && SUGGESTION_INFO.exec(opening.info);
-        if (end < 0) break;
-        if (!opening || !info) {
-            i = end + 1;
-            continue;
-        }
-        const content = lines.slice(i + 1, end).map((line) => unindent(line, opening.indent));
-        // Prose on both sides of the block stays two paragraphs, not one.
-        const body = [withoutBlankEdges(lines.slice(0, i)), withoutBlankEdges(lines.slice(end + 1))]
-            .filter((part) => part !== '')
-            .join('\n\n');
-        const suggestion = {
-            text: suggestionText(content),
-            linesAbove: Number(info[1] ?? 0),
-            linesBelow: Number(info[2] ?? 0),
-        };
-        return { body, suggestion };
-    }
-    return { body: withoutBlankEdges(lines) };
+    const block = lastSuggestionBlock(lines);
+    if (!block) return { body: withoutBlankEdges(lines) };
+    const { start, end, opening, info } = block;
+    const content = lines.slice(start + 1, end).map((line) => unindent(line, opening.indent));
+    // Prose on both sides of the block stays two paragraphs, not one.
+    const body = [withoutBlankEdges(lines.slice(0, start)), withoutBlankEdges(lines.slice(end + 1))]
+        .filter((part) => part !== '')
+        .join('\n\n');
+    const suggestion = {
+        text: suggestionText(content),
+        linesAbove: Number(info[1] ?? 0),
+        linesBelow: Number(info[2] ?? 0),
+    };
+    return { body, suggestion };
 }
 
 /**
@@ -384,7 +400,7 @@ export interface DiffReplyChain<T> {
 /** The result of {@link buildReplyChains}. */
 export interface DiffReplyChains<T> {
     readonly chains: DiffReplyChain<T>[];
-    /** Comments without an id, with a duplicate id, answering an unknown comment, or in a reply cycle. */
+    /** Comments without an id, with a duplicate id, answering an unknown or a duplicated id, or in a reply cycle. */
     readonly skipped: DiffReviewSkip[];
 }
 
@@ -398,13 +414,20 @@ interface Indexed<T> {
 }
 
 /** Index comments by id; those without one or repeating one are skipped. */
-function indexComments<T>(items: readonly T[], keys: DiffReplyKeys<T>, skipped: DiffReviewSkip[]): Map<string, Indexed<T>> {
+function indexComments<T>(
+    items: readonly T[],
+    keys: DiffReplyKeys<T>,
+    skipped: DiffReviewSkip[],
+    duplicates: Set<string>,
+): Map<string, Indexed<T>> {
     const byId = new Map<string, Indexed<T>>();
     items.forEach((item, order) => {
         const id = keyOf(keys.id(item));
         if (id === undefined) skipped.push({ item, reason: 'comment has no id' });
-        else if (byId.has(id)) skipped.push({ item, reason: `duplicate comment id ${id}` });
-        else {
+        else if (byId.has(id)) {
+            skipped.push({ item, reason: `duplicate comment id ${id}` });
+            duplicates.add(id);
+        } else {
             const time = Date.parse(keys.createdAt?.(item) ?? '');
             const replyTo = keyOf(keys.parentId(item));
             byId.set(id, { link: { item, id, ...(replyTo ? { replyTo } : {}) }, order, time });
@@ -413,13 +436,21 @@ function indexComments<T>(items: readonly T[], keys: DiffReplyKeys<T>, skipped: 
     return byId;
 }
 
-/** The id of the chain's first comment, or why there is none. */
-function rootOf<T>(start: Indexed<T>, byId: ReadonlyMap<string, Indexed<T>>): { root?: string; reason?: string } {
+/**
+ * The id of the chain's first comment, or why there is none. A reply to an id
+ * two comments share is ambiguous: it may answer the one that was skipped.
+ */
+function rootOf<T>(
+    start: Indexed<T>,
+    byId: ReadonlyMap<string, Indexed<T>>,
+    duplicates: ReadonlySet<string>,
+): { root?: string; reason?: string } {
     const seen = new Set<string>();
     let current = start;
     while (current.link.replyTo !== undefined) {
         if (seen.has(current.link.id)) return { reason: 'reply cycle' };
         seen.add(current.link.id);
+        if (duplicates.has(current.link.replyTo)) return { reason: `reply to ambiguous comment id ${current.link.replyTo}` };
         const parent = byId.get(current.link.replyTo);
         if (!parent) return { reason: `reply to unknown comment ${current.link.replyTo}` };
         current = parent;
@@ -463,10 +494,11 @@ function orderReplies<T>(rootId: string, replies: Indexed<T>[]): Indexed<T>[] {
  */
 export function buildReplyChains<T>(items: readonly T[], keys: DiffReplyKeys<T>): DiffReplyChains<T> {
     const skipped: DiffReviewSkip[] = [];
-    const byId = indexComments(items, keys, skipped);
+    const duplicates = new Set<string>();
+    const byId = indexComments(items, keys, skipped, duplicates);
     const members = new Map<string, Indexed<T>[]>();
     for (const entry of byId.values()) {
-        const { root, reason } = rootOf(entry, byId);
+        const { root, reason } = rootOf(entry, byId, duplicates);
         if (root === undefined) {
             skipped.push({ item: entry.link.item, reason: reason ?? 'unplaced comment' });
             continue;
@@ -551,6 +583,8 @@ function messagePartProblems(message: DiffMessage): string[] {
     const { author, suggestion } = message;
     if (!isText(author?.id) || !isText(author.name) || !KINDS.has(author.kind)) {
         problems.push('has no valid author (id, name, person or agent)');
+    } else if ((author.kind === 'agent') !== isText(author.agent?.product)) {
+        problems.push('has an author whose kind and agent identity disagree (an agent names its product, a person has none)');
     }
     if (suggestion && (typeof suggestion.text !== 'string' || !SUGGESTION_STATES.has(suggestion.state))) {
         problems.push('has a malformed suggestion');
@@ -585,6 +619,7 @@ function threadProblems(thread: DiffThread): string[] {
     if (!isText(thread.id)) problems.push('it has no id');
     if (!STATES.has(thread.state)) problems.push(`state ${String(thread.state)} is not open or resolved`);
     if (thread.severity !== undefined && !SEVERITIES.has(thread.severity)) problems.push(`severity ${thread.severity} is unknown`);
+    if (thread.outdated !== undefined && typeof thread.outdated !== 'boolean') problems.push('outdated is not a boolean');
     const messages: readonly DiffMessage[] = Array.isArray(thread.messages) ? thread.messages : [];
     if (messages.length === 0) problems.push('it has no messages');
     const earlier = new Set<string>();
@@ -617,9 +652,12 @@ function sameSuggestion(a: DiffMessage['suggestion'], b: DiffMessage['suggestion
     return a.state === b.state && sameLines(a.text, b.text);
 }
 
-const sameMentions = (a: DiffMessage, b: DiffMessage): boolean =>
-    [...(a.mentions ?? [])].sort((x, y) => x.localeCompare(y)).join(' ') ===
-    [...(b.mentions ?? [])].sort((x, y) => x.localeCompare(y)).join(' ');
+const sortedMentions = (message: DiffMessage): string[] => [...(message.mentions ?? [])].sort((x, y) => x.localeCompare(y));
+
+function sameMentions(a: DiffMessage, b: DiffMessage): boolean {
+    const [x, y] = [sortedMentions(a), sortedMentions(b)];
+    return x.length === y.length && x.every((id, i) => id === y[i]);
+}
 
 type MessagePair = readonly [DiffMessage, DiffMessage];
 
@@ -681,7 +719,7 @@ function safeRead<T>(format: Pick<DiffReviewFormat<T>, 'read'>, data: T, ctx: Di
 }
 
 /** Structural problems of one read: its threads, its skips, and the counts the sample expects. */
-function readProblems<T>(sample: DiffReviewSample<T>, result: DiffReviewRead): string[] {
+function readProblems(sample: Pick<DiffReviewSample<unknown>, 'threads' | 'skipped'>, result: DiffReviewRead): string[] {
     const problems = result.threads.flatMap(threadProblems);
     const ids = result.threads.map((thread) => thread?.id);
     const repeated = ids.filter((id, i) => ids.indexOf(id) !== i);
@@ -694,6 +732,21 @@ function readProblems<T>(sample: DiffReviewSample<T>, result: DiffReviewRead): s
         problems.push(`skipped ${result.skipped.length} items, expected ${sample.skipped} (malformed items belong in skipped)`);
     }
     return problems;
+}
+
+/**
+ * The re-read thread at the same place with the same first message: how a
+ * thread is found once the host renumbered ids, whatever order it returns.
+ */
+function counterpart(before: DiffThread, threads: readonly DiffThread[]): DiffThread | undefined {
+    const { side, startLine, endLine } = before.anchor;
+    return threads.find(
+        (thread) =>
+            thread.anchor.side === side &&
+            thread.anchor.startLine === startLine &&
+            thread.anchor.endLine === endLine &&
+            thread.messages[0]?.body === before.messages[0]?.body,
+    );
 }
 
 /** Problems of `read(write(threads))`: invalid threads, and everything lost that `dropped` does not list. */
@@ -718,7 +771,8 @@ function roundTripProblems<TIn, TOut>(
     }
     const { read: reread, problem } = safeRead(format, input, ctx);
     if (!reread) return [`after write, ${problem}`];
-    const invalid = reread.threads.flatMap(threadProblems);
+    // The written threads, all of them, each once: nothing duplicated, added or skipped.
+    const invalid = readProblems({ threads: threads.length, skipped: 0 }, reread);
     if (invalid.length > 0) return invalid.map((found) => `after write, ${found}`);
     const dropped = new Map<string, Set<DiffReviewField>>();
     const fields: ReadonlySet<unknown> = new Set(DIFF_REVIEW_FIELDS);
@@ -728,7 +782,7 @@ function roundTripProblems<TIn, TOut>(
     for (const drop of written.dropped) dropped.set(drop.threadId, (dropped.get(drop.threadId) ?? new Set()).add(drop.field));
     return threads.flatMap((before, i) => {
         const fields = dropped.get(before.id) ?? new Set<DiffReviewField>();
-        const after = fields.has('id') ? reread.threads[i] : reread.threads.find((thread) => thread.id === before.id);
+        const after = fields.has('id') ? counterpart(before, reread.threads) ?? reread.threads[i] : reread.threads.find((thread) => thread.id === before.id);
         if (!after) return [`thread ${before.id}: lost in the round trip`];
         const lost = lostFields(before, after, fields);
         return lost.length > 0 ? [`thread ${before.id}: round trip lost ${lost.join(', ')} without listing it in dropped`] : [];
@@ -751,7 +805,8 @@ function roundTripProblems<TIn, TOut>(
  * `read(write(threads))` must keep every field in {@link DIFF_REVIEW_FIELDS},
  * message order included, except those its `dropped` lists for that thread.
  * Suggestions compare by their lines; reply targets by position, so a host that
- * renumbers ids passes once it lists `messages.id`.
+ * renumbers ids passes once it lists `messages.id`, and threads whose `id` is
+ * dropped are found by anchor and first message, in whatever order they return.
  *
  * A format whose `write` output is not what `read` takes (reading the host's
  * comment list, writing its create-review payload) passes `toInput`, turning

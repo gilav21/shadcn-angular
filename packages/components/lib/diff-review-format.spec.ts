@@ -240,7 +240,8 @@ describe('checkReviewFormat', () => {
             ...JSON_FORMAT,
             id: 'renumbering-host',
             write: (list) => ({
-                data: list.map((t) => ({
+                // ...and returns the threads newest first.
+                data: [...list].reverse().map((t) => ({
                     ...t,
                     id: 'new-' + t.id,
                     messages: t.messages.map((m) => ({
@@ -254,7 +255,9 @@ describe('checkReviewFormat', () => {
                 dropped: list.flatMap((t) => [{ threadId: t.id, field: 'id' as const }, { threadId: t.id, field: 'messages.id' as const }]),
             }),
         };
-        expect(checkReviewFormat(renumbered, JSON_SAMPLES)).toEqual([]);
+        // A second conversation on the same lines: only its first message tells the two apart.
+        const sameLines: DiffThread = { ...AGENT_THREAD, id: 't-total-2', severity: undefined, messages: [{ ...AGENT_THREAD.messages[0], id: 'm9', body: 'Rename to totalCents?' }] };
+        expect(checkReviewFormat(renumbered, [{ data: [AGENT_THREAD, sameLines], ctx: CTX, threads: 2 }])).toEqual([]);
 
         // Reads the host's comment list, writes its create-review payload: another shape, so toInput bridges it.
         const payload: DiffReviewFormat<AcmeReview, { review: AcmeReview }> = { ...ACME, write: (list, ctx) => ({ ...acmeWrite(list, ctx), data: { review: acmeWrite(list, ctx).data } }) };
@@ -321,7 +324,7 @@ describe('checkReviewFormat', () => {
         { field: 'messages.body', lose: (t: DiffThread) => lastMessage(t, (m) => ({ ...m, body: m.body + '!' })) },
         { field: 'messages.createdAt', lose: (t: DiffThread) => lastMessage(t, (m) => ({ ...m, createdAt: '2026-12-12T10:00:00Z' })) },
         { field: 'messages.replyTo', lose: (t: DiffThread) => lastMessage(t, (m) => ({ ...m, replyTo: undefined })) },
-        { field: 'messages.mentions', lose: (t: DiffThread) => lastMessage(t, (m) => ({ ...m, mentions: [] })) },
+        { field: 'messages.mentions', lose: (t: DiffThread) => lastMessage(t, (m) => ({ ...m, mentions: [...(m.mentions ?? []), 'zoe'] })) },
         { field: 'messages.suggestion', lose: (t: DiffThread) => lastMessage(t, (m) => ({ ...m, suggestion: { text: 'x', state: 'accepted' as const } })) },
         { field: 'messages', lose: (t: DiffThread): DiffThread => ({ ...t, messages: t.messages.slice(0, 1) }), problem: 'round trip lost messages (2 became 1) without listing it in dropped' },
     ])('reports a write that loses $field', ({ field, lose, problem }) => {
@@ -341,6 +344,9 @@ describe('checkReviewFormat on invalid threads', () => {
         { name: 'a thread id that is not a string', data: [{ ...AGENT_THREAD, id: 7 as unknown as string }], problem: 'thread 7: it has no id' },
         { name: 'mentions that are not author ids', data: [withMessage({ mentions: [4521] as unknown as string[] })], problem: 'thread t-total: message m1 mentions are not a list of author ids' },
         { name: 'a reply before the message it answers', data: [{ ...AGENT_THREAD, messages: [...AGENT_THREAD.messages].reverse() }], problem: 'thread t-total: message m2 replies to m1, not an earlier message of its thread' },
+        { name: 'a person with an agent identity', data: [withMessage({ author: { id: 'dana', name: 'Dana', kind: 'person', agent: { product: 'Claude Code' } } })], problem: 'thread t-total: message m1 has an author whose kind and agent identity disagree (an agent names its product, a person has none)' },
+        { name: 'an agent without one', data: [withMessage({ author: { id: 'bot', name: 'Bot', kind: 'agent' } })], problem: 'thread t-total: message m1 has an author whose kind and agent identity disagree (an agent names its product, a person has none)' },
+        { name: 'outdated as a string', data: [{ ...AGENT_THREAD, outdated: 'false' as unknown as boolean }], problem: 'thread t-total: outdated is not a boolean' },
         { name: 'a time that is not ISO 8601', data: [withMessage({ createdAt: 'Dec 11 2026 10:04' })], problem: 'thread t-total: message m1 createdAt Dec 11 2026 10:04 is not an ISO 8601 time' },
     ])('reports $name', ({ data, problem }) => {
         expect(checkReviewFormat(JSON_FORMAT, [{ data, ctx: CTX }])).toContain(`json sample 1: ${problem}`);
@@ -354,6 +360,11 @@ describe('checkReviewFormat on invalid threads', () => {
         expect(checkReviewFormat(authorless, JSON_SAMPLES)).toEqual([
             'json sample 1: after write, thread t-total: message m1 has no valid author (id, name, person or agent)',
             'json sample 1: after write, thread t-total: message m2 has no valid author (id, name, person or agent)',
+        ]);
+        const twice: DiffReviewFormat<DiffThread[]> = { ...JSON_FORMAT, write: (list) => ({ data: [...list, ...list], dropped: [] }) };
+        expect(checkReviewFormat(twice, JSON_SAMPLES)).toEqual([
+            'json sample 1: after write, thread ids repeat: t-total',
+            'json sample 1: after write, read 2 threads, expected 1',
         ]);
         for (const drop of [null, { threadId: 't-total', field: 'avatar' }]) {
             const badDrop: DiffReviewFormat<DiffThread[]> = { ...JSON_FORMAT, write: (list) => ({ data: [...list], dropped: [drop as unknown as DiffReviewDrop] }) };
@@ -372,6 +383,7 @@ describe('suggestion fences', () => {
         { name: 'an indented fence', body: '  ```suggestion\n    if (x) {\n  ```', text: '  if (x) {', above: 0, below: 0, rest: '' },
         { name: 'a tab-indented fence line as content', body: '```suggestion\n\t```\n```', text: '\t```', above: 0, below: 0, rest: '' },
         { name: 'a fence line with an info string as content', body: '```suggestion\n```js\n```', text: '```js', above: 0, below: 0, rest: '' },
+        { name: 'two suggestions: the later one', body: 'Option A:\n```suggestion\na\n```\nOption B:\n```suggestion\nb\n```', text: 'b', above: 0, below: 0, rest: 'Option A:\n```suggestion\na\n```\nOption B:' },
         { name: 'between two paragraphs', body: 'Use cents.\n```suggestion\nx\n```\nAlso rename it.', text: 'x', above: 0, below: 0, rest: 'Use cents.\n\nAlso rename it.' },
         { name: 'after an indented code example', body: '    npm test\n\n```suggestion\nx\n```', text: 'x', above: 0, below: 0, rest: '    npm test' },
         { name: 'deleting the lines', body: '```suggestion\n```', text: '', above: 0, below: 0, rest: '' },
@@ -450,6 +462,7 @@ describe('buildReplyChains', () => {
             { id: 3, parent: 4 },
             { id: 4, parent: 3 },
             { id: 5, parent: 77 },
+            { id: 6, parent: 2 },
         ];
         const { chains, skipped } = buildReplyChains(comments, { id: (c) => c.id, parentId: (c) => c.parent });
         expect(chains.map((chain) => chain.items.map((link) => link.id))).toEqual([['1', '2']]);
@@ -459,6 +472,7 @@ describe('buildReplyChains', () => {
             [comments[4], 'reply cycle'],
             [comments[5], 'reply cycle'],
             [comments[6], 'reply to unknown comment 77'],
+            [comments[7], 'reply to ambiguous comment id 2'],
         ]);
     });
 });
