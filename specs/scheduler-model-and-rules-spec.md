@@ -2854,3 +2854,13 @@ fields the adapter does not map.
   is the new localized `changeUnjudged`, not "rule failed".
 - `validateSchedule` documents the remaining per-series walk cap (100,000
   periods).
+
+**Round 41.**
+- `wholeDays` applies only to a first occurrence that starts and ends on
+  local midnights. An item flagged all-day but stored with times of day
+  keeps those times' length on every repeat.
+- The unjudged refusal is decided from the series item (its type and
+  `when`), so a cut series none of whose occurrences was placed is still
+  refused. It is then named by its first start.
+- The `toOccurrences` cap is documented as applying to recurring occurrences
+  only.

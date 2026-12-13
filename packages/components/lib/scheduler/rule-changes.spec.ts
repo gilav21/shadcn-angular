@@ -133,6 +133,11 @@ describe('change rules (T-38)', () => {
             validateChange([since('1700')], withExam, { ...freezeOptions, rules: [soon()], batchPolicy: 'partial' }),
         ]);
         expect([examsOnly.allowed, partial.allowed, partial.dropped.map(lecture => lecture.code)]).toEqual([true, true, ['DAILY']]);
+        // One none of whose classes can be placed (its first cancelled, its rule never matching) is refused too, named by its first start.
+        const firstStart = berlinDate('1700-01-03', '09:00');
+        const never: Lecture = { ...since('1700'), rule: 'FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30', exdates: [firstStart] };
+        const neverRenamed = await validateChange([never], { kind: 'update', before: [never], after: [{ ...never, title: 'Programming I' }] }, { ...freezeOptions, rules: [soon()] });
+        expect([neverRenamed.allowed, neverRenamed.refusedBy?.flatMap(violation => violation.occurrenceKeys)]).toEqual([false, [`DAILY@${firstStart.getTime()}`]]);
         // A rule that reports every class it judges as it was sees the one the user acted on, and only it, from any range.
         const judged = defineChangeRule<Lecture>({ id: 'seen', check: ({ before }) => before !== undefined, actions: ['mark'] });
         const seen = async (change: SchedulerChange<Lecture>, start: string, end: string): Promise<string[]> => {

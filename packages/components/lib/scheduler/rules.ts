@@ -943,30 +943,44 @@ function judgeTouched<T>(rules: readonly SchedulerRule<T>[], touched: readonly T
 /**
  * Each change rule's refusal of the series whose walk was cut short: what was
  * not placed cannot be judged, so a rule that reads the series refuses the
- * change rather than pass it. The refusal names the series' first placed
- * occurrence, so a `partial` batch can leave out the piece that writes it.
+ * change rather than pass it. A rule reads an item by its type and `when`,
+ * so the series item decides, whether or not any of its occurrences was
+ * placed. The refusal names the series' first placed occurrence (or its
+ * first start), so a `partial` batch can leave out the piece that writes it.
  */
 function unjudgedSeries<T>(judges: readonly SchedulerRule<T>[], cut: readonly T[], placed: readonly Occurrence<T>[], env: Env<T>): SchedulerViolation[] {
     return cut.flatMap(series => {
         const id = env.adapter.id(series);
-        const ofSeries = placed.filter(occurrence => !occurrence.isOverride && env.adapter.id(occurrence.item) === id);
-        return judges.filter(rule => selectsAny(rule, ofSeries, env)).map(rule => makeViolation(rule, {
+        const named = placed.find(occurrence => !occurrence.isOverride && env.adapter.id(occurrence.item) === id) ?? seriesStart(series, env);
+        return judges.filter(rule => readsItem(rule, series, env)).map(rule => makeViolation(rule, {
             message: env.messages.changeUnjudged({ key: '', value: '', bound: '', when: '', label: ruleName(rule) }),
             severity: 'error',
             actions: ['block'],
-            occurrences: ofSeries.slice(0, 1),
+            occurrences: [named],
             instanceId: `${rule.id}|unjudged|${id}`,
         }));
     });
 }
 
-/** Whether `rule` selects one of `occurrences`; a `when` that throws counts as selecting, so a broken filter refuses rather than passes. */
-function selectsAny<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[], env: Env<T>): boolean {
+/** Whether `rule` reads `item`; a `when` that throws counts as reading, so a broken filter refuses rather than passes. */
+function readsItem<T>(rule: SchedulerRule<T>, item: T, env: Env<T>): boolean {
     try {
-        return occurrences.some(occurrence => selects(rule, occurrence, env));
+        return selectedBy(rule, item, env.adapter.type(item), env.typesByRule.get(rule.id));
     } catch {
         return true;
     }
+}
+
+/** A series' first start as an occurrence, to name a series none of whose occurrences was placed. */
+function seriesStart<T>(series: T, env: Env<T>): Occurrence<T> {
+    const { adapter, zone } = env;
+    const id = adapter.id(series);
+    const seriesId = adapter.recurrence(series, zone)?.seriesId ?? id;
+    const start = adapter.start(series, zone);
+    return {
+        item: series, id, key: `${seriesId}@${start}`, start, end: adapter.end(series, zone), allDay: adapter.allDay(series), type: adapter.type(series),
+        dimensions: {}, isRecurring: true, isOverride: false, seriesId, originalStart: start,
+    };
 }
 
 /** What a change concerns: the ids of the items it writes and of the series its overrides belong to, and the times its judging must cover. */

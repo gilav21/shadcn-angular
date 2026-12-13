@@ -7916,20 +7916,20 @@
       "lines": 48
     },
     "scheduler/occurrences.spec.ts": {
-      "bytes": 16773,
-      "lines": 190
+      "bytes": 17276,
+      "lines": 193
     },
     "scheduler/occurrences.ts": {
-      "bytes": 11104,
-      "lines": 222
+      "bytes": 11157,
+      "lines": 223
     },
     "scheduler/recurrence.spec.ts": {
       "bytes": 29272,
       "lines": 443
     },
     "scheduler/recurrence.ts": {
-      "bytes": 23243,
-      "lines": 479
+      "bytes": 23670,
+      "lines": 485
     },
     "scheduler/recurrence.workload.spec.ts": {
       "bytes": 3627,
@@ -7960,8 +7960,8 @@
       "lines": 956
     },
     "scheduler/rule-changes.spec.ts": {
-      "bytes": 23566,
-      "lines": 215
+      "bytes": 24235,
+      "lines": 220
     },
     "scheduler/rule-changes.ts": {
       "bytes": 5450,
@@ -8020,16 +8020,16 @@
       "lines": 563
     },
     "scheduler/rules.ts": {
-      "bytes": 58437,
-      "lines": 1168
+      "bytes": 59185,
+      "lines": 1182
     },
     "scheduler/rules.workload.spec.ts": {
       "bytes": 12266,
       "lines": 194
     },
     "scheduler/types.ts": {
-      "bytes": 9062,
-      "lines": 250
+      "bytes": 9134,
+      "lines": 251
     },
     "scheduler/week-start.spec.ts": {
       "bytes": 4039,

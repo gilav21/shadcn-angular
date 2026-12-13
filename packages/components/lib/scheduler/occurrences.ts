@@ -184,8 +184,9 @@ const byStartThenKey = <T>(a: Occurrence<T>, b: Occurrence<T>): number => a.star
  * cancels the generated occurrences of a series that start inside it and
  * reports them in `skippedOccurrences`; single items and overrides are never
  * skipped, since someone placed them there on purpose. At most
- * `maxOccurrences` (default 5000) are placed, the earliest first; `truncated`
- * says when that cut the list.
+ * `maxOccurrences` (default 5000) recurring occurrences are placed, the
+ * earliest first; `truncated` says when that cut the list. Single items are
+ * never cut.
  *
  * @example
  * const { occurrences, skippedOccurrences } = toOccurrences(lectures, lectureAdapter, semester, 'Europe/Berlin', holidays);

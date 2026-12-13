@@ -285,10 +285,16 @@ function expandSource(
 /** Where an occurrence of `source` starting at `start` ends: as many whole local days as the first, or its milliseconds. */
 function occurrenceEnd(source: RecurrenceSource): (start: number) => number {
     const duration = source.end - source.start;
-    if (!source.wholeDays) return start => start + duration;
+    // Only a span on local midnights is whole days: an all-day flag over times of day keeps those times' length.
+    if (!source.wholeDays || !isLocalMidnight(source.start, source.timeZone) || !isLocalMidnight(source.end, source.timeZone)) return start => start + duration;
     // Rounded: a first day of 23 or 25 hours is still one day.
     const days = Math.round(duration / DAY);
     return start => addDays(start, days, source.timeZone);
+}
+
+function isLocalMidnight(at: number, zone: string): boolean {
+    const { hour, minute, second, millisecond } = zonedParts(at, zone);
+    return hour === 0 && minute === 0 && second === 0 && millisecond === 0;
 }
 
 /** By start, then series; the sort is stable, so ties keep generated-before-override order. */

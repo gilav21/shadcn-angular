@@ -148,6 +148,9 @@ describe('toOccurrences', () => {
         const springFair: SchedulerEvent = { ...autumnFair, start: '2026-03-29', end: '2026-03-30' };
         const lastHalfHour = toOccurrences([springFair], SCHEDULER_EVENT_ADAPTER, { start: Date.parse('2026-04-05T21:30:00Z'), end: Date.parse('2026-04-05T23:00:00Z') }, ROSTER_ZONE).occurrences;
         expect(lastHalfHour.map(occurrence => new Date(occurrence.start).toISOString())).toEqual(['2026-04-04T22:00:00.000Z']);
+        // Flagged all-day but stored with times of day: each repeat keeps those times' length, not a rounding to whole days.
+        const drill: SchedulerEvent = { id: 'drill', title: 'Drill', start: '2026-03-02T09:00:00', end: '2026-03-02T15:00:00', allDay: true, timeZone: ROSTER_ZONE, rrule: 'FREQ=WEEKLY;COUNT=2' };
+        expect(toOccurrences([drill], SCHEDULER_EVENT_ADAPTER, SPRING, ROSTER_ZONE).occurrences.map(occurrence => (occurrence.end - occurrence.start) / 3_600_000)).toEqual([6, 6]);
     });
 
     it('T-8: a series past the occurrence cap is cut and says so', () => {
