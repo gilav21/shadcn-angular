@@ -815,7 +815,18 @@ describe('ColorPickerComponent', () => {
             await boundBlack.whenStable();
             boundBlack.componentInstance.selectPreset('#000000');
             await boundBlack.whenStable();
-            expect([typoEmitted, blackEmitted]).toEqual([['#000000'], ['#000000']]);
+            // The choice reaches a two-way `value` too, not only the outputs.
+            expect([typoEmitted, blackEmitted, boundBlack.componentInstance.value()]).toEqual([['#000000'], ['#000000'], '#000000']);
+            // A colour written before the first change detection (a FormControl's own) stays held: re-picking it reports nothing.
+            const early = TestBed.createComponent(ColorPickerComponent);
+            const earlyChanges: string[] = [];
+            early.componentInstance.registerOnChange((value: string) => { earlyChanges.push(value); });
+            early.componentInstance.writeValue('#ff0000');
+            early.detectChanges();
+            await early.whenStable();
+            early.componentInstance.selectPreset('#ff0000');
+            await early.whenStable();
+            expect(earlyChanges).toEqual([]);
 
             // Every kind of edit that keeps the starting black chooses it, once; a field written that colour has nothing to choose.
             const edits: ((picker: ColorPickerComponent) => void)[] = [
@@ -869,6 +880,12 @@ describe('ColorPickerComponent', () => {
             await fixture.whenStable();
 
             expect(changes).toEqual(['#ff0000']);
+            // A colour set through the public applyRgba is reported once, and held: picking it again reports nothing.
+            picker.applyRgba({ r: 0, g: 0, b: 255, a: 1 });
+            await fixture.whenStable();
+            picker.selectPreset('#0000ff');
+            await fixture.whenStable();
+            expect(changes).toEqual(['#ff0000', '#0000ff']);
         });
     });
 

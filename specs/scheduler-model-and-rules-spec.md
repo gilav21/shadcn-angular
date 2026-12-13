@@ -2964,3 +2964,15 @@ not.
 - **Colour picker.** A bound value that is no colour holds nothing; an emptied
   field, or a form reset (`writeValue(null)`), releases the hold, so the colour
   still shown can be chosen again.
+
+### Review round 48 (2026-12-13)
+
+- **Colour picker: one rule for choosing the colour shown.** Rounds 42 to 47
+  patched a `holdsColor` flag case by case. It is now the colour the value
+  holds (`heldColor`: written, bound or reported; `null` while empty), and the
+  picker tells its own write into `value` (`echoedColor`) from a parent's. A
+  user choice that leaves the colour in place is reported, through `value` as
+  well as the outputs, exactly when the value does not hold it. That covers a
+  two-way `value` cleared by the parent (the choice now reaches it) and a
+  colour written by a FormControl before the first change detection (the
+  value effect's first '' is the model default, not a clear).
