@@ -7437,10 +7437,22 @@
           "description": "One rendered line of `ui-diff-viewer`, in either layout. The host is the row: a grid whose columns the viewer sizes, so every row's gutters line up.",
           "inputs": [
             {
+              "name": "armed",
+              "type": "boolean",
+              "description": "A tap on a touch screen chose this row: its \"+\" shows, sized for a finger.",
+              "default": "false"
+            },
+            {
               "name": "class",
               "type": "string",
               "description": "Extra classes merged onto the row.",
               "default": "''"
+            },
+            {
+              "name": "commentable",
+              "type": "boolean",
+              "description": "The reader may start a thread: each line gets a \"+\" that does.",
+              "default": "false"
             },
             {
               "name": "current",
@@ -7509,7 +7521,13 @@
               "default": "false"
             }
           ],
-          "outputs": [],
+          "outputs": [
+            {
+              "name": "commentLine",
+              "type": "DiffLineAt",
+              "description": "The \"+\" of a line was pressed: start a thread there."
+            }
+          ],
           "methods": []
         },
         {

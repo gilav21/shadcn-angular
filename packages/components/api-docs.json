@@ -6505,6 +6505,36 @@
       "methods": []
     },
     {
+      "name": "DiffViewerReviewStoryComponent",
+      "file": "packages/components/ui/diff-viewer/diff-viewer.stories.ts",
+      "kind": "component",
+      "selector": "diff-viewer-review-story",
+      "description": "An app that owns the review: it applies every event to its threads, and plays an agent that streams its answers.",
+      "projectsContent": false,
+      "inputs": [
+        {
+          "name": "commentable",
+          "type": "boolean",
+          "description": "",
+          "default": "true"
+        },
+        {
+          "name": "locale",
+          "type": "string",
+          "description": "",
+          "default": "'en'"
+        },
+        {
+          "name": "mode",
+          "type": "\"split\" | \"unified\"",
+          "description": "",
+          "default": "'unified'"
+        }
+      ],
+      "outputs": [],
+      "methods": []
+    },
+    {
       "name": "DiffViewerAvatarComponent",
       "file": "packages/components/ui/diff-viewer/sub/diff-viewer-avatar.component.ts",
       "kind": "component",
@@ -6900,10 +6930,22 @@
       "projectsContent": false,
       "inputs": [
         {
+          "name": "armed",
+          "type": "boolean",
+          "description": "A tap on a touch screen chose this row: its \"+\" shows, sized for a finger.",
+          "default": "false"
+        },
+        {
           "name": "class",
           "type": "string",
           "description": "Extra classes merged onto the row.",
           "default": "''"
+        },
+        {
+          "name": "commentable",
+          "type": "boolean",
+          "description": "The reader may start a thread: each line gets a \"+\" that does.",
+          "default": "false"
         },
         {
           "name": "current",
@@ -6972,7 +7014,13 @@
           "default": "false"
         }
       ],
-      "outputs": [],
+      "outputs": [
+        {
+          "name": "commentLine",
+          "type": "DiffLineAt",
+          "description": "The \"+\" of a line was pressed: start a thread there."
+        }
+      ],
       "methods": []
     },
     {
