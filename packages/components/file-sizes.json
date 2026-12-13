@@ -1989,6 +1989,10 @@
       "bytes": 259,
       "lines": 6
     },
+    "diff-viewer/addons/sarif/index.ts": {
+      "bytes": 270,
+      "lines": 6
+    },
     "diff-viewer/diff-viewer.component.browser.spec.ts": {
       "bytes": 22165,
       "lines": 404
@@ -7408,8 +7412,8 @@
       "lines": 555
     },
     "diff-review-format.ts": {
-      "bytes": 45674,
-      "lines": 980
+      "bytes": 49357,
+      "lines": 1074
     },
     "diff-review-gerrit.spec.ts": {
       "bytes": 8074,
@@ -7418,6 +7422,14 @@
     "diff-review-gerrit.ts": {
       "bytes": 15126,
       "lines": 322
+    },
+    "diff-review-sarif.spec.ts": {
+      "bytes": 10458,
+      "lines": 169
+    },
+    "diff-review-sarif.ts": {
+      "bytes": 13663,
+      "lines": 303
     },
     "diff-review.spec.ts": {
       "bytes": 12085,

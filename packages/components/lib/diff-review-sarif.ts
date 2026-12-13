@@ -1,0 +1,303 @@
+/**
+ * SARIF 2.1.0 static-analysis results → `DiffThread`s (import only).
+ *
+ * Checked against the OASIS SARIF 2.1.0 Errata 01 standard and its JSON
+ * schema (docs.oasis-open.org, 2026-12-13): §3.27 result, §3.30 region,
+ * §3.14.27 columnKind, §3.19 toolComponent, §3.55–3.57 fix, artifactChange,
+ * replacement.
+ *
+ * - Each result about the review's file is a thread with one message, written
+ *   by the tool as an agent (D5): `tool.driver.name`, with its
+ *   `semanticVersion` or `version` as the model. The body is the message
+ *   (markdown when given, else text, or the rule's message string filled
+ *   with the arguments), then the rule id, linked to the rule's `helpUri`.
+ * - Severity: the result's `level`; absent, the rule's
+ *   `defaultConfiguration.level`, else `warning` (§3.27.10). A result whose
+ *   `kind` is not `fail` defaults to `none`, a neutral thread. `pass` and
+ *   `notApplicable` results are not findings and are skipped.
+ * - Where: the first location's `physicalLocation`; the file matches by its
+ *   `artifactLocation.uri` (or the run's `artifacts[index]`), relative or
+ *   absolute. Regions are 1-based with an exclusive `endColumn`; columns count
+ *   in the run's `columnKind`, UTF-16 code units when it is absent. A region
+ *   without columns is its lines whole; one ending at column 1 of the next
+ *   line ends with the line before it.
+ * - Resolved: suppressed (a suppression not `underReview` or `rejected`), or
+ *   `baselineState: 'absent'` (the result is gone).
+ * - A fix becomes the suggestion when its replacements touch only this file
+ *   and fit its lines (see `findingThread`); others are listed in `skipped`.
+ * - Thread ids: the result's `guid`, else `<tool>#<run>.<result>` (1-based).
+ * - Time: the run's invocation end (or start) time; without one, the
+ *   format's `createdAt` option, else the time of reading.
+ */
+
+import { SARIF_SEVERITY, buildAuthor, findingThread, rangeAnchor, sameFile, utf16Column, type DiffColumnUnit, type DiffFindingFix, type DiffReviewContext, type DiffReviewFormat, type DiffReviewRead, type DiffReviewSkip, type DiffTextRange } from './diff-review-format';
+import type { DiffAuthor, DiffThread } from './diff-review';
+import { splitLines } from './text-diff';
+
+/** `message` / `multiformatMessageString`. */
+export interface SarifMessage {
+    readonly text?: string;
+    readonly markdown?: string;
+    readonly id?: string;
+    readonly arguments?: readonly string[];
+}
+
+/** `region`: 1-based lines and columns, `endColumn` exclusive. */
+export interface SarifRegion {
+    readonly startLine?: number;
+    readonly startColumn?: number;
+    readonly endLine?: number;
+    readonly endColumn?: number;
+    readonly charOffset?: number;
+    readonly charLength?: number;
+}
+
+/** `artifactLocation`. */
+export interface SarifArtifactLocation {
+    readonly uri?: string;
+    readonly uriBaseId?: string;
+    readonly index?: number;
+}
+
+export interface SarifPhysicalLocation {
+    readonly artifactLocation?: SarifArtifactLocation;
+    readonly region?: SarifRegion;
+}
+
+export interface SarifLocation {
+    readonly physicalLocation?: SarifPhysicalLocation;
+}
+
+/** `replacement`: the region to delete and what to insert there. */
+export interface SarifReplacement {
+    readonly deletedRegion: SarifRegion;
+    readonly insertedContent?: { readonly text?: string };
+}
+
+export interface SarifArtifactChange {
+    readonly artifactLocation: SarifArtifactLocation;
+    readonly replacements: readonly SarifReplacement[];
+}
+
+export interface SarifFix {
+    readonly description?: SarifMessage;
+    readonly artifactChanges: readonly SarifArtifactChange[];
+}
+
+export interface SarifSuppression {
+    readonly kind?: 'inSource' | 'external';
+    readonly status?: 'accepted' | 'underReview' | 'rejected';
+}
+
+export type SarifLevel = 'none' | 'note' | 'warning' | 'error';
+
+/** `result`. */
+export interface SarifResult {
+    readonly ruleId?: string;
+    readonly ruleIndex?: number;
+    readonly rule?: { readonly id?: string; readonly index?: number };
+    readonly kind?: 'pass' | 'open' | 'informational' | 'notApplicable' | 'review' | 'fail';
+    readonly level?: SarifLevel;
+    readonly message: SarifMessage;
+    readonly locations?: readonly SarifLocation[];
+    readonly guid?: string;
+    readonly suppressions?: readonly SarifSuppression[] | null;
+    readonly baselineState?: 'new' | 'unchanged' | 'updated' | 'absent';
+    readonly fixes?: readonly SarifFix[];
+}
+
+/** `reportingDescriptor`, the fields a review needs. */
+export interface SarifRule {
+    readonly id: string;
+    readonly name?: string;
+    readonly helpUri?: string;
+    readonly defaultConfiguration?: { readonly level?: SarifLevel };
+    readonly messageStrings?: Readonly<Record<string, SarifMessage>>;
+}
+
+/** `toolComponent`. */
+export interface SarifToolComponent {
+    readonly name: string;
+    readonly fullName?: string;
+    readonly version?: string;
+    readonly semanticVersion?: string;
+    readonly informationUri?: string;
+    readonly rules?: readonly SarifRule[];
+}
+
+/** `run`. */
+export interface SarifRun {
+    readonly tool: { readonly driver: SarifToolComponent };
+    readonly results?: readonly SarifResult[] | null;
+    readonly columnKind?: 'utf16CodeUnits' | 'unicodeCodePoints';
+    readonly invocations?: readonly { readonly startTimeUtc?: string; readonly endTimeUtc?: string }[];
+    readonly artifacts?: readonly { readonly location?: SarifArtifactLocation }[];
+}
+
+/** `sarifLog`. */
+export interface SarifLog {
+    readonly version: string;
+    readonly $schema?: string;
+    readonly runs: readonly SarifRun[] | null;
+}
+
+/** Options of {@link sarifFormat}. */
+export interface SarifFormatOptions {
+    /** The time of a result when its run has no invocation time. Default: the time of reading. */
+    readonly createdAt?: string;
+}
+
+const NOT_FINDINGS: ReadonlySet<string> = new Set(['pass', 'notApplicable']);
+const OPEN_SUPPRESSIONS: ReadonlySet<string> = new Set(['underReview', 'rejected']);
+
+/** What a run's results share: the tool, its rules, its column unit, its time. */
+interface RunScope {
+    readonly run: SarifRun;
+    readonly number: number;
+    readonly author: DiffAuthor;
+    readonly unit: DiffColumnUnit;
+    readonly createdAt: string;
+    readonly ctx: DiffReviewContext;
+    readonly lines: readonly string[];
+}
+
+function ruleOf(result: SarifResult, run: SarifRun): SarifRule | undefined {
+    const rules = run.tool.driver.rules ?? [];
+    const index = result.rule?.index ?? result.ruleIndex;
+    const id = result.rule?.id ?? result.ruleId;
+    return (index === undefined ? undefined : rules[index]) ?? rules.find((rule) => rule.id === id);
+}
+
+/** The message, from the result or the rule's message strings, with `{0}`… filled in. */
+function messageText(result: SarifResult, rule: SarifRule | undefined): string {
+    const { message } = result;
+    const template = message.id ? rule?.messageStrings?.[message.id] : undefined;
+    const text = message.markdown ?? message.text ?? template?.markdown ?? template?.text ?? '';
+    return text.replaceAll(/\{(\d+)\}/g, (found, index: string) => message.arguments?.[Number(index)] ?? found);
+}
+
+function body(result: SarifResult, rule: SarifRule | undefined, text: string): string {
+    const id = result.ruleId ?? rule?.id;
+    if (!id) return text;
+    const name = rule?.helpUri ? `[\`${id}\`](${rule.helpUri})` : `\`${id}\``;
+    return `${text}\n\nRule: ${name}`;
+}
+
+/** §3.27.10: the result's level, else the rule's default for a failure, else `warning`; `none` for other kinds. */
+function level(result: SarifResult, rule: SarifRule | undefined): SarifLevel {
+    if (result.level) return result.level;
+    if (result.kind !== undefined && result.kind !== 'fail') return 'none';
+    return rule?.defaultConfiguration?.level ?? 'warning';
+}
+
+function artifactUri(location: SarifArtifactLocation | undefined, run: SarifRun): string | undefined {
+    if (location?.uri) return location.uri;
+    return location?.index === undefined ? undefined : run.artifacts?.[location.index]?.location?.uri;
+}
+
+/** A SARIF region as a 0-based UTF-16 range over the file's lines, or `undefined` when it is not inside them. */
+function regionRange(region: SarifRegion | undefined, scope: RunScope): DiffTextRange | undefined {
+    const startLine = region?.startLine;
+    if (!region || !startLine) return undefined;
+    const endLine = region.endLine ?? startLine;
+    const startText = scope.lines[startLine - 1];
+    const endText = scope.lines[endLine - 1];
+    const column = (text: string | undefined, value: number | undefined, fallback: number): number | undefined => {
+        if (value === undefined) return text === undefined ? undefined : fallback;
+        // Column 1 of the line after the last one: the end of the file, break included.
+        if (text === undefined) return value === 1 ? 0 : undefined;
+        return utf16Column(text, value - 1, scope.unit);
+    };
+    const startColumn = column(startText, region.startColumn, 0);
+    const endColumn = column(endText, region.endColumn, endText?.length ?? 0);
+    if (startColumn === undefined || endColumn === undefined) return undefined;
+    return { startLine, startColumn, endLine, endColumn };
+}
+
+/** The result's fixes that touch only this file, each as edits; the others are skipped. */
+function fixesOf(result: SarifResult, scope: RunScope, skipped: DiffReviewSkip[]): DiffFindingFix[] {
+    const fixes: DiffFindingFix[] = [];
+    for (const fix of result.fixes ?? []) {
+        const changes = fix.artifactChanges ?? [];
+        const here = changes.length > 0 && changes.every((change) => sameFile(artifactUri(change.artifactLocation, scope.run), scope.ctx.path));
+        const replacements = here ? changes.flatMap((change) => change.replacements ?? []) : [];
+        const edits = replacements.flatMap((replacement) => {
+            const range = regionRange(replacement.deletedRegion, scope);
+            return range ? [{ range, text: replacement.insertedContent?.text ?? '' }] : [];
+        });
+        if (here && edits.length === replacements.length) fixes.push({ item: fix, edits });
+        else skipped.push({ item: fix, reason: here ? 'fix region is not in the file' : 'fix changes another file' });
+    }
+    return fixes;
+}
+
+function resolved(result: SarifResult): boolean {
+    const suppressed = (result.suppressions ?? []).some((suppression) => !OPEN_SUPPRESSIONS.has(suppression.status ?? 'accepted'));
+    return suppressed || result.baselineState === 'absent';
+}
+
+/** One result as a thread, `undefined` when it is about another file, or skipped with its reason. */
+function readResult(result: SarifResult, index: number, scope: RunScope, skipped: DiffReviewSkip[]): DiffThread | undefined {
+    const physical = result.locations?.[0]?.physicalLocation;
+    if (!sameFile(artifactUri(physical?.artifactLocation, scope.run), scope.ctx.path)) return undefined;
+    const rule = ruleOf(result, scope.run);
+    const text = messageText(result, rule);
+    const range = regionRange(physical?.region, scope);
+    const anchor = range && rangeAnchor('new', scope.ctx.newText, range);
+    const skip = (reason: string): undefined => {
+        skipped.push({ item: result, reason });
+        return undefined;
+    };
+    if (NOT_FINDINGS.has(result.kind ?? 'fail')) return skip(`a ${result.kind} result is not a finding`);
+    if (!text) return skip('result has no message');
+    if (!anchor) return skip('result region is not in the file');
+    const finding = {
+        id: result.guid ?? `${scope.author.name}#${scope.number}.${index + 1}`,
+        anchor,
+        severity: SARIF_SEVERITY.read(level(result, rule)),
+        state: resolved(result) ? ('resolved' as const) : ('open' as const),
+        author: scope.author,
+        body: body(result, rule, text),
+        createdAt: scope.createdAt,
+        fixes: fixesOf(result, scope, skipped),
+    };
+    return findingThread(finding, scope.ctx.newText, skipped);
+}
+
+function runScope(run: SarifRun, number: number, ctx: DiffReviewContext, options: SarifFormatOptions, readAt: string): RunScope {
+    const { driver } = run.tool;
+    const model = driver.semanticVersion ?? driver.version;
+    const invocation = run.invocations?.[0];
+    return {
+        run,
+        number,
+        author: buildAuthor({ id: driver.name, name: driver.name, agent: { product: driver.name, ...(model ? { model } : {}) } }),
+        unit: run.columnKind === 'unicodeCodePoints' ? 'codePoint' : 'utf16',
+        createdAt: invocation?.endTimeUtc ?? invocation?.startTimeUtc ?? options.createdAt ?? readAt,
+        ctx,
+        lines: splitLines(ctx.newText ?? ''),
+    };
+}
+
+function read(data: SarifLog, ctx: DiffReviewContext, options: SarifFormatOptions): DiffReviewRead {
+    const threads: DiffThread[] = [];
+    const skipped: DiffReviewSkip[] = [];
+    const readAt = new Date().toISOString();
+    (data.runs ?? []).forEach((run, r) => {
+        if (!run?.tool?.driver?.name) {
+            skipped.push({ item: run, reason: 'run has no tool name' });
+            return;
+        }
+        const scope = runScope(run, r + 1, ctx, options, readAt);
+        (run.results ?? []).forEach((result, i) => {
+            const thread = result ? readResult(result, i, scope, skipped) : undefined;
+            if (thread) threads.push(thread);
+        });
+    });
+    return { threads, skipped };
+}
+
+/** The SARIF 2.1.0 import format: every result about the file becomes an agent's thread. */
+export function sarifFormat(options: SarifFormatOptions = {}): DiffReviewFormat<SarifLog> {
+    return { id: 'sarif', read: (data, ctx) => read(data, ctx, options) };
+}

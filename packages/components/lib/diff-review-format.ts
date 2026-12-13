@@ -272,6 +272,100 @@ export function fitEdits(text: string | undefined, anchor: DiffAnchor, edits: re
     return suggestion === undefined ? undefined : { anchor: widened, suggestion };
 }
 
+/** How a tool counts columns: UTF-16 code units (D1's own), Unicode code points, or UTF-8 bytes. */
+export type DiffColumnUnit = 'utf16' | 'codePoint' | 'utf8';
+
+const utf8Length = (codePoint: number): number => {
+    if (codePoint < 0x80) return 1;
+    if (codePoint < 0x800) return 2;
+    return codePoint < 0x10000 ? 3 : 4;
+};
+
+/**
+ * A 0-based column counted in `unit` as a UTF-16 offset into `line`.
+ * `undefined` when it is past the line's end or falls inside a character
+ * (the third byte of a euro sign).
+ */
+export function utf16Column(line: string, column: number, unit: DiffColumnUnit): number | undefined {
+    if (!Number.isInteger(column) || column < 0) return undefined;
+    if (unit === 'utf16') return column <= line.length ? column : undefined;
+    let counted = 0;
+    let offset = 0;
+    for (const char of line) {
+        if (counted >= column) break;
+        counted += unit === 'utf8' ? utf8Length(char.codePointAt(0) ?? 0) : 1;
+        offset += char.length;
+    }
+    return counted === column ? offset : undefined;
+}
+
+/**
+ * Whether a path a tool reported names the review's file: the same path, or
+ * one ending in `/` + it (an absolute path, a `file://` URI, `./` in front,
+ * Windows separators, percent-escapes).
+ */
+export function sameFile(reported: string | undefined, path: string): boolean {
+    if (!reported) return false;
+    let decoded = reported;
+    try {
+        decoded = decodeURIComponent(reported);
+    } catch {
+        // A stray `%` is a literal character in a plain path, not an escape.
+    }
+    // Any prefix (a root, `./`, `file:///…`) ends in `/`, so a suffix match covers them all.
+    const want = path.replaceAll('\\', '/').replace(/^(?:\.\/|\/)+/, '');
+    const got = decoded.replaceAll('\\', '/');
+    return got === want || got.endsWith('/' + want);
+}
+
+/** One alternative fix a tool proposes for a finding: its edits to this file, and the tool's own fix object. */
+export interface DiffFindingFix {
+    readonly item: unknown;
+    readonly edits: readonly DiffTextEdit[];
+}
+
+/** A linter or agent finding, already placed: what {@link findingThread} turns into a thread. */
+export interface DiffFinding {
+    readonly id: string;
+    readonly anchor: DiffAnchor;
+    readonly severity?: DiffSeverity;
+    readonly state: DiffThread['state'];
+    /** The tool, as an agent author (D5). */
+    readonly author: DiffAuthor;
+    readonly body: string;
+    readonly createdAt: string;
+    readonly fixes: readonly DiffFindingFix[];
+}
+
+/**
+ * A finding as a one-message thread. The first fix {@link fitEdits} can hold
+ * becomes the message's open suggestion (the anchor widening to whole lines
+ * when the fix reaches past it); every fix before it that cannot be held is
+ * listed in `skipped`, never lost silently.
+ */
+export function findingThread(finding: DiffFinding, text: string | undefined, skipped: DiffReviewSkip[]): DiffThread {
+    let fitted: DiffFittedEdits | undefined;
+    for (const fix of finding.fixes) {
+        fitted = fitEdits(text, finding.anchor, fix.edits);
+        if (fitted) break;
+        skipped.push({ item: fix.item, reason: `fix for ${finding.id} cannot be shown as a suggestion on its lines` });
+    }
+    const message: DiffMessage = {
+        id: finding.id,
+        author: finding.author,
+        body: finding.body,
+        createdAt: finding.createdAt,
+        ...(fitted ? { suggestion: { text: fitted.suggestion, state: 'open' as const } } : {}),
+    };
+    return {
+        id: finding.id,
+        anchor: fitted?.anchor ?? finding.anchor,
+        ...(finding.severity ? { severity: finding.severity } : {}),
+        state: finding.state,
+        messages: [message],
+    };
+}
+
 // ---------------------------------------------------------------------------
 // Suggestion fences
 // ---------------------------------------------------------------------------
