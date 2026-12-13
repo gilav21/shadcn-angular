@@ -301,7 +301,7 @@ const REVIEW_THREADS: readonly DiffThread[] = [
     },
     {
         id: 'clear',
-        anchor: { side: 'new', startLine: 18, endLine: 20, text: '    /** Empties the cart without placing an order. */\n    clear(cartId: string) {\n        return this.http.delete(`/api/carts/${cartId}`);' },
+        anchor: { side: 'new', startLine: 17, endLine: 19, text: '    /** Empties the cart without placing an order. */\n    clear(cartId: string) {\n        return this.http.delete(`/api/carts/${cartId}`);' },
         severity: 'warning',
         state: 'open',
         messages: [{ id: 'c1', author: LINTER, body: '`clear` has no test.', ...at('08:01') }],
@@ -545,7 +545,7 @@ export const ReviewThreadsReadOnly: Story = {
                 let-accept="accept"
                 let-decline="decline"
             >
-                <div class="grid gap-2 rounded-lg border bg-card p-3 text-sm">
+                <div class="grid gap-2 p-3 text-sm">
                     <div class="flex flex-wrap items-center gap-2">
                         <ui-badge variant="outline">{{ thread.severity ?? 'note' }}</ui-badge>
                         <span class="text-muted-foreground">{{ thread.state }}{{ thread.outdated ? ' · outdated' : '' }}</span>

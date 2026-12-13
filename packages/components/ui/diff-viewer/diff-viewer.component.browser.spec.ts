@@ -7,6 +7,7 @@ import { computeTextDiff, type TextDiff } from '../../lib/text-diff';
 import { DiffViewerComponent } from './diff-viewer.component';
 import { selectedCode } from './diff-viewer.copy';
 import type { DiffThreadCreateEvent, DiffThreadLayout, DiffViewerMode } from './diff-viewer.types';
+import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
 
 const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
 
@@ -1217,7 +1218,36 @@ function viewer(inputs: Record<string, unknown>): ComponentFixture<DiffViewerCom
 const TS_OLD = 'export function total(items: Item[]): number {\n    let sum = 0;\n    for (const item of items) sum += item.price;\n    return sum;\n}\n';
 const TS_NEW = 'export function total(items: Item[]): number {\n    let sum = 0;\n    for (const item of items) sum += item.price * item.quantity;\n    return sum;\n}\n';
 
+@Component({
+    imports: [DiffViewerComponent, DiffViewerHeaderComponent],
+    template: `
+        <ui-diff-viewer [oldText]="oldText" [newText]="newText" [autoUnifiedBelow]="0">
+            <ui-diff-viewer-header>
+                <ng-template let-wrap="wrap" let-toggleWrap="toggleWrap">
+                    <button type="button" data-testid="wrap" (click)="toggleWrap()">{{ wrap ? 'wrapped' : 'scrolling' }}</button>
+                </ng-template>
+            </ui-diff-viewer-header>
+        </ui-diff-viewer>
+    `,
+})
+class CustomHeaderWrapHost {
+    readonly oldText = TS_OLD;
+    readonly newText = TS_NEW;
+}
+
 describe('DiffViewerComponent wrapping and paint (browser)', () => {
+    it('a custom header wraps the lines through its context, as the default toggle does', () => {
+        const fixture = TestBed.createComponent(CustomHeaderWrapHost);
+        fixture.detectChanges();
+        const root = fixture.nativeElement as HTMLElement;
+        const button = root.querySelector<HTMLButtonElement>('[data-testid="wrap"]')!;
+        const lineWraps = () => getComputedStyle(root.querySelector('[data-slot="diff-viewer-line"]')!).whiteSpace === 'pre-wrap';
+        expect([button.textContent, lineWraps()]).toEqual(['scrolling', false]);
+        button.click();
+        fixture.detectChanges();
+        expect([button.textContent, lineWraps()]).toEqual(['wrapped', true]);
+    });
+
     it('the wrap toggle flips wrapping, says so with aria-pressed, emits wrapChange, and yields to a new [wrap]', () => {
         const fixture = viewer({ oldText: TS_OLD, newText: TS_NEW });
         const emitted: boolean[] = [];

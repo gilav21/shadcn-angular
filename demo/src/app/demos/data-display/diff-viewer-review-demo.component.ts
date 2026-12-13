@@ -220,7 +220,7 @@ const GITHUB_JSON: GitHubReview = {
         let-accept="accept"
         let-decline="decline"
       >
-        <div class="grid gap-2 rounded-lg border bg-card p-3 text-sm">
+        <div class="grid gap-2 p-3 text-sm">
           <div class="flex flex-wrap items-center gap-2">
             <ui-badge variant="outline">{{ severityLabel(thread) }}</ui-badge>
             <span class="text-muted-foreground">{{ thread.state === 'open' ? t().cardOpen : t().cardResolved }}{{ thread.outdated ? ' · ' + t().cardOutdated : '' }}</span>
@@ -427,7 +427,8 @@ export class ReviewPage {
   (suggestionAccept)="after.set($event.text)">
   <ng-template uiDiffThread let-thread let-canWrite="canWrite" let-suggestion="suggestion"
     let-acceptBlock="acceptBlock" let-reply="reply" let-resolve="resolve" let-accept="accept">
-    <div class="grid gap-2 rounded-lg border bg-card p-3 text-sm">
+    <!-- The viewer frames each thread (border, severity edge, resolved tint): draw inside it. -->
+    <div class="grid gap-2 p-3 text-sm">
       <ui-badge variant="outline">{{ thread.severity ?? 'note' }}</ui-badge>
       @for (message of thread.messages; track message.id) {
         <b>{{ message.author.name }}</b>
