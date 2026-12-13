@@ -112,9 +112,11 @@ function printSnippet(addon: AddonInfo, className: string): void {
  * An import-only addon is code the consumer calls or places, never an attribute
  * on the parent's tag, so the only thing to hand over is its import line.
  */
-function printImportOnly(addon: AddonInfo, components: string[]): void {
-    if (components.length > 0) {
-        console.log(chalk.yellow(`${addon.name} is not wired into components; ignoring: ${components.join(', ')}`));
+function printImportOnly(addon: AddonInfo, components: string[], options: ApplyOptions): void {
+    const flags = (['scan', 'all', 'class', 'id'] as const).filter(f => options[f]).map(f => `--${f}`);
+    const ignored = [...components, ...flags];
+    if (ignored.length > 0) {
+        console.log(chalk.yellow(`${addon.name} is not wired into components; ignoring: ${ignored.join(', ')}`));
     }
     console.log(`\n${addon.name} is imported where you use it — apply edits no template or imports[]. Add:`);
     console.log(chalk.cyan(`  ${addonImportLine(addon)}`));
@@ -246,7 +248,7 @@ export async function apply(addonName: string, components: string[], options: Ap
         return;
     }
 
-    if (addon.kind === 'import') printImportOnly(addon, components);
+    if (addon.kind === 'import') printImportOnly(addon, components, options);
     else await wireIntoApp(addon, components, options, cwd, config);
 
     // Incomplete installs and unattended conflict markers fail the command so a

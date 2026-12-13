@@ -42,7 +42,7 @@ describe('formatAddonMeta', () => {
     // An import-only addon has no attribute to show: its selector is the symbol.
     expect(formatAddonMeta(registry['diff-viewer/github'])).toContainEqual({
       label: 'Attach',
-      value: 'import GITHUB_REVIEW_FORMAT (apply wires nothing)',
+      value: 'import GITHUB_REVIEW_FORMAT (no template wiring)',
     });
   });
 

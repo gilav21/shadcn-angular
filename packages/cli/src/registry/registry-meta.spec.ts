@@ -216,14 +216,14 @@ describe('data-table context menu is a single addon', () => {
  * misleads the consumer's build, so the entry must say `kind: 'import'`.
  */
 describe('addon attach kind matches what the addon ships', () => {
-  const DECLARED_SELECTOR = /selector:\s*'([^']+)'/g;
+  const DECLARED_SELECTOR = /selector\s*:\s*(['"`])(.*?)\1/g;
 
   /** Every selector a `.ts` file of the addon declares, split at commas. */
   function declaredSelectors(files: readonly string[]): string[] {
     return files
       .filter(f => f.endsWith('.ts'))
       .flatMap(f => [...fs.readFileSync(path.join(REPO_ROOT, 'packages/components/ui', f), 'utf-8').matchAll(DECLARED_SELECTOR)])
-      .flatMap(m => m[1].split(',').map(s => s.trim()));
+      .flatMap(m => m[2].split(',').map(s => s.trim()));
   }
 
   it('marks every addon import-only unless it ships an attribute directive for its parent tag', () => {
