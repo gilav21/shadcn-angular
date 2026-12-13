@@ -194,7 +194,9 @@ describe('defineSchedulerAdapter', () => {
         { timeShape: 'iso' as const, allDay: true, at: '2026-10-24T22:00:00Z', hours: 25, start: '2026-10-25', end: '2026-10-26' },
         { timeShape: 'date' as const, allDay: false, at: '2026-03-30T05:00:00Z', hours: 1, start: new Date('2026-03-30T05:00:00Z'), end: new Date('2026-03-30T06:00:00Z') },
         { timeShape: 'epoch' as const, allDay: false, at: '2026-03-30T05:00:00Z', hours: 1, start: Date.parse('2026-03-30T05:00:00Z'), end: Date.parse('2026-03-30T06:00:00Z') },
-    ])('UC-1: the default create writes every mapped property, times as $timeShape (all-day: $allDay, $start)', ({ timeShape, allDay, hours, start, end, ...row }) => {
+        // Cairo's 24 April starts at 01:00 (midnight is skipped) and lasts 23 hours, to the next midnight.
+        { timeShape: 'epoch' as const, allDay: true, at: '2026-04-23T22:00:00Z', hours: 23, start: Date.parse('2026-04-23T22:00:00Z'), end: Date.parse('2026-04-24T21:00:00Z'), zone: 'Africa/Cairo' },
+    ])('UC-1: the default create writes every mapped property, times as $timeShape (all-day: $allDay, $start)', ({ timeShape, allDay, hours, start, end, zone = ROSTER_ZONE, ...row }) => {
         // A new item has no stored value to copy a shape from, so keys are written as strings.
         type Booking = { ref: string; from: TimeValue; to: TimeValue; whole?: boolean; tz?: string; kind?: string; rooms: string | string[]; desk?: string; rule?: string; note?: string };
         const bookings = defineSchedulerAdapter<Booking>({
@@ -203,14 +205,14 @@ describe('defineSchedulerAdapter', () => {
         });
         const at = Date.parse(row.at);
         const created = bookings.create({
-            id: 'b1', start: at, allDay, type: 'meeting', timeZone: ROSTER_ZONE, rrule: 'FREQ=DAILY',
+            id: 'b1', start: at, allDay, type: 'meeting', timeZone: zone, rrule: 'FREQ=DAILY',
             dimensions: { room: ['3', '4'], desk: ['d7'] }, values: { note: 'quarterly' },
-        }, ROSTER_ZONE);
+        }, zone);
         expect(created).toEqual({
             ref: 'b1', from: start, to: end, whole: allDay || undefined,
-            tz: ROSTER_ZONE, kind: 'meeting', rooms: ['3', '4'], desk: 'd7', rule: 'FREQ=DAILY', note: 'quarterly',
+            tz: zone, kind: 'meeting', rooms: ['3', '4'], desk: 'd7', rule: 'FREQ=DAILY', note: 'quarterly',
         });
-        expect(bookings.end(created, ROSTER_ZONE) - bookings.start(created, ROSTER_ZONE)).toBe(hours * HOUR);
+        expect(bookings.end(created, zone) - bookings.start(created, zone)).toBe(hours * HOUR);
         // A generated id is a v4 UUID, also where `crypto.randomUUID` is missing (a plain-http page).
         const realCrypto = globalThis.crypto;
         vi.stubGlobal('crypto', { getRandomValues: <A extends Uint8Array>(bytes: A): A => realCrypto.getRandomValues(bytes) });

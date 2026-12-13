@@ -100,6 +100,9 @@ describe('T-19: layoutDayColumn', () => {
             ['early', at('2026-03-29 01:00'), at('2026-03-29 03:30'), false, false],
         ]);
         expect(sunday.map(p => p.columns)).toEqual([2, 2]);
+        // Where a day starts at 01:00 (Cairo, 24 April), it still ends at the next day's 00:00.
+        const late = toOccurrences([{ id: 'late', title: 'late', start: '2026-04-24T23:00:00+03:00', end: '2026-04-25T00:30:00+03:00', timeZone: 'Africa/Cairo' }], SCHEDULER_EVENT_ADAPTER, { start: Date.parse('2026-04-20T00:00:00Z'), end: Date.parse('2026-04-28T00:00:00Z') }, 'Africa/Cairo').occurrences;
+        expect(layoutDayColumn(late, Date.parse('2026-04-24T12:00:00+03:00'), 'Africa/Cairo').map(p => [new Date(p.end).toISOString(), p.endsAfter])).toEqual([['2026-04-24T21:00:00.000Z', true]]);
     });
 });
 

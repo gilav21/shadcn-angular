@@ -2899,3 +2899,20 @@ not.
 - Left as nits: a bound `value` of `'#000000'` reads as an empty field until
   the first edit, because the colour effect writes the starting black into
   `value` too.
+
+### Review round 44 (2026-12-13)
+
+- **Every day walker steps from day start to day start.** Round 43 fixed the
+  recurrence expansion for a zone that skips midnight; the same wall-clock step
+  (`addDays`, which keeps the first day's 01:00) was in the period walk
+  (`nextPeriod`, so a per-day or per-month cap counted the next day's first
+  hour), `daysOf`, the day column's end, the default end of an all-day draft,
+  making an item all-day, an all-day item's dragged end, and `copyRange` for
+  all-day items. They now use `startOfDayAfter`. Checked and left: a date-only
+  series writes DATEs, so its ends were already right; the free-slot grid steps
+  from wall-clock midnight; `dayRuns` and `wholeHours` compare or union in ways
+  the 01:00 cannot change.
+- **A level with no edge is a cap.** Its edge is 0 and every value is past it,
+  so it goes further upwards; only a level with upper edges alone is a minimum.
+- **Colour picker.** A black bound at creation is held; a hue or alpha move that
+  changes the colour holds it, one over black holds nothing.

@@ -1202,12 +1202,12 @@
       "lines": 470
     },
     "color-picker/color-picker.component.spec.ts": {
-      "bytes": 57844,
-      "lines": 1261
+      "bytes": 58869,
+      "lines": 1275
     },
     "color-picker/color-picker.component.ts": {
-      "bytes": 37384,
-      "lines": 834
+      "bytes": 38062,
+      "lines": 846
     },
     "color-picker/color-picker.locales.ts": {
       "bytes": 30521,
@@ -7844,20 +7844,20 @@
       "lines": 88
     },
     "scheduler/adapter.spec.ts": {
-      "bytes": 29045,
-      "lines": 352
+      "bytes": 29338,
+      "lines": 354
     },
     "scheduler/adapter.ts": {
-      "bytes": 35970,
+      "bytes": 35986,
       "lines": 748
     },
     "scheduler/changes.spec.ts": {
-      "bytes": 58353,
-      "lines": 566
+      "bytes": 60439,
+      "lines": 580
     },
     "scheduler/changes.ts": {
-      "bytes": 45307,
-      "lines": 806
+      "bytes": 45476,
+      "lines": 807
     },
     "scheduler/civil.ts": {
       "bytes": 750,
@@ -7868,8 +7868,8 @@
       "lines": 21
     },
     "scheduler/free-slots.spec.ts": {
-      "bytes": 7852,
-      "lines": 96
+      "bytes": 8333,
+      "lines": 99
     },
     "scheduler/free-slots.ts": {
       "bytes": 10393,
@@ -7896,11 +7896,11 @@
       "lines": 170
     },
     "scheduler/layout.spec.ts": {
-      "bytes": 13479,
-      "lines": 187
+      "bytes": 14079,
+      "lines": 190
     },
     "scheduler/layout.ts": {
-      "bytes": 10460,
+      "bytes": 10476,
       "lines": 221
     },
     "scheduler/markings.spec.ts": {
@@ -7928,7 +7928,7 @@
       "lines": 443
     },
     "scheduler/recurrence.ts": {
-      "bytes": 24552,
+      "bytes": 24550,
       "lines": 501
     },
     "scheduler/recurrence.workload.spec.ts": {
@@ -7952,8 +7952,8 @@
       "lines": 165
     },
     "scheduler/rule-actions.spec.ts": {
-      "bytes": 56156,
-      "lines": 585
+      "bytes": 56637,
+      "lines": 588
     },
     "scheduler/rule-actions.ts": {
       "bytes": 51555,
@@ -7976,12 +7976,12 @@
       "lines": 449
     },
     "scheduler/rule-kit.ts": {
-      "bytes": 8209,
-      "lines": 168
+      "bytes": 8377,
+      "lines": 175
     },
     "scheduler/rule-measures.ts": {
-      "bytes": 15273,
-      "lines": 336
+      "bytes": 15444,
+      "lines": 337
     },
     "scheduler/rule-pairs.spec.ts": {
       "bytes": 16469,
@@ -8000,8 +8000,8 @@
       "lines": 125
     },
     "scheduler/rules-builtin.spec.ts": {
-      "bytes": 62569,
-      "lines": 689
+      "bytes": 64263,
+      "lines": 702
     },
     "scheduler/rules-builtin.ts": {
       "bytes": 80758,
@@ -8044,12 +8044,12 @@
       "lines": 155
     },
     "scheduler/zoned.spec.ts": {
-      "bytes": 10202,
-      "lines": 163
+      "bytes": 10729,
+      "lines": 168
     },
     "scheduler/zoned.ts": {
-      "bytes": 13320,
-      "lines": 306
+      "bytes": 13946,
+      "lines": 319
     },
     "shortcut-binding.service.spec.ts": {
       "bytes": 22725,

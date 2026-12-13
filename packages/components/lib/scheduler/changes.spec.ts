@@ -362,6 +362,15 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         // Made all-day in another zone in the same write: the days are that zone's.
         const [inNewYork] = updateChange([talk], SCHEDULER_EVENT_ADAPTER, { occurrence: occurrences([talk])[0], changes: { allDay: true, timeZone: 'America/New_York' } }, TIMETABLE_ZONE).after;
         expect([span(inNewYork), inNewYork.timeZone]).toEqual(['2026-10-25T00:00:00-04:00..2026-10-26T00:00:00-04:00', 'America/New_York']);
+        // Where a day starts at 01:00 (Cairo skips 24 April's midnight), its whole day still ends at the next 00:00: made
+        // all-day, or an all-day item dragged onto it.
+        const cairoWeek = { start: Date.parse('2026-04-20T00:00:00Z'), end: Date.parse('2026-04-28T00:00:00Z') };
+        const inCairo = (item: SchedulerEvent): Occurrence<SchedulerEvent> => toOccurrences([item], SCHEDULER_EVENT_ADAPTER, cairoWeek, 'Africa/Cairo').occurrences[0];
+        const cairoTalk: SchedulerEvent = { id: 'cairo-talk', title: 'Talk', start: '2026-04-24T09:00:00+03:00', end: '2026-04-24T10:00:00+03:00', timeZone: 'Africa/Cairo' };
+        const cairoFair: SchedulerEvent = { id: 'cairo-fair', title: 'Fair', start: '2026-04-23T00:00:00+02:00', end: '2026-04-24T01:00:00+03:00', allDay: true, timeZone: 'Africa/Cairo' };
+        const [cairoDay] = updateChange([cairoTalk], SCHEDULER_EVENT_ADAPTER, { occurrence: inCairo(cairoTalk), changes: { allDay: true } }, 'Africa/Cairo').after;
+        const [cairoMoved] = updateChange([cairoFair], SCHEDULER_EVENT_ADAPTER, { occurrence: inCairo(cairoFair), changes: { start: Date.parse('2026-04-24T01:00:00+03:00') } }, 'Africa/Cairo').after;
+        expect([span(cairoDay), span(cairoMoved)]).toEqual(['2026-04-24T01:00:00+03:00..2026-04-25T00:00:00+03:00', '2026-04-24T01:00:00+03:00..2026-04-25T00:00:00+03:00']);
 
         // A timed override of an all-day series, dragged two hours later for all: the series stays at midnight.
         const watch = allDay('watch', '2026-10-24T00:00:00+02:00', '2026-10-25T00:00:00+02:00', 'FREQ=DAILY;COUNT=3');
@@ -524,6 +533,11 @@ describe('T-27: batches and copyRange', () => {
             const leaveChange = copyRange(leave, SCHEDULER_EVENT_ADAPTER, week2, week3, { zone: ROSTER_ZONE });
             expect(leaveChange.changes.map(part => part.kind)).toEqual(['create']);
             expect(copied(leaveChange).map(day => `${day.start}–${day.end}`)).toEqual(['2026-04-05–2026-04-06', '2026-04-03–2026-04-07']);
+            // A day that starts at 01:00 (Cairo, 24 April) copied a week on lands on that day's 00:00, not its 01:00.
+            const cairoLeave: SchedulerEvent = { id: 'cairo-off', title: 'Day off', start: '2026-04-24T01:00:00+03:00', end: '2026-04-25T00:00:00+03:00', allDay: true, timeZone: 'Africa/Cairo' };
+            const cairoWeek = { start: Date.parse('2026-04-20T00:00:00+02:00'), end: Date.parse('2026-04-27T00:00:00+03:00') };
+            expect(copied(copyRange([cairoLeave], SCHEDULER_EVENT_ADAPTER, cairoWeek, Date.parse('2026-04-27T00:00:00+03:00'), { zone: 'Africa/Cairo' })).map(day => `${day.start}–${day.end}`))
+                .toEqual(['2026-05-01T00:00:00+03:00–2026-05-02T00:00:00+03:00']);
         });
 
         it('filters and remaps keys; a dimension the adapter does not map throws', () => {

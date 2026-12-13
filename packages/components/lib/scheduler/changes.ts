@@ -18,7 +18,7 @@ import { formatRRule, parseRRule } from './rrule';
 import type { RRule, RRuleUntil, RecurrenceSource, Weekday } from './types';
 import { resolveItemType } from './item-types';
 import type { SchedulerItemType } from './item-types';
-import { addDays, fromZoned, startOfDay, zonedParts } from './zoned';
+import { addDays, fromZoned, startOfDay, startOfDayAfter, zonedParts } from './zoned';
 
 /** Which occurrences of a recurring item an edit applies to. */
 export type SchedulerScope = 'this' | 'following' | 'all';
@@ -482,14 +482,14 @@ function writtenZone<T>(adapter: SchedulerAdapter<T>, { occurrence, changes }: O
 function wholeDays(start: number, end: number | undefined, zone: string): { start: number; end: number } {
     const first = startOfDay(start, zone);
     const last = end === undefined ? first : Math.max(first, startOfDay(end - 1, zone));
-    return { start: first, end: addDays(last, 1, zone) };
+    return { start: first, end: startOfDayAfter(last, 1, zone) };
 }
 
 /** The end of `occurrence` moved to `start`, as an all-day (`allDay`) or timed item. */
 function movedEnd<T>(occurrence: Occurrence<T>, start: number, allDay: boolean, dayZone: string): number {
     if (!allDay) return occurrence.end + (start - occurrence.start);
     // An all-day occurrence keeps its whole days: across a DST change a day is 23 or 25 hours.
-    return addDays(occurrence.end, daysBetween(occurrence.start, start, dayZone), dayZone);
+    return startOfDayAfter(occurrence.end, daysBetween(occurrence.start, start, dayZone), dayZone);
 }
 
 // ── Update ──
@@ -789,7 +789,8 @@ export function copyRange<T>(items: readonly T[], adapter: SchedulerAdapter<T>, 
     const unmapped = Object.keys(dimensionRemap).filter(dimension => !adapter.dimensions.includes(dimension));
     if (unmapped.length > 0) throw new RangeError(`copyRange: the adapter maps no dimension ${unmapped.join(', ')} to remap`);
     const days = daysBetween(from.start, to, zone);
-    const move = (item: T, at: number): number => addDays(at, days, adapter.timeZone(item) ?? zone);
+    // An all-day item moves from day start to day start; a timed one keeps its time of day.
+    const move = (item: T, at: number): number => (adapter.allDay(item) ? startOfDayAfter : addDays)(at, days, adapter.timeZone(item) ?? zone);
     const copies = items
         .filter(item => {
             const start = adapter.start(item, zone);

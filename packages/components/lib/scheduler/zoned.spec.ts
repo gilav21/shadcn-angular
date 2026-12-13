@@ -9,6 +9,7 @@ import {
     fromZoned,
     isoWeek,
     startOfDay,
+    startOfDayAfter,
     startOfWeek,
     toEpoch,
     zonedParts,
@@ -121,6 +122,10 @@ describe('zoned calendar arithmetic', () => {
         expect(addDays('2026-10-31T13:00:00Z', 1, NY)).toBe(utc('2026-11-01T14:00:00Z'));
         expect(addDays('2026-11-01T14:00:00Z', -1, NY)).toBe(utc('2026-10-31T13:00:00Z'));
         expect(addDays('2026-03-26T07:00:00Z', 2, 'Asia/Jerusalem')).toBe(utc('2026-03-28T06:00:00Z'));
+        // Cairo skips 00:00 on 24 April 2026, so that day starts at 01:00: the day after it starts at 00:00 again, which
+        // addDays, keeping the 01:00, misses. The day before steps onto the 01:00.
+        expect([startOfDayAfter('2026-04-23T22:00:00Z', 1, 'Africa/Cairo'), addDays('2026-04-23T22:00:00Z', 1, 'Africa/Cairo'), startOfDayAfter('2026-04-22T22:00:00Z', 1, 'Africa/Cairo')])
+            .toEqual([utc('2026-04-24T21:00:00Z'), utc('2026-04-24T22:00:00Z'), utc('2026-04-23T22:00:00Z')]);
 
         // 31 Jan + 1 month clamps to the last day of February, leap year or not.
         expect(addMonths('2026-01-31T14:00:00Z', 1, NY)).toBe(utc('2026-02-28T14:00:00Z'));

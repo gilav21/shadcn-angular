@@ -177,7 +177,10 @@ describe('rule actions (T-32)', () => {
         const shortVisit = duration<Appt>({ levels: [{ atLeast: 15, atMost: 60, severity: 'error', actions: ['block'] }] });
         const brief = visit('w1', 'dr-w', 9, 0);
         const lengthen = (minutes: number): Promise<boolean> => applyWithRules([brief], { kind: 'update', before: [brief], after: [visit('w1', 'dr-w', 9, 0, minutes)] }, { ...options, rules: [shortVisit] }).then(result => result.allowed);
-        expect(await Promise.all([restTo(60), restTo(20), moveTo(70), moveTo(100), lengthen(50), lengthen(20)])).toEqual([true, false, true, false, true, false]);
+        // A level with no edge holds every length past 0: lengthening is further, shortening is not.
+        const anyVisit = duration<Appt>({ levels: [{ severity: 'error', actions: ['block'] }] });
+        const resizeAny = (minutes: number): Promise<boolean> => applyWithRules([brief], { kind: 'update', before: [brief], after: [visit('w1', 'dr-w', 9, 0, minutes)] }, { ...options, rules: [anyVisit] }).then(result => result.allowed);
+        expect(await Promise.all([restTo(60), restTo(20), moveTo(70), moveTo(100), lengthen(50), lengthen(20), resizeAny(60), resizeAny(20)])).toEqual([true, false, true, false, true, false, false, true]);
         // Without a measure, the same visits are worse only at a graver severity: renaming a patient asks nothing, marking one urgent blocks.
         const busyDay: SchedulerRule<Appt> = {
             id: 'busy-day', check: ctx => {

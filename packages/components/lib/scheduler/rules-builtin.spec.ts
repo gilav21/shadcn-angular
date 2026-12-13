@@ -213,6 +213,19 @@ describe('edge classes of the interval rules (T-13)', () => {
         const range = { start: Date.parse('2026-03-27T23:00:00Z'), end: Date.parse('2026-03-29T22:00:00Z') };
         const violations = roster([maxMinutesPerPeriod({ dimension: 'worker', period: 'day', max: 4 * 60 })], [night], range);
         expect(violations.map(v => [v.value, span(v.range)])).toEqual([[5 * 60, ['2026-03-28T23:00:00.000Z', '2026-03-29T22:00:00.000Z']]]);
+        // Where a day starts at 01:00 (Cairo, 24 April), the next day and month still start at midnight (Asuncion skipped
+        // 1 October 2023's): a shift from 00:00 on the 25th, or 1 November, is that day's and month's, and a stay into
+        // 00:30 on the 26th touches three days.
+        const atNight = (zone: string, period: 'day' | 'month', shifts: Shift[]): (string | number)[][] => evaluate(shifts, [
+            maxMinutesPerPeriod({ dimension: 'worker', period, max: 60 }),
+            defineRule<Shift>({ id: 'days', groupBy: 'worker', measure: { days: 'withItems' }, window: { period: 'week' }, levels: [{ above: 2, severity: 'warning' }] }),
+        ], { adapter: shiftAdapter, zone, range: { start: Date.parse('2023-09-01T00:00:00Z'), end: Date.parse('2026-05-04T00:00:00Z') }, weekStartsOn: 1 }).map(v => [v.ruleId, v.value ?? 0, ...span(v.range)]);
+        expect(atNight('Africa/Cairo', 'day', [nurse('fri', 'w01', '2026-04-24T22:00:00+03:00', '2026-04-24T23:30:00+03:00'), nurse('sat', 'w01', '2026-04-25T00:00:00+03:00', '2026-04-25T01:00:00+03:00')]))
+            .toEqual([['maxMinutesPerPeriod:worker:day', 90, '2026-04-23T22:00:00.000Z', '2026-04-24T21:00:00.000Z']]);
+        expect(atNight('Africa/Cairo', 'day', [nurse('stay', 'w02', '2026-04-24T10:00:00+03:00', '2026-04-26T00:30:00+03:00')]).filter(([id]) => id === 'days'))
+            .toEqual([['days', 3, '2026-04-19T22:00:00.000Z', '2026-04-26T21:00:00.000Z']]);
+        expect(atNight('America/Asuncion', 'month', [nurse('oct', 'w03', '2023-10-31T23:00:00-03:00', '2023-10-31T23:50:00-03:00'), nurse('nov', 'w03', '2023-11-01T00:00:00-03:00', '2023-11-01T00:30:00-03:00')]))
+            .toEqual([]);
     });
 
     it('withinWindows: an item ending at the window\'s end is inside; 1 ms past it is not', () => {

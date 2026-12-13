@@ -94,8 +94,15 @@ export interface Reached<T> {
     instanceId?: string;
 }
 
-/** A level with a lower edge is a cap reached from below; one with only upper edges is a minimum reached from above. */
-const directionOf = (level: ResolvedLevel): LevelDirection => (level.atLeast ?? level.above) === undefined ? 'down' : 'up';
+/**
+ * A level with only upper edges is a minimum reached from above; any other is a cap reached from below, a level with no
+ * edge too: its edge is 0 and every value is past it.
+ */
+function directionOf(level: ResolvedLevel): LevelDirection {
+    const lower = level.atLeast ?? level.above;
+    const upper = level.atMost ?? level.below;
+    return lower === undefined && upper !== undefined ? 'down' : 'up';
+}
 
 /** What a levelled violation falls back to when its level gives no message (its actions fall back to the rule's). */
 export interface RuleDefaults {

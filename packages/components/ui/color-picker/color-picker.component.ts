@@ -398,6 +398,9 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
             const written = this.value();
             if (!written) return;
             untracked(() => {
+                // A colour bound at creation is held even when it is the starting black: later runs that see the shown
+                // colour are the colour effect writing it back, and hold nothing.
+                if (!this.hasEmittedInitialColor) this.holdsColor = true;
                 if (written === this.currentColor()) return;
                 const parsed = parseColor(written);
                 if (!parsed) return;
@@ -524,8 +527,10 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     /** Handler for the hue slider's `input` event. Hue is held separately from the colour so it survives greys, where HSV hue is undefined and would otherwise reset to 0. */
     onHueChange(event: Event): void {
         const v = +(event.target as HTMLInputElement).value;
+        const before = this.currentColor();
         this.hue.set(v);
         this.rgba.set({ ...hsvToRgb({ h: v, s: this.saturation(), v: this.hsvValue() }), a: this.alphaValue() });
+        this.moved(before);
     }
 
     /** Handler for the alpha slider's `input` event; the 0..100 slider value is rescaled to the 0..1 channel via {@link setAlpha}. */
@@ -537,8 +542,10 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     /** Set the alpha channel (0..1) and sync the canonical color. */
     setAlpha(a: number): void {
         const clamped = Math.max(0, Math.min(1, a));
+        const before = this.currentColor();
         this.alphaValue.set(clamped);
         this.rgba.update(prev => ({ ...prev, a: clamped }));
+        this.moved(before);
     }
 
     /** Applies a colour written as text. Anything `parseColor` rejects is ignored silently, leaving the previous colour. Accepts any CSS colour, not just hex. */
@@ -778,6 +785,11 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
      * can see, yet the user chose that colour, so it is emitted here: otherwise a required colour field stays empty
      * under a black swatch. The hue and alpha sliders do not come here: moving one over black chooses nothing.
      */
+    /** After a hue or alpha move: one that changed the colour has chosen it (the colour effect emits it); one over black chose nothing. */
+    private moved(before: string): void {
+        if (this.currentColor() !== before) this.holdsColor = true;
+    }
+
     private edited(before: string): void {
         const color = this.currentColor();
         const chosenAsShown = !this.holdsColor && color === before;

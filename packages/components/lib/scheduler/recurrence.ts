@@ -11,7 +11,7 @@ import type {
     TimeWindow,
     ZonedParts,
 } from './types';
-import { addDays, assertTimeZone, daysInMonth, fromZoned, startOfDay, weekdayOf, zonedParts } from './zoned';
+import { assertTimeZone, daysInMonth, fromZoned, startOfDay, startOfDayAfter, weekdayOf, zonedParts } from './zoned';
 
 const SECOND = 1000;
 const DAY = 86_400_000;
@@ -307,7 +307,7 @@ function occurrenceEnd(source: RecurrenceSource): (start: number) => number {
     if (!spansWholeDays(source, zone)) return start => start + duration;
     // Rounded: a first day of 23 or 25 hours is still one day. The end is that later day's start, wherever it falls.
     const days = Math.round(duration / DAY);
-    return start => startOfDay(addDays(start, days, zone), zone);
+    return start => startOfDayAfter(start, days, zone);
 }
 
 /** Whether `at` is where its local day starts: midnight, or the first instant after a skipped one. */

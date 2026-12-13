@@ -7,7 +7,7 @@
 import { utcOf } from './civil';
 import { schedulerDevMode } from './dev';
 import type { SchedulerEvent } from './types';
-import { addDays, fromZoned, zoneOffset, zonedParts } from './zoned';
+import { fromZoned, startOfDayAfter, zoneOffset, zonedParts } from './zoned';
 
 /** A time as the developer stores it: an ISO 8601 string, a `Date`, or epoch milliseconds. */
 export type TimeValue = string | number | Date;
@@ -650,7 +650,7 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
     draft(newItem: SchedulerNewItem<T>, zone = 'UTC'): SchedulerDraft<T> {
         const allDay = newItem.allDay ?? false;
         // An all-day item lasts to the next midnight in the zone, 23 or 25 hours away on a DST day.
-        const defaultEnd = allDay ? addDays(newItem.start, 1, zone) : newItem.start + DEFAULT_LENGTH;
+        const defaultEnd = allDay ? startOfDayAfter(newItem.start, 1, zone) : newItem.start + DEFAULT_LENGTH;
         const endMs = Math.max(newItem.start, newItem.end ?? defaultEnd);
         const shape = this.config.timeShape ?? 'iso';
         return {

@@ -89,6 +89,9 @@ describe('findFreeSlots (T-26)', () => {
         // A step of 50 minutes on the day the clocks go back: 02:30 comes twice and the day still ends with 23:20.
         const fifty = shown(findFreeSlots({ occurrences: [], dimension: 'attendee', keys: ['ana'], duration: 50, step: 50, range: { start: Date.parse('2026-10-25T00:00:00+02:00'), end: Date.parse('2026-10-26T00:15:00+01:00') }, zone: BERLIN, mode: 'all' }), BERLIN);
         expect([fifty.length, fifty.filter(slot => slot.startsWith('02:30')).length, fifty.at(-1)]).toEqual([30, 2, '23:20 ana']);
+        // The day after one that starts at 01:00 (Cairo, 24 April) steps again from its own 00:00.
+        const cairo = findFreeSlots({ occurrences: [], dimension: 'attendee', keys: ['ana'], duration: 50, step: 50, range: { start: Date.parse('2026-04-24T22:00:00+03:00'), end: Date.parse('2026-04-25T03:00:00+03:00') }, zone: 'Africa/Cairo', mode: 'all' });
+        expect(shown(cairo, 'Africa/Cairo')).toEqual(['22:30 ana', '23:20 ana', '00:00 ana', '00:50 ana', '01:40 ana']);
         // Lord Howe Island puts its clocks back half an hour at 02:00 on 5 April 2026 (01:30–02:00 comes twice): hourly slots stay on the hour after it.
         const lordHowe = findFreeSlots({ occurrences: [], dimension: 'attendee', keys: ['ana'], duration: 60, step: 60, range: { start: Date.parse('2026-04-05T00:00:00+11:00'), end: Date.parse('2026-04-05T05:00:00+10:30') }, zone: 'Australia/Lord_Howe', mode: 'all' });
         expect(shown(lordHowe, 'Australia/Lord_Howe')).toEqual(['00:00 ana', '01:00 ana', '02:00 ana', '03:00 ana', '04:00 ana']);

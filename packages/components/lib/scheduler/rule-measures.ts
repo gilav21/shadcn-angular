@@ -6,7 +6,7 @@
 import type { Interval } from './markings';
 import type { Occurrence } from './occurrences';
 import type { Weekday } from './types';
-import { addDays, addMonths, fromZoned, startOfDay, startOfWeek, zonedParts } from './zoned';
+import { addMonths, fromZoned, startOfDay, startOfDayAfter, startOfWeek, zonedParts } from './zoned';
 
 /** One minute in milliseconds. */
 export const MINUTE = 60_000;
@@ -70,8 +70,9 @@ export function periodStart(instant: number, period: RulePeriod, clock: PeriodCl
 
 /** The start of the period after the one starting at `start`: 23, 24 or 25 hours on for a day across DST. */
 export function nextPeriod(start: number, period: RulePeriod, zone: string): number {
-    if (period === 'month' || period === 'year') return addMonths(start, period === 'year' ? 12 : 1, zone);
-    return addDays(start, period === 'week' ? 7 : 1, zone);
+    // A period starts where a day starts, which is 01:00 where midnight is skipped: the next one starts at its own day's start.
+    if (period === 'month' || period === 'year') return startOfDay(addMonths(start, period === 'year' ? 12 : 1, zone), zone);
+    return startOfDayAfter(start, period === 'week' ? 7 : 1, zone);
 }
 
 /**
@@ -232,7 +233,7 @@ export function daysOf<T>(parts: readonly Occurrence<T>[], zone: string): Window
     const days = new Set<number>();
     for (const part of parts) {
         const last = Math.max(part.start, part.end - 1);
-        for (let day = startOfDay(part.start, zone); day <= last; day = addDays(day, 1, zone)) days.add(day);
+        for (let day = startOfDay(part.start, zone); day <= last; day = startOfDayAfter(day, 1, zone)) days.add(day);
     }
     return { value: days.size, counted: parts };
 }

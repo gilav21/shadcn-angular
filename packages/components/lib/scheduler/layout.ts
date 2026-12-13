@@ -12,7 +12,7 @@ import { utcOf } from './civil';
 import { intersects } from './markings';
 import type { Interval } from './markings';
 import type { Occurrence } from './occurrences';
-import { addDays, startOfDay, zonedParts } from './zoned';
+import { startOfDay, startOfDayAfter, zonedParts } from './zoned';
 
 const DAY = 86_400_000;
 
@@ -110,7 +110,7 @@ const byStartThenLength = <T>(a: Slot<T>, b: Slot<T>): number =>
  */
 export function layoutDayColumn<T>(occurrences: readonly Occurrence<T>[], day: number, zone: string, options: LayoutOptions = {}): DayColumnPlacement<T>[] {
     const dayStart = startOfDay(day, zone);
-    const range = { start: dayStart, end: addDays(dayStart, 1, zone) };
+    const range = { start: dayStart, end: startOfDayAfter(dayStart, 1, zone) };
     const minLength = options.minLength ?? 0;
     const slots = occurrences
         .filter(occurrence => !occurrence.allDay && intersects(occurrence, range))
