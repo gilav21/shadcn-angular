@@ -722,3 +722,28 @@ needed its own assertion, because the mutant `at(-2)` landed on the second-to-la
 Tests: 2 added (virtual landing, focus on a hidden thread). The rest add an input class to
 existing tests. Mutation: 8 mutants, all killed. The resume mutants first survived, because
 `pick` left focus in the hidden thread; it now focuses the select, as a reader would.
+
+### 2026-12-13 — review after task 8, round 2 (implementation agent)
+
+`/code-review high` on 86e71a40 found 6 issues. All 6 were checked against the code. Four were
+fixed, and two are left:
+
+1. Resuming from a hidden thread compared anchor rows, but unified lists a change's old lines
+   before its new ones, and threads on one row tie. Fixed: each thread has a place, a key that
+   sorts in render order (block start, old before new in unified, row, input order). Next and
+   Previous resume from the current thread's stored place.
+2. A reader who clicked page text, after which the thread they had left was hidden, got focus
+   pulled back into the viewer. Fixed: focus lost to nowhere keeps the record only when its
+   control was removed.
+3. A thread the app removed made navigation restart at the first thread. Fixed: navigation
+   resumes from the place stored when it landed.
+4. Focus recovery used an index recorded when focus came, which threads added above had made
+   stale. Fixed: it lands after the lost thread's place.
+5. ⚠️ Left: thread navigation and change navigation keep separate positions. UC-13 does not
+   say whether they share one. This is a question for the owner.
+6. Fixed: a plain field was read through `untracked`.
+
+Tests: the existing navigation and focus tests add these classes: unified sides, split input
+order, a removed current thread, threads added above, and a click-away. Mutation: 7 mutants, all
+killed once the split tie had its case. The unified same-side tie uses the same input-order
+term, and has no case of its own.

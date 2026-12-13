@@ -876,6 +876,27 @@ describe('DiffViewerComponent thread navigation and filter', () => {
         expect(await visit('diff-viewer-next-thread')).toBe('Thread 3 of 4, Info, Resolved, by Gemini review');
         pick(fixture, 'open');
         expect(await visit('diff-viewer-next-thread')).toBe('Thread 3 of 3, Warning, Outdated, by Dana Levi');
+        // Unified lists a change's old lines before its new ones: from the hidden old-side thread,
+        // the new-side thread on the same row comes next.
+        pick(fixture, 'all');
+        for (let press = 0; press < 3; press++) await visit('diff-viewer-previous-thread');
+        expect(status(root)).toBe('Thread 1 of 4, by Gil Avraham');
+        pick(fixture, 'agents');
+        expect(await visit('diff-viewer-next-thread')).toBe('Thread 1 of 2, Error, by Review bot');
+        // The app removes the current thread: navigation goes on from where it was.
+        pick(fixture, 'all');
+        fixture.componentInstance.threads.set(REVIEW.filter((thread) => thread.id !== 'discount'));
+        fixture.detectChanges();
+        expect(await visit('diff-viewer-next-thread')).toBe('Thread 2 of 3, Info, Resolved, by Gemini review');
+        fixture.componentInstance.threads.set(REVIEW);
+        fixture.detectChanges();
+        // Split shows both on one row, in input order: from the hidden first, the second comes next.
+        fixture.componentInstance.mode.set('split');
+        fixture.detectChanges();
+        for (let press = 0; press < 3; press++) await visit('diff-viewer-previous-thread');
+        expect(status(root)).toBe('Thread 1 of 4, Error, by Review bot');
+        pick(fixture, 'people');
+        expect(await visit('diff-viewer-next-thread')).toBe('Thread 1 of 2, by Gil Avraham');
 
         // A new diff forgets the position, as it does for changes.
         fixture.componentInstance.next.set(`${CART_NEW}\n`);
@@ -915,6 +936,26 @@ describe('DiffViewerComponent thread navigation and filter', () => {
         expect(threadEl(root, 'people')).toBeNull();
         expect(document.activeElement).toBe(threadEl(root, 'discount')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
         expect(status(root)).toBe('Thread 1 of 2, Error, by Review bot');
+
+        // Threads arriving above since then do not shift where focus lands: after the one that went.
+        const above = (id: string): DiffThread => ({ ...PEOPLE, id, anchor: { side: 'new', startLine: 2, endLine: 2, text: '' } });
+        const resolved = (ids: string[]): DiffThread[] =>
+            [above('a1'), above('a2'), ...REVIEW].map((thread) => (ids.includes(thread.id) ? { ...thread, state: 'resolved' as const } : thread));
+        fixture.componentInstance.threads.set(resolved(['people']));
+        fixture.detectChanges();
+        fixture.componentInstance.threads.set(resolved(['people', 'discount']));
+        await settled(fixture);
+        await settled(fixture);
+        expect(document.activeElement).toBe(threadEl(root, 'checkout')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
+        expect(status(root)).toBe('Thread 3 of 3, Warning, Outdated, by Dana Levi');
+
+        // A reader who clicked away is not pulled back when the thread they left goes.
+        (document.activeElement as HTMLElement).blur();
+        await settled(fixture);
+        fixture.componentInstance.threads.set(resolved(['people', 'discount', 'checkout']));
+        await settled(fixture);
+        await settled(fixture);
+        expect(document.activeElement).toBe(document.body);
     });
 
     /** T-12, UC-13, D6 */

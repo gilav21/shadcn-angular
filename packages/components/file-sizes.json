@@ -1998,7 +1998,7 @@
       "lines": 117
     },
     "diff-viewer/diff-viewer.component.html": {
-      "bytes": 13885,
+      "bytes": 13889,
       "lines": 306
     },
     "diff-viewer/diff-viewer.component.spec.ts": {
@@ -2006,8 +2006,8 @@
       "lines": 973
     },
     "diff-viewer/diff-viewer.component.ts": {
-      "bytes": 75055,
-      "lines": 1503
+      "bytes": 76832,
+      "lines": 1549
     },
     "diff-viewer/diff-viewer.copy.spec.ts": {
       "bytes": 6487,
@@ -2030,8 +2030,8 @@
       "lines": 465
     },
     "diff-viewer/diff-viewer.review.spec.ts": {
-      "bytes": 55916,
-      "lines": 967
+      "bytes": 58623,
+      "lines": 1008
     },
     "diff-viewer/diff-viewer.stories.ts": {
       "bytes": 10694,
