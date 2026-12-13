@@ -1,5 +1,5 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import type { DiffThread } from '../../lib/diff-review';
+import { anchorThreads, type DiffThread } from '../../lib/diff-review';
 import {
     app,
     BOT,
@@ -228,4 +228,90 @@ describe('DiffViewerComponent thread navigation and filter', () => {
             expect(document.activeElement).toBe(threadEl(root, 'new-thread')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
         });
     });
+});
+
+describe('DiffViewerComponent review performance', () => {
+    /** 20,000 lines, a change every 100, and 500 threads down the new side: on changed and unchanged lines, every severity, some resolved. */
+    function bigReview(): { oldText: string; newText: string; threads: DiffThread[] } {
+        const before = Array.from({ length: 20_000 }, (...[, i]) => `    const value${i} = compute(${i}, options.scale * ${i % 97});`);
+        const after = before.map((line, i) => (i % 100 === 37 ? line.replace('compute', 'computeFast') : line));
+        const threads = Array.from({ length: 500 }, (...[, n]): DiffThread => {
+            const line = n * 40 + (n % 2 === 0 ? 38 : 5);
+            return {
+                id: `t${n}`,
+                anchor: { side: 'new', startLine: line, endLine: line, text: after[line - 1] },
+                severity: (['error', 'warning', 'info', undefined] as const)[n % 4],
+                state: n % 5 === 0 ? 'resolved' : 'open',
+                messages: [message(`t${n}-1`, BOT, `Note ${n}: **check** this.`), message(`t${n}-2`, GIL, 'Will do.')],
+            };
+        });
+        return { oldText: before.join('\n'), newText: after.join('\n'), threads };
+    }
+    const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+    const elapsed = async (run: () => unknown): Promise<number> => {
+        const started = performance.now();
+        await run();
+        return performance.now() - started;
+    };
+    const best = async (times: number, run: () => unknown): Promise<number> => {
+        let fastest = Infinity;
+        for (let i = 0; i < times; i++) fastest = Math.min(fastest, await elapsed(run));
+        return fastest;
+    };
+
+    /**
+     * T-13, UC-16, §3.2. Measured 2026-12-14 (Chromium, this machine): anchoring 2.5–9 ms, first
+     * render 75–380 ms (the 20k-line diff included), a one-thread update 4–5 ms of work, a scroll
+     * 20–65 ms with two frames, the rail's measure under 1 ms. Bounds leave headroom for a loaded
+     * machine; a scan of the text per thread, or rendering every thread, breaks them by far.
+     */
+    it('keeps a 20k-line diff with 500 threads inside the budget, inline and in the rail', async () => {
+        const { oldText, newText, threads } = bigReview();
+        expect(await best(5, () => anchorThreads(threads, { oldText, newText })), 'anchoring 500 threads').toBeLessThan(20);
+
+        for (const layout of ['inline', 'rail'] as const) {
+            let fixture!: ReturnType<typeof create>;
+            const first = await elapsed(async () => {
+                fixture = create({ oldText, newText, threads, commentable: true, currentUser: GIL, threadLayout: layout, autoInlineBelow: 0 });
+                await settled(fixture);
+            });
+            expect(first, `${layout}: first render`).toBeLessThan(2_000);
+            const root = fixture.nativeElement as HTMLElement;
+            const port = root.querySelector<HTMLElement>('[data-slot="virtual-scroll"]');
+            expect(port, `${layout}: virtualized`).not.toBeNull();
+            const rendered = (): [number, number] => [
+                root.querySelectorAll('[data-slot="diff-viewer-row"]').length,
+                root.querySelectorAll('[data-slot="diff-viewer-thread"]').length,
+            ];
+            expect(rendered()[0]).toBeLessThanOrEqual(300);
+            expect(rendered()[1]).toBeGreaterThan(0);
+            expect(rendered()[1], `${layout}: only visible threads render`).toBeLessThanOrEqual(50);
+
+            // An agent streams into one thread: the update costs that thread, not the 500.
+            let chunk = 0;
+            const update = await best(10, () => {
+                chunk++;
+                fixture.componentRef.setInput(
+                    'threads',
+                    threads.map((thread, n) => (n === 1 ? { ...thread, messages: [...thread.messages, message('s', BOT, 'Looking '.repeat(chunk), { status: 'streaming' })] } : thread)),
+                );
+                fixture.detectChanges();
+            });
+            expect(update, `${layout}: one thread updated`).toBeLessThan(50);
+            expect(threadEl(root, 't1')?.textContent).toContain('Looking '.repeat(chunk).trim());
+
+            for (const at of [0.5, 0.9]) {
+                const scrolled = await elapsed(async () => {
+                    if (port) port.scrollTop = port.scrollHeight * at;
+                    port?.dispatchEvent(new Event('scroll'));
+                    await settled(fixture);
+                    await nextFrame();
+                });
+                expect(scrolled, `${layout}: scroll to ${at}`).toBeLessThan(500);
+                expect(rendered()[0]).toBeLessThanOrEqual(300);
+                expect(rendered()[1], `${layout}: threads at ${at}`).toBeLessThanOrEqual(50);
+            }
+            fixture.destroy();
+        }
+    }, 60_000);
 });
