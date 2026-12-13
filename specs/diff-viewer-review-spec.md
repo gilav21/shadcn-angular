@@ -701,3 +701,24 @@ mutants, all killed. This was the third and last round at this review point.
 
 Tests: 2 (T-12). Mutation: 11 mutants, all killed. Starting with Previous before any navigation
 needed its own assertion, because the mutant `at(-2)` landed on the second-to-last thread.
+
+### 2026-12-13 — review after task 8, round 1 (implementation agent)
+
+`/code-review high` on 7239deae found 6 issues. All 6 were checked against the code, and all were real:
+
+1. `CSS.escape` throws in jsdom, where a consumer's tests run. Fixed: the thread is found by
+   `dataset`.
+2. The current thread survived a new diff, and a pending virtual landing went on. Fixed:
+   `currentThread` is a `linkedSignal` on the rows, like `changeIndex`.
+3. Under a filter, a thread the app's answer hides (Resolve under "Open") took the reader's focus
+   with it. Fixed: focus moves to the thread now at its place, which is announced, or to the body
+   with "No threads match".
+4. From a thread the filter has hidden, navigation restarted at the first thread. Fixed: it goes
+   on from that thread's row, in either direction.
+5. There was no test of navigation in a virtual body, or of the folded state. Both are added.
+6. A thread with no messages passed neither People nor Agents. Fixed: it has no opener to filter
+   by, so both show it.
+
+Tests: 2 added (virtual landing, focus on a hidden thread). The rest add an input class to
+existing tests. Mutation: 8 mutants, all killed. The resume mutants first survived, because
+`pick` left focus in the hidden thread; it now focuses the select, as a reader would.

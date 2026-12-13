@@ -840,6 +840,8 @@ describe('DiffViewerComponent thread navigation and filter', () => {
     const pick = (fixture: ComponentFixture<unknown>, filter: string): void => {
         const select = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('[data-slot="diff-viewer-thread-filter"] select');
         if (!select) throw new Error('no filter');
+        // The reader works the select, so focus is there, not in a thread.
+        select.focus();
         select.value = filter;
         select.dispatchEvent(new Event('change'));
         fixture.detectChanges();
@@ -866,6 +868,53 @@ describe('DiffViewerComponent thread navigation and filter', () => {
         expect(await visit('diff-viewer-next-thread')).toBe('Thread 4 of 4, Warning, Outdated, by Dana Levi');
         expect(await visit('diff-viewer-previous-thread')).toBe('Thread 3 of 4, Info, Resolved, by Gemini review');
         expect(document.activeElement).toBe(threadEl(root, 'clear')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
+
+        // From a thread the filter then hides, navigation goes on from where it stood, either way.
+        pick(fixture, 'open');
+        expect(await visit('diff-viewer-previous-thread')).toBe('Thread 2 of 3, Error, by Review bot');
+        pick(fixture, 'all');
+        expect(await visit('diff-viewer-next-thread')).toBe('Thread 3 of 4, Info, Resolved, by Gemini review');
+        pick(fixture, 'open');
+        expect(await visit('diff-viewer-next-thread')).toBe('Thread 3 of 3, Warning, Outdated, by Dana Levi');
+
+        // A new diff forgets the position, as it does for changes.
+        fixture.componentInstance.next.set(`${CART_NEW}\n`);
+        fixture.detectChanges();
+        expect(root.querySelector('[data-slot="diff-viewer-thread"][data-current]')).toBeNull();
+
+        // A folded body has no thread on screen to go to.
+        press(fixture, root, 'diff-viewer-collapse');
+        expect(root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next-thread"] button')?.disabled).toBe(true);
+    });
+
+    it('lands on a thread far down a virtualized body', async () => {
+        const long = Array.from({ length: 1500 }, (...[, i]) => `export const setting${i} = ${i};`);
+        const changed = long.map((line, i) => (i === 1399 ? 'export const setting1399 = 0;' : line));
+        const far: DiffThread = { ...PEOPLE, id: 'far', anchor: { side: 'new', startLine: 1400, endLine: 1400, text: changed[1399] } };
+        const fixture = create({ oldText: long.join('\n'), newText: changed.join('\n'), collapseUnchanged: false, threads: [far] });
+        await settled(fixture);
+        const root = fixture.nativeElement as HTMLElement;
+        expect(root.querySelector('[data-slot="diff-viewer-body"]')?.hasAttribute('data-virtual')).toBe(true);
+        expect(threadEl(root, 'far')).toBeNull();
+        press(fixture, root, 'diff-viewer-next-thread');
+        await vi.waitFor(async () => {
+            await settled(fixture);
+            expect(document.activeElement).toBe(threadEl(root, 'far')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
+        });
+    });
+
+    it('moves focus to the next shown thread when the filter hides the one holding it', async () => {
+        const { fixture, root } = app();
+        pick(fixture, 'open');
+        threadEl(root, 'people')?.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-resolve"] button')?.focus();
+        press(fixture, threadEl(root, 'people'), 'diff-viewer-resolve');
+        // The app resolves it: under "Open" it goes, with the reader's focus.
+        fixture.componentInstance.threads.set(REVIEW.map((thread) => (thread.id === 'people' ? { ...thread, state: 'resolved' as const } : thread)));
+        await settled(fixture);
+        await settled(fixture);
+        expect(threadEl(root, 'people')).toBeNull();
+        expect(document.activeElement).toBe(threadEl(root, 'discount')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
+        expect(status(root)).toBe('Thread 1 of 2, Error, by Review bot');
     });
 
     /** T-12, UC-13, D6 */
@@ -904,6 +953,12 @@ describe('DiffViewerComponent thread navigation and filter', () => {
         pick(fixture, 'agents');
         expect(status(root)).toBe('No threads match');
         expect(root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next-thread"] button')?.disabled).toBe(true);
+        // A thread with no message yet has no opener: people and agents both show it.
+        fixture.componentInstance.threads.set([PEOPLE, { ...PEOPLE, id: 'blank', messages: [] }]);
+        fixture.detectChanges();
+        expect(shown(root)).toEqual(['blank']);
+        pick(fixture, 'people');
+        expect(shown(root)).toEqual(['people', 'blank']);
 
         // An app sets the filter itself.
         const preset = create({ oldText: CART_OLD, newText: CART_NEW, threads: REVIEW, threadFilter: 'resolved' });

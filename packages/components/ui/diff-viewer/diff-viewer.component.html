@@ -203,6 +203,8 @@
       [attr.tabindex]="virtual() ? null : 0"
       [attr.aria-label]="t().changes" [attr.data-virtual]="virtual() ? '' : null"
       (pointerdown)="onPointerDown($event)"
+      (focusin)="onBodyFocusIn($event)"
+      (focusout)="onBodyFocusOut($event)"
       (copy)="onCopy($event)">
       @if (virtual()) {
         <ui-virtual-scroll [items]="lines()" [minItemHeight]="20" [hasMore]="false" [class]="wrapped() ? 'h-full' : 'h-full overflow-x-auto'">

@@ -479,11 +479,24 @@ export class DiffViewerComponent implements DiffViewerHost {
     protected readonly navigable = computed(() => this.changeTotal() > 0 && !this.folded());
     /** The shown threads in the order they render, which is the order navigation visits them. */
     private readonly threadOrder = computed(() => this.lines().flatMap((line) => (line.type === 'thread' ? [line.thread] : [])));
-    /** The id of the thread navigation last went to. */
-    protected readonly currentThread = signal<string | null>(null);
     protected readonly threadsNavigable = computed(() => this.threadOrder().length > 0 && !this.folded());
     /** The diff's rows: a new [context] reshapes only the hunks, so the reader's place survives it. */
     private readonly rows = computed(() => this.result().rows);
+    /** The id of the thread navigation last went to; forgotten with a new diff, like {@link changeIndex}. */
+    protected readonly currentThread = linkedSignal<readonly DiffRow[], string | null>({ source: this.rows, computation: () => null });
+    /** The thread holding focus, and where it stood among the shown threads, to land focus near it if it goes. */
+    private focusedThread: { readonly id: string; readonly index: number } | null = null;
+    /**
+     * A thread can leave while it holds focus: the filter hides it once the app answers Resolve
+     * under "Open", or the app removes it. Focus would fall to the page: move it to the thread
+     * that took its place, and say where the reader is now.
+     */
+    protected readonly keepThreadFocus = effect(() => {
+        const order = this.threadOrder();
+        const held = untracked(() => this.focusedThread);
+        if (!held || order.some((thread) => thread.id === held.id)) return;
+        afterNextRender(() => this.refocusThread(held.index), { injector: this.injector });
+    });
     /** The focused change, 0-based; -1 until the reader navigates, and again after the diff changes. */
     protected readonly changeIndex = linkedSignal<readonly DiffRow[], number>({ source: this.rows, computation: () => -1 });
     /** The live-region text; cleared by a new diff so it never announces a position in the old one. */
@@ -771,17 +784,42 @@ export class DiffViewerComponent implements DiffViewerHost {
         this.goToChange(Math.max(this.changeIndex() - 1, 0));
     }
 
-    /** Focus and announce the next shown thread; stays on the last one. */
+    /**
+     * Focus and announce the next shown thread; stays on the last one. From a thread the filter
+     * has since hidden, it goes on from where that thread stands.
+     */
     nextThread(): void {
         const order = this.threadOrder();
         const at = order.findIndex((thread) => thread.id === this.currentThread());
+        if (at === -1) {
+            const after = this.hiddenCurrentRow();
+            const next = after === null ? 0 : order.findIndex((thread) => this.threadRowOf(thread) > after);
+            this.goToThread(next === -1 ? order.length - 1 : next);
+            return;
+        }
         this.goToThread(Math.min(at + 1, order.length - 1));
     }
 
     /** Focus and announce the previous shown thread; stays on the first one. */
     previousThread(): void {
-        const at = this.threadOrder().findIndex((thread) => thread.id === this.currentThread());
+        const order = this.threadOrder();
+        const at = order.findIndex((thread) => thread.id === this.currentThread());
+        if (at === -1) {
+            const before = this.hiddenCurrentRow();
+            // The order follows the rows: the threads above it come first.
+            const previous = before === null ? -1 : order.filter((thread) => this.threadRowOf(thread) < before).length - 1;
+            this.goToThread(Math.max(previous, 0));
+            return;
+        }
         this.goToThread(Math.max(at - 1, 0));
+    }
+
+    /** Record which shown thread holds focus, for {@link keepThreadFocus}. */
+    protected onBodyFocusIn(event: FocusEvent): void {
+        const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-slot="diff-viewer-thread"]') : null;
+        const id = target?.dataset['thread'];
+        const index = id === undefined ? -1 : this.threadOrder().findIndex((thread) => thread.id === id);
+        this.focusedThread = id !== undefined && index !== -1 ? { id, index } : null;
     }
 
     /** Show other threads, and say how many now show. */
@@ -1186,11 +1224,43 @@ export class DiffViewerComponent implements DiffViewerHost {
         this.landWhenRendered(++this.navigation, lineIndex, FOCUS_ATTEMPTS, () => this.focusThread(thread.id), () => this.currentThread() === thread.id);
     }
 
+    /** The row the current thread was shown after, when the filter now hides it; `null` without one. */
+    private hiddenCurrentRow(): number | null {
+        const current = this.threads().find((thread) => thread.id === this.currentThread());
+        return current ? this.threadRowOf(current) : null;
+    }
+
+    private threadRowOf(thread: DiffThread): number {
+        return threadRow(this.rowsByLine(), this.result().rows.length, thread.anchor) ?? -1;
+    }
+
+    /** Focus moved out of the body: no thread holds it. Lost to nowhere (a removed control) keeps the record. */
+    protected onBodyFocusOut(event: FocusEvent): void {
+        const next = event.relatedTarget;
+        if (next instanceof Node && !(event.currentTarget as Node).contains(next)) this.focusedThread = null;
+    }
+
+    /** Land focus on the thread now at `index` (or the last), else on the body, and announce it. */
+    private refocusThread(index: number): void {
+        const active = document.activeElement;
+        if (active !== null && active !== document.body) return;
+        this.focusedThread = null;
+        const order = this.threadOrder();
+        if (order.length === 0) {
+            this.status.set(this.t().threadsNone);
+            this.element.nativeElement.querySelector<HTMLElement>('[data-slot="virtual-scroll"], [data-slot="diff-viewer-body"][tabindex]')?.focus();
+            return;
+        }
+        this.goToThread(Math.min(index, order.length - 1));
+    }
+
     /** Focus a thread's region and bring it into view; `false` when it is not rendered yet. */
     private focusThread(id: string): boolean {
-        const frame = this.element.nativeElement.querySelector<HTMLElement>(
-            `[data-slot="diff-viewer-thread"][data-thread="${CSS.escape(id)}"] [data-slot="diff-viewer-thread-frame"]`,
+        // Matched by dataset, not a selector built from the id: jsdom, where a consumer's tests run, has no CSS.escape.
+        const thread = Array.from(this.element.nativeElement.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-thread"]')).find(
+            (element) => element.dataset['thread'] === id,
         );
+        const frame = thread?.querySelector<HTMLElement>('[data-slot="diff-viewer-thread-frame"]') ?? null;
         frame?.focus({ preventScroll: true });
         frame?.scrollIntoView?.({ block: 'center', inline: 'start' });
         return frame !== null;
@@ -1309,10 +1379,11 @@ function threadShown(thread: DiffThread, filter: Exclude<DiffThreadFilter, 'all'
             return thread.state === filter;
         case 'outdated':
             return thread.outdated === true;
+        // A thread with no message yet has no opener to filter by: both show it.
         case 'people':
-            return thread.messages[0]?.author.kind === 'person';
+            return thread.messages[0]?.author.kind !== 'agent';
         case 'agents':
-            return thread.messages[0]?.author.kind === 'agent';
+            return thread.messages[0]?.author.kind !== 'person';
         default:
             return thread.severity === filter;
     }
