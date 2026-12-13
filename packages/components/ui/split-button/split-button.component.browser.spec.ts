@@ -95,6 +95,19 @@ describe('SplitButtonComponent — keyboard', () => {
         fixture.nativeElement.remove();
     });
 
+    it('leaves a modified arrow to the browser', () => {
+        const fixture = TestBed.createComponent(KeyboardHost);
+        fixture.detectChanges();
+        const toggle = fixture.nativeElement.querySelector('[aria-haspopup="menu"]') as HTMLButtonElement;
+        const event = new KeyboardEvent('keydown', { key: 'ArrowUp', metaKey: true, bubbles: true, cancelable: true });
+
+        toggle.dispatchEvent(event);
+        fixture.detectChanges();
+
+        expect(event.defaultPrevented).toBe(false);
+        expect(fixture.nativeElement.querySelector('[role="menu"]')).toBeNull();
+    });
+
     it('returns focus to the toggle after a projected entry is activated', () => {
         const fixture = TestBed.createComponent(ProjectedHost);
         document.body.appendChild(fixture.nativeElement);

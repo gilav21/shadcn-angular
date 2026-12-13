@@ -346,6 +346,8 @@ export class SplitButtonComponent {
      * rendered. Other keys are left to the browser, so Tab still moves on normally.
      */
     onDropdownKeydown(event: KeyboardEvent): void {
+        // A modified arrow is the browser's (Cmd+ArrowUp scrolls to the top).
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
         if (!['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) return;
         event.preventDefault();
         this.openMenu();

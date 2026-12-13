@@ -536,20 +536,35 @@ describe('every chart renders every finite data class with marks inside the plot
 });
 
 describe('keyboard activation of chart marks', () => {
-    it('every mark that is a button takes Space without scrolling the page', async () => {
+    /** Every chart names its activation output differently. */
+    const ACTIVATION_OUTPUTS = [
+        'barClick', 'binClick', 'candleClick', 'cellClick', 'groupClick', 'nodeClick', 'pointClick',
+        'segmentClick', 'sliceClick', 'stageClick',
+    ];
+
+    function countActivations(chart: object): () => number {
+        let count = 0;
+        const outputs = chart as Record<string, { subscribe?: (fn: () => void) => unknown } | undefined>;
+        for (const name of ACTIVATION_OUTPUTS) outputs[name]?.subscribe?.(() => count++);
+        return () => count;
+    }
+
+    it('every mark that is a button activates on Space without scrolling the page', async () => {
         const checked: string[] = [];
-        const scrolling: string[] = [];
+        const wrong: string[] = [];
         for (const chart of CHARTS) {
             const fixture = await render(chart, dataClasses(1)[0]);
             const mark = rootSvg(fixture).querySelector('[role="button"]');
             if (!mark) continue;
             checked.push(chart.label);
+            const activations = countActivations(fixture.componentInstance as object);
             const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
             mark.dispatchEvent(space);
-            if (!space.defaultPrevented) scrolling.push(chart.label);
+            if (!space.defaultPrevented) wrong.push(`${chart.label}: scrolls`);
+            if (activations() !== 1) wrong.push(`${chart.label}: ${activations()} activations`);
         }
         expect(checked.length).toBeGreaterThan(10);
-        expect(scrolling).toEqual([]);
+        expect(wrong).toEqual([]);
     });
 });
 
