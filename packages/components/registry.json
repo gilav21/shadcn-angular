@@ -6881,7 +6881,9 @@
       "virtual-scroll"
     ],
     "addons": [
-      "diff-viewer/github"
+      "diff-viewer/github",
+      "diff-viewer/gitlab",
+      "diff-viewer/gitea"
     ]
   },
   "diff-viewer/github": {
@@ -6909,6 +6911,60 @@
     "attach": {
       "import": "GITHUB_REVIEW_FORMAT from './ui/diff-viewer/addons/github'",
       "selector": "GITHUB_REVIEW_FORMAT"
+    }
+  },
+  "diff-viewer/gitlab": {
+    "name": "diff-viewer/gitlab",
+    "type": "addon",
+    "parent": "diff-viewer",
+    "category": "editor",
+    "description": "GitLab merge request discussions as diff-viewer threads and back: line ranges, resolved state, suggestion:-N+M, @mentions.",
+    "tags": [
+      "diff-viewer",
+      "gitlab",
+      "code-review",
+      "merge-request",
+      "addon"
+    ],
+    "files": [
+      "diff-viewer/addons/gitlab/index.ts"
+    ],
+    "libFiles": [
+      "diff-review-format.ts",
+      "diff-review-gitlab.ts",
+      "diff-review.ts",
+      "text-diff.ts"
+    ],
+    "attach": {
+      "import": "GITLAB_REVIEW_FORMAT from './ui/diff-viewer/addons/gitlab'",
+      "selector": "GITLAB_REVIEW_FORMAT"
+    }
+  },
+  "diff-viewer/gitea": {
+    "name": "diff-viewer/gitea",
+    "type": "addon",
+    "parent": "diff-viewer",
+    "category": "editor",
+    "description": "Gitea and Forgejo pull request review comments as diff-viewer threads and back: conversations, ranges (Forgejo), resolved, @mentions.",
+    "tags": [
+      "diff-viewer",
+      "gitea",
+      "forgejo",
+      "code-review",
+      "addon"
+    ],
+    "files": [
+      "diff-viewer/addons/gitea/index.ts"
+    ],
+    "libFiles": [
+      "diff-review-format.ts",
+      "diff-review-gitea.ts",
+      "diff-review.ts",
+      "text-diff.ts"
+    ],
+    "attach": {
+      "import": "GITEA_REVIEW_FORMAT from './ui/diff-viewer/addons/gitea'",
+      "selector": "GITEA_REVIEW_FORMAT"
     }
   },
   "query-builder": {

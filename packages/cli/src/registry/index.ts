@@ -2277,7 +2277,7 @@ export const registry = defineRegistry({
     files: ['diff-viewer/diff-viewer.component.css', 'diff-viewer/diff-viewer.component.html', 'diff-viewer/diff-viewer.component.ts', 'diff-viewer/diff-viewer.locales.ts', 'diff-viewer/diff-viewer.types.ts', 'diff-viewer/diff-viewer.utils.ts', 'diff-viewer/index.ts', 'diff-viewer/sub/diff-viewer-header.component.css', 'diff-viewer/sub/diff-viewer-header.component.ts', 'diff-viewer/sub/diff-viewer-row.component.css', 'diff-viewer/sub/diff-viewer-row.component.html', 'diff-viewer/sub/diff-viewer-row.component.ts'],
     libFiles: ['code-highlight.ts', 'diff-review-format.ts', 'diff-review.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'text-diff.ts'],
     dependencies: ['badge', 'button', 'checkbox', 'icon', 'toggle-group', 'tooltip', 'virtual-scroll'],
-    addons: ['diff-viewer/github'],
+    addons: ['diff-viewer/github', 'diff-viewer/gitlab', 'diff-viewer/gitea'],
   },
   'diff-viewer/github': {
     name: 'diff-viewer/github',
@@ -2291,6 +2291,34 @@ export const registry = defineRegistry({
     attach: {
       import: "GITHUB_REVIEW_FORMAT from './ui/diff-viewer/addons/github'",
       selector: 'GITHUB_REVIEW_FORMAT',
+    },
+  },
+  'diff-viewer/gitlab': {
+    name: 'diff-viewer/gitlab',
+    type: 'addon',
+    parent: 'diff-viewer',
+    category: 'editor',
+    description: "GitLab merge request discussions as diff-viewer threads and back: line ranges, resolved state, suggestion:-N+M, @mentions.",
+    tags: ['diff-viewer', 'gitlab', 'code-review', 'merge-request', 'addon'],
+    files: ['diff-viewer/addons/gitlab/index.ts'],
+    libFiles: ['diff-review-format.ts', 'diff-review-gitlab.ts', 'diff-review.ts', 'text-diff.ts'],
+    attach: {
+      import: "GITLAB_REVIEW_FORMAT from './ui/diff-viewer/addons/gitlab'",
+      selector: 'GITLAB_REVIEW_FORMAT',
+    },
+  },
+  'diff-viewer/gitea': {
+    name: 'diff-viewer/gitea',
+    type: 'addon',
+    parent: 'diff-viewer',
+    category: 'editor',
+    description: "Gitea and Forgejo pull request review comments as diff-viewer threads and back: conversations, ranges (Forgejo), resolved, @mentions.",
+    tags: ['diff-viewer', 'gitea', 'forgejo', 'code-review', 'addon'],
+    files: ['diff-viewer/addons/gitea/index.ts'],
+    libFiles: ['diff-review-format.ts', 'diff-review-gitea.ts', 'diff-review.ts', 'text-diff.ts'],
+    attach: {
+      import: "GITEA_REVIEW_FORMAT from './ui/diff-viewer/addons/gitea'",
+      selector: 'GITEA_REVIEW_FORMAT',
     },
   },
   'query-builder': {

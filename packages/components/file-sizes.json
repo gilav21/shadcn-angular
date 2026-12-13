@@ -1981,9 +1981,17 @@
       "bytes": 1945,
       "lines": 63
     },
+    "diff-viewer/addons/gitea/index.ts": {
+      "bytes": 461,
+      "lines": 14
+    },
     "diff-viewer/addons/github/index.ts": {
       "bytes": 584,
       "lines": 18
+    },
+    "diff-viewer/addons/gitlab/index.ts": {
+      "bytes": 509,
+      "lines": 16
     },
     "diff-viewer/diff-viewer.component.browser.spec.ts": {
       "bytes": 22165,
@@ -7395,6 +7403,14 @@
       "bytes": 45355,
       "lines": 985
     },
+    "diff-review-gitea.spec.ts": {
+      "bytes": 6073,
+      "lines": 90
+    },
+    "diff-review-gitea.ts": {
+      "bytes": 10276,
+      "lines": 221
+    },
     "diff-review-github.spec.ts": {
       "bytes": 8848,
       "lines": 157
@@ -7402,6 +7418,14 @@
     "diff-review-github.ts": {
       "bytes": 14297,
       "lines": 308
+    },
+    "diff-review-gitlab.spec.ts": {
+      "bytes": 8494,
+      "lines": 131
+    },
+    "diff-review-gitlab.ts": {
+      "bytes": 12407,
+      "lines": 276
     },
     "diff-review-host-fixtures.ts": {
       "bytes": 4439,
