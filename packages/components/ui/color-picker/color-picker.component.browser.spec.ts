@@ -53,3 +53,20 @@ describe('ColorPickerComponent copy buttons (browser)', () => {
         }
     });
 });
+
+/** Computed `touch-action` exists only in a real browser. */
+describe('ColorPickerComponent saturation area (browser)', () => {
+    it('lets a swipe scroll the page while disabled, and keeps it for dragging otherwise', async () => {
+        const fixture = TestBed.createComponent(ColorPickerComponent);
+        fixture.componentRef.setInput('inline', true);
+        const touchAction = async (disabled: boolean): Promise<string> => {
+            fixture.componentRef.setInput('disabled', disabled);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            return getComputedStyle((fixture.nativeElement as HTMLElement).querySelector('[role="slider"]')!).touchAction;
+        };
+
+        expect(await touchAction(false)).toBe('none');
+        expect(await touchAction(true)).toBe('auto');
+    });
+});

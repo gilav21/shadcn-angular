@@ -19,6 +19,8 @@ export interface ColorPickerLocale extends LocaleMeta {
     copyRgb: string;
     copyHsl: string;
     copyOklch: string;
+    /** `aria-label` of the hex text field. */
+    hexValue: string;
     red: string;
     green: string;
     blue: string;
@@ -89,6 +91,7 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         recent: 'Recent', recentColors: 'Recent colors', extractedPalette: 'Extracted palette',
         editColorA: 'Edit color A', editColorB: 'Edit color B',
         copyHex: 'Copy hex', copyRgb: 'Copy rgb', copyHsl: 'Copy hsl', copyOklch: 'Copy oklch',
+        hexValue: 'Hex value',
         red: 'Red', green: 'Green', blue: 'Blue',
         saturation: 'Saturation', lightness: 'Lightness',
         applyRecentColor: 'Apply recent {color}',
@@ -127,6 +130,7 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         recent: 'אחרונים', recentColors: 'צבעים אחרונים', extractedPalette: 'פלטה שחולצה',
         editColorA: 'ערוך צבע A', editColorB: 'ערוך צבע B',
         copyHex: 'העתק hex', copyRgb: 'העתק rgb', copyHsl: 'העתק hsl', copyOklch: 'העתק oklch',
+        hexValue: 'ערך hex',
         red: 'אדום', green: 'ירוק', blue: 'כחול',
         saturation: 'רוויה', lightness: 'בהירות',
         applyRecentColor: 'החל צבע אחרון {color}',
@@ -165,6 +169,7 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         recent: 'الأخيرة', recentColors: 'الألوان الأخيرة', extractedPalette: 'اللوحة المستخرجة',
         editColorA: 'تعديل اللون A', editColorB: 'تعديل اللون B',
         copyHex: 'نسخ hex', copyRgb: 'نسخ rgb', copyHsl: 'نسخ hsl', copyOklch: 'نسخ oklch',
+        hexValue: 'قيمة hex',
         red: 'أحمر', green: 'أخضر', blue: 'أزرق',
         saturation: 'التشبع', lightness: 'السطوع',
         applyRecentColor: 'تطبيق اللون الأخير {color}',
@@ -203,6 +208,7 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         recent: 'Zuletzt', recentColors: 'Letzte Farben', extractedPalette: 'Extrahierte Palette',
         editColorA: 'Farbe A bearbeiten', editColorB: 'Farbe B bearbeiten',
         copyHex: 'Hex kopieren', copyRgb: 'RGB kopieren', copyHsl: 'HSL kopieren', copyOklch: 'Oklch kopieren',
+        hexValue: 'Hex-Wert',
         red: 'Rot', green: 'Grün', blue: 'Blau',
         saturation: 'Sättigung', lightness: 'Helligkeit',
         applyRecentColor: 'Letzte Farbe {color} anwenden',
@@ -241,6 +247,7 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         recent: 'Récents', recentColors: 'Couleurs récentes', extractedPalette: 'Palette extraite',
         editColorA: 'Modifier la couleur A', editColorB: 'Modifier la couleur B',
         copyHex: 'Copier hex', copyRgb: 'Copier rgb', copyHsl: 'Copier hsl', copyOklch: 'Copier oklch',
+        hexValue: 'Valeur hex',
         red: 'Rouge', green: 'Vert', blue: 'Bleu',
         saturation: 'Saturation', lightness: 'Luminosité',
         applyRecentColor: 'Appliquer la couleur récente {color}',
@@ -279,6 +286,7 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         recent: 'Recientes', recentColors: 'Colores recientes', extractedPalette: 'Paleta extraída',
         editColorA: 'Editar color A', editColorB: 'Editar color B',
         copyHex: 'Copiar hex', copyRgb: 'Copiar rgb', copyHsl: 'Copiar hsl', copyOklch: 'Copiar oklch',
+        hexValue: 'Valor hex',
         red: 'Rojo', green: 'Verde', blue: 'Azul',
         saturation: 'Saturación', lightness: 'Luminosidad',
         applyRecentColor: 'Aplicar color reciente {color}',
@@ -317,6 +325,7 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         recent: '最近', recentColors: '最近の色', extractedPalette: '抽出されたパレット',
         editColorA: '色 A を編集', editColorB: '色 B を編集',
         copyHex: 'HEX をコピー', copyRgb: 'RGB をコピー', copyHsl: 'HSL をコピー', copyOklch: 'OKLCH をコピー',
+        hexValue: 'HEX 値',
         red: '赤', green: '緑', blue: '青',
         saturation: '彩度', lightness: '明度',
         applyRecentColor: '最近の色 {color} を適用',
@@ -355,6 +364,7 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         recent: '最近', recentColors: '最近的颜色', extractedPalette: '提取的调色板',
         editColorA: '编辑颜色 A', editColorB: '编辑颜色 B',
         copyHex: '复制 hex', copyRgb: '复制 rgb', copyHsl: '复制 hsl', copyOklch: '复制 oklch',
+        hexValue: 'hex 值',
         red: '红', green: '绿', blue: '蓝',
         saturation: '饱和度', lightness: '亮度',
         applyRecentColor: '应用最近使用的颜色 {color}',
@@ -393,6 +403,7 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         recent: 'Недавние', recentColors: 'Недавние цвета', extractedPalette: 'Извлечённая палитра',
         editColorA: 'Изменить цвет A', editColorB: 'Изменить цвет B',
         copyHex: 'Копировать hex', copyRgb: 'Копировать rgb', copyHsl: 'Копировать hsl', copyOklch: 'Копировать oklch',
+        hexValue: 'Значение hex',
         red: 'Красный', green: 'Зелёный', blue: 'Синий',
         saturation: 'Насыщенность', lightness: 'Светлота',
         applyRecentColor: 'Применить недавний цвет {color}',
@@ -431,6 +442,7 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         recent: 'Recentes', recentColors: 'Cores recentes', extractedPalette: 'Paleta extraída',
         editColorA: 'Editar cor A', editColorB: 'Editar cor B',
         copyHex: 'Copiar hex', copyRgb: 'Copiar rgb', copyHsl: 'Copiar hsl', copyOklch: 'Copiar oklch',
+        hexValue: 'Valor hex',
         red: 'Vermelho', green: 'Verde', blue: 'Azul',
         saturation: 'Saturação', lightness: 'Luminosidade',
         applyRecentColor: 'Aplicar cor recente {color}',

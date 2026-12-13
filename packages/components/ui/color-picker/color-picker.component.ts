@@ -9,6 +9,7 @@ import {
     viewChild,
     model,
     output,
+    linkedSignal,
     effect,
     untracked,
     inject,
@@ -37,6 +38,7 @@ import {
     harmonyAnalogous,
     harmonyTriadic,
     harmonyTetradic,
+    type HSL,
     type RGBA,
 } from '../../lib/color';
 import {
@@ -68,6 +70,19 @@ interface HarmonyGroup {
 }
 
 const DEFAULT_RGBA: RGBA = { r: 0, g: 0, b: 0, a: 1 };
+
+type Channel = 'r' | 'g' | 'b' | 'h' | 's' | 'l';
+type DraftField = 'hex' | Channel;
+
+const CHANNEL_MAX: Record<Channel, number> = { r: 255, g: 255, b: 255, h: 360, s: 100, l: 100 };
+
+/** What the user has typed into the panel field they are editing. */
+interface FieldDraft {
+    readonly field: DraftField;
+    readonly text: string;
+    /** HSL before the first keystroke: composing from it keeps the channels not being edited from drifting through RGB rounding. */
+    readonly base: HSL;
+}
 
 @Component({
     selector: 'ui-color-picker',
@@ -277,6 +292,18 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         return `linear-gradient(to right, rgba(${r},${g},${b},0), rgba(${r},${g},${b},1))`;
     });
 
+    /** The field being edited. Discarded as soon as the colour changes from elsewhere, the popover opens or closes, or the picker is disabled. */
+    private readonly draft = linkedSignal<{ readonly color: string; readonly open: boolean; readonly disabled: boolean }, FieldDraft | null>({
+        source: () => ({ color: this.currentColor(), open: this.open(), disabled: this.isDisabled() }),
+        computation: () => null,
+    });
+    /** The text of each panel field: the colour's canonical value, except in the field being edited, whose text is the user's. */
+    protected readonly fieldText = computed(() => {
+        const canonical = { hex: this.currentColor(), ...this.rgb(), ...this.hsl() };
+        const draft = this.draft();
+        return draft === null ? canonical : { ...canonical, [draft.field]: draft.text };
+    });
+
     readonly formatValues = computed(() => ({
         hex: this.currentColor(),
         rgb: formatRgb(this.rgba()),
@@ -470,7 +497,7 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         this.dragCleanup?.();
         this.dragCleanup = onPointerDrag(
             (moveX, moveY) => {
-                if (this.isDragging) this.updateFromAreaPosition(moveX, moveY);
+                if (this.isDragging && !this.isDisabled()) this.updateFromAreaPosition(moveX, moveY);
             },
             () => {
                 this.isDragging = false;
@@ -511,31 +538,70 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         this.rgba.update(prev => ({ ...prev, a: clamped }));
     }
 
-    /** Applies text typed into the hex field. Anything `parseColor` rejects is ignored silently, leaving the previous colour — so partially typed values do not flash. Accepts any CSS colour, not just hex. */
+    /** Applies a colour written as text. Anything `parseColor` rejects is ignored silently, leaving the previous colour. Accepts any CSS colour, not just hex. */
     onHexInput(value: string): void {
         const parsed = parseColor(value);
         if (parsed) this.applyRgba(parsed);
     }
 
+    /** Typing in the hex field: applies like {@link onHexInput}, and the text stays as typed until the edit ends. */
+    protected onHexTyped(value: string): void {
+        this.onHexInput(value);
+        this.draft.set({ field: 'hex', text: value, base: this.hsl() });
+    }
+
+    /** Focus left a panel field, so it shows the canonical value again. Switching window also reports that, with the field still focused: the edit is not over then. */
+    protected onFieldFocusOut(event: FocusEvent): void {
+        const field = event.target as HTMLElement;
+        // The field's own root: inside a shadow tree the document only reports the shadow host.
+        const focused = (field.getRootNode() as Document | ShadowRoot).activeElement;
+        if (focused !== field) this.draft.set(null);
+    }
+
+    /**
+     * Holds a number field to 0..max: `ui-input` forwards no `min`/`max`, so the arrow keys run past them, and a
+     * clamped value equal to the one already bound is never written back.
+     */
+    protected keepInRange(event: Event, max: number): void {
+        const field = event.target as HTMLInputElement;
+        const value = Number(field.value);
+        const held = Math.max(0, Math.min(max, value));
+        if (field.value !== '' && held !== value) field.value = String(held);
+    }
+
+    /**
+     * Typing in a number field. A field that holds no number (emptied, or part-way through `-5`) changes nothing:
+     * read as 0 it would turn the colour black under the caret.
+     */
+    protected onChannelTyped(field: Channel, input: number | string): void {
+        const previous = this.draft();
+        // The HSL from before the first keystroke: the channels not being edited must not drift through RGB rounding.
+        const base = previous?.field === field ? previous.base : this.hsl();
+        const text = String(input);
+        if (text !== '') this.applyChannel(field, Number(text), base);
+        this.draft.set({ field, text, base });
+    }
+
     /** Sets one RGB channel from the RGB tab, clamped to 0..255 and keeping the current alpha. Does not push to recents — only explicit swatch picks do. */
     onRgbChange(channel: 'r' | 'g' | 'b', value: number): void {
-        const current = this.rgb();
-        const next = { ...current, [channel]: Math.max(0, Math.min(255, value)) };
-        this.applyRgba({ ...next, a: this.alphaValue() });
+        this.applyChannel(channel, value, this.hsl());
     }
 
     /** Sets HSL saturation or lightness, clamped to 0..100 and round-tripped through RGB. Hue is handled by {@link onHslHueChange} because it wraps at 360 instead. */
     onHslChange(channel: 's' | 'l', input: number): void {
-        const current = this.hsl();
-        const next = { ...current, [channel]: Math.max(0, Math.min(100, input)) };
-        const rgb = hslToRgb(next);
-        this.applyRgba({ ...rgb, a: this.alphaValue() });
+        this.applyChannel(channel, input, this.hsl());
     }
 
     /** Sets HSL hue, clamped to 0..360. At zero saturation the conversion back through RGB loses the hue, so the marker can appear not to move on greys. */
     onHslHueChange(value: number): void {
-        const next = { ...this.hsl(), h: Math.max(0, Math.min(360, value)) };
-        const rgb = hslToRgb(next);
+        this.applyChannel('h', value, this.hsl());
+    }
+
+    private applyChannel(channel: Channel, value: number, base: HSL): void {
+        const held = Math.max(0, Math.min(CHANNEL_MAX[channel], value));
+        const rgb = channel === 'r' || channel === 'g' || channel === 'b'
+            ? { ...this.rgb(), [channel]: Math.round(held) }
+            : hslToRgb({ ...base, [channel]: held });
         this.applyRgba({ ...rgb, a: this.alphaValue() });
     }
 
@@ -568,7 +634,8 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
 
     /** Applies a colour sampled by the eyedropper, recording it in recents like a preset pick. Cancelling the eyedropper never reaches here, so the previous colour stands. */
     onEyedropperPick(hex: string): void {
-        this.selectPreset(hex);
+        // The eyedropper session can outlive the click that opened it.
+        if (!this.isDisabled()) this.selectPreset(hex);
     }
 
     /** Opens the OS file dialog for image extraction by clicking the hidden file input. Must be called from a user gesture or the browser blocks it. */
@@ -591,6 +658,8 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
                 count: this.imageExtractCount(),
                 algorithm: this.imageExtractAlgorithm(),
             });
+            // A decode that finishes after the picker was disabled changes nothing.
+            if (this.isDisabled()) return;
             const hexPalette = paletteToHex(palette, this.alpha());
             this.extractedPalette.set(hexPalette);
             if (hexPalette.length > 0) {
