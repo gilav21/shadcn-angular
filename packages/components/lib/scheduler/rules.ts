@@ -1046,7 +1046,12 @@ export function judgeChange<T>(before: readonly T[], after: readonly T[], change
     const ahead = Math.max(env.now, ...judges.flatMap(rule => readableRange({ lookaround: rule.judgesAhead }, { range: { start: env.now, end: env.now }, zone: timeZone }).map(range => range.end)));
     const focus = changeFocus(change, adapter, timeZone, ahead);
     const range = focus.spans.reduce((union, span) => ({ start: Math.min(union.start, span.start), end: Math.max(union.end, span.end) }), evaluationRange(judges, rulesOptions));
-    const concerns = (item: T): boolean => focus.ids.has(adapter.id(item)) || focus.ids.has(adapter.recurrence(item, timeZone)?.seriesId ?? '');
+    const familyOf = (item: T): string => adapter.recurrence(item, timeZone)?.seriesId ?? adapter.id(item);
+    const touched = (item: T): boolean => focus.ids.has(adapter.id(item)) || focus.ids.has(adapter.recurrence(item, timeZone)?.seriesId ?? '');
+    // A series no change rule reads, before or after the change, is not walked: a rule about exams has nothing to say
+    // about a lecture series, however long. Judged by family, so an item that changes type is placed on both sides.
+    const read = new Set([...before, ...after].filter(item => touched(item) && judges.some(rule => readsItem(rule, item, env))).map(familyOf));
+    const concerns = (item: T): boolean => touched(item) && read.has(familyOf(item));
     // Every occurrence, not the first 5000 a view shows: a long series' recent ones are the ones change rules judge.
     const place = (items: readonly T[]): OccurrenceResult<T> => toOccurrences(items.filter(concerns), adapter, range, timeZone, options.markings, Number.POSITIVE_INFINITY);
     const [was, is] = [place(before), place(after)];

@@ -125,6 +125,10 @@ describe('change rules (T-38)', () => {
         const soon = (types?: string[]): SchedulerRule<Lecture> => defineChangeRule<Lecture>({ id: 'soon', types, judgesAhead: { hours: 48 }, check: ({ before }) => before !== undefined && before.start > sunday && before.start < sunday + 48 * 3_600_000 });
         const unwalkable = await Promise.all([undefined, ['exam']].map(types => validateChange([since('1700')], renameAll(since('1700')), { ...freezeOptions, rules: [soon(types)] })));
         expect(unwalkable.map(verdict => [verdict.allowed, verdict.refusedBy?.map(violation => violation.ruleId)])).toEqual([[false, ['soon']], [true, []]]);
+        // That one is not walked at all: a rule about exams says nothing of a lecture series (walked to the cap, seconds).
+        const startedAt = performance.now();
+        await validateChange([since('1700')], renameAll(since('1700')), { ...freezeOptions, rules: [soon(['exam'])] });
+        expect(performance.now() - startedAt).toBeLessThan(1000);
         // Beside a new exam: a rule that reads only exams passes both, and under `partial` the series alone is left out.
         const newExam: Lecture = { ...master, code: 'EX9', kind: 'exam', series: undefined, rule: '', slot: { begin: berlinDate('2026-06-02', '09:00'), minutes: 120 } };
         const withExam: SchedulerChange<Lecture> = { kind: 'batch', changes: [renameAll(since('1700')), { kind: 'create', before: [], after: [newExam] }] };
@@ -149,7 +153,8 @@ describe('change rules (T-38)', () => {
         // Editing the moved class itself is a change of it, though it stays where it is.
         const moved = toOccurrences(TIMETABLE_LECTURES, lectureAdapter, { start: berlinDate('2026-03-16', '00:00').getTime(), end: berlinDate('2026-03-17', '00:00').getTime() }, TIMETABLE_ZONE).occurrences.find(each => each.isOverride) ?? occurrence;
         expect(await seen(updateChange(TIMETABLE_LECTURES, lectureAdapter, { occurrence: moved, scope: 'this', changes: renamed }, TIMETABLE_ZONE), '2026-06-01', '2026-06-08')).toEqual([classOn('2026-03-16', '09:00')]);
-    });
+        // Two of its validations walk a series to the iteration cap, seconds each under coverage.
+    }, 30_000);
 
     it('change rules judge only the change: never reported on load, and only the touched items in a preview', async () => {
         const rules = [freezeBefore<Shift>({ hours: 48 }), lockPast<Shift>(), onlyWhen<Shift>(shift => shift.wardId !== 'ward-c')];

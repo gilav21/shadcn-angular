@@ -3025,3 +3025,14 @@ not.
 - Recurrence: a whole-day series never takes the DST-gap remedy when split. It repeats at each day's start, so a series
   whose first day began after a skipped midnight (Cairo, 24 Apr 2026) is no longer split one occurrence late with the
   split day as an RDATE, and a split at the skipped-midnight day itself starts there.
+
+### Sonar-gate run (2026-12-13)
+
+- The coverage leg timed out the T-38 test at 15 s (13.5 s alone). Change rules placed every item a change touched,
+  read or not: a rule about exams walked a lecture series held since 1700 to the iteration cap (2.7 s). A series is
+  now placed only when some judging rule reads one of its items, before or after the change. The two validations
+  that test the cap itself still walk it, so the test has a 30 s budget.
+- Review round 55 returned no important finding. Left as nits: a multiple toggle group stores its choices in click
+  order; `+05` offsets are written back as `+0500`; split `import`/`import type` lines (left to the Sonar gate).
+  Kept as designed: the picker writes its starting black into an empty `[(value)]`, as `value` is documented to track
+  the colour shown.

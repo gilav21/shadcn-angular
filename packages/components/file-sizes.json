@@ -7960,8 +7960,8 @@
       "lines": 987
     },
     "scheduler/rule-changes.spec.ts": {
-      "bytes": 24235,
-      "lines": 220
+      "bytes": 24697,
+      "lines": 225
     },
     "scheduler/rule-changes.ts": {
       "bytes": 5450,
@@ -8020,8 +8020,8 @@
       "lines": 563
     },
     "scheduler/rules.ts": {
-      "bytes": 59590,
-      "lines": 1195
+      "bytes": 60163,
+      "lines": 1200
     },
     "scheduler/rules.workload.spec.ts": {
       "bytes": 12266,
