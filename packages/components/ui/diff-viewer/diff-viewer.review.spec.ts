@@ -314,7 +314,7 @@ describe('DiffViewerComponent review actions (controlled)', () => {
     it('edits and deletes only the reader\'s own messages', async () => {
         const { fixture, root, events } = app();
         // Bodies from an API often end in a newline.
-        const withNewline = DISCOUNT.messages.map((m) => (m.id === 'd4' ? { ...m, body: 'Good catch, applying it.\n', mentions: ['review-bot'] } : m));
+        const withNewline = DISCOUNT.messages.map((m) => (m.id === 'd4' ? { ...m, body: 'Good catch, applying it.\n' } : m));
         fixture.componentInstance.threads.set([{ ...DISCOUNT, messages: withNewline }]);
         fixture.detectChanges();
         const thread = threadEl(root, 'discount');
@@ -341,8 +341,8 @@ describe('DiffViewerComponent review actions (controlled)', () => {
             ['agentReplyRequest', 'd4', undefined],
             ['messageDelete', 'd4', undefined],
         ]);
-        // The edit says whom its body mentions; only the agent it names for the first time is asked,
-        // not one it named before, nor the thread's own agent again.
+        // The edit says whom its body mentions; only the agent it brings into the thread is asked,
+        // not the thread's own agent, which answered the message when it was posted.
         expect((events()[0][1] as DiffMessageEditEvent).mentions).toEqual(['review-bot', 'gemini']);
         expect((events()[1][1] as DiffAgentReplyRequest).agent.id).toBe('gemini');
         expect(messagesOf(thread).at(-1)).toBe('Good catch, applying it.');
@@ -406,11 +406,12 @@ describe('DiffViewerComponent custom threads (uiDiffThread)', () => {
                     <article class="card">
                         <h4>{{ thread.messages[0].author.name }} · {{ agents.length }} agent(s)</h4>
                         @for (m of thread.messages; track m.id) { <p class="msg">{{ m.body }}</p> }
-                        <button class="reply" (click)="reply('  On it @Gemini review  ', { replyTo: thread.messages[0].id, mentions: ['gemini'] })">reply</button>
+                        <button class="reply" (click)="reply('  On it @Gemini review  ', { replyTo: thread.messages[0].id })">reply</button>
                         <button class="blank" (click)="reply('   ')">blank</button>
                         <button class="resolve" (click)="thread.state === 'open' ? resolve() : reopen()">toggle</button>
                         <button class="edit-other" (click)="edit(thread.messages[0], 'hijacked')">edit other</button>
-                        <button class="edit-own" (click)="edit(thread.messages[3], 'Applied in 3f2c.')">edit own</button>
+                        <button class="edit-own" (click)="edit(thread.messages[3], '  Applied in 3f2c. @Gemini review  ')">edit own</button>
+                        <button class="edit-blank" (click)="edit(thread.messages[3], '  ')">edit blank</button>
                         <button class="remove-other" (click)="remove(thread.messages[0])">remove other</button>
                         @if (suggestion && acceptBlock === null) {
                             <button class="accept" (click)="accept()">accept</button>
@@ -451,6 +452,7 @@ describe('DiffViewerComponent custom threads (uiDiffThread)', () => {
         click('people', '.resolve');
         click('discount', '.edit-other');
         click('discount', '.edit-own');
+        click('discount', '.edit-blank');
         click('discount', '.remove-other');
         click('discount', '.accept');
         const events = fixture.componentInstance.events.map(([name, event]) => {
@@ -463,12 +465,16 @@ describe('DiffViewerComponent custom threads (uiDiffThread)', () => {
             ['agentReplyRequest', 'discount', 'review-bot'],
             ['agentReplyRequest', 'discount', 'gemini'],
             ['threadResolve', 'people', 'resolved'],
-            ['messageEdit', 'discount', 'Applied in 3f2c.'],
+            // Trimmed, and an empty edit is none; the agent the edit brings in is asked, the thread's is not.
+            ['messageEdit', 'discount', 'Applied in 3f2c. @Gemini review'],
+            ['agentReplyRequest', 'discount', 'gemini'],
             ['suggestionAccept', 'discount', undefined],
         ]);
+        // A template that passes no mentions gets the agents its text names, as the composer would.
         const posted = (fixture.componentInstance.events[0][1] as DiffMessageCreateEvent).message;
         expect(posted).toMatchObject({ author: GIL, body: 'On it @Gemini review', replyTo: 'd1', mentions: ['gemini'] });
-        expect((fixture.componentInstance.events[5][1] as DiffSuggestionAcceptEvent).text).toBe(
+        expect((fixture.componentInstance.events[4][1] as DiffMessageEditEvent).mentions).toEqual(['gemini']);
+        expect((fixture.componentInstance.events[6][1] as DiffSuggestionAcceptEvent).text).toBe(
             CART_NEW.replace(DISCOUNT_LINE, '      sum += line.quantity * line.unitPrice * (1 - Math.min(line.discount, 1));'),
         );
 

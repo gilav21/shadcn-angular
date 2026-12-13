@@ -1631,3 +1631,14 @@ their own.
 **CLI finding:** published CLIs up to 0.0.57 wire the new import-only addons as directives. The fix is to ship the `attach.kind` CLI change as its own PR and publish it **before** this branch merges.
 
 **Tests and mutants:** every fix is covered by an existing test, extended with the input class that missed it. The one exception is the server render, which got one new test. All 12 mutants were killed.
+
+### 2026-12-14 — integration review round 2 (lead)
+
+Round 2 found 3 important issues and 1 nit.
+
+1. **CLI publish order.** This is the same finding as in round 1. It is handled by shipping the CLI change first, as its own PR.
+2. **Edits re-asked agents.** An edit asked the thread's own agents again. An edit now asks only the agents it brings into the thread.
+3. **Custom-template `edit()` / `reply()` without mentions.** They now read mentions from the body, the same way the composer does. Edits are trimmed, and an empty edit is ignored.
+4. **`lineText` (nit).** A line missing from the row index now has no text, instead of the last row's.
+
+**Mutation check:** all 5 mutants killed.

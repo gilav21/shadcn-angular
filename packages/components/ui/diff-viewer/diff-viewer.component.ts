@@ -27,6 +27,7 @@ import {
 import { isPlatformBrowser, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { activeSuggestion, applySuggestion, threadAgents, type DiffAnchor, type DiffAnchorSide, type DiffAuthor, type DiffMessage, type DiffThread, type DiffThreadState } from '../../lib/diff-review';
+import { mentionedAgents } from './diff-viewer.mentions';
 import { canonicalLanguage, LANGUAGE_PATTERNS, languagePatternsFor } from '../../lib/code-highlight';
 import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
 import { changeBlocks, computeHunks, computeTextDiff, DEFAULT_MAX_COST, wholeCount, type DiffRow, type TextDiff } from '../../lib/text-diff';
@@ -1090,7 +1091,8 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     /** The text of line `line` on `side` as the diff holds it. */
     private lineText(side: DiffAnchorSide, line: number): string | undefined {
-        const row = this.result().rows.at(this.rowsByLine()[side][line] ?? -1);
+        const at = this.rowsByLine()[side].at(line);
+        const row = at === undefined ? undefined : this.result().rows[at];
         return side === 'old' ? row?.oldLine : row?.newLine;
     }
 
@@ -1436,10 +1438,11 @@ export class DiffViewerComponent implements DiffViewerHost {
             resolve: () => this.setThreadState(thread, 'resolved'),
             reopen: () => this.setThreadState(thread, 'open'),
             edit: (message, body, options) => {
-                if (!this.ownMessage(message)) return;
-                const mentions = [...(options?.mentions ?? [])];
-                this.messageEdit.emit({ thread, message, body, mentions });
-                this.requestNewlyMentioned(thread, { ...message, body, mentions }, message.mentions ?? []);
+                const text = body.trim();
+                if (!this.ownMessage(message) || text === '') return;
+                const mentions = this.mentionsOf(text, options?.mentions);
+                this.messageEdit.emit({ thread, message, body: text, mentions });
+                this.requestNewlyMentioned(thread, agents, { ...message, body: text, mentions });
             },
             remove: (message) => {
                 if (this.ownMessage(message)) this.messageDelete.emit({ thread, message });
@@ -1459,7 +1462,8 @@ export class DiffViewerComponent implements DiffViewerHost {
         const author = this.currentUser();
         const text = body.trim();
         if (!this.canWrite() || !author || text === '') return null;
-        const mentions = options.mentions?.length ? { mentions: [...options.mentions] } : {};
+        const named = this.mentionsOf(text, options.mentions);
+        const mentions = named.length ? { mentions: named } : {};
         const replyTo = options.replyTo === undefined ? {} : { replyTo: options.replyTo };
         return { author, body: text, createdAt: new Date().toISOString(), ...replyTo, ...mentions };
     }
@@ -1487,15 +1491,24 @@ export class DiffViewerComponent implements DiffViewerHost {
     }
 
     /**
-     * An edit asks only the agents its new body mentions for the first time (D15): the thread's
-     * agents already answered the message, and an agent mentioned before was already asked.
+     * The agents a message names: the composer's, which knows the reader's picks, or read from
+     * the body when a custom template posts without them, so no caller loses or invents one.
      */
-    private requestNewlyMentioned(thread: DiffThread, message: DiffMessage, before: readonly string[]): void {
+    private mentionsOf(body: string, given: readonly string[] | undefined): string[] {
+        return given ? [...given] : mentionedAgents(body, this.agents());
+    }
+
+    /**
+     * An edit asks only the agents its new body brings into the thread (D15). The thread's agents,
+     * an agent mentioned before among them, were already asked when the message was posted.
+     */
+    private requestNewlyMentioned(thread: DiffThread, inThread: readonly DiffAuthor[], message: DiffMessage): void {
         if (message.author.kind !== 'person') return;
         const known = new Map(this.agents().map((agent) => [agent.id, agent]));
+        const asked = new Set(inThread.map((agent) => agent.id));
         for (const id of new Set(message.mentions)) {
             const agent = known.get(id);
-            if (agent?.kind === 'agent' && !before.includes(id)) this.agentReplyRequest.emit({ thread, anchor: thread.anchor, message, agent });
+            if (agent?.kind === 'agent' && !asked.has(id)) this.agentReplyRequest.emit({ thread, anchor: thread.anchor, message, agent });
         }
     }
 
