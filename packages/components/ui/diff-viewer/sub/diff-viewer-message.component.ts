@@ -1,0 +1,168 @@
+import { ChangeDetectionStrategy, Component, computed, input, output, type TemplateRef, type Type } from '@angular/core';
+import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
+import type { DiffAnchor, DiffMessage } from '../../../lib/diff-review';
+import { interpolate } from '../../../lib/i18n';
+import { cn } from '../../../lib/utils';
+import { BadgeComponent } from '../../badge';
+import { ButtonComponent } from '../../button';
+import { IconComponent } from '../../icon';
+import { TooltipDirective } from '../../tooltip';
+import type { DiffViewerLocale } from '../diff-viewer.locales';
+import type { DiffAvatarContext } from '../diff-viewer.types';
+import { DiffViewerAvatarComponent } from './diff-viewer-avatar.component';
+import { DiffViewerComposerComponent } from './diff-viewer-composer.component';
+
+/**
+ * One message of a review thread: the author's avatar, name and kind (an agent with its product
+ * and model), when it was written, and its markdown body. A message still `streaming` shows its
+ * text as it arrives, unparsed, with "<agent> is replying…"; it turns into markdown once complete.
+ */
+@Component({
+    selector: 'ui-diff-viewer-message',
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [
+        NgComponentOutlet,
+        NgTemplateOutlet,
+        BadgeComponent,
+        ButtonComponent,
+        IconComponent,
+        TooltipDirective,
+        DiffViewerAvatarComponent,
+        DiffViewerComposerComponent,
+    ],
+    templateUrl: './diff-viewer-message.component.html',
+    styleUrl: './diff-viewer-message.component.css',
+    host: {
+        '[class]': 'classes()',
+        '[attr.data-slot]': '"diff-viewer-message"',
+        '[attr.data-kind]': 'message().author.kind',
+        '[attr.data-status]': 'message().status ?? "sent"',
+        '[attr.data-message]': 'message().id',
+    },
+})
+export class DiffViewerMessageComponent {
+    /** The message to show. */
+    readonly message = input.required<DiffMessage>();
+    /** Extra classes merged onto the message. */
+    readonly class = input('');
+    /** The resolved locale dictionary of the viewer. */
+    readonly t = input.required<DiffViewerLocale>();
+    /** The component rendering markdown bodies, or `null` for plain text. */
+    readonly markdown = input<Type<unknown> | null>(null);
+    /** The app's own avatar template (`uiDiffAvatar`), or `null` for the default. */
+    readonly avatarTemplate = input<TemplateRef<DiffAvatarContext> | null>(null);
+    /** The reader may answer this message. */
+    readonly canReply = input(false);
+    /** The reader wrote this message, so may edit or delete it. */
+    readonly own = input(false);
+    /** The message is open in the editor. */
+    readonly editing = input(false);
+    /** The editor's kept text, or `null` to open on the body. */
+    readonly draft = input<string | null>(null);
+    /** The editor takes focus when it opens. */
+    readonly focusEdit = input(true);
+    /** The time the message is dated against. */
+    readonly now = input(Date.now());
+    /** The anchor of the thread, which a suggestion replaces. */
+    readonly anchor = input<DiffAnchor | null>(null);
+    /**
+     * Where this message's suggestion stands: `active` (the thread's actionable one), `revised`
+     * (an open one a later suggestion replaced), `pending` (still being written), `accepted` or
+     * `declined`; `null` without one.
+     */
+    readonly suggestionState = input<DiffSuggestionView | null>(null);
+
+    /** Reply to this message. */
+    readonly replyTo = output<void>();
+    /** Open the editor on this message. */
+    readonly editStarted = output<void>();
+    /** The edited text was saved. */
+    readonly edited = output<string>();
+    /** The edit was cancelled. */
+    readonly editCancelled = output<void>();
+    /** The reader typed in the editor. */
+    readonly draftChange = output<string>();
+    /** Delete was pressed. */
+    readonly removed = output<void>();
+
+    /** A message still being written, or a draft, takes no actions yet. */
+    protected readonly actionable = computed(() => {
+        const status = this.message().status;
+        return (this.canReply() || this.own()) && status !== 'streaming' && status !== 'pending';
+    });
+
+    /** The suggestion as a small diff: the anchored lines out, the lines they would become in. */
+    protected readonly preview = computed(() => {
+        const suggestion = this.message().suggestion;
+        const anchor = this.anchor();
+        return suggestion && anchor ? suggestionPreview(anchor, suggestion.text) : null;
+    });
+
+    protected readonly suggestionLabel = computed(() => {
+        const t = this.t();
+        const state = this.suggestionState();
+        if (state === 'accepted') return t.suggestionAccepted;
+        if (state === 'declined') return t.suggestionDeclined;
+        return state === 'revised' ? t.suggestionRevised : '';
+    });
+
+    protected readonly replyLabel = computed(() => interpolate(this.t().replyToMessage, { name: this.message().author.name }));
+
+    protected readonly classes = computed(() => cn('diff-message grid min-w-0 grid-cols-[1.5rem_minmax(0,1fr)] gap-2', this.class()));
+
+    protected readonly streaming = computed(() => this.message().status === 'streaming');
+
+    /** "Agent · Claude Code · Opus 5.5", or "Person". */
+    protected readonly kindLabel = computed(() => {
+        const { author } = this.message();
+        const t = this.t();
+        if (author.kind !== 'agent') return t.person;
+        return [t.agent, author.agent?.product, author.agent?.model].filter(Boolean).join(' · ');
+    });
+
+    protected readonly time = computed(() => relativeTime(this.message().createdAt, this.t().code, this.now()));
+
+    protected readonly replying = computed(() => interpolate(this.t().replying, { name: this.message().author.name }));
+
+    protected readonly avatarContext = computed<DiffAvatarContext>(() => {
+        const { author } = this.message();
+        return { $implicit: author, author };
+    });
+}
+
+/** How a message's suggestion shows. */
+export type DiffSuggestionView = 'active' | 'revised' | 'pending' | 'accepted' | 'declined';
+
+/**
+ * The lines a suggestion takes out and puts in. A line anchor swaps whole lines; a column anchor
+ * replaces only the selection, so the lines it touches are shown as they would read after it.
+ */
+export function suggestionPreview(anchor: DiffAnchor, replacement: string): { removed: string[]; added: string[] } {
+    const removed = anchor.text.split(/\r\n|\r|\n/);
+    const selection = anchor.startColumn !== undefined || anchor.endColumn !== undefined;
+    const text = selection
+        ? removed[0].slice(0, anchor.startColumn ?? 0) + replacement + (removed.at(-1) ?? '').slice(anchor.endColumn ?? Infinity)
+        : replacement.replace(/\r?\n$/, '');
+    return { removed, added: text === '' && !selection ? [] : text.split(/\r\n|\r|\n/) };
+}
+
+const UNITS: readonly [Intl.RelativeTimeFormatUnit, number][] = [
+    ['year', 365 * 24 * 3600],
+    ['month', 30 * 24 * 3600],
+    ['week', 7 * 24 * 3600],
+    ['day', 24 * 3600],
+    ['hour', 3600],
+    ['minute', 60],
+];
+
+/** "2 hours ago", "just now" in the viewer's language; `''` for a time that does not parse. */
+export function relativeTime(iso: string, locale: string, now: number): string {
+    const at = Date.parse(iso);
+    if (Number.isNaN(at)) return '';
+    const seconds = Math.round((at - now) / 1000);
+    const format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+    for (const [unit, size] of UNITS) {
+        if (Math.abs(seconds) >= size) return format.format(Math.trunc(seconds / size), unit);
+    }
+    return format.format(0, 'second');
+}

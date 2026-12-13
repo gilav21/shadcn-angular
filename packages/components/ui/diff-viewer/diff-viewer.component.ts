@@ -1,4 +1,5 @@
 import {
+    afterEveryRender,
     afterNextRender,
     booleanAttribute,
     ChangeDetectionStrategy,
@@ -11,16 +12,21 @@ import {
     forwardRef,
     inject,
     Injector,
+    NgZone,
+    PLATFORM_ID,
     input,
     isDevMode,
     linkedSignal,
     model,
     output,
     signal,
+    type Type,
     untracked,
     viewChild,
 } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
+import { isPlatformBrowser, NgTemplateOutlet } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { activeSuggestion, applySuggestion, threadAgents, type DiffAnchor, type DiffAnchorSide, type DiffAuthor, type DiffMessage, type DiffThread, type DiffThreadState } from '../../lib/diff-review';
 import { canonicalLanguage, LANGUAGE_PATTERNS, languagePatternsFor } from '../../lib/code-highlight';
 import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
 import { changeBlocks, computeHunks, computeTextDiff, DEFAULT_MAX_COST, wholeCount, type DiffRow, type TextDiff } from '../../lib/text-diff';
@@ -29,35 +35,63 @@ import { BadgeComponent } from '../badge';
 import { ButtonComponent } from '../button';
 import { CheckboxComponent } from '../checkbox';
 import { IconComponent } from '../icon';
+import { NativeSelectComponent } from '../native-select';
 import { ToggleGroupComponent, ToggleGroupItemComponent } from '../toggle-group';
 import { TooltipDirective } from '../tooltip';
 import { VirtualItemDirective, VirtualScrollComponent } from '../virtual-scroll';
+import { anchorRows, lineMarks, markKey, rowIndex, threadRow, type DiffLineMark } from './diff-viewer.anchors';
 import { cellSide, formatPatch, selectedCode, selectionColumn, sideLines, textPatch } from './diff-viewer.copy';
 import { findMatches, NO_MATCHES, type CellMark, type DiffFindMatch, type DiffFindResult } from './diff-viewer.find';
 import { DIFF_VIEWER_LOCALES, type DiffViewerLocale } from './diff-viewer.locales';
 import {
     DIFF_VIEWER,
+    type DiffAnchorRange,
     type DiffChangeFocus,
     type DiffCopyTarget,
     type DiffGap,
     type DiffLineSide,
+    type DiffMessageCreateEvent,
+    type DiffMessageDeleteEvent,
+    type DiffMessageEditEvent,
+    type DiffNewMessage,
+    type DiffReplyOptions,
+    type DiffSuggestionAcceptEvent,
+    type DiffSuggestionDeclineEvent,
+    type DiffAcceptBlock,
+    type DiffAgentReplyRequest,
+    type DiffThreadContext,
+    type DiffThreadCounts,
+    type DiffThreadCreateEvent,
+    type DiffThreadFilter,
+    type DiffThreadResolveEvent,
     type DiffViewerHeaderContext,
     type DiffViewerHost,
+    type DiffViewerMarkdownRenderer,
+    type DiffThreadLayout,
+    type DiffThreadLine,
     type DiffViewerMode,
+    type DiffViewLine,
 } from './diff-viewer.types';
 import {
+    carryExpansions,
     changeStarts,
+    keepLines,
     collapsedGaps,
     EXPAND_STEP,
     unchangedRuns,
     viewLines,
+    type DiffRowThreads,
     type GapExpansion,
     type UnchangedRun,
 } from './diff-viewer.utils';
+import { anchorOf, selectionAnchor } from './diff-viewer.selection';
 import { DiffViewerChangeActionsComponent } from './sub/diff-viewer-change-actions.component';
+import { DiffViewerComposerComponent, type DiffComposerSubmit } from './sub/diff-viewer-composer.component';
 import { DiffViewerFindComponent } from './sub/diff-viewer-find.component';
 import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
-import { DiffViewerRowComponent } from './sub/diff-viewer-row.component';
+import { DiffViewerRowComponent, type DiffLineAt } from './sub/diff-viewer-row.component';
+import { DiffAvatarTemplateDirective } from './sub/diff-viewer-avatar.directive';
+import { anchorLabel, DiffViewerThreadComponent, severityName, type DiffThreadDraft } from './sub/diff-viewer-thread.component';
 
 /** Above this many rendered lines the body is virtualized; below it, a plain list has no measuring jitter. */
 const VIRTUALIZE_ABOVE = 1000;
@@ -94,24 +128,31 @@ const COPIED_MS = 2000;
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
         NgTemplateOutlet,
+        FormsModule,
         BadgeComponent,
         ButtonComponent,
         CheckboxComponent,
         IconComponent,
+        NativeSelectComponent,
         ToggleGroupComponent,
         ToggleGroupItemComponent,
         TooltipDirective,
         VirtualScrollComponent,
         VirtualItemDirective,
         DiffViewerChangeActionsComponent,
+        DiffViewerComposerComponent,
         DiffViewerFindComponent,
         DiffViewerHeaderComponent,
         DiffViewerRowComponent,
+        DiffViewerThreadComponent,
     ],
     templateUrl: './diff-viewer.component.html',
     styleUrl: './diff-viewer.component.css',
     providers: [{ provide: DIFF_VIEWER, useExisting: forwardRef(() => DiffViewerComponent) }],
-    host: { class: 'block', '(keydown)': 'onKeydown($event)' },
+    host: {
+        class: 'block',
+        '(keydown)': 'onKeydown($event)',
+    },
 })
 export class DiffViewerComponent implements DiffViewerHost {
     /** The original text. Ignored when {@link diff} is set. */
@@ -168,12 +209,70 @@ export class DiffViewerComponent implements DiffViewerHost {
     readonly newLabel = input<string>();
     /** Below this host width (px) split mode renders as unified. `0` never falls back. */
     readonly autoUnifiedBelow = input(640);
+    /**
+     * Where review threads render: `inline` (default) under the lines they point at, or `rail`
+     * in a column beside the code, each beside its line, with a numbered marker at the rail's
+     * edge level with the line.
+     */
+    readonly threadLayout = input<DiffThreadLayout>('inline');
+    /** Below this host width (px) a rail renders inline, as split renders unified. `0` never falls back. */
+    readonly autoInlineBelow = input(900);
     /** Search steps before the diff degrades to a block replacement (see `computeTextDiff`). */
     readonly maxCost = input(DEFAULT_MAX_COST);
     /** Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set. */
     readonly locale = input<LocaleInput<DiffViewerLocale>>();
     /** Extra classes merged onto the viewer's frame. */
     readonly class = input('');
+
+    /**
+     * Review threads to show (D2: the app owns them; the viewer only renders and emits). Each
+     * shows under the line its anchor ends on, on its side; the lines it points at stay visible
+     * when unchanged runs fold. Re-anchor them with `anchorThreads()` when the texts change.
+     */
+    readonly threads = input<readonly DiffThread[]>([]);
+    /**
+     * Which threads show, and which thread navigation visits: `all`, `open`, `resolved`,
+     * `outdated`, one severity, or those a person (`people`) or an agent (`agents`) opened. The
+     * header's filter sets it; bind `[(threadFilter)]` to keep it.
+     */
+    readonly threadFilter = model<DiffThreadFilter>('all');
+    /**
+     * Loads the component that renders message bodies as markdown, e.g. `rich-text-view`, whose
+     * sanitizer is the only thing that turns an agent's markdown into HTML (D9). Unset: bodies
+     * show as plain text. Fetched once, when the first thread shows.
+     */
+    readonly markdownRenderer = input<DiffViewerMarkdownRenderer | null>(null);
+    /** Let the reader write: start threads, reply, resolve, edit and delete their own messages, accept or decline suggestions. Needs {@link currentUser}. */
+    readonly commentable = input(false, { transform: booleanAttribute });
+    /** Who is reading: the author of what they post, and whose messages they may edit or delete. */
+    readonly currentUser = input<DiffAuthor | undefined>(undefined);
+    /** The agents the app offers: the `@` list, and how a mentioned id is known to be an agent (D15). */
+    readonly agents = input<readonly DiffAuthor[]>([]);
+
+    /** A new thread was posted. Nothing renders until the app adds it to {@link threads}. */
+    readonly threadCreate = output<DiffThreadCreateEvent>();
+    /** A reply was posted in a thread. */
+    readonly messageCreate = output<DiffMessageCreateEvent>();
+    /** The reader rewrote one of their own messages. */
+    readonly messageEdit = output<DiffMessageEditEvent>();
+    /** The reader deleted one of their own messages. */
+    readonly messageDelete = output<DiffMessageDeleteEvent>();
+    /** Resolve or Reopen was pressed. */
+    readonly threadResolve = output<DiffThreadResolveEvent>();
+    /**
+     * Accept was pressed on the actionable suggestion; carries the whole new text with it applied.
+     * Needs the texts: with only a precomputed {@link diff} there is no exact text to patch, so
+     * Accept is not offered.
+     */
+    readonly suggestionAccept = output<DiffSuggestionAcceptEvent>();
+    /** Decline was pressed on the actionable suggestion. */
+    readonly suggestionDecline = output<DiffSuggestionDeclineEvent>();
+    /**
+     * A person posted where an agent should answer (D12, D15): once per agent in the thread, and
+     * per agent mentioned with `@`. Run the agent and add its reply to {@link threads}, as
+     * `status: 'streaming'` while it writes.
+     */
+    readonly agentReplyRequest = output<DiffAgentReplyRequest>();
 
     /**
      * Emitted whenever navigation focuses a change, including a press past the first or
@@ -225,7 +324,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         return !language || canonicalLanguage(language) === 'text';
     });
 
-    private readonly hostWidth = signal<number | null>(null);
+    protected readonly hostWidth = signal<number | null>(null);
     /** The host is below the breakpoint: only unified can render, so the mode toggle is hidden. */
     protected readonly narrow = computed(() => {
         const width = this.hostWidth();
@@ -233,25 +332,290 @@ export class DiffViewerComponent implements DiffViewerHost {
     });
     /** The mode rendered: split falls back to unified on a host narrower than {@link autoUnifiedBelow}. */
     protected readonly effectiveMode = computed<DiffViewerMode>(() => (this.narrow() ? 'unified' : this.mode()));
-
-    private readonly runs = computed(() => {
-        const rows = this.result().rows;
-        return this.collapseUnchanged() ? unchangedRuns(rows, wholeCount(this.context(), 3)) : [];
+    /** Threads render in the rail: asked for, on a host as wide as {@link autoInlineBelow} (or not measured yet). */
+    protected readonly railed = computed(() => {
+        const width = this.hostWidth();
+        return this.threadLayout() === 'rail' && (width === null || width >= this.autoInlineBelow());
     });
+
+    /** The threads the filter lets through. */
+    private readonly shownThreads = computed(() => {
+        const filter = this.threadFilter();
+        const threads = this.threads();
+        return filter === 'all' ? threads : threads.filter((thread) => threadShown(thread, filter));
+    });
+
+    /** The diff's rows by line number on each side: the one anchor → rows mapping. */
+    private readonly rowsByLine = computed(() => rowIndex(this.result().rows));
     /**
-     * What the reader has opened of each unchanged run, keyed by the run's first row. Reset
-     * whenever the runs change (a new diff, `context` or `collapseUnchanged`): a precomputed
-     * `[diff]` keeps its result when `context` changes, and old keys would open the wrong rows.
+     * The rows threads point at, which unchanged runs never hide. Compared by content, so a
+     * streaming reply (new threads, same anchors) neither reshapes the runs nor drops what the
+     * reader has expanded.
      */
-    private readonly expansions = linkedSignal<readonly UnchangedRun[], ReadonlyMap<number, GapExpansion>>({
-        source: this.runs,
-        computation: () => new Map(),
+    private readonly pinnedRows = computed(
+        () => {
+            const index = this.rowsByLine();
+            const pinned = new Set<number>();
+            // A thread being started keeps its lines showing too, wherever the app opened it.
+            const fresh = this.newThread()?.thread;
+            for (const thread of fresh ? [...this.shownThreads(), fresh] : this.shownThreads()) {
+                const rows = anchorRows(index, thread.anchor);
+                if (rows) for (let row = rows.start; row <= rows.end; row++) pinned.add(row);
+            }
+            return [...pinned].sort((a, b) => a - b);
+        },
+        { equal: (a, b) => a.length === b.length && a.every((row, i) => row === b[i]) },
+    );
+    /** Compared by content, so a thread on a changed line, which pins a row no run holds, changes nothing. */
+    private readonly runs = computed(
+        () => {
+            const rows = this.result().rows;
+            return this.collapseUnchanged() ? unchangedRuns(rows, wholeCount(this.context(), 3), new Set(this.pinnedRows())) : [];
+        },
+        { equal: sameRuns },
+    );
+    /**
+     * What the reader has opened of each unchanged run, keyed by the run's first row. A new diff,
+     * `context` or `collapseUnchanged` closes it all (a precomputed `[diff]` keeps its result
+     * when `context` changes, and old keys would open the wrong rows). A thread coming or going
+     * reshapes the runs too, but the reader is mid-read: every row that was showing stays showing.
+     */
+    private readonly expansions = linkedSignal<ExpansionSource, ReadonlyMap<number, GapExpansion>>({
+        source: () => ({ runs: this.runs(), rows: this.result().rows, layout: `${this.collapseUnchanged()}|${wholeCount(this.context(), 3)}` }),
+        computation: (source, previous) =>
+            previous?.source.rows === source.rows && previous.source.layout === source.layout
+                ? carryExpansions(previous.source.runs, previous.value, source.rows.length, source.runs)
+                : new Map(),
     });
     private readonly gaps = computed(() => collapsedGaps(this.runs(), this.result().rows.length, this.expansions()));
     /** The change index of each change block's first row, keyed by row index. */
     private readonly starts = computed(() => changeStarts(this.result().rows));
-    protected readonly lines = computed(() => viewLines(this.result().rows, this.gaps(), this.effectiveMode(), this.starts()));
-    protected readonly virtual = computed(() => this.lines().length > VIRTUALIZE_ABOVE);
+    /** The threads after each row, on the side a unified view shows them after. */
+    private readonly rowThreads = computed<DiffRowThreads>(() => {
+        const rows = this.result().rows;
+        const index = this.rowsByLine();
+        const byRow = new Map<number, DiffThreadLine[]>();
+        // A new thread's composer follows the threads already on its line.
+        const fresh = this.newThread();
+        const threads = fresh ? [...this.shownThreads(), fresh.thread] : this.shownThreads();
+        for (const thread of threads) {
+            const row = threadRow(index, rows.length, thread.anchor);
+            if (row === undefined) continue;
+            const { side } = thread.anchor;
+            // A fallback row may not hold the anchor's side (an old-side thread on a new file): follow the side it has.
+            const holds = side === 'old' ? rows[row].oldNo !== undefined : rows[row].newNo !== undefined;
+            const shown = holds ? side : otherSide(side);
+            const list = byRow.get(row) ?? [];
+            list.push({ type: 'thread', id: thread === fresh?.thread ? NEW_THREAD_LINE : `t:${thread.id}`, thread, side: shown });
+            byRow.set(row, list);
+        }
+        return byRow;
+    });
+    /**
+     * Every line in render order, threads included. A thread change (a streaming reply sends many)
+     * rebuilds them, but a line that reads the same keeps its object, so its row is not painted again.
+     */
+    private readonly allLines = linkedSignal<DiffViewLine[], DiffViewLine[]>({
+        source: () => viewLines(this.result().rows, this.gaps(), this.effectiveMode(), this.starts(), this.rowThreads()),
+        computation: (next, previous) => (previous ? keepLines(next, previous.value) : next),
+    });
+    /** The lines the body renders: in the rail layout, without the threads, which the rail renders. */
+    protected readonly lines = computed(() => (this.railed() ? this.allLines().filter((line) => line.type !== 'thread') : this.allLines()));
+    /** The rail's threads in render order, each with the line it follows and its number; none inline. */
+    protected readonly railEntries = computed<readonly RailEntry[]>(() => {
+        if (!this.railed()) return [];
+        const entries: RailEntry[] = [];
+        let row = '';
+        let count = 0;
+        for (const line of this.allLines()) {
+            if (line.type !== 'thread') row = line.id;
+            else if (line.id === NEW_THREAD_LINE) entries.push({ line, row, number: null });
+            else entries.push({ line, row, number: ++count });
+        }
+        return entries;
+    });
+    /** The numbers of the threads each line has in the rail, keyed by line id: "1", or "2 3". */
+    private readonly railNumbers = computed(() => {
+        const numbers = new Map<string, string>();
+        for (const { row, number } of this.railEntries()) {
+            if (number === null) continue;
+            const before = numbers.get(row);
+            numbers.set(row, before === undefined ? String(number) : `${before} ${number}`);
+        }
+        return numbers;
+    });
+    /**
+     * Where each rail thread sits, by line id: beside the line it follows, pushed down below the
+     * one above when they would overlap. A virtual body places a thread while its line is rendered
+     * or the thread is on screen; others have no place and do not render.
+     */
+    private readonly railTops = signal<ReadonlyMap<string, number>>(new Map(), { equal: sameTops });
+    /** Where each rendered line with rail threads sits, by line id: its marker's place. */
+    private readonly railLineTops = signal<ReadonlyMap<string, number>>(new Map(), { equal: sameTops });
+    /** How far down the rail's lowest thread ends; a body that does not scroll grows to hold it. */
+    protected readonly railExtent = signal(0);
+    /** The rail threads that have a place, with it. */
+    protected readonly railShown = computed(() => {
+        const tops = this.railTops();
+        return this.railEntries().flatMap((entry) => {
+            const top = tops.get(entry.line.id);
+            return top === undefined ? [] : [{ ...entry, top }];
+        });
+    });
+    /** The rail's markers: level with each rendered line that has threads, their numbers. */
+    protected readonly railMarkers = computed(() =>
+        [...this.railLineTops()].flatMap(([line, top]) => {
+            const numbers = this.railNumbers().get(line);
+            return numbers === undefined ? [] : [{ line, top, numbers }];
+        }),
+    );
+    /**
+     * Beside a rail, an unwrapped body's lines scroll sideways on their own (a virtual one's
+     * scroller already does): the lines, not the body, then take the keyboard's focus.
+     */
+    protected readonly linesScroll = computed(() => this.railed() && !this.virtual() && !this.wrapped());
+    private readonly railTrack = viewChild<ElementRef<HTMLElement>>('railTrack');
+    /**
+     * After each render the rail measures its lines and threads again: rows wrap, density and
+     * replies change heights, and a virtual body renders other rows. A placement that changes
+     * renders once more, which measures the threads it placed.
+     */
+    protected readonly placeRail = afterEveryRender({ write: () => this.shiftRail(), read: () => this.measureRail() });
+    /** A virtual body scrolls its rows inside itself: the rail moves with them, in the same frame. */
+    protected readonly followRail = effect((onCleanup) => {
+        const body = this.bodyRef()?.nativeElement;
+        if (!body || !this.railed()) return;
+        const follow = (): void => this.shiftRail();
+        body.addEventListener('scroll', follow, { capture: true, passive: true });
+        // A thread can grow with no render (an image loading in its markdown, a resized field): re-place then too.
+        this.railResize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.measureRail()) : null;
+        onCleanup(() => {
+            body.removeEventListener('scroll', follow, { capture: true });
+            this.railResize?.disconnect();
+            this.railResize = null;
+            this.railObserved = new Set();
+            this.railPort?.style.removeProperty('padding-block-end');
+            this.railPort = null;
+        });
+    });
+    /** How to give focus back to what `active` is, once the layout has moved it; `null` for nothing of ours. */
+    private focusRestorer(active: Element | null): (() => void) | null {
+        if (!(active instanceof HTMLElement) || !this.element.nativeElement.contains(active)) return null;
+        // A thread moving into the rail is placed a render after it is created: land as navigation does, retrying.
+        const land = (line: string, focus: () => boolean) => () => this.landWhenRendered(++this.navigation, this.lineIndexOf(line), FOCUS_ATTEMPTS, focus, () => true);
+        if (active.closest('[data-slot="diff-viewer-new-thread"]')) return land(NEW_THREAD_LINE, () => this.focusNewThread());
+        const thread = active.closest<HTMLElement>('[data-slot="diff-viewer-thread"]')?.dataset['thread'];
+        if (thread !== undefined) return land(`t:${thread}`, () => this.focusThread(thread));
+        return active.matches(SCROLL_REGION) ? () => this.focusBody() : null;
+    }
+    /** Watches the rail's threads for a size change no render follows. */
+    private railResize: ResizeObserver | null = null;
+    /** The rail threads {@link railResize} watches. */
+    private railObserved = new Set<HTMLElement>();
+
+    /**
+     * Watch the threads shown now, and only those: one scrolled away would stay observed (and
+     * kept). Each is observed once, since a new observation reports a size, which measures again.
+     */
+    private observeRail(threads: ReadonlySet<HTMLElement>): void {
+        for (const gone of this.railObserved) if (!threads.has(gone)) this.railResize?.unobserve(gone);
+        for (const thread of threads) if (!this.railObserved.has(thread)) this.railResize?.observe(thread);
+        this.railObserved = new Set(threads);
+    }
+    /**
+     * Focus stays where the reader was when the layout changes: the scroll region moving (the
+     * lines beside a rail, or the body) or a thread moving between the rail and its line would
+     * otherwise drop focus to the page.
+     */
+    protected readonly keepLayoutFocus = effect(() => {
+        this.linesScroll();
+        this.virtual();
+        this.railed();
+        // Server rendering has no document; there is no focus to keep there.
+        if (!this.browser) return;
+        // A view effect runs before the view renders the change, so what held focus is still there to ask.
+        const restore = this.focusRestorer(document.activeElement);
+        if (!restore) return;
+        afterNextRender(
+            () => {
+                if (document.activeElement === null || document.activeElement === document.body) restore();
+            },
+            { injector: this.injector },
+        );
+    });
+    /** The mark of every anchored line, keyed by row and side. */
+    protected readonly threadMarks = computed(() => {
+        // The lines a new thread is being written on are marked as a thread's are.
+        const fresh = this.newThread()?.thread;
+        return lineMarks(this.rowsByLine(), fresh ? [...this.shownThreads(), fresh] : this.shownThreads());
+    });
+    /** The thread marks of each rendered code line, keyed by line id; only lines a thread points at. */
+    protected readonly lineThreadMarks = computed(() => {
+        const marks = this.threadMarks();
+        const byLine = new Map<string, Partial<Record<DiffAnchorSide, DiffLineMark>>>();
+        if (marks.size === 0) return byLine;
+        const indexOf = new Map(this.result().rows.map((row, i) => [row, i]));
+        for (const line of this.lines()) {
+            if (line.type !== 'split' && line.type !== 'unified') continue;
+            const lineMarks = rowMarks(marks, indexOf.get(line.row) ?? -1);
+            if (lineMarks) byLine.set(line.id, lineMarks);
+        }
+        return byLine;
+    });
+    /** The open threads per severity, for the header. */
+    readonly threadCounts = computed<DiffThreadCounts>(() => countThreads(this.threads()));
+    protected readonly threadCountsText = computed(() => {
+        const t = this.t();
+        const counts = this.threadCounts();
+        if (counts.open === 0) return interpolate(t.openThreads, { count: 0 });
+        const list = THREAD_COUNT_KEYS.filter((key) => counts[key] > 0)
+            .map((key) => interpolate(t.threadCountItem, { severity: severityLabel(t, key), count: counts[key] }))
+            .join(', ');
+        return interpolate(t.openThreadsBy, { list });
+    });
+    protected readonly threadCountKeys = THREAD_COUNT_KEYS;
+
+    /** The app's own avatar template, when it projects one. */
+    private readonly avatarDirective = contentChild(DiffAvatarTemplateDirective);
+    protected readonly avatarTemplate = computed(() => this.avatarDirective()?.template ?? null);
+    /** The component {@link markdownRenderer} resolved to; `null` until it has (bodies show as text). */
+    protected readonly markdownComponent = signal<Type<unknown> | null>(null);
+    /** The loader {@link markdownComponent} came from, or is being fetched from. */
+    private requestedRenderer: DiffViewerMarkdownRenderer | null = null;
+    /** The reader may write. */
+    protected readonly canWrite = computed(() => this.commentable() && this.currentUser() !== undefined);
+
+    /**
+     * Each thread's context: what it shows and its actions, keyed by thread. Rebuilt per thread
+     * only when that thread (or what it reads) changes, so an untouched thread keeps its context.
+     */
+    protected readonly threadContexts = computed(() => {
+        const shared: ContextInputs = { known: this.agents(), canWrite: this.canWrite(), currentUser: this.currentUser(), newText: this.newSideText() };
+        const last = this.contextInputs;
+        if (!last || CONTEXT_KEYS.some((key) => last[key] !== shared[key])) this.contextCache = new WeakMap();
+        this.contextInputs = shared;
+        const contexts = new Map<DiffThread, DiffThreadContext>();
+        for (const thread of this.threads()) {
+            let context = this.contextCache.get(thread);
+            if (!context) {
+                context = this.threadContext(thread, shared);
+                this.contextCache.set(thread, context);
+            }
+            contexts.set(thread, context);
+        }
+        return contexts;
+    });
+    /**
+     * The new side as the app gave it, which an accepted suggestion patches; `null` with a
+     * precomputed {@link diff}, whose rows lose the line endings, final newline and BOM (and a
+     * consumer's collapsed rows the lines they hide): patching them would hand back a damaged file.
+     */
+    private readonly newSideText = computed(() => (this.diff() === undefined ? this.newText() : null));
+    /** Contexts by thread, kept while the shared inputs they read stay the same. */
+    private contextCache = new WeakMap<DiffThread, DiffThreadContext>();
+    private contextInputs: ContextInputs | null = null;
+    /** Threads do not count: one coming or going must not swap the body and drop the reader's place. */
+    protected readonly virtual = computed(() => this.lines().filter((line) => line.type !== 'thread').length > VIRTUALIZE_ABOVE);
     protected readonly expandStep = EXPAND_STEP;
 
     protected readonly changeTotal = computed(() => this.starts().size);
@@ -268,8 +632,35 @@ export class DiffViewerComponent implements DiffViewerHost {
     });
     /** A folded body has no change on screen to go to. */
     protected readonly navigable = computed(() => this.changeTotal() > 0 && !this.folded());
+    /** The shown threads in the order they render, which is the order navigation visits them; a thread being started is no thread yet. */
+    private readonly threadOrder = computed(() => this.allLines().flatMap((line) => (line.type === 'thread' && line.id !== NEW_THREAD_LINE ? [line.thread] : [])));
+    protected readonly threadsNavigable = computed(() => this.threadOrder().length > 0 && !this.folded());
     /** The diff's rows: a new [context] reshapes only the hunks, so the reader's place survives it. */
     private readonly rows = computed(() => this.result().rows);
+    /**
+     * The thread navigation last went to, kept to go on from where it renders once it is hidden or
+     * gone; forgotten with a new diff, like {@link changeIndex}.
+     */
+    protected readonly currentThread = linkedSignal<readonly DiffRow[], HeldThread | null>({ source: this.rows, computation: () => null });
+    /** The thread holding focus, to land focus after it if it goes; kept for the rows it was on. */
+    private focusedThread: FocusedThread | null = null;
+    /** The first row of the change block each change row is in. */
+    private readonly blockStarts = computed(() => {
+        const starts: number[] = [];
+        for (const block of changeBlocks(this.result().rows)) for (let row = block.start; row < block.end; row++) starts[row] = block.start;
+        return starts;
+    });
+    /**
+     * A thread can leave while it holds focus: the filter hides it once the app answers Resolve
+     * under "Open", or the app removes it. Focus would fall to the page: move it to the thread
+     * that took its place, and say where the reader is now.
+     */
+    protected readonly keepThreadFocus = effect(() => {
+        const order = this.threadOrder();
+        const held = this.focusedThread;
+        if (!held || held.rows !== untracked(this.rows) || order.some((thread) => thread.id === held.thread.id)) return;
+        afterNextRender(() => this.refocusThread(held), { injector: this.injector });
+    });
     /** The focused change, 0-based; -1 until the reader navigates, and again after the diff changes. */
     protected readonly changeIndex = linkedSignal<readonly DiffRow[], number>({ source: this.rows, computation: () => -1 });
     /** The live-region text; cleared by a new diff so it never announces a position in the old one. */
@@ -365,6 +756,13 @@ export class DiffViewerComponent implements DiffViewerHost {
             !this.virtual() && !this.wrapped() && 'overflow-x-auto',
         ),
     );
+    /** The lines' grid: as wide as the longest line, and beside a rail a scroller of its own. */
+    protected readonly linesClasses = computed(() => {
+        if (this.wrapped()) return 'grid';
+        return this.railed()
+            ? 'diff-rail-lines grid min-w-0 overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+            : 'grid w-max min-w-full';
+    });
 
     protected readonly classes = computed(() =>
         cn('diff-viewer flex min-w-0 max-w-full flex-col overflow-hidden rounded-lg border border-border bg-background', this.class()),
@@ -387,6 +785,13 @@ export class DiffViewerComponent implements DiffViewerHost {
         toggleCollapsed: () => this.toggleCollapsed(),
         copy: (target) => this.copy(target),
         openFind: () => this.openFind(),
+        threadFilter: this.threadFilter(),
+        threadsNavigable: this.threadsNavigable(),
+        threadIndex: this.threadOrder().findIndex((thread) => thread.id === this.currentThread()?.thread.id),
+        threadTotal: this.threadOrder().length,
+        setThreadFilter: (filter) => this.setThreadFilter(filter),
+        nextThread: () => this.nextThread(),
+        previousThread: () => this.previousThread(),
     }));
 
     private warnedBoth = false;
@@ -436,6 +841,283 @@ export class DiffViewerComponent implements DiffViewerHost {
         if (body && this.effectiveMode() !== 'split') delete body.dataset['selectSide'];
     });
 
+    /**
+     * Fetches {@link markdownRenderer} once per loader, and only when a thread shows. A loader
+     * that fails leaves bodies as text and is tried again by the next change of threads.
+     */
+    private readonly hasThreads = computed(() => this.threads().length > 0);
+    protected readonly markdownRendererLoad = effect(() => {
+        const loader = this.markdownRenderer();
+        if (!loader) {
+            this.requestedRenderer = null;
+            this.markdownComponent.set(null);
+            return;
+        }
+        if (!this.hasThreads() || loader === this.requestedRenderer) return;
+        this.requestedRenderer = loader;
+        this.markdownComponent.set(null);
+        untracked(loader).then(
+            (component) => {
+                if (this.requestedRenderer === loader) this.markdownComponent.set(component);
+            },
+            () => {
+                // Plain text stays. Forget the loader so threads coming again, or a new loader,
+                // try again; a streamed reply's every chunk would otherwise retry a 404.
+                if (this.requestedRenderer === loader) this.requestedRenderer = null;
+            },
+        );
+    });
+
+    /** Says, in dev mode, that writing needs a reader: `commentable` without `currentUser` shows no composer. */
+    protected readonly warnNoUser = effect(() => {
+        // An app that loads its user asynchronously passes none at first: say it once.
+        if (isDevMode() && !this.warnedNoUser && this.commentable() && this.currentUser() === undefined) {
+            this.warnedNoUser = true;
+            console.error('[diff-viewer] writing stays hidden until `currentUser` is set: `commentable` needs the author of what the reader posts.');
+        }
+    });
+    private warnedNoUser = false;
+
+    /** The time messages are dated against, moved on every minute so "2 minutes ago" keeps up. */
+    protected readonly now = signal(Date.now());
+    private readonly zone = inject(NgZone);
+    private readonly browser = isPlatformBrowser(inject(PLATFORM_ID));
+    /**
+     * Ticks only in the browser and only while there are threads, outside the zone: a timer that
+     * never stops would keep a zone app from ever becoming stable (SSR, hydration, whenStable).
+     */
+    protected readonly clock = effect((onCleanup) => {
+        if (!this.browser || !this.hasThreads()) return;
+        const timer = this.zone.runOutsideAngular(() => setInterval(() => this.now.set(Date.now()), 60_000));
+        onCleanup(() => clearInterval(timer));
+    });
+    /** A thread's open composers, kept here because a virtualized thread is destroyed when it scrolls away. */
+    protected readonly drafts = new Map<string, DiffThreadDraft>();
+
+    /** What a thread being started lives on: a new diff, or writing revoked (a post could not succeed), drops it. */
+    private readonly newThreadGround = computed(() => ({ rows: this.rows(), write: this.canWrite() }));
+    /** The thread being started: where it points, and the stand-in that places its composer. */
+    protected readonly newThread = linkedSignal<unknown, NewThread | null>({ source: this.newThreadGround, computation: () => null });
+    /** The new thread's text, kept while its composer scrolls out of a virtualized body and back; dropped with the thread. */
+    protected readonly newThreadText = linkedSignal<unknown, string>({ source: this.newThreadGround, computation: () => '' });
+    /** Where the new thread points, for its composer's name: "New comment on new lines 8–10". */
+    protected readonly newThreadLabel = computed(() => {
+        const anchor = this.newThread()?.anchor;
+        if (!anchor) return '';
+        const t = this.t();
+        return interpolate(t.newThreadOn, { lines: anchorLabel(t, anchor) });
+    });
+    /** The "Comment" button beside a selection: what the selection anchors and where the button sits. */
+    protected readonly selectionComment = signal<SelectionComment | null>(null);
+    /** The row a tap on a touch screen chose, by line id, so its "+" shows. */
+    protected readonly armedLine = linkedSignal<readonly DiffRow[], string | null>({ source: this.rows, computation: () => null });
+    private readonly selectionPopover = viewChild<ElementRef<HTMLElement>>('selectionPopover');
+    /** The selection's button lives in the top layer, above whatever clips the viewer. */
+    protected readonly showSelectionPopover = effect(() => {
+        const popover = this.selectionPopover()?.nativeElement;
+        // Optional call: jsdom, where a consumer's tests run, has no popover API.
+        if (popover?.isConnected && !popover.matches(':popover-open')) popover.showPopover?.();
+    });
+/**
+     * While the reader may write, the document's selection, presses and scrolls decide the
+     * selection's button: a scroll moves it with the text, and brings it back with the text.
+     * Listened to by hand, not as host listeners, so that a caret moving in another part of the
+     * page renders nothing here unless the button changes.
+     */
+    protected readonly watchSelection = effect((onCleanup) => {
+        if (!this.canWrite()) return;
+        const check = (): void => this.onSelectionChange();
+        const release = (): void => this.onPointerRelease();
+        document.addEventListener('selectionchange', check);
+        document.addEventListener('scroll', check, { capture: true, passive: true });
+        document.addEventListener('pointerup', release);
+        document.addEventListener('pointercancel', release);
+        onCleanup(() => {
+            document.removeEventListener('selectionchange', check);
+            document.removeEventListener('scroll', check, { capture: true });
+            document.removeEventListener('pointerup', release);
+            document.removeEventListener('pointercancel', release);
+            this.selectionComment.set(null);
+        });
+    });
+
+    /**
+     * While text is selected, each render checks the button again: a virtual body that recycles
+     * the row a selection ends in moves that end without a selectionchange.
+     */
+    protected readonly recheckSelection = afterEveryRender(() => {
+        if (untracked(this.canWrite) && document.getSelection()?.isCollapsed === false) this.onSelectionChange();
+    });
+
+    /**
+     * Open the composer for a new thread on `range`, below its last line, and focus it. The text
+     * comes from the diff. Text typed for an earlier new thread moves with it. Does nothing when
+     * the reader may not write or the diff does not hold every line of the range.
+     */
+    startThread(range: DiffAnchorRange): void {
+        const anchor = this.canWrite() ? anchorOf(this.result().rows, range) : null;
+        if (!anchor) return;
+        const thread: DiffThread = { id: NEW_THREAD_LINE, anchor, state: 'open', messages: [] };
+        if (this.folded()) this.toggleCollapsed();
+        this.newThread.set({ anchor, thread });
+        this.selectionComment.set(null);
+        this.armedLine.set(null);
+        const ticket = ++this.navigation;
+        const lineIndex = this.lineIndexOf(NEW_THREAD_LINE);
+        // After the render: a composer that moves to another line loses focus as its element moves.
+        afterNextRender(() => this.landWhenRendered(ticket, lineIndex, FOCUS_ATTEMPTS, () => this.focusNewThread(), () => this.newThread()?.thread === thread), {
+            injector: this.injector,
+        });
+    }
+
+    /** The "+" of a line: a new thread on that whole line. */
+    protected commentOnLine(at: DiffLineAt): void {
+        this.startThread({ side: at.side, startLine: at.line, endLine: at.line });
+    }
+
+    /** The selection's "Comment": a new thread on exactly the selected text. */
+    protected commentOnSelection(range: DiffAnchorRange): void {
+        document.getSelection()?.removeAllRanges();
+        this.startThread(range);
+    }
+
+    /** Post the new thread: the app adds it to `[threads]`; agents it mentions are asked to answer. */
+    protected createThread(submit: DiffComposerSubmit): void {
+        const fresh = this.newThread();
+        const message = fresh ? this.draftMessage(submit.body, { mentions: submit.mentions }) : null;
+        if (!fresh || !message) return;
+        this.threadCreate.emit({ anchor: fresh.anchor, message });
+        this.requestAgents(undefined, fresh.anchor, message, []);
+        this.closeNewThread();
+    }
+
+    /** Close the new thread's composer (it held focus: it was posted or cancelled); focus goes back to the body, not the page. */
+    protected closeNewThread(): void {
+        this.newThread.set(null);
+        this.newThreadText.set('');
+    }
+
+    /** The composer was open at the last check. */
+    private composerOpen = false;
+    /**
+     * When the composer goes while it holds focus (posted, cancelled, a new diff, writing
+     * revoked), focus goes back to the body: the reader keeps their place in the diff.
+     */
+    protected readonly keepComposerFocus = effect(() => {
+        const open = this.newThread() !== null;
+        const closed = this.composerOpen && !open;
+        this.composerOpen = open;
+        // A view effect runs before the view renders the change, so the composer is still there to ask.
+        const held = this.element.nativeElement.querySelector('[data-slot="diff-viewer-new-thread"]')?.contains(document.activeElement);
+        if (!closed || !held) return;
+        afterNextRender(
+            () => {
+                if (document.activeElement === null || document.activeElement === document.body) this.focusBody();
+            },
+            { injector: this.injector },
+        );
+    });
+
+    /** Focus the new thread's text field; `false` when it is not rendered yet. */
+    private focusNewThread(): boolean {
+        const field = this.element.nativeElement.querySelector<HTMLElement>('[data-slot="diff-viewer-new-thread"] textarea');
+        field?.focus({ preventScroll: true });
+        const shown = !field || this.revealInRail(field);
+        // Optional call: jsdom, where a consumer's tests run, has no scrollIntoView.
+        field?.scrollIntoView?.({ block: 'nearest' });
+        return field !== null && shown;
+    }
+
+    /**
+     * Scroll a virtual body so a rail thread shows: stacking can put it below the lines a
+     * navigation scrolled to, and the rail clips, so the page's own scrollIntoView cannot reach it.
+     * `false` while it cannot show yet: the room below the last line grows a render later, and
+     * the caller tries again then.
+     */
+    private revealInRail(element: HTMLElement): boolean {
+        const port = this.railPort;
+        if (!port || !element.closest('[data-slot="diff-viewer-rail"]')) return true;
+        const view = port.getBoundingClientRect();
+        const box = element.getBoundingClientRect();
+        if (box.bottom > view.bottom) port.scrollTop += Math.min(box.bottom - view.bottom, box.top - view.top);
+        else if (box.top < view.top) port.scrollTop -= view.top - box.top;
+        this.shiftRail();
+        const placed = element.getBoundingClientRect();
+        return placed.top >= view.top - 1 && (placed.bottom <= view.bottom + 1 || placed.top <= view.top + 1);
+    }
+
+    /** Show the "Comment" button beside a selection of code the reader may comment on, else hide it. */
+    private onSelectionChange(): void {
+        // Not while a press is held: mid-drag the button would land under the pointer.
+        const found = this.pointerHeld ? null : this.selectedRange();
+        const current = this.selectionComment();
+        // Unchanged (a drag over the same text, or a selection elsewhere on the page): nothing to render.
+        if (JSON.stringify(found) === JSON.stringify(current)) return;
+        this.selectionComment.set(found);
+    }
+
+    /** What the document's selection anchors in this body, and where its end is on screen; `null` when not code here. */
+    private selectedRange(): SelectionComment | null {
+        const selection = document.getSelection();
+        const body = this.bodyRef()?.nativeElement;
+        if (!selection || selection.rangeCount === 0 || selection.isCollapsed || !body) return null;
+        const ranges = Array.from({ length: selection.rangeCount }, (...[, i]) => selection.getRangeAt(i));
+        if (!ranges.some((range) => range.intersectsNode(body))) return null;
+        // A stranded end would silently shrink the anchor to the rows the range still covers.
+        if (ranges.some((range) => stranded(range.startContainer) || stranded(range.endContainer))) return null;
+        // An end dragged into the rail, which follows all the code, would take in every line after the start.
+        if (ranges.some((range) => inRail(range.startContainer) || inRail(range.endContainer))) return null;
+        const column = this.effectiveMode() === 'split' ? selectionColumn(selection.anchorNode, body.dataset['selectSide']) : null;
+        const range = selectionAnchor(ranges, body, column, (side, line) => this.lineText(side, line));
+        const place = range ? buttonPlace(body, ranges) : null;
+        return range && place ? { range, ...place } : null;
+    }
+
+    /** The text of line `line` on `side` as the diff holds it. */
+    private lineText(side: DiffAnchorSide, line: number): string | undefined {
+        const row = this.result().rows.at(this.rowsByLine()[side][line] ?? -1);
+        return side === 'old' ? row?.oldLine : row?.newLine;
+    }
+
+    /** A press that started in the body is held: a selection may still be growing. */
+    private pointerHeld = false;
+
+    /** The press ended: a selection made by dragging is final, so its button may show. */
+    private onPointerRelease(): void {
+        if (!this.pointerHeld) return;
+        this.pointerHeld = false;
+        this.onSelectionChange();
+    }
+
+    /** On a touch screen a tap chooses a row, so its "+" shows: there is no hover to reveal it. */
+    protected onBodyPointerUp(event: PointerEvent): void {
+        // A long-press that selected text is a selection, not a tap on the row.
+        if (event.pointerType !== 'touch' || !(event.target instanceof Element) || document.getSelection()?.isCollapsed === false) return;
+        if (event.target.closest('button, a, input, textarea, select, [data-slot="diff-viewer-thread-line"], [data-slot="diff-viewer-rail"]')) return;
+        this.armedLine.set(event.target.closest<HTMLElement>('[data-slot="diff-viewer-row"]')?.dataset['line'] ?? null);
+    }
+
+    /**
+     * The width the body shows lines in: its scroll container's, less a vertical scrollbar. An
+     * inline thread is this wide, so its end never slides under the scrollbar.
+     */
+    protected readonly scrollportWidth = signal<number | null>(null);
+    protected readonly watchScrollport = effect((onCleanup) => {
+        const body = this.bodyRef()?.nativeElement;
+        this.virtualScroll();
+        if (!body || typeof ResizeObserver !== 'function') return;
+        const port = body.querySelector<HTMLElement>('[data-slot="virtual-scroll"]') ?? body;
+        const measure = (): void => this.scrollportWidth.set(port.clientWidth);
+        // Measured once the body has laid out, not on the observer's first callback, which comes a frame late.
+        const first = afterNextRender(measure, { injector: this.injector });
+        const observer = new ResizeObserver(measure);
+        observer.observe(port);
+        onCleanup(() => {
+            first.destroy();
+            observer.disconnect();
+        });
+    });
+
     /** Says once, in dev mode, that the texts are ignored when a diff is given. */
     protected readonly warnBothInputs = effect(() => {
         if (this.warnedBoth || !isDevMode() || this.diff() === undefined) return;
@@ -477,6 +1159,60 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** Focus and scroll to the previous change; stays on the first one. */
     previousChange(): void {
         this.goToChange(Math.max(this.changeIndex() - 1, 0));
+    }
+
+    /**
+     * Focus and announce the next shown thread; stays on the last one. From a thread since hidden
+     * by the filter or removed by the app, it goes on from where that thread rendered.
+     */
+    nextThread(): void {
+        this.goToThread(this.threadStep(1));
+    }
+
+    /** Focus and announce the previous shown thread; stays on the first one. */
+    previousThread(): void {
+        this.goToThread(this.threadStep(-1));
+    }
+
+    /** Record which shown thread holds focus, for {@link keepThreadFocus}. */
+    protected onBodyFocusIn(event: FocusEvent): void {
+        const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-slot="diff-viewer-thread"]') : null;
+        const thread = this.threadOrder().find((shown) => shown.id === target?.dataset['thread']);
+        this.focusedThread = thread ? { ...this.hold(thread), rows: this.rows() } : null;
+    }
+
+    /**
+     * Forget the focus record after a loss to nowhere, unless the window only lost focus (the
+     * control still has it). A thread leaving needs no record by now: {@link keepThreadFocus} took
+     * it when the thread left the order, before its DOM went.
+     */
+    private forgetFocusUnlessWindowBlur(from: Element, held: FocusedThread | null): void {
+        // A record made since (focus landed on another thread) is not this loss's to clear.
+        if (held && this.focusedThread === held && document.activeElement !== from) this.focusedThread = null;
+    }
+
+    /** Focus left the body: no thread holds it; see {@link forgetFocusUnlessWindowBlur} for focus lost to nowhere. */
+    protected onBodyFocusOut(event: FocusEvent): void {
+        const next = event.relatedTarget;
+        const body = event.currentTarget;
+        if (next instanceof Node && body instanceof Node && !body.contains(next)) {
+            this.focusedThread = null;
+            return;
+        }
+        const from = event.target;
+        if (next === null && from instanceof Element) {
+            const held = this.focusedThread;
+            queueMicrotask(() => this.forgetFocusUnlessWindowBlur(from, held));
+        }
+    }
+
+    /** Show other threads, and say how many now show. */
+    setThreadFilter(filter: DiffThreadFilter): void {
+        this.threadFilter.set(filter);
+        const count = this.shownThreads().length;
+        const t = this.t();
+        if (count === 0) this.status.set(t.threadsNone);
+        else this.status.set(count === 1 ? t.threadsShownOne : interpolate(t.threadsShown, { count }));
     }
 
     /** Switch between wrapping long lines and scrolling them sideways, and emit {@link wrapChange}. */
@@ -540,7 +1276,7 @@ export class DiffViewerComponent implements DiffViewerHost {
             () => {
                 const root = this.element.nativeElement;
                 const toggle = root.querySelector<HTMLElement>('[data-slot="diff-viewer-find-toggle"] button');
-                const body = root.querySelector<HTMLElement>('[data-slot="virtual-scroll"], [data-slot="diff-viewer-body"][tabindex]');
+                const body = root.querySelector<HTMLElement>(SCROLL_REGION);
                 const opener = back?.isConnected && root.contains(back) ? back : null;
                 (opener ?? toggle ?? body)?.focus();
             },
@@ -556,6 +1292,10 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** Go to the previous find match, wrapping round before the first. */
     previousMatch(): void {
         this.goToMatch(this.findIndex() - 1);
+    }
+
+    protected interpolateCount(template: string, count: number): string {
+        return interpolate(template, { count });
     }
 
     protected gapLabel(gap: DiffGap): string {
@@ -622,6 +1362,7 @@ export class DiffViewerComponent implements DiffViewerHost {
      * the selection, which would still meet the other column's user-select: none.
      */
     protected onPointerDown(event: PointerEvent): void {
+        this.pointerHeld = true;
         if (this.effectiveMode() !== 'split') return;
         const body = event.currentTarget as HTMLElement;
         // A press on a bar spanning both columns (a change's copy bar, a collapse bar) pins the
@@ -637,13 +1378,104 @@ export class DiffViewerComponent implements DiffViewerHost {
         const body = event.currentTarget as HTMLElement;
         if (!selection || selection.rangeCount === 0 || !event.clipboardData) return;
         const ranges = Array.from({ length: selection.rangeCount }, (...[, i]) => selection.getRangeAt(i));
-        // A selection reaching outside the body is the page's: copy it as the browser would.
+        // A selection reaching outside the body is the page's, and one inside a thread is prose:
+        // copy either as the browser would.
         if (!ranges.every((range) => body.contains(range.commonAncestorContainer))) return;
+        if (ranges.some((range) => inThread(range.commonAncestorContainer))) return;
+        // One end in the rail spans all the code after the other: copy what the browser shows selected.
+        if (ranges.some((range) => inRail(range.startContainer) || inRail(range.endContainer))) return;
         const column = this.effectiveMode() === 'split' ? selectionColumn(selection.anchorNode, body.dataset['selectSide']) : null;
         const text = selectedCode(ranges, body, column);
         if (text === null) return;
         event.clipboardData.setData('text/plain', text);
         event.preventDefault();
+    }
+
+    /** What a thread shows and its actions. Every action only emits (D2). */
+    private threadContext(thread: DiffThread, shared: ContextInputs): DiffThreadContext {
+        const suggestion = activeSuggestion(thread);
+        const agents = threadAgents(thread, shared.known);
+        let patched: { text: string | undefined } | null = null;
+        let blocked: { value: DiffAcceptBlock | null } | null = null;
+        // Applied on first read only: a thread without its Accept button on screen never patches the file.
+        const suggestedText = (): string | undefined => {
+            patched ??= { text: suggestion && shared.newText !== null ? applySuggestion(shared.newText, thread) : undefined };
+            return patched.text;
+        };
+        return {
+            $implicit: thread,
+            thread,
+            agents,
+            suggestion,
+            get suggestedText() {
+                return suggestedText();
+            },
+            get acceptBlock() {
+                blocked ??= { value: acceptBlock(thread, suggestion, shared.newText, suggestedText) };
+                return blocked.value;
+            },
+            canWrite: shared.canWrite,
+            currentUser: shared.currentUser,
+            mentionable: shared.canWrite ? shared.known : [],
+            reply: (body, options) => this.postReply(thread, agents, body, options),
+            resolve: () => this.setThreadState(thread, 'resolved'),
+            reopen: () => this.setThreadState(thread, 'open'),
+            edit: (message, body) => {
+                if (this.ownMessage(message)) this.messageEdit.emit({ thread, message, body });
+            },
+            remove: (message) => {
+                if (this.ownMessage(message)) this.messageDelete.emit({ thread, message });
+            },
+            accept: () => {
+                const text = suggestedText();
+                if (shared.canWrite && suggestion && text !== undefined) this.suggestionAccept.emit({ thread, message: suggestion, text });
+            },
+            decline: () => {
+                if (shared.canWrite && suggestion) this.suggestionDecline.emit({ thread, message: suggestion });
+            },
+        };
+    }
+
+    /** A message the reader is about to post, or `null` when they may not write. */
+    private draftMessage(body: string, options: DiffReplyOptions = {}): DiffNewMessage | null {
+        const author = this.currentUser();
+        const text = body.trim();
+        if (!this.canWrite() || !author || text === '') return null;
+        const mentions = options.mentions?.length ? { mentions: [...options.mentions] } : {};
+        const replyTo = options.replyTo === undefined ? {} : { replyTo: options.replyTo };
+        return { author, body: text, createdAt: new Date().toISOString(), ...replyTo, ...mentions };
+    }
+
+    private postReply(thread: DiffThread, agents: readonly DiffAuthor[], body: string, options?: DiffReplyOptions): void {
+        const message = this.draftMessage(body, options);
+        if (!message) return;
+        this.messageCreate.emit({ thread, message });
+        this.requestAgents(thread, thread.anchor, message, agents);
+    }
+
+    /**
+     * Ask each agent of the thread, and each agent the message mentions, to answer, once each
+     * (D12, D15). Only a person's message asks: an agent's own message never calls agents.
+     */
+    private requestAgents(thread: DiffThread | undefined, anchor: DiffThread['anchor'], message: DiffNewMessage, inThread: readonly DiffAuthor[]): void {
+        if (message.author.kind !== 'person') return;
+        const known = new Map(this.agents().map((agent) => [agent.id, agent]));
+        const asked = new Map(inThread.map((agent) => [agent.id, agent]));
+        for (const id of message.mentions ?? []) {
+            const agent = known.get(id);
+            if (agent?.kind === 'agent' && !asked.has(id)) asked.set(id, agent);
+        }
+        for (const agent of asked.values()) this.agentReplyRequest.emit({ thread, anchor, message, agent });
+    }
+
+    private setThreadState(thread: DiffThread, state: DiffThreadState): void {
+        if (this.canWrite() && thread.state !== state) this.threadResolve.emit({ thread, state });
+    }
+
+    /** The reader wrote `message`, so they may edit or delete it. */
+    private ownMessage(message: DiffMessage): boolean {
+        const user = this.currentUser();
+        return this.canWrite() && user !== undefined && message.author.id === user.id;
     }
 
     private writeClipboard(text: string, key: string): void {
@@ -766,8 +1598,195 @@ export class DiffViewerComponent implements DiffViewerHost {
         const root = this.element.nativeElement;
         if (root.contains(document.activeElement) && document.activeElement !== document.body) return;
         const bar = root.querySelector<HTMLElement>(`[data-gap="${key}"] [data-slot="diff-viewer-expand"] button`);
-        const body = root.querySelector<HTMLElement>('[data-slot="virtual-scroll"], [data-slot="diff-viewer-body"][tabindex]');
+        const body = root.querySelector<HTMLElement>(SCROLL_REGION);
         (bar ?? body)?.focus();
+    }
+
+    private goToThread(index: number): void {
+        const order = this.threadOrder();
+        const thread = order.at(index);
+        if (!thread || !this.threadsNavigable()) return;
+        this.currentThread.set(this.hold(thread));
+        this.status.set(threadAnnouncement(this.t(), thread, index, order.length));
+        const lineIndex = this.lineIndexOf(`t:${thread.id}`);
+        this.landWhenRendered(++this.navigation, lineIndex, FOCUS_ATTEMPTS, () => this.focusThread(thread.id), () => this.currentThread()?.thread.id === thread.id);
+    }
+
+    /** The shown thread one step from the current one, staying at either end; from one no longer shown, the nearest past its place. */
+    private threadStep(step: 1 | -1): number {
+        const order = this.threadOrder();
+        const current = this.currentThread();
+        if (!current) return 0;
+        const at = order.findIndex((thread) => thread.id === current.thread.id);
+        if (at !== -1) return Math.min(Math.max(at + step, 0), order.length - 1);
+        return this.nearPlace(this.placeOf(current), step);
+    }
+
+    /** The index of the shown thread nearest after (`1`) or before (`-1`) `place`, else the end that way. */
+    private nearPlace(place: ThreadPlace, step: 1 | -1): number {
+        const order = this.threadOrder();
+        const after = order.findIndex((thread) => comparePlaces(this.placeOf(this.hold(thread)), place) > 0);
+        if (step === 1) return after === -1 ? order.length - 1 : after;
+        return Math.max((after === -1 ? order.length : after) - 1, 0);
+    }
+
+    /** A thread and its position in {@link threads}, to place it even after the app removes it. */
+    private hold(thread: DiffThread): HeldThread {
+        return { thread, input: this.threads().indexOf(thread) };
+    }
+
+    /**
+     * Where a thread renders now, in this mode and these rows, as a key that sorts the way
+     * {@link viewLines} lays threads out: a split row holds both sides; in unified a change block
+     * lists its old lines before its new ones; threads after one line keep their input order. A
+     * thread the app removed sits just before the one that took its input position.
+     */
+    private placeOf({ thread, input: was }: HeldThread): ThreadPlace {
+        const rows = this.result().rows;
+        const row = threadRow(this.rowsByLine(), rows.length, thread.anchor) ?? -1;
+        const now = this.threads().indexOf(thread);
+        const input = now === -1 ? was - 0.5 : now;
+        const block = this.blockStarts().at(row);
+        if (this.effectiveMode() === 'split' || block === undefined || row < 0) return [row, 0, row, input];
+        const { side } = thread.anchor;
+        const holds = side === 'old' ? rows[row].oldNo !== undefined : rows[row].newNo !== undefined;
+        const shown = holds ? side : otherSide(side);
+        return [block, shown === 'old' ? 0 : 1, row, input];
+    }
+
+    /** Land focus on the thread that now follows `held` (or the last), else on the body, and announce it. */
+    private refocusThread(held: HeldThread): void {
+        const active = document.activeElement;
+        if (active !== null && active !== document.body) return;
+        this.focusedThread = null;
+        const order = this.threadOrder();
+        if (order.length === 0) {
+            this.status.set(this.t().threadsNone);
+            this.focusBody();
+            return;
+        }
+        this.goToThread(this.nearPlace(this.placeOf(held), 1));
+    }
+
+    /** Where a thread's line renders in {@link lines}: its own line inline, the line it follows in the rail. */
+    private lineIndexOf(threadLine: string): number {
+        const target = this.railEntries().find((entry) => entry.line.id === threadLine)?.row ?? threadLine;
+        return this.lines().findIndex((line) => line.id === target);
+    }
+
+    /**
+     * Place the rail's threads top to bottom, none overlapping the one above. A thread's line is
+     * measured while rendered; a virtual body remembers where it was, so a thread still on screen
+     * stays, and the threads below it stay pushed down, after its line scrolls out of the window.
+     */
+    private measureRail(): void {
+        const track = this.railTrack()?.nativeElement;
+        const code = this.railCode();
+        const entries = untracked(this.railEntries);
+        if (!track || !code || entries.length === 0) {
+            this.railTops.set(new Map());
+            this.railLineTops.set(new Map());
+            this.railExtent.set(0);
+            return;
+        }
+        const seen = this.railMemory();
+        const origin = track.getBoundingClientRect().top;
+        // Within the code only: a thread's markdown may hold rows of a diff of its own.
+        const lines = elementsBy(code, '[data-slot="diff-viewer-row"], [data-slot="diff-viewer-collapsed"]', 'line');
+        const threads = elementsBy(track, '[data-slot="diff-viewer-rail-thread"]', 'railLine');
+        this.observeRail(new Set(threads.values()));
+        this.followRailAnchor(lines, origin, seen);
+        const measured = entries.map((entry): RailMeasure => {
+            const line = lines.get(entry.row);
+            const known = seen.get(entry.line.id);
+            const want = line ? line.getBoundingClientRect().top - origin : known?.want;
+            const height = threads.get(entry.line.id)?.offsetHeight ?? known?.height ?? 0;
+            if (want !== undefined) seen.set(entry.line.id, { want, height });
+            return { entry, rendered: line !== undefined, want, height };
+        });
+        const { tops, lineTops, floor } = stackRail(measured, this.railView());
+        this.railTops.set(tops);
+        this.railLineTops.set(lineTops);
+        // Whole pixels: a fractional height the body grows to can come back a fraction off, and re-place forever.
+        this.railExtent.set(Math.ceil(floor));
+        this.railRoom = this.railPort?.firstElementChild instanceof HTMLElement ? this.railPort.firstElementChild.offsetHeight : 0;
+    }
+
+    /**
+     * Keep remembered places true when a virtual body moves its rendered lines: re-measuring rows
+     * above them (estimated until rendered) shifts those lines, and everything below them, alike.
+     * Remembered places below the first line seen last time move with it; those above stay.
+     */
+    private followRailAnchor(lines: ReadonlyMap<string, HTMLElement>, origin: number, seen: Map<string, { want: number; height: number }>): void {
+        const before = this.railAnchor;
+        const [first] = lines;
+        this.railAnchor = first ? { id: first[0], want: first[1].getBoundingClientRect().top - origin } : null;
+        const now = before ? lines.get(before.id) : undefined;
+        if (!before || !now) return;
+        const shift = now.getBoundingClientRect().top - origin - before.want;
+        if (Math.abs(shift) < 0.5) return;
+        for (const [id, place] of seen) if (place.want > before.want) seen.set(id, { ...place, want: place.want + shift });
+    }
+    /** The first rendered line at the last measure, and where it was. */
+    private railAnchor: { readonly id: string; readonly want: number } | null = null;
+
+    /** The element holding the body's lines: the virtual scroller, or the lines' grid; never anything inside the rail. */
+    private railCode(): HTMLElement | null {
+        return this.bodyRef()?.nativeElement.querySelector<HTMLElement>(':scope > [data-slot="diff-viewer-lines"], :scope > * > [data-slot="virtual-scroll"]') ?? null;
+    }
+
+    /** A virtual body's scroll window, with a screen's margin either way, in the rail's coordinates. */
+    private railView(): { readonly from: number; readonly to: number } | null {
+        const port = this.railPort;
+        return port ? { from: port.scrollTop - port.clientHeight, to: port.scrollTop + 2 * port.clientHeight } : null;
+    }
+
+    /** The rail's last measured places, kept for as long as the lines they were measured on. */
+    private railMemory(): Map<string, { want: number; height: number }> {
+        const key = [this.result().rows, this.gaps(), this.effectiveMode(), this.wrapped(), this.hostWidth()];
+        if (key.some((part, i) => part !== this.railSeenKey[i])) {
+            this.railSeen = new Map();
+            this.railSeenKey = key;
+        }
+        return this.railSeen;
+    }
+    private railSeen = new Map<string, { want: number; height: number }>();
+    private railSeenKey: readonly unknown[] = [];
+    /** The virtual body's scroller, which the rail follows; `null` for a body that does not scroll. */
+    private railPort: HTMLElement | null = null;
+    /** The height of the virtual body's lines, last measured. */
+    private railRoom = 0;
+
+    /**
+     * Move the rail by the virtual body's scroll, so its threads stay beside their lines, and give
+     * the scroll room below the last line for threads stacked past it.
+     */
+    private shiftRail(): void {
+        const track = this.railTrack()?.nativeElement;
+        if (!track) return;
+        const code = this.railCode();
+        this.railPort = code?.dataset['slot'] === 'virtual-scroll' ? code : null;
+        track.style.translate = this.railPort ? `0 ${-this.railPort.scrollTop}px` : '';
+        // The scroller belongs to ui-virtual-scroll: its end padding is ours only while the rail is, and the rail's cleanup removes it.
+        this.railPort?.style.setProperty('padding-block-end', `${Math.max(0, untracked(this.railExtent) - this.railRoom)}px`);
+    }
+
+    /** Focus the body's scroll region, where the keyboard reads the diff from. */
+    private focusBody(): void {
+        this.element.nativeElement.querySelector<HTMLElement>(SCROLL_REGION)?.focus({ preventScroll: true });
+    }
+
+    /** Focus a thread's region and bring it into view; `false` when it is not rendered yet. */
+    private focusThread(id: string): boolean {
+        // Matched by dataset, not a selector built from the id: jsdom, where a consumer's tests run, has no CSS.escape.
+        const thread = Array.from(this.element.nativeElement.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-thread"]')).find(
+            (element) => element.dataset['thread'] === id,
+        );
+        const frame = thread?.querySelector<HTMLElement>('[data-slot="diff-viewer-thread-frame"]') ?? null;
+        frame?.focus({ preventScroll: true });
+        const shown = !thread || this.revealInRail(thread);
+        frame?.scrollIntoView?.({ block: 'center', inline: 'start' });
+        return frame !== null && shown;
     }
 
     private goToChange(index: number): void {
@@ -776,7 +1795,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         this.changeIndex.set(index);
         this.status.set(interpolate(this.t().changePosition, { index: index + 1, total }));
         this.changeFocus.emit({ index, total });
-        const lineIndex = this.lines().findIndex((line) => line.type !== 'gap' && line.change === index);
+        const lineIndex = this.lines().findIndex((line) => (line.type === 'split' || line.type === 'unified') && line.change === index);
         this.landWhenRendered(++this.navigation, lineIndex, FOCUS_ATTEMPTS, () => this.focusChange(index), () => this.changeIndex() === index);
     }
 
@@ -818,6 +1837,214 @@ interface FoldInputs {
 function foldAfter(now: FoldInputs, before: FoldInputs | undefined): boolean {
     if (!before) return now.collapsed || now.reviewed;
     return now.reviewed === before.reviewed ? now.collapsed : now.reviewed;
+}
+
+/** What {@link DiffViewerComponent.expansions} follows: the runs, the rows they index, and the settings that shape them. */
+interface ExpansionSource {
+    readonly runs: readonly UnchangedRun[];
+    readonly rows: readonly DiffRow[];
+    readonly layout: string;
+}
+
+/** Unchanged runs with the same bounds, in order. */
+function sameRuns(a: readonly UnchangedRun[], b: readonly UnchangedRun[]): boolean {
+    return a.length === b.length && a.every((run, i) => run.start === b[i].start && run.end === b[i].end);
+}
+
+/** What every thread context reads besides its thread. */
+interface ContextInputs {
+    readonly known: readonly DiffAuthor[];
+    readonly canWrite: boolean;
+    readonly currentUser: DiffAuthor | undefined;
+    readonly newText: string | null;
+}
+
+const CONTEXT_KEYS: readonly (keyof ContextInputs)[] = ['known', 'canWrite', 'currentUser', 'newText'];
+
+/** The header's open-thread count keys, most urgent first. */
+type ThreadCountKey = 'error' | 'warning' | 'info' | 'none';
+const THREAD_COUNT_KEYS: readonly ThreadCountKey[] = ['error', 'warning', 'info', 'none'];
+
+/** Count the threads, and the open ones per severity. */
+function countThreads(threads: readonly DiffThread[]): DiffThreadCounts {
+    const counts = { total: threads.length, open: 0, error: 0, warning: 0, info: 0, none: 0 };
+    for (const thread of threads) {
+        if (thread.state === 'resolved') continue;
+        counts.open++;
+        counts[thread.severity ?? 'none']++;
+    }
+    return counts;
+}
+
+function severityLabel(t: DiffViewerLocale, key: ThreadCountKey): string {
+    if (key === 'none') return t.noSeverity;
+    return severityName(t, key);
+}
+
+/** Why a suggestion cannot be accepted, or `null` when it can (or there is none). */
+function acceptBlock(
+    thread: DiffThread,
+    suggestion: DiffMessage | undefined,
+    newText: string | null,
+    patched: () => string | undefined,
+): DiffAcceptBlock | null {
+    if (!suggestion) return null;
+    if (newText === null) return 'no-text';
+    if (thread.anchor.side === 'old') return 'old-side';
+    return patched() === undefined ? 'stale' : null;
+}
+
+/** Room kept between the selection's button and the viewport's edge, in px. */
+const SELECTION_BUTTON_ROOM = 104;
+
+/** The line id of the new thread's composer, and the id of the thread standing in for it. */
+const NEW_THREAD_LINE = 'new-thread';
+/** The space between two rail threads, in px. */
+const RAIL_GAP = 8;
+
+/** A thread in the rail: its line, the line it follows, and its number (none for a thread being started). */
+interface RailEntry {
+    readonly line: DiffThreadLine;
+    readonly row: string;
+    readonly number: number | null;
+}
+
+/** A rail thread as measured: whether its line is rendered, where that line is (or was), and its height. */
+interface RailMeasure {
+    readonly entry: RailEntry;
+    readonly rendered: boolean;
+    readonly want: number | undefined;
+    readonly height: number;
+}
+
+/**
+ * Stack the rail's threads in render order: each level with its line, or below the one above
+ * when they would overlap. A thread whose line is not rendered still pushes the ones below it,
+ * and is placed only while it is in `view`.
+ */
+function stackRail(
+    measured: readonly RailMeasure[],
+    view: { readonly from: number; readonly to: number } | null,
+): { tops: Map<string, number>; lineTops: Map<string, number>; floor: number } {
+    const tops = new Map<string, number>();
+    const lineTops = new Map<string, number>();
+    let floor = 0;
+    for (const { entry, rendered, want, height } of measured) {
+        if (want === undefined) continue;
+        const top = Math.max(want, floor);
+        floor = top + height + RAIL_GAP;
+        if (rendered) lineTops.set(entry.row, want);
+        if (rendered || (view && top < view.to && top + height > view.from)) tops.set(entry.line.id, top);
+    }
+    return { tops, lineTops, floor };
+}
+
+/** The body's keyboard scroll region: the virtual scroller, the lines beside a rail, or the body. */
+const SCROLL_REGION = '[data-slot="virtual-scroll"], [data-slot="diff-viewer-lines"][tabindex], [data-slot="diff-viewer-body"][tabindex]';
+
+/** The elements under `root` matching `selector`, keyed by a data attribute. */
+function elementsBy(root: HTMLElement, selector: string, key: string): Map<string, HTMLElement> {
+    const found = new Map<string, HTMLElement>();
+    for (const element of root.querySelectorAll<HTMLElement>(selector)) found.set(element.dataset[key] ?? '', element);
+    return found;
+}
+
+function sameTops(a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): boolean {
+    return a.size === b.size && [...a].every(([id, top]) => Math.abs((b.get(id) ?? Number.NaN) - top) < 0.5);
+}
+
+/** The thread being started, and the stand-in thread that places its composer among the lines. */
+interface NewThread {
+    readonly anchor: DiffAnchor;
+    readonly thread: DiffThread;
+}
+
+/** The "Comment" button beside a selection: what it anchors, and the viewport point at the selection's end. */
+interface SelectionComment {
+    readonly range: DiffAnchorRange;
+    readonly top: number;
+    readonly left: number;
+    /** The body reads right to left: the button sits to the left of that point. */
+    readonly rtl: boolean;
+}
+
+/**
+ * Where the selection's button goes: just below the end of the selection, kept on screen. `null`
+ * when that end is out of the body's view or off the screen, or the browser cannot
+ * measure a range (jsdom, where a consumer's tests run).
+ */
+function buttonPlace(body: HTMLElement, ranges: readonly Range[]): Pick<SelectionComment, 'top' | 'left' | 'rtl'> | null {
+    const rects = ranges.at(-1)?.getClientRects?.();
+    const rect = rects?.item(rects.length - 1);
+    if (!rect) return null;
+    const view = (body.querySelector('[data-slot="virtual-scroll"]') ?? body).getBoundingClientRect();
+    if (rect.bottom < Math.max(view.top, 0) || rect.top > Math.min(view.bottom, globalThis.innerHeight)) return null;
+    const rtl = getComputedStyle(body).direction === 'rtl';
+    // The button is about 6rem wide and 2.75rem tall, and sits after the selection's end.
+    const left = rtl ? Math.max(rect.left, SELECTION_BUTTON_ROOM) : Math.min(rect.right, globalThis.innerWidth - SELECTION_BUTTON_ROOM);
+    return { top: Math.min(rect.bottom + 4, globalThis.innerHeight - 48), left, rtl };
+}
+
+/** Where a thread renders, as a key that sorts in render order (see `DiffViewerComponent.placeOf`). */
+type ThreadPlace = readonly number[];
+
+/** The thread holding focus, and the rows it was on. */
+type FocusedThread = HeldThread & { readonly rows: readonly DiffRow[] };
+
+/** A thread navigation or focus left, and its index in `threads` then. */
+interface HeldThread {
+    readonly thread: DiffThread;
+    readonly input: number;
+}
+
+function comparePlaces(a: ThreadPlace, b: ThreadPlace): number {
+    for (const [i, value] of a.entries()) {
+        const other = b.at(i) ?? 0;
+        if (value !== other) return value - other;
+    }
+    return 0;
+}
+
+/** The thread passes `filter` (other than `all`). People and agents go by who opened the thread. */
+function threadShown(thread: DiffThread, filter: Exclude<DiffThreadFilter, 'all'>): boolean {
+    switch (filter) {
+        case 'open':
+        case 'resolved':
+            return thread.state === filter;
+        case 'outdated':
+            return thread.outdated === true;
+        // A thread with no message yet has no opener to filter by: both show it.
+        case 'people':
+            return thread.messages[0]?.author.kind !== 'agent';
+        case 'agents':
+            return thread.messages[0]?.author.kind !== 'person';
+        default:
+            return thread.severity === filter;
+    }
+}
+
+/** "Thread 2 of 5, Error, Resolved, by Review bot": what navigating to a thread says. */
+function threadAnnouncement(t: DiffViewerLocale, thread: DiffThread, index: number, total: number): string {
+    const author = thread.messages[0]?.author;
+    return [
+        interpolate(t.threadPosition, { index: index + 1, total }),
+        thread.severity ? severityName(t, thread.severity) : '',
+        thread.state === 'resolved' ? t.resolved : '',
+        thread.outdated ? t.outdated : '',
+        author ? interpolate(t.threadBy, { name: author.name }) : '',
+    ]
+        .filter(Boolean)
+        .join(', ');
+}
+
+const otherSide = (side: DiffAnchorSide): DiffAnchorSide => (side === 'old' ? 'new' : 'old');
+
+/** The marks of a row's two sides, or `null` when no thread points at it. */
+function rowMarks(marks: ReadonlyMap<string, DiffLineMark>, row: number): Partial<Record<DiffAnchorSide, DiffLineMark>> | null {
+    const old = marks.get(markKey(row, 'old'));
+    const next = marks.get(markKey(row, 'new'));
+    if (old === undefined && next === undefined) return null;
+    return { old, new: next };
 }
 
 /**
@@ -894,6 +2121,27 @@ function columnAt(body: HTMLElement, x: number): 'old' | 'new' | undefined {
     const left = Math.min(...parts.map((rect) => rect.left));
     const right = Math.max(...parts.map((rect) => rect.right));
     return x >= left && x <= right ? 'old' : 'new';
+}
+
+/**
+ * A selection end a virtual body stranded: inside its scroll but in no rendered item. When the
+ * row holding an end is recycled, the browser moves the end to the list around it.
+ */
+function stranded(node: Node): boolean {
+    const element = node instanceof Element ? node : node.parentElement;
+    return element?.closest('[data-slot="virtual-scroll"]') != null && element.closest('.virtual-item') === null;
+}
+
+/** A node inside the rail beside the code. */
+function inRail(node: Node): boolean {
+    const element = node instanceof Element ? node : node.parentElement;
+    return element?.closest('[data-slot="diff-viewer-rail"]') != null;
+}
+
+/** A node inside a review thread, whose text is a conversation, not code. */
+function inThread(node: Node): boolean {
+    const element = node instanceof Element ? node : node.parentElement;
+    return element?.closest('[data-slot="diff-viewer-thread"]') != null;
 }
 
 /** Controls that use Alt+arrows themselves: text fields, native selects, and ARIA comboboxes and listboxes (a `ui-select`). */

@@ -1,12 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import type { DiffAnchorSide } from '../../../lib/diff-review';
 import { NgTemplateOutlet } from '@angular/common';
 import type { LanguagePattern } from '../../../lib/code-highlight';
 import { interpolate } from '../../../lib/i18n';
 import { cn } from '../../../lib/utils';
 import type { DiffViewerLocale } from '../diff-viewer.locales';
-import type { DiffLineSide, DiffRowKind, DiffViewLine } from '../diff-viewer.types';
+import type { DiffCodeLine, DiffLineSide, DiffRowKind } from '../diff-viewer.types';
 import { markPieces, type CellMark, type DiffFindMatch, type MarkedPiece } from '../diff-viewer.find';
 import { paintLine } from '../diff-viewer.utils';
+import { urgentMark, type DiffLineMark } from '../diff-viewer.anchors';
 
 const SIGNS: Record<DiffLineSide, string> = { old: '−', new: '+', both: '' };
 
@@ -23,6 +25,17 @@ interface RowCell {
     readonly prefix: string;
     /** The unified sign column: − for an old line, + for a new one, nothing for an unchanged one. */
     readonly sign: string;
+    /** The line numbers the cell shows on each side: a unified unchanged line shows both. */
+    readonly oldLine: number | undefined;
+    readonly newLine: number | undefined;
+    /** Where the gutter "+" starts a thread: the side and line, or `null` for an empty half. */
+    readonly commentAt: DiffLineAt | null;
+}
+
+/** A line on one side, where a new thread starts. */
+export interface DiffLineAt {
+    readonly side: DiffAnchorSide;
+    readonly line: number;
 }
 
 /**
@@ -44,11 +57,12 @@ interface RowCell {
         '[attr.data-line]': 'line().id',
         '[attr.tabindex]': 'line().change === undefined ? null : -1',
         '[attr.data-current]': 'current() ? "" : null',
+        '[attr.data-armed]': 'armed() ? "" : null',
     },
 })
 export class DiffViewerRowComponent {
     /** The line to render. */
-    readonly line = input.required<Exclude<DiffViewLine, { type: 'gap' }>>();
+    readonly line = input.required<DiffCodeLine>();
     /** Highlighting rules, or `null` to render plain text. */
     readonly patterns = input<LanguagePattern | null>(null);
     /** Prose lines take their own direction (`dir="auto"`); code is always left-to-right. */
@@ -68,10 +82,19 @@ export class DiffViewerRowComponent {
     readonly marks = input<ReadonlyMap<DiffLineSide, readonly CellMark[]> | null>(null);
     /** The current find match, when it is on this line. */
     readonly currentMark = input<Pick<DiffFindMatch, 'side' | 'start'> | null>(null);
+    /** How review threads mark this row's lines, per side; `null` when no thread points at it. */
+    readonly threadMarks = input<Partial<Record<DiffAnchorSide, DiffLineMark>> | null>(null);
+    /** The reader may start a thread: each line gets a "+" that does. */
+    readonly commentable = input(false);
+    /** A tap on a touch screen chose this row: its "+" shows, sized for a finger. */
+    readonly armed = input(false);
     /** The resolved locale dictionary of the viewer. */
     readonly t = input.required<DiffViewerLocale>();
     /** Extra classes merged onto the row. */
     readonly class = input('');
+
+    /** The "+" of a line was pressed: start a thread there. */
+    readonly commentLine = output<DiffLineAt>();
 
     protected readonly unifiedSide = computed(() => {
         const line = this.line();
@@ -107,6 +130,8 @@ export class DiffViewerRowComponent {
         // two sides may be spelled differently, and the current version is the one being read.
         const text = side === 'old' ? row.oldLine : row.newLine;
         const words = this.wordDiff() ? row.words : undefined;
+        const oldLine = side === 'new' ? undefined : row.oldNo;
+        const newLine = side === 'old' ? undefined : row.newNo;
         const sideWords = side === 'new' ? words?.new : words?.old;
         return {
             side,
@@ -115,7 +140,21 @@ export class DiffViewerRowComponent {
             pieces: text === undefined ? null : markPieces(paintLine(text, this.patterns(), sideWords ?? null), this.cellMarks(side)),
             prefix: this.prefixFor(kind, side === 'new' ? row.newNo : row.oldNo),
             sign: SIGNS[side],
+            oldLine,
+            newLine,
+            commentAt: text === undefined ? null : commentAt(oldLine, newLine),
         };
+    }
+
+    /**
+     * How a review thread marks a cell's line, or `null` when none points at it. Read apart from
+     * {@link cells}, so a thread change does not paint the line again. An unchanged unified line
+     * shows both sides' numbers, so a thread on either marks it.
+     */
+    protected threadMark(side: DiffLineSide): DiffLineMark | null {
+        const marks = this.threadMarks();
+        if (!marks) return null;
+        return (side === 'both' ? urgentMark(marks.old, marks.new) : marks[side]) ?? null;
     }
 
     /** This cell's find marks, the current match flagged. */
@@ -126,11 +165,23 @@ export class DiffViewerRowComponent {
         return marks.map((mark) => (mark.start === current.start ? { ...mark, current: true } : mark));
     }
 
+    /** The accessible name of a line's "+": which line, and on a changed old line, that it is the original. */
+    protected commentLabel(at: DiffLineAt): string {
+        const t = this.t();
+        return interpolate(at.side === 'old' ? t.commentOnOldLine : t.commentOnNewLine, { n: String(at.line) });
+    }
+
     private prefixFor(kind: CellKind, number: number | undefined): string {
         if (kind === 'add') return interpolate(this.t().addedLine, { n: String(number) });
         if (kind === 'remove') return interpolate(this.t().removedLine, { n: String(number) });
         return '';
     }
+}
+
+/** Where a cell's "+" starts a thread: an unchanged line on the current version's side, as hosts do. */
+function commentAt(oldLine: number | undefined, newLine: number | undefined): DiffLineAt | null {
+    if (newLine !== undefined) return { side: 'new', line: newLine };
+    return oldLine === undefined ? null : { side: 'old', line: oldLine };
 }
 
 /**

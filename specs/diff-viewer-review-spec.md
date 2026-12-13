@@ -747,3 +747,722 @@ Open for the owner:
 - Gerrit: a comment range ending on an empty last line of the file is written
   to character 0 of the line after it, which does not exist; whether Gerrit
   accepts that is untested.
+### 2026-12-13 — task 3: threads in the view, read-only (implementation agent)
+
+Branch `diff-review/ui` from `42ecfb5f`.
+
+- **Anchor → rows** (`diff-viewer.anchors.ts`, next-spec N1 / §3.1): `rowIndex(rows)` maps
+  each side's line numbers to diff rows once; `anchorRows(index, anchor)` is the one mapping
+  every consumer uses (threads now; line selection, annotations, walkthrough later).
+  `threadRow` places a thread after its anchor's last row; a thread whose lines are gone
+  follows its side's last line (an empty side: the last row), so no thread is lost.
+  `lineMarks` gives every anchored line its most urgent open thread's mark.
+- **Thread lines in `viewLines`** (`type: 'thread'`): after the row (split) or after the line
+  of the thread's side (unified, where − lines come before +). The rows threads point at are
+  *pinned*: unchanged runs never hide them (they split runs as a change does), compared by
+  content so a streaming reply does not reset what the reader expanded.
+- **Inputs**: `threads`, `markdownRenderer` (loader, as the file viewer's: the viewer cannot
+  import `rich-text-view` in the copy model; fetched once when the first thread shows; plain
+  text without it), `commentable`, `currentUser`, `agents`; outputs declared for tasks 4–7.
+  A `DiffThreadContext` (thread, agents, active suggestion, patched text, actions) is built
+  per thread and cached by thread identity: the shape a projected thread template gets in
+  task 11.
+- **Rendering**: `ui-diff-viewer-thread` (header: resolved check, severity, Outdated, lines,
+  quoted selection, message count; a resolved thread folds until Show; an outdated one shows
+  "Written on" with the anchored text), `ui-diff-viewer-message` (avatar, name, kind with the
+  agent's product · model, relative time, Draft badge, body), `ui-diff-viewer-avatar` on
+  `ui-avatar` (D14: person circle with picture or initials; agent rounded square with the bot
+  or its picture plus a badge; a failed picture falls back the same way), and
+  `ng-template[uiDiffAvatar]` for the app's own avatar. Internal selectors are
+  `ui-diff-viewer-*`, leaving `<ui-diff-thread>` free for task 11's projection.
+- **Severity**: `--diff-severity-error|warning|info|none` and `--diff-thread-resolved`
+  colour the thread edge, a bar on each anchored line (outdated threads mark nothing), and
+  the header's open-thread counts (`threadCounts` is public).
+- An inline thread sticks to the visible start and is as wide as the viewer, so an
+  unwrapped body scrolled sideways never hides it. A copy inside a thread copies as the
+  browser does (prose, not code).
+- `optionalDependencies: rich-text-view` added by hand. ⚠️ `sync-registry --fix` on this base
+  rewrites the file-viewer and hover-card entries wrongly (it folds rich-text-view's fields
+  into them); only the diff-viewer entry was kept from its output.
+
+Tests: `diff-viewer.anchors.spec.ts` (3), `diff-viewer.review.spec.ts` (8: T-5 split /
+unified / virtualized / a new file, pinning, T-8 kinds, the four avatar classes plus failed
+pictures, `uiDiffAvatar`, severity colours as computed style and header counts, fold and
+outdated, markdown through the real `rich-text-view`). Mutation: 15 mutants, all killed
+after two inputs were added (a side that ends before the last row; a thread on a new file's
+empty side).
+
+### 2026-12-13 — task 4: replies, resolve, edit and delete (implementation agent)
+
+- `ui-diff-viewer-composer` on `ui-textarea` (Ctrl/⌘+Enter posts, Escape cancels; text
+  trimmed, never empty). A thread with `commentable` + `currentUser` shows Resolve / Reopen
+  and a "Reply…" button that opens the composer; each delivered message has Reply (to that
+  message: `replyTo` is its id, shown as "Replying to Dana", removable), and the reader's own
+  messages Edit (inline composer, emits only a changed body) and Delete. Drafts and streaming
+  messages take no actions.
+- Payloads (no ids: the app assigns them, D2): `messageCreate {thread, message: {author,
+  body, createdAt, replyTo?, mentions?}}`, `messageEdit {thread, message, body}`,
+  `messageDelete {thread, message}`, `threadResolve {thread, state}` (the state it should
+  become). Nothing renders until the app passes new `[threads]`.
+- `commentable` gates every write action (reply, resolve, edit, delete, accept/decline).
+  Without `currentUser` nothing is writable and dev mode says why. ⚠️ Owner: should
+  Accept/Decline and Resolve have their own flags (D11, "each part behind its own flag")? An
+  app that only shows an agent's edits may want Accept without replies.
+
+Tests: 4 in `diff-viewer.review.spec.ts` (T-6). Mutation: 10 mutants, 7 killed. The three
+survivors are equivalent through the default UI. The composer already trims, and the
+thread already checks ownership before it shows Edit/Delete. The third mutant changed
+nothing. The viewer's own trim and ownership guards protect the context that task 11
+hands to projected templates; task 11's tests cover them.
+
+### 2026-12-13 — task 5: agent replies and streaming (implementation agent)
+
+- A reply posted by a **person** emits `messageCreate` and then one
+  `agentReplyRequest {thread, anchor, message, agent}` per agent in the thread
+  (`threadAgents(thread, [agents])`: agents who wrote there or were mentioned), once each.
+  A people-only thread asks no one; a reader who is an agent (`currentUser.kind: 'agent'`)
+  never asks agents. `anchor` is always set, so the same payload serves a new thread (5c),
+  where `thread` is `undefined`.
+- `status: 'streaming'` renders the body as text, even with a markdown renderer loaded (a
+  half-written list or emphasis never flickers through the parser), with "<name> is
+  replying…" under it and no actions; once the app sends it complete, it renders as markdown.
+
+Tests: 3 (T-7). Mutation: 6 mutants, all killed. The text-while-streaming mutant needed a
+partial body whose markdown differs from its text (a list); an unclosed `**` renders the same
+either way.
+
+### 2026-12-13 — task 7: suggestions (implementation agent)
+
+- A message with a suggestion shows it as a small diff (`suggestionPreview`): the anchored
+  lines out and the lines they would become in. For a column anchor only the selection is
+  replaced, so the touched line is shown as it would read. Each line has a screen-reader
+  prefix ("Removed: ", "Added: ").
+- Only the thread's actionable suggestion (`activeSuggestion`: the newest delivered, while
+  open) gets **Accept** / **Decline** in the thread's action row. An older open one reads
+  "Revised below"; accepted / declined ones say so. Once the newest is declined, nothing is
+  actionable (the lib's reading of T-2, still flagged for the owner).
+- `suggestionAccept {thread, message, text}`: `text` is `applySuggestion(newText, thread)`,
+  the whole new side patched (computed on first read, cached per thread and text).
+  `suggestionDecline {thread, message}`. Accept is disabled, with the reason beside it, when the
+  suggestion no longer applies to the text on screen (outdated thread, old side, the
+  anchored lines changed).
+- D13: Accept is an outline button with a green (`--diff-thread-resolved`) border, tint and
+  text, passed through the button's `class` (the inner `<button>` is outside the thread's
+  encapsulated CSS); Decline a plain outline button.
+
+Tests: 4 (T-9 and UC-19, the colours checked as computed style). Mutation: 7 mutants, 6
+killed. The survivor (Accept's `variant="default"`) is equivalent: the class overrides the
+variant's background, border and text.
+
+### 2026-12-13 — review after tasks 3–7, round 1 (implementation agent)
+
+`/code-review high` on the diff against 42ecfb5f found 9 issues. All 9 were checked against the code, and all were real:
+
+1. A thread arriving on a changed line folded back what the reader had expanded: `runs` had no
+   content equality, so the new array reset `expansions`. Fixed: `runs` compares by content.
+2. With only `[diff]`, Accept patched the text joined from the rows, which can be wrong when rows
+   are collapsed or the line endings differ. Fixed: there is no text to patch, so Accept is not
+   offered (Decline stays).
+3. A line inside a consumer's `collapsed` row mapped to no row. Fixed: `rowIndex` maps the `count`
+   lines it hides.
+4. A negative or fractional line was counted from the end of the side by `at()`. Fixed: such a
+   line maps to no row, and `lineMarks` goes through `anchorRows`.
+5. An old-side suggestion was disabled with the "no longer applies" reason. Fixed: it has its own
+   reason. The reason is now visible text next to the disabled button
+   (`diff-viewer-accept-reason`), not a tooltip, because a disabled button cannot take focus.
+6. Focus fell to the page when an action removed the pressed control (Resolve, Reopen, Delete,
+   and Save or Cancel in the editor). Fixed: once the app's update renders, the thread moves focus
+   to Resolve, Reopen, Show or Reply. After an edit closes, focus goes to that message's Edit
+   button. A control that lost focus some other way (the reader clicked away) is left alone.
+7. When every thread was resolved, the screen-reader count was empty. Fixed: it says "0 open".
+8. The message component had no `class` input. Fixed.
+9. JSDoc was missing on `message`, `editCancelled` and the composer's `placeholder`. Fixed.
+
+Tests: the existing tests gained one input class each, with no new test, except for the anchors cases. Mutation: 12 mutants,
+11 killed. The survivor is the message's `class` input, which the viewer never sets (it is a house
+convention, kept for projection in task 11).
+
+### 2026-12-13 — review after tasks 3–7, round 2 (implementation agent)
+
+`/code-review high` on 3ea0365d found 9 issues. All 9 were checked against the code, and all were real:
+
+1. A thread on an unchanged line pins its row and splits the run, so everything the reader had
+   opened folded back. Fixed: when only the threads reshape the runs, `carryExpansions` keeps
+   every row that was showing. A new diff, `context` or `collapseUnchanged` still closes it all,
+   as before.
+2. A virtualized thread that scrolls out of view is destroyed, and its open reply or edit was lost.
+   Fixed: the viewer keeps each thread's open composers and their text (`DiffThreadDraft`). A
+   composer that comes back with its thread does not take focus.
+3. A reader who clicked page text, after which an update removed the control they had left, got
+   focus pulled back into the thread. Fixed: focus lost to nowhere keeps the thread's claim only
+   when the control was removed.
+4. Each open suggestion was applied to the whole file while its context was built. Fixed:
+   `acceptBlock` is read lazily, like `suggestedText`. There is no test for this; it changes cost,
+   not output.
+5. A revised suggestion still being written (streaming) read "Revised below". Fixed: its state is
+   `pending`, with no label.
+6. The dev message about a missing `currentUser` repeated on every change, which wrongly flags an
+   app that loads its user asynchronously. Fixed: it is said once per viewer.
+7. Message times never moved on. Fixed: a clock in the viewer ticks every minute while there are
+   threads.
+8. Saving an untouched body that ends in a newline sent an edit. Fixed: the comparison uses the
+   trimmed body.
+9. An inline thread sized to the host could slide under a vertical scrollbar. Fixed: it takes the
+   scroll container's client width, measured once after render and then by a ResizeObserver.
+   Headless Chromium hides scrollbars, so the test narrows the body with a border, which has the
+   same effect.
+
+Tests: 3 added (clock, width, kept draft). The rest add an input class to existing tests.
+Mutation: 14 mutants, all killed.
+
+### 2026-12-13 — review after tasks 3–7, round 3 (implementation agent)
+
+`/code-review high` on 10a82c47 found 8 issues. All 8 were checked against the code, and all were real:
+
+1. Every viewer ran a 60-second interval from its constructor, even with no threads. In a zone app
+   that keeps the app from ever becoming stable (SSR, hydration, `whenStable`). Fixed: the clock
+   runs only in the browser, only while there are threads, and outside the zone.
+2. Each `[threads]` update (a streaming reply sends many) rebuilt every view line and repainted
+   every row. Fixed: `keepLines` keeps the object of every line that reads the same, and a row
+   reads its thread mark outside `cells`, so only the thread itself re-renders.
+3. `carryExpansions` cannot keep what was opened in the middle of two runs that a freed row joins
+   (a `GapExpansion` opens a run only from its ends). Its doc comment claimed it could; the comment
+   now says what it does. ⚠️ Left as is: covering it would need a gap model with holes.
+4. Thread lines counted toward virtualizing, so a thread could swap the body and lose the reader's
+   place. Fixed: only code and gap lines count.
+5. A markdown loader that failed was retried on every threads update. Fixed: it is retried only
+   when threads come back or the loader changes.
+6. A thread with no messages was announced as "Thread by : …". Fixed: it gets its own label,
+   `threadLabelNoAuthor`, in en, he and ar.
+7. A JSDoc comment was attached to the wrong declaration. Fixed.
+8. The `'old' | 'new'` and severity unions were repeated inline. Fixed: the code uses
+   `DiffAnchorSide` and `DiffSeverity`.
+
+Tests: 1 added (`keepLines`). The rest add an input class to existing tests. Mutation: 7
+mutants, all killed. This was the third and last round at this review point.
+
+### 2026-12-13 — task 8: thread navigation and filter (implementation agent)
+
+- `[(threadFilter)]`, a `DiffThreadFilter`: `all` (the default), `open`, `resolved`, `outdated`,
+  `error` / `warning` / `info`, `people`, `agents`. People and agents go by who opened the thread
+  (its first message). The filter decides which threads render, mark their lines and pin their
+  rows. The header's counts still count every thread. The default header has a `ui-native-select`
+  for it; choosing a filter announces "N threads shown" or "No threads match".
+- "Previous thread" and "Next thread" buttons next to change navigation visit the shown threads
+  in the order they render: in unified mode an old-side thread comes before a new-side one on the
+  same change. They stop at either end, as change navigation does, and either button starts at
+  the first thread. A visit focuses the thread's region (`tabindex="-1"`), scrolls it to the
+  centre (in a virtual body too, through the same landing loop as changes), marks it
+  `data-current`, and announces "Thread 2 of 4, Error, Resolved, Outdated, by Review bot" in the
+  live region.
+- `nextThread()` and `previousThread()` are public, and a projected header gets `threadFilter`,
+  `setThreadFilter`, `nextThread` and `previousThread` in its context.
+- Locales: `previousThread`, `nextThread`, `threadPosition`, `threadBy`, `threadFilter`,
+  `filterAll`, `filterPeople`, `filterAgents`, `threadsShownOne`, `threadsShown`, `threadsNone`
+  (en, he, ar). The registry gains the `native-select` dependency.
+
+Tests: 2 (T-12). Mutation: 11 mutants, all killed. Starting with Previous before any navigation
+needed its own assertion, because the mutant `at(-2)` landed on the second-to-last thread.
+
+### 2026-12-13 — review after task 8, round 1 (implementation agent)
+
+`/code-review high` on 7239deae found 6 issues. All 6 were checked against the code, and all were real:
+
+1. `CSS.escape` throws in jsdom, where a consumer's tests run. Fixed: the thread is found by
+   `dataset`.
+2. The current thread survived a new diff, and a pending virtual landing went on. Fixed:
+   `currentThread` is a `linkedSignal` on the rows, like `changeIndex`.
+3. Under a filter, a thread the app's answer hides (Resolve under "Open") took the reader's focus
+   with it. Fixed: focus moves to the thread now at its place, which is announced, or to the body
+   with "No threads match".
+4. From a thread the filter has hidden, navigation restarted at the first thread. Fixed: it goes
+   on from that thread's row, in either direction.
+5. There was no test of navigation in a virtual body, or of the folded state. Both are added.
+6. A thread with no messages passed neither People nor Agents. Fixed: it has no opener to filter
+   by, so both show it.
+
+Tests: 2 added (virtual landing, focus on a hidden thread). The rest add an input class to
+existing tests. Mutation: 8 mutants, all killed. The resume mutants first survived, because
+`pick` left focus in the hidden thread; it now focuses the select, as a reader would.
+
+### 2026-12-13 — review after task 8, round 2 (implementation agent)
+
+`/code-review high` on 86e71a40 found 6 issues. All 6 were checked against the code. Four were
+fixed, and two are left:
+
+1. Resuming from a hidden thread compared anchor rows, but unified lists a change's old lines
+   before its new ones, and threads on one row tie. Fixed: each thread has a place, a key that
+   sorts in render order (block start, old before new in unified, row, input order). Next and
+   Previous resume from the current thread's stored place.
+2. A reader who clicked page text, after which the thread they had left was hidden, got focus
+   pulled back into the viewer. Fixed: focus lost to nowhere keeps the record only when its
+   control was removed.
+3. A thread the app removed made navigation restart at the first thread. Fixed: navigation
+   resumes from the place stored when it landed.
+4. Focus recovery used an index recorded when focus came, which threads added above had made
+   stale. Fixed: it lands after the lost thread's place.
+5. ⚠️ Left: thread navigation and change navigation keep separate positions. UC-13 does not
+   say whether they share one. This is a question for the owner.
+6. Fixed: a plain field was read through `untracked`.
+
+Tests: the existing navigation and focus tests add these classes: unified sides, split input
+order, a removed current thread, threads added above, and a click-away. Mutation: 7 mutants, all
+killed once the split tie had its case. The unified same-side tie uses the same input-order
+term, and has no case of its own.
+
+### 2026-12-13 — review after task 8, round 3 (implementation agent)
+
+`/code-review high` on 9f405016. Each finding was checked against the code. All were fixed:
+
+1. The place stored when navigation landed went stale after the reader switched modes. A split
+   key is not a unified one. Fixed: navigation keeps the thread and its input index, and computes
+   the place in the current mode and rows when it is needed. A thread the app removed sorts just
+   before the thread that took its input position.
+2. The window losing focus (focusout to nowhere, with the control still focused) cleared the
+   viewer's focus record and the thread's claim on focus. A thread resolved meanwhile left focus
+   on the body. Fixed: both keep the record while `document.activeElement` is still the control.
+3. A stale microtask from a removed control could clear a record made since. Fixed: the
+   microtask clears only the record held at focusout.
+4. A thread the virtual body recycled while it held focus pulled focus back when it was hidden
+   later. Fixed: the record goes on any loss to nowhere that is not a window blur. A thread that
+   leaves needs no record by then, because `keepThreadFocus` took it when the thread left the
+   order, before its DOM went.
+5. A focus record from an old diff steered focus in the new one. Fixed: the record keeps the
+   rows it was made on, and a new diff ignores it.
+6. A projected header could not disable its thread buttons or show a position. Fixed: the
+   header context gains `threadsNavigable`, `threadIndex` and `threadTotal`.
+
+Tests: 3 added (the place recomputed after a mode switch, a window blur, the projected header's
+thread controls). The virtual draft test was split, and its recycle half is its own test. The
+rest add input classes to existing tests: a new diff with the focused thread gone, and a removed
+thread tied on its row. Mutation: 9 mutants, all killed. The first pass left 5 survivors: three
+were missing cases, now added; the "thread leaving" check was dead code and was removed; the
+guard it shadowed is now killed.
+
+⚠️ Still open from round 2: thread and change navigation keep separate positions (UC-13).
+
+### 2026-12-13 — task 6: new threads from the gutter and from a selection (implementation agent)
+
+Delivered (T-6, T-10, T-11):
+
+- **Gutter "+"**: with `commentable` and a `currentUser`, every line with text gets a "+",
+  over the gutter just before its text (never over the text, so a drag from a line's first
+  character still selects). It shows on hover for a mouse and on the change navigation is at.
+  It is in the tab order only on that change, so a long diff does not add a tab stop per
+  line. On a touch screen a tap chooses a row: its "+" shows at 44×44. It is a plain
+  `<button>`, not `ui-button`: there is one per line of a long diff. Labels: "Comment on line
+  {n}", and "Comment on line {n} of the original" for a removed or split-original line. An
+  unchanged unified line is commented on its new side, as hosts do.
+- **Selection → "Comment"**: a selection of code shows a "Comment" button just below its end, in
+  the top layer (`popover="manual"`). It follows the text when anything scrolls, and is kept
+  on screen (6rem of room, mirrored for RTL). The anchor comes from `selectionAnchor`
+  (`diff-viewer.selection.ts`). Columns are offsets in the line's text, counted from the
+  line element's text nodes, so token spans, find marks and `dir="auto"` prose do not move
+  them. A selection of whole lines has no columns. Split anchors on the column the press
+  pinned (as copy does). Unified anchors on the first line's side, and for an unchanged first
+  line on the last line's side. Long-press on touch is the platform's own selection, so it
+  takes the same path. The button is 44 px tall under `pointer: coarse`.
+- **Composer**: one new thread at a time. It renders as a thread line after the threads already
+  on its anchor's row, so virtualization and ordering come free, framed as the thread it
+  becomes. Its name is "New comment on {anchorLabel}". Its lines are marked as a thread's
+  are. Text typed moves with it when the reader picks another line, and survives scrolling
+  out of a virtual body. Post emits `(threadCreate)` `{anchor: DiffAnchor (with text, from
+  the diff), message: DiffNewMessage}`, and asks the agents the message mentions (5c fills
+  in the picker). It closes, and focus goes back to the body. Escape or Cancel closes it with
+  nothing emitted. A new diff drops it.
+- **`startThread(range: DiffAnchorRange)`** (public; `DiffAnchorRange = Omit<DiffAnchor,
+  'text'>`): opens the composer on any range, reads the text from the diff, and scrolls a
+  virtual body to it and focuses it. A range the diff does not hold, or a reader who may not
+  write, opens nothing. This is the entry point the F2 line-selection model will call.
+- Locales en/he/ar: `commentOnNewLine`, `commentOnOldLine`, `commentOnSelection`,
+  `newThreadOn`, `newThreadField`, `newThreadPlaceholder`.
+- Stories: `ReviewThreads`, `ReviewThreadsSplit` and `ReviewThreadsHebrew`. Each is a
+  controlled app that applies every event, accepts suggestions into the text, and streams an
+  agent's answer.
+
+Tests: 3 in `diff-viewer.review.spec.ts` (the "+" on removed, unchanged and current-change
+lines through post; Escape, new diff and keyboard reach; `startThread` far down a virtual
+body). 2 in `diff-viewer.component.browser.spec.ts` (selection columns across highlighted
+lines, one split column, whole lines and RTL prose, with the button following a scroll; hover,
+touch tap, 44 px and 320 px). The "no writing" test gained the "+" and `startThread`.
+
+Mutation: 26 breaks across 2 passes, 21 killed. The first pass's 5 survivors were handled:
+a missing case added (a selection from an unchanged line into a removed one), a clamp only a
+320 px viewport reaches (now tested), and two guards that never changed the result, now
+deleted. The deleted guards are the split selector's column clause (the side filter already
+keeps one column) and a "press under way" flag (a real click does not collapse the selection
+first). Left: "text dropped on retarget" is equivalent: the composer keeps its own text while
+it moves, because the parent binding never re-renders `''`. "Post skips agents" waits for 5c's
+mentions.
+
+⚠️ The selection button was checked in Chromium with touch emulation, not on a real phone. If
+iOS clears the selection on the tap before the click, the button goes before it is pressed.
+Task 12's device pass should check it.
+
+### 2026-12-13 — review after task 6, round 1 (implementation agent)
+
+`/code-review high` on ce49e3ad found 10 issues. All 10 were checked against the code and are
+real, and all were fixed:
+
+1. Thread navigation counted and visited the new-thread composer's stand-in line. It showed
+   "Thread 1 of 1" on a diff with no threads, and focus went nowhere. Fixed: `threadOrder`
+   leaves it out.
+2. `startThread` on a line in a folded run showed the composer below the fold bar, with the
+   line hidden. Fixed: a thread being started pins its rows, as a thread does.
+3. Text typed for a new thread came back in the next one after a new diff. Fixed:
+   `newThreadText` resets with the rows.
+4. Under `ignoreWhitespace`/`ignoreCase` an unchanged unified line shows the new text, but an
+   old-side anchor's column was applied to the old text. Fixed: a column is set only where the
+   selection cuts into its line, and only when the line shows the anchored side's text
+   (`selectionAnchor` takes a `textOf` lookup). Otherwise that end anchors the whole line, so a
+   whole-line start or end now has no column, independently of the other end.
+5. The "+" sat over nothing without line numbers, and at 44 px on touch over the previous
+   column's text. Fixed: without a gutter it shows only on the current change or a tapped
+   row, and under `pointer: coarse` it sits over the start of its own line.
+6. Revoking writing (`commentable` off, or `currentUser` cleared) left a composer whose Post
+   did nothing. Fixed: `openNewThread` shows it only while the reader may write.
+7. In a virtual body, scrolling the row a selection starts in out of the window silently
+   shrank the anchor to the rows still rendered. Fixed: a selection end that the browser moved
+   between rows hides the button. Each render checks the selection again
+   (`afterEveryRender`), because recycling a row fires no `selectionchange`.
+8. A triple-click, which ends at the start of the next line, counted an empty next line.
+   Fixed: an empty line counts only when the range passes over it.
+9. (nit) Every selection change on the page re-rendered the button. Fixed: a selection ending
+   outside this body's rows returns early, and an unchanged result sets nothing.
+10. (nit) A CSS comment had come apart from its rule. Fixed.
+
+Tests: one test added (the virtual recycle). The rest add input classes to existing tests: a
+selection under `ignoreWhitespace` at either end, an empty line after a triple-click, no line
+numbers, the touch "+" inside its cell, a new diff with text typed, writing revoked, a folded
+line opened by `startThread`, and navigation with a composer open. Mutation: 12 mutants, 11
+killed. The template's `canWrite` gate on the selection button survived because the per-render
+check already hides it, so the gate was removed.
+
+### 2026-12-13 — review after task 6, round 2 (implementation agent)
+
+`/code-review high` on 575d6feb found 10 issues. All 10 were checked against the code and are
+real, and all were fixed:
+
+1. The selection button showed while the mouse was still dragging, so it jumped along the drag.
+   Fixed: it is held while a pointer is down and checked again on `pointerup`/`pointercancel`.
+2. A browser without `Range.getClientRects` (jsdom) threw on every selection. Fixed: the
+   button needs that measure and is not shown without it.
+3. `startThread` on a line in a folded file showed nothing. Fixed: it unfolds the file first.
+4. Pressing the button collapsed the selection before the click. Fixed: the press is
+   prevented (`pointerdown` and `mousedown`).
+5. The check for an end moved off its row was too strict: an end on the bar above a change
+   (a rendered item, no row) also hid the button. Fixed: only an end inside the scroll but
+   outside every rendered item counts as stranded.
+6. A selection scrolled out of view kept its button floating over other content, and one
+   near the bottom put it below the screen. Fixed: out of view hides it; its top is clamped.
+7. Touch: a long-press (text selection) armed the row, the current row's "+" stayed over the
+   text on coarse pointers, and starting a thread left the row armed. Fixed: only a tap with
+   a collapsed selection arms; the current row shows no "+" on coarse pointers unless armed;
+   `startThread` clears the arm.
+8. Closing the composer by a new diff or revoked writing dropped focus to the page. Fixed:
+   focus goes back to the body when the composer leaves with focus nowhere.
+9. (nit) Two JSDoc blocks were stacked on one member. Fixed.
+10. (nit) A test title claimed more than it checked. Fixed.
+
+Tests: no test added; the cases join the existing selection, touch and new-thread tests
+(mid-drag hold and release, no `getClientRects`, folded `startThread`, the press keeping the
+selection, an end on a change bar in a virtual body, out of view, near the bottom, long-press,
+coarse current row, revoked writing). Mutation: 13 mutants, 13 killed (two survived the first
+pass and were killed by the change-bar end and the near-bottom case).
+
+### 2026-12-13 — review after task 6, round 3 (implementation agent)
+
+`/code-review high` on 1cccaf76 found 9 issues. All were checked against the code. 8 were
+fixed in full and 1 in part:
+
+1. A composer leaving (new diff, writing revoked) took focus to the body, and scrolled the page
+   to it, even when the reader had moved elsewhere. Fixed: focus moves only when the composer
+   held it (a view effect asks before the composer goes), and without scrolling.
+2. Once the selection's button hid (its end scrolled out of view), it never came back for the
+   same selection; a non-virtual body scrolled below the fold pinned it to the screen edge.
+   Fixed: while the reader may write, scrolls and renders check any selection, and an end off
+   the screen hides the button.
+3. Keyboard: on a coarse pointer the current change's "+" was hidden and so not focusable.
+   Fixed: it is clipped away from a finger but stays in the tab order, showing on focus.
+   ⚠️ Left: the keyboard still reaches only the current change's "+"; a cursor over any line is
+   the F2 line-selection model, out of scope here.
+4. Revoking writing only hid a thread being started; granting it again brought back its stale
+   text. Fixed: revoking writing drops the thread and its text.
+5. Navigation found a thread's line by thread id, which an app's thread named `new-thread`
+   shared with the composer's stand-in. Fixed: matched by line id.
+6. The "+" could be copied with the code. Fixed: `user-select: none`.
+7. Document `selectionchange`/`pointerup` were host listeners, so every caret move anywhere
+   rendered every viewer. Fixed: listened to by hand only while the reader may write; a render
+   happens only when the button changes.
+8. `startThread` passed columns through unchecked. Fixed: columns past a line's end, negative,
+   or a reversed span on one line open nothing.
+9. Hebrew (and Arabic) names of the selection's button did not contain its visible label
+   (WCAG 2.5.3). Fixed.
+
+Tests: no test added; the cases join the existing ones (focus left elsewhere, revoke and
+grant, a thread id of `new-thread` in a virtual body, bad columns, an empty line, the button
+returning on scroll, off-screen in a non-virtual body, the coarse current "+" hit-tested and
+focused, `user-select`). Mutation: 14 mutants, 12 killed. Survivors: re-checking on render
+only while the button shows (equivalent here: the scroll listener brings it back) and focus
+without `preventScroll` (Chrome does not scroll to a body already on screen).
+
+### 2026-12-13 — task 5b: the rail layout (implementation agent)
+
+Delivered (T-14, UC-18):
+
+- `threadLayout: 'inline' | 'rail'` (default `inline`, type `DiffThreadLayout`) and
+  `autoInlineBelow` (default 900; `0` never falls back). A rail on a narrower host renders
+  inline, as split renders unified below `autoUnifiedBelow`; an unmeasured host counts as wide.
+- The rail is a second grid column of the body (`--diff-rail-width`, default 22rem). Each
+  thread sits level with the line its anchor ends on, the line an inline thread follows. A
+  thread that would overlap the one above is pushed below it (8 px apart), in one pass in render
+  order. Rows and threads are measured after each render, so wrap, density, replies and a
+  lazily loaded markdown renderer are honoured; a placement that changes renders once more.
+  Extents are rounded to whole pixels: a fractional one re-placed forever (a test catches it).
+- A non-virtual body grows to hold the rail's last thread. A virtual body places only the
+  threads whose lines are rendered, and the rail clips to the body: a scroll moves the rail in
+  the same frame (a capture listener translates it), then the next render re-places it.
+- Markers: each line a rail thread follows shows that thread's number in the gutter, in the
+  column of the thread's side in split; the thread in the rail carries the same number. A thread
+  being started opens its composer in the rail, beside its line, unnumbered.
+- Thread navigation and `startThread` scroll a virtual body to the line a rail thread follows,
+  then focus it once the rail has placed it. The thread template is shared by both layouts.
+- `DiffThreadLine` gains `side` (the side of the line it follows).
+- Story: `ReviewThreadsRail`.
+
+Tests: 2 browser tests in `diff-viewer.component.browser.spec.ts`: placement beside lines,
+stacking (and re-stacking after a reply), markers and numbers (unified and split), the composer
+in the rail, RTL, the inline fallback at 800 px, rows not stretched; a virtual body placing only
+rendered threads, moving with its scroll in the same frame, and navigation to a thread 1,100
+lines down. Mutation: 15 mutants, 14 killed after a second pass. One rule found inert by its
+survivor (keeping the lines from stretching beside a taller rail) was removed; the body's
+sideways scroll guard was equivalent and removed. ⚠️ jsdom (portable leg) reports failures in
+`diff-viewer.component.spec.ts` that read computed CSS variables jsdom cannot resolve; none
+touch the rail.
+
+### 2026-12-13 — review after task 5b, round 1 (implementation agent)
+
+`/code-review high` on 8e574c6e found 7 issues. All were checked against the code. 5 were
+real defects and all 5 were fixed; the 2 nits were fixed too:
+
+1. A thread after a folded run (an anchor past the file's end falls back to the hidden last
+   line) never rendered in the rail. Fixed: the rail measures gap bars as well as rows.
+2. In a virtual body, threads stacked past the last line were clipped with no way to scroll
+   to them. Fixed: the virtual scroller gets end padding for the rail's extent while the rail
+   shows (removed with the rail; the scroller belongs to `ui-virtual-scroll`).
+3. In a virtual body, a tall thread vanished as soon as its line left the rendered window, and
+   the threads below it jumped up. Fixed: the rail remembers where each thread was (for as long
+   as the lines are the same), keeps a thread placed while it is on screen, and lets a thread
+   whose line is not rendered still push the ones below it.
+4. Beside a rail, long lines scrolled sideways inside the lines, not the body, so the keyboard
+   could not reach them. Fixed: the lines are then the focusable scroll region in place of the body.
+5. The marker covered the sign column, line numbers, or (without line numbers) the code.
+   Fixed: markers moved out of the row into the rail's edge, level with their line; the row
+   component is back as it was.
+6. (nit) The rail wrote a style and read layout in the same render hook. Fixed: the write runs
+   in the write phase, the measure in the read phase.
+7. (nit) `autoInlineBelow` had no story control. Fixed: the rail story has controls for it and
+   for `threadLayout`.
+
+Found on the way: the rule keeping the lines from stretching beside a taller rail had been
+removed after round 0's mutation survived. That test compared two rows that stretch alike. A
+rail taller than its code (a folded file) then loops change detection; the debug log showed
+the rows moving down each pass. The rule is back, and the test now compares a row's height
+with the inline layout's.
+
+Tests: the cases join the two rail tests (folded-run thread, threads past the end, a tall
+thread scrolled half out, keyboard sideways scroll, markers off the code). Mutation: 9
+mutants, 9 killed (2 after a second pass).
+
+### 2026-12-13 — review after task 5b, round 2 (implementation agent)
+
+`/code-review high` on 0f2377f8 found 6 issues. All were checked against the code. 4 were real
+and fixed; the 2 nits were fixed too:
+
+1. In a virtual body, navigation focused a rail thread that stacking had put below the
+   view; the rail clips, so `scrollIntoView` could not reach it. Fixed: focusing a rail thread
+   (or the composer) scrolls the virtual body to it. That only counts as landed once the thread
+   shows, because the room below the last line grows a render later: the next attempt then
+   scrolls the rest of the way.
+2. A thread that grew with no render (an image loading in its markdown) overlapped the next.
+   Fixed: a ResizeObserver on the rail's threads re-places them.
+3. Beside a rail, the lines' tab stop had no name or role, and focus fell to the page when the
+   rail fell back inline. Fixed: the lines are a region named "Changes", and focus moves to the
+   new scroll region when the region changes.
+4. The rail's queries could match rows and scrollers inside a thread's own markdown. Fixed:
+   they look only inside the code (the lines' grid or the virtual scroller).
+5. (nit) The rail measured on every render even without threads. Fixed: it stops early.
+6. (nit) The JSDoc still put the marker "in the line". Fixed.
+
+Tests: the cases join the rail tests, and the keyboard case is now its own test (the rail test had
+grown past complexity 15). Mutation: 7 mutants, 6 killed. The survivor, the early stop
+without threads, is equivalent: the full pass yields the same empty places.
+
+### 2026-12-13 — review after task 5b, round 3 (implementation agent)
+
+`/code-review high` on 495e2f18 found 4 important issues and 3 nits. Each was checked against the
+code; all were real.
+
+1. The focus-keeping effect touched `document` on the server. Fixed: it does nothing outside a
+   browser.
+2. A selection dragged from the code into the rail took in every line after its start, since the
+   rail follows all the code: the "Comment" button and copy both used it. Fixed: a range with
+   an end in the rail is no code selection: no button, and copy is left to the browser.
+3. A thread or the composer holding focus lost it when the layout moved it between its line and
+   the rail. Fixed: the viewer gives focus back where the element was placed, retrying as
+   navigation does until it is rendered (in a virtual body too).
+4. In a virtual body, the positions remembered for threads outside the rendered window went stale
+   when the lines above them changed height. Fixed: the rail follows the first rendered line and
+   shifts the remembered positions below it by as much as that line moved.
+5. (nit) Measured on every render while threads exist. ⚠️ Left: measuring is a read pass of the
+   rendered threads only; task 11 (performance) owns the budget.
+6. (nit) The ResizeObserver kept removed threads. Fixed: it unobserves the ones that left.
+7. (nit) Beside the rail both the body and the lines were named "Changes". Fixed: only the lines.
+
+Tests: the rail tests cover 2, 3 (inline ⇄ rail, a plain and a virtual body) and 7. Mutation:
+9 mutants, 7 killed (1 after a test was added for the virtual body). ⚠️ The two survivors have no
+browser-leg observer: unobserving a removed thread (only memory), and the anchor shift (needs
+lines above the window to change height after a scroll). The server guard is not reached by the
+browser leg either.
+
+### 2026-12-13 — task 5c: invite an agent with @ (implementation agent)
+
+Delivered (T-15 component half, UC-20, D15):
+
+- **The `@` list.** Typing `@` at the start of a word in a reply or a new thread's composer lists
+  the agents of `[agents]` whose name starts with what follows (case ignored; a person in
+  `[agents]` is never listed). Arrows move and go round, Enter or Tab picks, Escape closes the list
+  but not the composer, and that `@` stays closed until the caret leaves it or a new `@` is typed. A
+  tap picks too, without taking focus from the text. Picking replaces what was typed with
+  `@<name>` plus a space (none if one follows), the caret after it. Ctrl/⌘+Enter still posts with
+  the list open. The list is a `listbox` named "Agents to mention", rendered in the flow (a rail
+  clips overflow, so not a popover); its options are 44 px under `pointer: coarse`. A status line
+  announces the agent the arrows are on ("Gemini review, 2 of 2").
+- **Mentions.** On post, `mentions` holds the ids of the agents the text names as `@<name>`: at
+  the start of a word (an address is not), the whole name (`@Lint bots` is not `Lint bot`), the
+  longer of two names that both fit, case ignored, in first-mentioned order. Typed or picked counts
+  the same. People named with `@` stay text. `messageCreate`/`threadCreate` carry the ids, and
+  `agentReplyRequest` goes once to each mentioned agent beyond the thread's own (task 5 already
+  merged them). On a new thread `thread` is `undefined` and `anchor` set.
+- **API.** `DiffThreadContext.mentionable`: the agents a reply may mention (`[agents]`, none when
+  the reader may not write), so a projected thread template can offer the same list. The composer
+  takes `[agents]`. Parsing is in `diff-viewer.mentions.ts` (`mentionQuery`, `mentionOptions`,
+  `mentionedAgents`), with its own spec.
+- Locales en/he/ar: `mentionList`, `mentionActive`.
+- Story: `ReviewThreadsAgents` (Claude and Lint bot offered; a mention streams an answer).
+
+Tests: 3 unit tests (`diff-viewer.mentions.spec.ts`: what counts as a mention, the query at the
+caret, the options), 2 component tests (`diff-viewer.review.spec.ts`: a reply picks from the
+keyboard, mid-text, and asks only the mentioned agent; a new thread addressed by a tap), and the
+320 px composer test now types `@` with a real keyboard, checks the list's size and fit, and taps
+an option.
+
+Mutation: 23 mutants in 2 passes, 21 killed. The first pass's survivors were real gaps: the caret
+position (a pick at the end of the text left it where the browser puts it anyway: the test now
+picks mid-text, which found that ui-textarea's ngModel write moved the caret, now placed after it)
+and the tap keeping focus. ⚠️ Left: the option's `mousedown` guard survives, as `pick` refocuses
+the field. It only spares a phone's keyboard a hide-and-show, which no test here can see.
+
+⚠️ Not mine: T-15's "mentions round-trip through the GitHub format as @text" belongs to
+`lib/diff-review-github.ts`, which the format agents own. The viewer's side of that is
+`DiffMessage.mentions`, set as above.
+
+⚠️ The portable leg fails 8 layout tests in `diff-viewer.review.spec.ts` on HEAD before this
+task too (jsdom has no layout); the new tests pass in both legs.
+
+### 2026-12-13 — review after task 5c, round 1 (implementation agent)
+
+Correction to the task 5c entry: its mutation run was 22 mutants, not 23 (21 killed).
+
+`/code-review high` on 8366cce1 found 3 important issues and 7 nits. All were checked against the
+code; all were real. Nine are fixed:
+
+1. Moving the caret off the `@` (Left/Right, Home/End) left the list open, so Enter picked an
+   agent instead of breaking the line. Fixed: every caret key re-reads the `@` at the caret.
+2. When `[agents]` shrank under the option the arrows were on, Enter picked nothing and threw.
+   Fixed: the active option is kept within the list.
+3. A name followed by punctuation outside a short ASCII set (the Arabic comma `،`, an
+   apostrophe, `**`) was not a mention. Fixed: a name ends where no letter or digit (any script)
+   follows. Likewise (nit 5), an `@` counts unless a letter or digit comes before it, so
+   `(@Claude` is a mention and `a@b` an address.
+4. (nit) After a pick or Escape the `@` stayed closed for good. Fixed: it stays closed while the
+   text after it continues the picked name or dismissed query; erasing back past it reopens the list.
+6. (nit) A pick with the caret inside a word kept the word's tail (`@Claude a`). Fixed: the
+   rest of the word goes too.
+7. (nit) Shift+Tab picked. Fixed: it leaves the field.
+8. (nit) Enter ending an IME composition picked. Fixed: composition keys are the IME's, and a
+   pick reads the field's own text.
+9. (nit) An `@name` in a quoted line, fenced code or inline code counted as a new mention.
+   Fixed: those do not count (a line walk, not one regex, which ESLint flagged as super-linear).
+10. (nit) ⚠️ Left: the options are native `<button>`s, not `ui-button`. `role="option"` and
+    `aria-selected` must sit on the element that is the option, and `ui-button` renders its
+    button inside its host. This is the same accepted pattern as the rich-text-editor's mention list.
+
+Tests: the reply test now picks inside a word and reopens after erasing. A new test covers the list
+following the caret, a shrinking `[agents]`, Shift+Tab and IME Enter. The unit tests gain the
+Arabic comma, emphasis, `(@`, and quotes and code. Mutation: 14 mutants, 13 killed. The survivor
+(a code span blanked to nothing rather than a space) only differs for a word glued to the span's
+backtick, such as ``the`x`@Claude``.
+
+### 2026-12-13 — review after task 5c, round 2 (implementation agent)
+
+`/code-review high` on 293410d9 found 6 important issues and 2 nits. All were checked against the
+code; all were real, and all are fixed:
+
+1. A pick before a line break put the caret on the next line. Fixed: only a space or tab already
+   there replaces the inserted one, so the caret stays after the name.
+2. Picking a shorter name and typing on into a longer agent's name asked the longer agent. Fixed:
+   the composer remembers the agents picked, and where several names fit one `@`, a picked one
+   wins (`mentionedAgents(body, agents, picked)`).
+3. Code and quotes that markdown shows as such still counted. Fixed: one length-keeping pass
+   (`said`) blanks fenced code (closed only by a bare fence of the same kind), indented code (after
+   a blank line), quotes with their lazy continuation lines (until a blank line), and code spans of
+   any backtick run length. The picker uses the same pass, so (nit 7) it no longer lists agents
+   inside code or a quote, where a pick would not count.
+4. The closed `@` was known by its offset alone, so another `@` at the same offset stayed closed.
+   Fixed: it is also known by the text before it.
+5. Safari's IME confirm Enter (sent after `compositionend`, not composing) picked. Fixed: a
+   keydown between `compositionend` and the next keyup is the IME's. (`keyCode === 229` is
+   deprecated, which ESLint flags.)
+6. Letters outside the BMP were read half at a time at a name's edges. Fixed: boundaries read
+   whole code points.
+8. (nit) The list stayed open after focus left the field. Fixed: it closes on `focusout`. A tap on
+   an option keeps focus, so it still picks.
+
+Tests: the unit tests gain astral letters, a picked name, the full code and quote set (lazy
+continuation, an info-string line inside a fence, indented code, double backticks), the positive
+sides (a blank line ends a quote; an indented paragraph line is not code), and the picker inside
+code or a quote. The component tests gain the caret before a line break, two `@`s at one offset,
+focusout, Safari's IME order, and a tap on the shorter of two names sharing a start. Mutation:
+18 mutants, 16 killed on the first pass and the last 2 after adding the positive cases.
+
+### 2026-12-13 — review after task 5c, round 3 (implementation agent)
+
+`/code-review high` on 62e38fcb found 7 important issues and 1 nit. All were checked against the
+code; all were real. The 7 are fixed:
+
+1. A line opening with ```` ```npm ci``` ```` (inline code) was read as a fence, which dropped every
+   mention below it. Fixed: a backtick fence's info string holds no backtick (CommonMark).
+2. A caret moved with no key the list follows (⌘←, Ctrl+A/E, a touch handle) left the list open,
+   so Enter picked. Fixed: every keydown re-reads the caret while a list may show.
+3. A pick applied at every `@` in the message, even after it was erased. Fixed: a pick belongs to
+   its `@`, and holds only while the text before that `@` is unchanged and the name is still there.
+4. An `@` closed with Escape, erased and typed again in the same place stayed closed. Fixed:
+   leaving the closed `@` forgets it.
+5. A composition ended with no key (a clicked candidate) left the next key ignored. Fixed: the
+   skip lapses a task later.
+6. A code span paired backticks across paragraphs, so a stray one swallowed a later mention. Fixed:
+   spans end with their paragraph.
+7. With the caret inside a closed code span, the picker listed agents that a post would not count.
+   Fixed: the picker blanks the whole text, then reads up to the caret.
+8. (nit) ⚠️ Owner: editing a message neither offers the `@` list nor re-reads mentions
+   (`messageEdit` carries the body only), so fixing a mistyped `@Claud` in an edit asks no one.
+   Should an edit ask the agents it newly mentions? D15 speaks of posting only.
+
+Tests: the unit tests gain inline triple backticks, a stray backtick across paragraphs, a pick
+bound to its `@`, and the picker in a closed span. The component tests gain a caret moved with
+no key, an `@` erased and retyped, a composition ended by a click, and a pick whose lead was
+rewritten. Mutation: 9 mutants, 8 killed on the first pass and the last after the rewritten-lead
+case was added.
+
+This was the third and last review round for task 5c.

@@ -2017,25 +2017,33 @@
       "bytes": 270,
       "lines": 6
     },
+    "diff-viewer/diff-viewer.anchors.spec.ts": {
+      "bytes": 7337,
+      "lines": 122
+    },
+    "diff-viewer/diff-viewer.anchors.ts": {
+      "bytes": 4992,
+      "lines": 105
+    },
     "diff-viewer/diff-viewer.component.browser.spec.ts": {
-      "bytes": 29849,
-      "lines": 519
+      "bytes": 70781,
+      "lines": 1206
     },
     "diff-viewer/diff-viewer.component.css": {
-      "bytes": 3184,
-      "lines": 71
+      "bytes": 7863,
+      "lines": 234
     },
     "diff-viewer/diff-viewer.component.html": {
-      "bytes": 10240,
-      "lines": 235
+      "bytes": 16754,
+      "lines": 363
     },
     "diff-viewer/diff-viewer.component.spec.ts": {
       "bytes": 53033,
       "lines": 973
     },
     "diff-viewer/diff-viewer.component.ts": {
-      "bytes": 44124,
-      "lines": 904
+      "bytes": 110540,
+      "lines": 2152
     },
     "diff-viewer/diff-viewer.copy.spec.ts": {
       "bytes": 6487,
@@ -2050,32 +2058,64 @@
       "lines": 82
     },
     "diff-viewer/diff-viewer.find.ts": {
-      "bytes": 5688,
+      "bytes": 5719,
       "lines": 128
     },
     "diff-viewer/diff-viewer.locales.ts": {
-      "bytes": 9066,
-      "lines": 211
+      "bytes": 21857,
+      "lines": 505
+    },
+    "diff-viewer/diff-viewer.mentions.spec.ts": {
+      "bytes": 4629,
+      "lines": 73
+    },
+    "diff-viewer/diff-viewer.mentions.ts": {
+      "bytes": 6783,
+      "lines": 163
+    },
+    "diff-viewer/diff-viewer.review.spec.ts": {
+      "bytes": 86480,
+      "lines": 1472
+    },
+    "diff-viewer/diff-viewer.selection.ts": {
+      "bytes": 6706,
+      "lines": 121
     },
     "diff-viewer/diff-viewer.stories.ts": {
-      "bytes": 10694,
-      "lines": 246
+      "bytes": 21799,
+      "lines": 483
     },
     "diff-viewer/diff-viewer.types.ts": {
-      "bytes": 4030,
-      "lines": 101
+      "bytes": 11550,
+      "lines": 294
     },
     "diff-viewer/diff-viewer.utils.ts": {
-      "bytes": 6191,
-      "lines": 154
+      "bytes": 9430,
+      "lines": 224
     },
     "diff-viewer/index.ts": {
-      "bytes": 471,
-      "lines": 7
+      "bytes": 688,
+      "lines": 9
+    },
+    "diff-viewer/sub/diff-viewer-avatar.component.css": {
+      "bytes": 350,
+      "lines": 13
+    },
+    "diff-viewer/sub/diff-viewer-avatar.component.ts": {
+      "bytes": 3356,
+      "lines": 74
+    },
+    "diff-viewer/sub/diff-viewer-avatar.directive.ts": {
+      "bytes": 575,
+      "lines": 18
     },
     "diff-viewer/sub/diff-viewer-change-actions.component.ts": {
       "bytes": 3831,
       "lines": 85
+    },
+    "diff-viewer/sub/diff-viewer-composer.component.ts": {
+      "bytes": 14034,
+      "lines": 296
     },
     "diff-viewer/sub/diff-viewer-find.component.ts": {
       "bytes": 6802,
@@ -2089,17 +2129,41 @@
       "bytes": 1610,
       "lines": 42
     },
+    "diff-viewer/sub/diff-viewer-message.component.css": {
+      "bytes": 1458,
+      "lines": 51
+    },
+    "diff-viewer/sub/diff-viewer-message.component.html": {
+      "bytes": 4384,
+      "lines": 79
+    },
+    "diff-viewer/sub/diff-viewer-message.component.ts": {
+      "bytes": 7696,
+      "lines": 168
+    },
     "diff-viewer/sub/diff-viewer-row.component.css": {
-      "bytes": 3667,
-      "lines": 146
+      "bytes": 6667,
+      "lines": 254
     },
     "diff-viewer/sub/diff-viewer-row.component.html": {
-      "bytes": 1739,
-      "lines": 45
+      "bytes": 2302,
+      "lines": 64
     },
     "diff-viewer/sub/diff-viewer-row.component.ts": {
-      "bytes": 6720,
-      "lines": 145
+      "bytes": 9332,
+      "lines": 196
+    },
+    "diff-viewer/sub/diff-viewer-thread.component.css": {
+      "bytes": 2851,
+      "lines": 102
+    },
+    "diff-viewer/sub/diff-viewer-thread.component.html": {
+      "bytes": 5840,
+      "lines": 119
+    },
+    "diff-viewer/sub/diff-viewer-thread.component.ts": {
+      "bytes": 13594,
+      "lines": 306
     },
     "dock/dock.component.browser.spec.ts": {
       "bytes": 9407,

@@ -1,9 +1,21 @@
+import { ChangeDetectionStrategy, Component, input, signal } from '@angular/core';
 import { Meta, StoryObj, moduleMetadata } from '@storybook/angular';
+import type { DiffAuthor, DiffMessage, DiffThread } from '../../lib/diff-review';
 import { computeTextDiff, DEFAULT_MAX_COST } from '../../lib/text-diff';
 import { BadgeComponent } from '../badge';
 import { ButtonComponent } from '../button';
 import { DiffViewerComponent } from './diff-viewer.component';
 import { DIFF_VIEWER_LOCALES } from './diff-viewer.locales';
+import type {
+    DiffAgentReplyRequest,
+    DiffMessageDeleteEvent,
+    DiffMessageEditEvent,
+    DiffNewMessage,
+    DiffSuggestionAcceptEvent,
+    DiffThreadCreateEvent,
+    DiffThreadFilter,
+    DiffViewerMarkdownRenderer,
+} from './diff-viewer.types';
 import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
 
 const tsBefore = `import { Injectable, inject } from '@angular/core';
@@ -243,4 +255,229 @@ export const CustomHeader: Story = {
           </ui-diff-viewer>
         `,
     }),
+};
+
+/*
+ * Review threads. The viewer is controlled (D2): it emits, and the app below applies each event to
+ * its own threads and passes them back, as a real app would through its backend.
+ */
+const READER: DiffAuthor = { id: 'dana', name: 'Dana Levi', kind: 'person' };
+const TEAMMATE: DiffAuthor = { id: 'gil', name: 'Gil Avraham', kind: 'person' };
+const CLAUDE: DiffAuthor = { id: 'claude', name: 'Claude', kind: 'agent', agent: { product: 'Claude Code', model: 'Opus 5.5' } };
+const LINTER: DiffAuthor = { id: 'lint-bot', name: 'Lint bot', kind: 'agent', agent: { product: 'Lint' } };
+
+const DISCOUNT_LINE = '            sum += line.quantity * line.unitPrice * (1 - line.discount);';
+const at = (createdAt: string) => ({ createdAt: `2026-12-13T${createdAt}:00Z` });
+
+const REVIEW_THREADS: readonly DiffThread[] = [
+    {
+        id: 'discount',
+        anchor: { side: 'new', startLine: 12, endLine: 12, text: DISCOUNT_LINE },
+        severity: 'error',
+        state: 'open',
+        messages: [
+            {
+                id: 'd1',
+                author: CLAUDE,
+                body: 'A discount above 1 makes the line **negative**. Clamp it:',
+                suggestion: { text: '            sum += line.quantity * line.unitPrice * (1 - Math.min(line.discount, 1));', state: 'open' },
+                ...at('08:00'),
+            },
+            { id: 'd2', author: TEAMMATE, body: 'Discounts come from our own admin, can they exceed 1?', replyTo: 'd1', ...at('08:12') },
+            { id: 'd3', author: CLAUDE, body: 'The admin form accepts `150` as a percentage and stores `1.5`.', replyTo: 'd2', ...at('08:13') },
+        ],
+    },
+    {
+        id: 'logger',
+        anchor: { side: 'old', startLine: 3, endLine: 3, text: "import { Logger } from './logger';" },
+        state: 'resolved',
+        messages: [
+            { id: 'l1', author: TEAMMATE, body: 'Was the logger unused?', ...at('07:40') },
+            { id: 'l2', author: READER, body: 'Yes, nothing called it.', ...at('07:45') },
+        ],
+    },
+    {
+        id: 'clear',
+        anchor: { side: 'new', startLine: 18, endLine: 20, text: '    /** Empties the cart without placing an order. */\n    clear(cartId: string) {\n        return this.http.delete(`/api/carts/${cartId}`);' },
+        severity: 'warning',
+        state: 'open',
+        messages: [{ id: 'c1', author: LINTER, body: '`clear` has no test.', ...at('08:01') }],
+    },
+    {
+        id: 'checkout',
+        anchor: { side: 'new', startLine: 22, endLine: 22, text: '    async checkout(cartId) {' },
+        severity: 'info',
+        state: 'open',
+        outdated: true,
+        messages: [{ id: 'k1', author: TEAMMATE, body: 'Does this still need to be async?', ...at('07:30') }],
+    },
+];
+
+/** The words an agent's streamed answer arrives in. */
+const AGENT_ANSWER = 'Good point. The clamp keeps a **bad** discount from turning a sale into a refund; I would also reject it in the admin form.'.split(' ');
+
+/** An app that owns the review: it applies every event to its threads, and plays an agent that streams its answers. */
+@Component({
+    selector: 'diff-viewer-review-story',
+    imports: [DiffViewerComponent],
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `
+        <ui-diff-viewer
+            [oldText]="oldText"
+            [newText]="newText()"
+            language="typescript"
+            oldLabel="cart.service.ts"
+            newLabel="cart.service.ts"
+            [mode]="mode()"
+            [locale]="locale()"
+            [threadLayout]="layout()"
+            [autoInlineBelow]="autoInlineBelow()"
+            [threads]="threads()"
+            [(threadFilter)]="filter"
+            [commentable]="commentable()"
+            [currentUser]="reader"
+            [agents]="agents"
+            [markdownRenderer]="markdown"
+            (threadCreate)="create($event)"
+            (messageCreate)="reply($event.thread, $event.message)"
+            (messageEdit)="edit($event)"
+            (messageDelete)="remove($event)"
+            (threadResolve)="update($event.thread, { state: $event.state })"
+            (suggestionAccept)="accept($event)"
+            (suggestionDecline)="decide($event.thread, $event.message, 'declined')"
+            (agentReplyRequest)="answer($event)"
+        />
+    `,
+})
+class DiffViewerReviewStoryComponent {
+    readonly mode = input<'split' | 'unified'>('unified');
+    readonly layout = input<'inline' | 'rail'>('inline');
+    readonly autoInlineBelow = input(900);
+    readonly locale = input('en');
+    readonly commentable = input(true);
+
+    protected readonly oldText = tsBefore;
+    protected readonly newText = signal(tsAfter);
+    protected readonly threads = signal<readonly DiffThread[]>(REVIEW_THREADS);
+    protected readonly filter = signal<DiffThreadFilter>('all');
+    protected readonly reader = READER;
+    protected readonly agents = [CLAUDE, LINTER];
+    protected readonly markdown: DiffViewerMarkdownRenderer = () => import('../rich-text-view').then((m) => m.RichTextViewComponent);
+    private ids = 0;
+
+    protected create(event: DiffThreadCreateEvent): void {
+        const id = `new-${++this.ids}`;
+        this.threads.update((threads) => [...threads, { id, anchor: event.anchor, state: 'open', messages: [{ ...event.message, id: `${id}-1` }] }]);
+    }
+
+    protected reply(thread: DiffThread, message: DiffNewMessage | DiffMessage): void {
+        const posted: DiffMessage = { id: `m-${++this.ids}`, ...message };
+        this.update(thread, { messages: [...this.current(thread).messages, posted] });
+    }
+
+    protected edit(event: DiffMessageEditEvent): void {
+        this.setMessage(event.thread, event.message.id, (message) => ({ ...message, body: event.body }));
+    }
+
+    protected remove(event: DiffMessageDeleteEvent): void {
+        this.update(event.thread, { messages: this.current(event.thread).messages.filter((message) => message.id !== event.message.id) });
+    }
+
+    protected accept(event: DiffSuggestionAcceptEvent): void {
+        this.newText.set(event.text);
+        this.decide(event.thread, event.message, 'accepted');
+    }
+
+    protected decide(thread: DiffThread, message: DiffMessage, state: 'accepted' | 'declined'): void {
+        this.setMessage(thread, message.id, (found) => (found.suggestion ? { ...found, suggestion: { ...found.suggestion, state } } : found));
+    }
+
+    /** Play the agent: its answer arrives word by word as a streaming message, then is sent. */
+    protected answer(request: DiffAgentReplyRequest): void {
+        const thread = request.thread ?? this.threads().find((candidate) => candidate.messages.some((message) => message.createdAt === request.message.createdAt));
+        if (!thread) return;
+        const id = `a-${++this.ids}`;
+        this.reply(thread, { id, author: request.agent, body: '', createdAt: new Date().toISOString(), status: 'streaming' });
+        let words = 0;
+        const timer = setInterval(() => {
+            words++;
+            const done = words >= AGENT_ANSWER.length;
+            this.setMessage(thread, id, (message) => ({ ...message, body: AGENT_ANSWER.slice(0, words).join(' '), status: done ? 'sent' : 'streaming' }));
+            if (done) clearInterval(timer);
+        }, 120);
+    }
+
+    /** The app's current copy of `thread`: an event carries the one the viewer showed. */
+    private current(thread: DiffThread): DiffThread {
+        return this.threads().find((candidate) => candidate.id === thread.id) ?? thread;
+    }
+
+    protected update(thread: DiffThread, change: Partial<DiffThread>): void {
+        this.threads.update((threads) => threads.map((candidate) => (candidate.id === thread.id ? { ...candidate, ...change } : candidate)));
+    }
+
+    private setMessage(thread: DiffThread, id: string, change: (message: DiffMessage) => DiffMessage): void {
+        this.update(thread, { messages: this.current(thread).messages.map((message) => (message.id === id ? change(message) : message)) });
+    }
+}
+
+/**
+ * A code review with people and agents: an agent's error with a suggestion (Accept applies it to
+ * the changed text), a resolved thread on a removed line, a warning on a range, and an outdated
+ * thread showing the code it was written on. Reply to the agent's thread and it streams an
+ * answer. Start a thread from a line's "+" or by selecting text and pressing "Comment". The
+ * header's filter and arrows move between threads.
+ */
+export const ReviewThreads: Story = {
+    render: (args) => ({
+        props: args,
+        moduleMetadata: { imports: [DiffViewerReviewStoryComponent] },
+        template: `<diff-viewer-review-story [mode]="mode" [locale]="locale" />`,
+    }),
+    args: { mode: 'unified' },
+};
+
+/** The same review side by side: each thread follows the row it points at, under either column. */
+export const ReviewThreadsSplit: Story = {
+    ...ReviewThreads,
+    args: { mode: 'split' },
+};
+
+/**
+ * The review in a rail: each thread beside the line it points at, numbered like the marker in
+ * that line, and pushed down rather than overlapping the one above. On a host narrower than
+ * `autoInlineBelow` (900 px) the threads render inline.
+ */
+export const ReviewThreadsRail: Story = {
+    render: (args) => ({
+        props: args,
+        moduleMetadata: { imports: [DiffViewerReviewStoryComponent] },
+        template: `<diff-viewer-review-story [mode]="mode" [layout]="threadLayout" [autoInlineBelow]="autoInlineBelow" [locale]="locale" />`,
+    }),
+    argTypes: {
+        threadLayout: { control: 'radio', options: ['inline', 'rail'], description: 'Threads under their lines, or in a rail beside the code.' },
+        autoInlineBelow: { control: 'number', description: 'Host width (px) below which a rail renders inline; 0 never falls back.' },
+    },
+    args: { mode: 'unified', threadLayout: 'rail', autoInlineBelow: 900 },
+};
+
+/**
+ * Bringing an agent in (D15): type `@` in a reply or a new comment to list the agents the app
+ * offers (`[agents]`: Claude and Lint bot here). Arrows and Enter, or a tap, pick one. Posting
+ * asks each agent mentioned to answer (`agentReplyRequest`), and it streams its reply into the
+ * thread. Try it in a reply, or on a new comment started from a line's "+".
+ */
+export const ReviewThreadsAgents: Story = {
+    ...ReviewThreads,
+    args: { mode: 'unified' },
+};
+
+/** Hebrew: thread chrome, dates and announcements follow the locale, right to left. */
+export const ReviewThreadsHebrew: Story = {
+    render: (args) => ({
+        props: args,
+        moduleMetadata: { imports: [DiffViewerReviewStoryComponent] },
+        template: `<div dir="rtl"><diff-viewer-review-story [mode]="mode" locale="he" /></div>`,
+    }),
+    args: { mode: 'unified' },
 };

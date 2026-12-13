@@ -18,6 +18,12 @@
     --_collapsed-bg: var(--diff-collapsed-bg, var(--muted));
     --_find-bg: var(--diff-find-bg, color-mix(in oklab, oklch(0.86 0.17 95) 45%, transparent));
     --_find-current-bg: var(--diff-find-current-bg, color-mix(in oklab, oklch(0.78 0.17 65) 75%, transparent));
+    --_sev-error: var(--diff-severity-error, var(--destructive));
+    --_sev-warning: var(--diff-severity-warning, oklch(0.7 0.16 65));
+    --_sev-info: var(--diff-severity-info, oklch(0.6 0.17 255));
+    --_sev-none: var(--diff-severity-none, var(--muted-foreground));
+    --_sev-resolved: var(--diff-thread-resolved, var(--_added));
+    --_agent: var(--diff-agent, oklch(0.5 0.2 295));
     --_token-keyword: var(--diff-token-keyword, oklch(0.42 0.2 330));
     --_token-string: var(--diff-token-string, oklch(0.4 0.12 150));
     --_token-comment: var(--diff-token-comment, var(--muted-foreground));
@@ -43,6 +49,89 @@
     background: var(--_collapsed-bg);
 }
 
+/*
+ * The rail: a column beside the code (`--diff-rail-width`), each thread beside the line it
+ * follows. Placed by measuring, so it clips rather than scrolls: a virtual body moves it.
+ */
+.diff-viewer-body[data-rail] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--diff-rail-width, 22rem);
+}
+
+/*
+ * The lines keep their own height beside a taller rail: stretched, the grid would spread the
+ * extra height over the rows, moving the lines the rail measures, which grows it again.
+ */
+.diff-viewer-body[data-rail] > [data-slot='diff-viewer-lines'] {
+    align-self: start;
+}
+
+/* Beside a rail the lines scroll sideways on their own, as wide as the longest line. */
+.diff-rail-lines {
+    grid-template-columns: minmax(100%, max-content);
+}
+
+.diff-rail {
+    position: relative;
+    min-width: 0;
+    overflow: clip;
+    border-inline-start: 1px solid var(--border);
+}
+
+.diff-rail-track {
+    position: relative;
+}
+
+/* Each line with threads has its marker at the rail's edge, level with the line, numbered. */
+.diff-rail-marker {
+    position: absolute;
+    inset-inline-start: 0.25rem;
+    display: grid;
+    place-items: center;
+    min-width: 1rem;
+    height: 1rem;
+    margin-block-start: 0.125rem;
+    padding-inline: 0.25rem;
+    border-radius: 9999px;
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font-size: 0.625rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.diff-rail-thread {
+    position: absolute;
+    inset-inline-start: 1.75rem;
+    inset-inline-end: 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 0.375rem;
+}
+
+/* The thread's number, as its line's marker shows it. */
+.diff-rail-number {
+    display: grid;
+    place-items: center;
+    min-width: 1rem;
+    height: 1rem;
+    margin-block-start: 0.375rem;
+    padding-inline: 0.25rem;
+    border-radius: 9999px;
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font-size: 0.625rem;
+    font-weight: 600;
+    line-height: 1;
+}
+
+/* A thread being started has no number yet: its composer spans the rail. */
+.diff-rail-thread > .diff-new-thread:first-child {
+    grid-column: 1 / -1;
+}
+
 /* Mixed toward the text colour so the count passes AA contrast in light and dark alike. */
 .diff-badge-add {
     color: color-mix(in oklab, var(--_added) 60%, var(--foreground));
@@ -52,7 +141,77 @@
     color: color-mix(in oklab, var(--destructive) 60%, var(--foreground));
 }
 
+/* The header's open-thread counts, one per severity. */
+.diff-count {
+    --_mark: var(--_sev-none);
+    border-color: var(--_mark);
+    color: color-mix(in oklab, var(--_mark) 65%, var(--foreground));
+}
+
+.diff-count[data-mark='error'] {
+    --_mark: var(--_sev-error);
+}
+
+.diff-count[data-mark='warning'] {
+    --_mark: var(--_sev-warning);
+}
+
+.diff-count[data-mark='info'] {
+    --_mark: var(--_sev-info);
+}
+
+/* A new thread's composer, framed as the thread it becomes. */
+.diff-new-thread {
+    border: 1px solid var(--border);
+    border-inline-start: 4px solid var(--primary);
+    border-radius: 0.5rem;
+    background: var(--background);
+    font-family: var(--font-sans, system-ui, sans-serif);
+}
+
+/*
+ * The "Comment" button beside a selection, in the top layer at the selection's end. The popover's
+ * own placement (centred, inset 0) is undone: it sits at the point the viewer measured.
+ */
+.diff-selection-comment {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overflow: visible;
+    max-width: calc(100vw - 2rem);
+}
+
+.diff-selection-comment-rtl {
+    translate: -100% 0;
+}
+
+/*
+ * An inline thread spans the full width of the lines, which, unwrapped, may be far wider than
+ * the viewer: it sticks to the visible start and is as wide as the viewer, so it never scrolls
+ * out of view sideways.
+ */
+.diff-thread-line {
+    position: sticky;
+    inset-inline-start: 0;
+    box-sizing: border-box;
+    /* The body's scroll container, less its vertical scrollbar: the width it shows. */
+    width: min(100%, var(--diff-viewport-width, 100%));
+    min-width: 0;
+}
+
 @layer components {
+    .diff-thread-line {
+        padding: calc(0.375rem * var(--_d)) calc(0.5rem * var(--_d));
+    }
+    .diff-new-thread {
+        padding: calc(0.5rem * var(--_d));
+    }
+    .diff-rail-thread {
+        padding-inline: calc(0.5rem * var(--_d));
+    }
     .diff-collapsed {
         padding-inline: calc(0.25rem * var(--_d));
         padding-block: calc(0.125rem * var(--_d));
@@ -61,6 +220,10 @@
         padding: calc(0.75rem * var(--_d));
     }
     @media (min-width: 640px) {
+        .diff-thread-line {
+            padding-inline: calc(0.625rem * var(--_d));
+            padding-inline-start: calc(var(--diff-gutter-width, 4ch) + 0.625rem * var(--_d));
+        }
         .diff-collapsed {
             padding-inline: calc(0.5rem * var(--_d));
         }

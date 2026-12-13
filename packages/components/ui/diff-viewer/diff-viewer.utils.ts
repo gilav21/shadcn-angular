@@ -1,6 +1,12 @@
+import type { DiffAnchorSide } from '../../lib/diff-review';
 import { tokenizeLine, type LanguagePattern } from '../../lib/code-highlight';
 import { changeBlocks, isChange, type DiffRow, type DiffWord } from '../../lib/text-diff';
-import type { DiffGap, DiffViewLine, DiffViewerMode } from './diff-viewer.types';
+import type { DiffGap, DiffThreadLine, DiffViewLine, DiffViewerMode } from './diff-viewer.types';
+
+/** Thread lines to render after each row, keyed by row index. */
+export type DiffRowThreads = ReadonlyMap<number, readonly DiffThreadLine[]>;
+
+const NO_THREADS: DiffRowThreads = new Map();
 
 /** Rows one "expand up" or "expand down" press reveals. */
 export const EXPAND_STEP = 20;
@@ -29,14 +35,15 @@ export interface LinePiece {
  * of unchanged rows LONGER than `2 · context`, less the `context` rows it keeps
  * beside a change on either side. A run of at most `2 · context` stays visible
  * whole, as UC-4 specifies. A run at a file edge keeps context on its inner side
- * only, and an unchanged file is one run with no change beside it.
+ * only, and an unchanged file is one run with no change beside it. A `pinned`
+ * row (one a review thread points at) is never hidden: it splits runs as a change does.
  */
-export function unchangedRuns(rows: readonly DiffRow[], context: number): UnchangedRun[] {
+export function unchangedRuns(rows: readonly DiffRow[], context: number, pinned: ReadonlySet<number> = new Set()): UnchangedRun[] {
     const runs: UnchangedRun[] = [];
     let start = 0;
     while (start < rows.length) {
         let end = start;
-        while (end < rows.length && !isChange(rows[end])) end++;
+        while (end < rows.length && !isChange(rows[end]) && !pinned.has(end)) end++;
         if (end - start > 2 * context) {
             runs.push({ start: start > 0 ? start + context : start, end: end < rows.length ? end - context : end });
         }
@@ -66,6 +73,49 @@ export function collapsedGaps(
     return gaps;
 }
 
+/**
+ * The expansions of `runs` that keep open what the reader had opened of `before`. A thread
+ * coming or going pins or frees a row, which splits or joins runs: what was read must not fold
+ * back. A run is opened from each end as far as rows were showing, and one with no row hidden
+ * before is opened whole. An expansion opens a run only from its ends, so when a freed row joins
+ * two runs that both still hid rows, what was opened between those hidden parts folds again.
+ */
+export function carryExpansions(
+    before: readonly UnchangedRun[],
+    opened: ReadonlyMap<number, GapExpansion>,
+    rowCount: number,
+    runs: readonly UnchangedRun[],
+): Map<number, GapExpansion> {
+    const hiddenBefore = collapsedGaps(before, rowCount, opened);
+    const carried = new Map<number, GapExpansion>();
+    for (const run of runs) {
+        const hidden = hiddenBefore.filter((gap) => gap.start < run.end && gap.end > run.start);
+        const first = hidden.at(0);
+        const last = hidden.at(-1);
+        const top = first ? Math.max(first.start - run.start, 0) : run.end - run.start;
+        const bottom = last ? Math.max(run.end - last.end, 0) : 0;
+        if (top > 0 || bottom > 0) carried.set(run.start, { top, bottom });
+    }
+    return carried;
+}
+
+/**
+ * `next`, with each line that reads the same as the line of that id in `previous` replaced by
+ * the previous object, so a component given it sees no change.
+ */
+export function keepLines(next: DiffViewLine[], previous: readonly DiffViewLine[]): DiffViewLine[] {
+    const before = new Map(previous.map((line) => [line.id, line]));
+    return next.map((line) => {
+        const old = before.get(line.id);
+        return old && sameFields(old, line) ? old : line;
+    });
+}
+
+function sameFields(a: object, b: object): boolean {
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every((key) => Object.is(Reflect.get(a, key), Reflect.get(b, key)));
+}
+
 /** The index of the change block each block's first row starts, keyed by row index. */
 export function changeStarts(rows: readonly DiffRow[]): ReadonlyMap<number, number> {
     return new Map(changeBlocks(rows).map((block, index) => [block.start, index]));
@@ -76,12 +126,15 @@ export function changeStarts(rows: readonly DiffRow[]): ReadonlyMap<number, numb
  * row is one line and a change block lists every old line before every new
  * one, as `git diff` does. Hidden runs become one gap line each. `starts` is
  * {@link changeStarts} of `rows`, which marks the first line of each change.
+ * Each of `threads` follows the line showing its row on its side (in split mode,
+ * the row); a thread whose row is hidden follows the gap hiding it.
  */
 export function viewLines(
     rows: readonly DiffRow[],
     gaps: readonly DiffGap[],
     mode: DiffViewerMode,
     starts: ReadonlyMap<number, number>,
+    threads: DiffRowThreads = NO_THREADS,
 ): DiffViewLine[] {
     const lines: DiffViewLine[] = [];
     let gapIndex = 0;
@@ -90,15 +143,18 @@ export function viewLines(
         const gap = gaps.at(gapIndex);
         if (gap?.start === i) {
             lines.push({ type: 'gap', id: `g${gap.key}`, gap });
+            for (let hidden = gap.start; hidden < gap.end; hidden++) pushThreads(threads, hidden, null, lines);
             gapIndex++;
             i = gap.end;
         } else if (mode === 'split') {
             lines.push({ type: 'split', id: `r${i}`, row: rows[i], change: starts.get(i) });
+            pushThreads(threads, i, null, lines);
             i++;
         } else if (isChange(rows[i])) {
-            i = pushUnifiedBlock(rows, i, starts.get(i), lines);
+            i = pushUnifiedBlock(rows, i, starts.get(i), lines, threads);
         } else {
             lines.push({ type: 'unified', id: `b${i}`, row: rows[i], side: 'both' });
+            pushThreads(threads, i, null, lines);
             i++;
         }
     }
@@ -106,16 +162,30 @@ export function viewLines(
 }
 
 /** Append the change block starting at row `start` as unified lines, and return the row after it. */
-function pushUnifiedBlock(rows: readonly DiffRow[], start: number, change: number | undefined, lines: DiffViewLine[]): number {
+function pushUnifiedBlock(
+    rows: readonly DiffRow[],
+    start: number,
+    change: number | undefined,
+    lines: DiffViewLine[],
+    threads: DiffRowThreads,
+): number {
     let end = start;
     while (end < rows.length && isChange(rows[end])) end++;
-    const sides: ['old' | 'new', number][] = [];
+    const sides: [DiffAnchorSide, number][] = [];
     for (let i = start; i < end; i++) if (rows[i].oldNo !== undefined) sides.push(['old', i]);
     for (let i = start; i < end; i++) if (rows[i].newNo !== undefined) sides.push(['new', i]);
     sides.forEach(([side, i], n) => {
         lines.push({ type: 'unified', id: `${side[0]}${i}`, row: rows[i], side, change: n === 0 ? change : undefined });
+        pushThreads(threads, i, side, lines);
     });
     return end;
+}
+
+/** Append the threads of row `row`: all of them, or (a unified change line) those on `side`. */
+function pushThreads(threads: DiffRowThreads, row: number, side: DiffAnchorSide | null, lines: DiffViewLine[]): void {
+    for (const line of threads.get(row) ?? []) {
+        if (side === null || line.side === side) lines.push(line);
+    }
 }
 
 /**
