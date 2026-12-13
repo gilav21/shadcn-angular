@@ -2170,8 +2170,8 @@
       "lines": 111
     },
     "dropdown-menu/dropdown-menu.component.spec.ts": {
-      "bytes": 37159,
-      "lines": 890
+      "bytes": 37513,
+      "lines": 900
     },
     "dropdown-menu/dropdown-menu.component.ts": {
       "bytes": 7782,
@@ -2218,8 +2218,8 @@
       "lines": 143
     },
     "dropdown-menu/sub/dropdown-menu-sub.component.ts": {
-      "bytes": 3156,
-      "lines": 94
+      "bytes": 3347,
+      "lines": 97
     },
     "dropdown-menu/sub/dropdown-menu-trigger.component.ts": {
       "bytes": 2766,
@@ -3846,8 +3846,8 @@
       "lines": 10
     },
     "menubar/menubar.component.spec.ts": {
-      "bytes": 40822,
-      "lines": 980
+      "bytes": 41838,
+      "lines": 1000
     },
     "menubar/menubar.component.ts": {
       "bytes": 3738,
@@ -3894,16 +3894,16 @@
       "lines": 153
     },
     "menubar/sub/menubar-sub.component.ts": {
-      "bytes": 3510,
-      "lines": 102
+      "bytes": 3684,
+      "lines": 105
     },
     "menubar/sub/menubar-trigger.component.css": {
       "bytes": 226,
       "lines": 9
     },
     "menubar/sub/menubar-trigger.component.ts": {
-      "bytes": 6076,
-      "lines": 176
+      "bytes": 6216,
+      "lines": 177
     },
     "meteors/index.ts": {
       "bytes": 37,
@@ -7460,12 +7460,12 @@
       "lines": 47
     },
     "menu-keys.spec.ts": {
-      "bytes": 4226,
-      "lines": 106
+      "bytes": 4469,
+      "lines": 111
     },
     "menu-keys.ts": {
-      "bytes": 3289,
-      "lines": 71
+      "bytes": 3452,
+      "lines": 73
     },
     "numeric-step.spec.ts": {
       "bytes": 3328,
