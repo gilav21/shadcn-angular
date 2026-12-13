@@ -271,10 +271,13 @@ describe('T-2 value', () => {
         await settle();
         expect([controlIn('firstName', InputComponent)[0], controlIn('skills', CheckboxComponent)[0]]).toEqual([firstName, skills]);
         // A parent that filters what is typed, answering each keystroke in its valueChange handler before the next render.
+        const filtered = (name: unknown): unknown => {
+            if (name === '') return null;
+            return typeof name === 'string' ? name.replaceAll('!', '').toUpperCase() : name;
+        };
         const filter = renderer().value.subscribe((value) => {
-            const name = value['firstName'];
-            const kept = typeof name === 'string' ? name.replaceAll('!', '').toUpperCase() : name;
-            if (kept !== name) host.value.set({ ...value, firstName: kept });
+            const kept = filtered(value['firstName']);
+            if (kept !== value['firstName']) host.value.set({ ...value, firstName: kept });
         });
         const typeName = (text: string, caret: number): void => {
             const input = nativeIn('firstName');
@@ -303,9 +306,15 @@ describe('T-2 value', () => {
         // Rejected, the value is the one the control was bound to: only a new control shows it, and focus and caret go back to it.
         typeName('GRACE! H', 6);
         await settle();
-        filter.unsubscribe();
         const typedIn = nativeIn('firstName');
         expect([typedIn.value, document.activeElement === typedIn, typedIn.selectionStart]).toEqual(['GRACE H', true, 6]);
+        // Emptied, and stored as null: the control already shows nothing, so it stays, with its undo history.
+        const emptied = controlIn('firstName', InputComponent)[0];
+        typeName('', 0);
+        await settle();
+        filter.unsubscribe();
+        expect([host.value()['firstName'], controlIn('firstName', InputComponent)[0] === emptied, document.activeElement === nativeIn('firstName')])
+            .toEqual([null, true, true]);
         // On the server (no HTMLElement, no focus) an outside write still rebuilds what it changed.
         vi.stubGlobal('HTMLElement', undefined);
         host.value.set({ ...host.value(), firstName: 'Ada' });

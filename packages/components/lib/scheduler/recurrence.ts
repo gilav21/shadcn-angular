@@ -400,6 +400,14 @@ function sameWallTime(a: number, b: number, zone: string): boolean {
 }
 
 /**
+ * Whether a series of `source`'s rule starting at `start` repeats on `source`'s clock, so no DST gap moved `start`.
+ * A whole-day series always does: it repeats at each day's start, though its first day began after a skipped midnight.
+ */
+function keepsClock(source: RecurrenceSource, start: number): boolean {
+    return source.allDay || spansWholeDays(source, expansionZone(source)) || sameWallTime(start, source.start, source.timeZone);
+}
+
+/**
  * Splits a series at one of its occurrences ("this and following"). The
  * original ends just before `at` (UNTIL, or a recomputed COUNT when it was
  * counted); the following series starts at `at` with the same rule (COUNT
@@ -453,7 +461,7 @@ export function splitSeries(
     };
     return {
         original,
-        following: source.allDay || sameWallTime(at, source.start, source.timeZone) ? following : startAfterGap(following, { rule, remaining, next, endOf }),
+        following: keepsClock(source, at) ? following : startAfterGap(following, { rule, remaining, next, endOf }),
     };
 }
 
@@ -480,7 +488,7 @@ function followingFromExtraDate(
         return { ...source, seriesId, start: at, end: endOf(at), rrule: undefined, exdates, rdates: rdates.filter(date => date !== at) };
     }
     const following: RecurrenceSource = { ...source, seriesId, start: next, end: endOf(next), rrule: formatRRule({ ...rule, count: remaining }), exdates, rdates };
-    if (source.allDay || sameWallTime(next, source.start, source.timeZone)) return following;
+    if (keepsClock(source, next)) return following;
     // A DST gap moved that next occurrence too: the same remedy as a split at one.
     return startAfterGap(following, { rule, remaining, next: locate(source, formatRRule(rule), next).next, endOf });
 }

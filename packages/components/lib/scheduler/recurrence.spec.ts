@@ -283,16 +283,25 @@ describe('splitSeries', () => {
         // beginning at 01:00 (Cairo skips 24 April's midnight).
         const sundays = series('FREQ=WEEKLY;COUNT=2', at('2026-03-08', NY), { end: at('2026-03-09', NY), wholeDays: true, rdates: [at('2026-03-10', NY), at('2026-03-20', NY)] });
         const cairoDays = series('FREQ=DAILY', at('2026-04-20', 'Africa/Cairo'), { end: at('2026-04-21', 'Africa/Cairo'), wholeDays: true, timeZone: 'Africa/Cairo' });
+        // First day after a skipped midnight (starts 01:00): later days still start at 00:00, so no split point is a gap.
+        const fromGapDay = { end: at('2026-04-25', 'Africa/Cairo'), wholeDays: true, timeZone: 'Africa/Cairo' };
+        const cairoFromGap = series('FREQ=DAILY', at('2026-04-24', 'Africa/Cairo'), fromGapDay);
+        const fridaysFromGap = series('FREQ=WEEKLY', at('2026-04-24', 'Africa/Cairo'), { ...fromGapDay, rdates: [at('2026-04-27', 'Africa/Cairo')] });
         expect([
             splitSeries(zonedDays, at('2026-03-11', NY), 'Z2').following,
             splitSeries(sundays, at('2026-03-10', NY), 'Z3').following,
             splitSeries(sundays, at('2026-03-20', NY), 'Z4').following,
             splitSeries(cairoDays, at('2026-04-24', 'Africa/Cairo'), 'Z5').following,
+            splitSeries(cairoFromGap, at('2026-04-27', 'Africa/Cairo'), 'Z6').following,
+            splitSeries(fridaysFromGap, at('2026-04-27', 'Africa/Cairo'), 'Z7').following,
         ].map(({ start, end }) => [start, end])).toEqual([
             [at('2026-03-11', NY), at('2026-03-12', NY)],
             [at('2026-03-15', NY), at('2026-03-16', NY)],
             [at('2026-03-20', NY), at('2026-03-21', NY)],
-            [at('2026-04-25', 'Africa/Cairo'), at('2026-04-26', 'Africa/Cairo')],
+            // Split at the skipped-midnight day itself: it starts at that day's 01:00, no RDATE needed.
+            [at('2026-04-24', 'Africa/Cairo'), at('2026-04-25', 'Africa/Cairo')],
+            [at('2026-04-27', 'Africa/Cairo'), at('2026-04-28', 'Africa/Cairo')],
+            [at('2026-05-01', 'Africa/Cairo'), at('2026-05-02', 'Africa/Cairo')],
         ]);
 
         expect(() => splitSeries(allDay, Date.UTC(2026, 5, 23), 'A2')).toThrow(RangeError);

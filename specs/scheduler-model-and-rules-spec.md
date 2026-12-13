@@ -3017,3 +3017,11 @@ not.
   radio: select, a single toggle group and the colour picker ignore one too, and kept showing the old choice.
 - Form renderer: the user's edit stops counting once it is rendered, so a later outside write back to the value
   before it reaches the focused control through its bindings instead of re-creating it.
+
+### Review round 54 (2026-12-13)
+
+- Form renderer: a cleared write rebuilds a focused field only when it held something. An emptied field the parent
+  stores as `null` keeps its control, with its undo history.
+- Recurrence: a whole-day series never takes the DST-gap remedy when split. It repeats at each day's start, so a series
+  whose first day began after a skipped midnight (Cairo, 24 Apr 2026) is no longer split one occurrence late with the
+  split day as an RDATE, and a split at the skipped-midnight day itself starts there.

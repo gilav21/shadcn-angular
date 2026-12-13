@@ -504,7 +504,7 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
             return;
         }
         const changed = [...new Set([...Object.keys(shown), ...Object.keys(written)])].filter(
-            (key) => !sameEntry(shown[key], written[key]) && (key !== focus?.key || this.bindingsMiss(key, written[key], edit)),
+            (key) => !sameEntry(shown[key], written[key]) && (key !== focus?.key || bindingsMiss({ key, held: shown[key], value: written[key] }, edit)),
         );
         this.fieldRebuilds.update((builds) => {
             const next = new Map(builds);
@@ -512,17 +512,6 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
             return next;
         });
         if (focus && changed.includes(focus.key)) this.restoreFocus(focus);
-    }
-
-    /**
-     * Whether the focused field's control would go on showing something other than `value`, so that only a new
-     * control shows it: a write back to what the field held before the user's edit (a parent rejecting it) changes
-     * none of its bindings, and a cleared value is one several controls ignore (radio, select, a single toggle group,
-     * the colour picker). Any other write reaches the control through its bindings, which keeps focus, undo history
-     * and an IME composition where they are.
-     */
-    private bindingsMiss(key: string, value: unknown, edit: FieldEdit | null): boolean {
-        return (edit?.key === key && sameEntry(value, edit.before)) || isCleared(value);
     }
 
     /** Where focus is among the fields, to give it back once its field is rebuilt. `null` on the server, which has no `HTMLElement`. */
@@ -599,6 +588,19 @@ function focusWithin(root: Element | null): boolean {
         if (candidate.ownerDocument.activeElement === candidate) return true;
     }
     return false;
+}
+
+/**
+ * Whether the focused field's control would go on showing something other than the written `value`, so that only a
+ * new control shows it: a write back to what the field held before the user's edit (a parent rejecting it) changes
+ * none of its bindings, and clearing a field that `held` something is a write several controls ignore (radio, select,
+ * a single toggle group, the colour picker). Any other write, a field already empty cleared again included (a parent
+ * turning '' into `null`), reaches the control through its bindings, which keeps focus, undo history and an IME
+ * composition where they are.
+ */
+function bindingsMiss(write: { key: string; held: unknown; value: unknown }, edit: FieldEdit | null): boolean {
+    if (edit?.key === write.key && sameEntry(write.value, edit.before)) return true;
+    return isCleared(write.value) && !isCleared(write.held);
 }
 
 /** No value at all: what a reset or a parent clearing a field writes. */
