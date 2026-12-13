@@ -6822,6 +6822,12 @@
               "default": "[]"
             },
             {
+              "name": "autoInlineBelow",
+              "type": "number",
+              "description": "Below this host width (px) a rail renders inline, as split renders unified. `0` never falls back.",
+              "default": "900"
+            },
+            {
               "name": "autoUnifiedBelow",
               "type": "number",
               "description": "Below this host width (px) split mode renders as unified. `0` never falls back.",
@@ -6952,6 +6958,12 @@
               "type": "DiffThreadFilter",
               "description": "Which threads show, and which thread navigation visits: `all`, `open`, `resolved`, `outdated`, one severity, or those a person (`people`) or an agent (`agents`) opened. The header's filter sets it; bind `[(threadFilter)]` to keep it.",
               "default": "'all'"
+            },
+            {
+              "name": "threadLayout",
+              "type": "DiffThreadLayout",
+              "description": "Where review threads render: `inline` (default) under the lines they point at, or `rail` in a column beside the code, each beside its line, with a numbered marker in the line.",
+              "default": "'inline'"
             },
             {
               "name": "threads",
@@ -7495,6 +7507,12 @@
               "type": "boolean",
               "description": "Prose lines take their own direction (`dir=\"auto\"`); code is always left-to-right.",
               "default": "false"
+            },
+            {
+              "name": "railMarks",
+              "type": "readonly DiffRailMark[] | null",
+              "description": "The rail threads that follow this row, numbered as the rail numbers them.",
+              "default": "null"
             },
             {
               "name": "t",
