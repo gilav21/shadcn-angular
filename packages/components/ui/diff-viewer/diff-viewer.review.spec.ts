@@ -918,6 +918,88 @@ describe('DiffViewerComponent agent replies', () => {
     });
 });
 
+describe('DiffViewerComponent agent mentions', () => {
+    /** Type `text` into the composer in `scope`, the caret at `caret` (its end by default). */
+    const type = (fixture: ComponentFixture<unknown>, scope: Element | null, text: string, caret = text.length): HTMLTextAreaElement => {
+        const field = scope?.querySelector<HTMLTextAreaElement>('[data-slot="diff-viewer-composer"] textarea');
+        if (!field) throw new Error('no composer');
+        field.value = text;
+        field.setSelectionRange(caret, caret);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        fixture.detectChanges();
+        return field;
+    };
+    const key = (fixture: ComponentFixture<unknown>, field: HTMLTextAreaElement, name: string, ctrlKey = false): void => {
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: name, ctrlKey, bubbles: true, cancelable: true }));
+        fixture.detectChanges();
+    };
+    const listed = (scope: Element | null): string[] =>
+        Array.from(scope?.querySelectorAll('[data-slot="diff-viewer-mention"]') ?? [], (option) => option.firstElementChild?.textContent ?? '');
+    const status = (scope: Element | null): string => scope?.querySelector('[data-slot="diff-viewer-mention-status"]')?.textContent ?? '';
+    const requests = (events: () => [string, ReviewEvent][]): DiffAgentReplyRequest[] =>
+        events().filter(([name]) => name === 'agentReplyRequest').map(([, e]) => e as DiffAgentReplyRequest);
+
+    /** T-15, UC-20 */
+    it('lists the agents on @ in a reply, picks one from the keyboard, and asks only the agents mentioned', async () => {
+        const { fixture, root, events } = app();
+        const people = (): HTMLElement | null => threadEl(root, 'people');
+        press(fixture, people(), 'diff-viewer-reply');
+        // Narrowed by what follows the @; the list is a named listbox and the arrows' agent is announced.
+        let field = type(fixture, people(), 'Could @rev');
+        expect(listed(people())).toEqual(['Review bot']);
+        expect(people()?.querySelector('[role="listbox"]')?.getAttribute('aria-label')).toBe('Agents to mention');
+        expect(status(people())).toBe('Review bot, 1 of 1');
+        // Escape closes the list, not the reply, and that @ stays closed as it is edited.
+        key(fixture, field, 'Escape');
+        expect([listed(people()), field.isConnected]).toEqual([[], true]);
+        type(fixture, people(), 'Could @re');
+        expect(listed(people())).toEqual([]);
+
+        field = type(fixture, people(), 'Could you @');
+        expect(listed(people())).toEqual(['Review bot', 'Gemini review']);
+        // The arrows go round; a new query starts again from its first agent.
+        key(fixture, field, 'ArrowDown');
+        key(fixture, field, 'ArrowDown');
+        expect(status(people())).toBe('Review bot, 1 of 2');
+        key(fixture, field, 'ArrowUp');
+        expect(status(people())).toBe('Gemini review, 2 of 2');
+        type(fixture, people(), 'Could you @g check this', 12);
+        expect(status(people())).toBe('Gemini review, 1 of 1');
+        // Picked inside the text: the name replaces what was typed, one space after it, the caret past that.
+        key(fixture, field, 'Enter');
+        await settled(fixture);
+        expect([field.value, field.selectionStart, listed(people())]).toEqual(['Could you @Gemini review check this', 25, []]);
+        expect(document.activeElement).toBe(field);
+
+        // A person named with @ is text: only the agent is mentioned and asked, in a thread that had none.
+        type(fixture, people(), `${field.value}, the rounding? cc @Dana Levi`);
+        key(fixture, field, 'Enter', true);
+        expect(events().filter(([name]) => name === 'messageCreate').map(([, e]) => (e as DiffMessageCreateEvent).message.mentions)).toEqual([['gemini']]);
+        expect(requests(events).map((r) => [r.thread?.id, r.agent.id])).toEqual([['people', 'gemini']]);
+    });
+
+    /** T-15 */
+    it('addresses a new thread to an agent picked with a tap', async () => {
+        const { fixture, root, events } = app();
+        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-cell"][data-new-line="6"] [data-slot="diff-viewer-add-comment"]')?.click();
+        await settled(fixture);
+        const composer = (): HTMLElement | null => root.querySelector('[data-slot="diff-viewer-new-thread"]');
+        const field = type(fixture, composer(), '@Gem');
+        composer()?.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-mention"]')?.click();
+        await settled(fixture);
+        // Posted with the list open, a name half typed is text, not a mention.
+        type(fixture, composer(), `${field.value}why start at zero? cc @Rev`);
+        expect(listed(composer())).toEqual(['Review bot']);
+        key(fixture, field, 'Enter', true);
+        const anchor = { side: 'new', startLine: 6, endLine: 6, text: '    let sum = 0;' };
+        expect(events().map(([name, e]) => [name, (e as DiffThreadCreateEvent).message.mentions, (e as DiffAgentReplyRequest).agent?.id, (e as { anchor?: unknown }).anchor])).toEqual([
+            ['threadCreate', ['gemini'], undefined, anchor],
+            ['agentReplyRequest', ['gemini'], 'gemini', anchor],
+        ]);
+        expect(requests(events)[0].thread).toBeUndefined();
+    });
+});
+
 describe('DiffViewerComponent suggestions', () => {
     const CLAMPED = '      sum += line.quantity * line.unitPrice * (1 - Math.min(line.discount, 1));';
     const suggestionLines = (scope: Element | null | undefined): string[] =>

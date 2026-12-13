@@ -1062,3 +1062,48 @@ Tests: the rail tests cover 2, 3 (inline ⇄ rail, a plain and a virtual body) a
 browser-leg observer: unobserving a removed thread (only memory), and the anchor shift (needs
 lines above the window to change height after a scroll). The server guard is not reached by the
 browser leg either.
+
+### 2026-12-13 — task 5c: invite an agent with @ (implementation agent)
+
+Delivered (T-15 component half, UC-20, D15):
+
+- **The `@` list.** Typing `@` at the start of a word in a reply or a new thread's composer lists
+  the agents of `[agents]` whose name starts with what follows (case ignored; a person in
+  `[agents]` is never listed). Arrows move and go round, Enter or Tab picks, Escape closes the list
+  but not the composer, and that `@` stays closed until the caret leaves it or a new `@` is typed. A
+  tap picks too, without taking focus from the text. Picking replaces what was typed with
+  `@<name>` plus a space (none if one follows), the caret after it. Ctrl/⌘+Enter still posts with
+  the list open. The list is a `listbox` named "Agents to mention", rendered in the flow (a rail
+  clips overflow, so not a popover); its options are 44 px under `pointer: coarse`. A status line
+  announces the agent the arrows are on ("Gemini review, 2 of 2").
+- **Mentions.** On post, `mentions` holds the ids of the agents the text names as `@<name>`: at
+  the start of a word (an address is not), the whole name (`@Lint bots` is not `Lint bot`), the
+  longer of two names that both fit, case ignored, in first-mentioned order. Typed or picked counts
+  the same. People named with `@` stay text. `messageCreate`/`threadCreate` carry the ids, and
+  `agentReplyRequest` goes once to each mentioned agent beyond the thread's own (task 5 already
+  merged them). On a new thread `thread` is `undefined` and `anchor` set.
+- **API.** `DiffThreadContext.mentionable`: the agents a reply may mention (`[agents]`, none when
+  the reader may not write), so a projected thread template can offer the same list. The composer
+  takes `[agents]`. Parsing is in `diff-viewer.mentions.ts` (`mentionQuery`, `mentionOptions`,
+  `mentionedAgents`), with its own spec.
+- Locales en/he/ar: `mentionList`, `mentionActive`.
+- Story: `ReviewThreadsAgents` (Claude and Lint bot offered; a mention streams an answer).
+
+Tests: 3 unit tests (`diff-viewer.mentions.spec.ts`: what counts as a mention, the query at the
+caret, the options), 2 component tests (`diff-viewer.review.spec.ts`: a reply picks from the
+keyboard, mid-text, and asks only the mentioned agent; a new thread addressed by a tap), and the
+320 px composer test now types `@` with a real keyboard, checks the list's size and fit, and taps
+an option.
+
+Mutation: 23 mutants in 2 passes, 21 killed. The first pass's survivors were real gaps: the caret
+position (a pick at the end of the text left it where the browser puts it anyway: the test now
+picks mid-text, which found that ui-textarea's ngModel write moved the caret, now placed after it)
+and the tap keeping focus. ⚠️ Left: the option's `mousedown` guard survives, as `pick` refocuses
+the field. It only spares a phone's keyboard a hide-and-show, which no test here can see.
+
+⚠️ Not mine: T-15's "mentions round-trip through the GitHub format as @text" belongs to
+`lib/diff-review-github.ts`, which the format agents own. The viewer's side of that is
+`DiffMessage.mentions`, set as above.
+
+⚠️ The portable leg fails 8 layout tests in `diff-viewer.review.spec.ts` on HEAD before this
+task too (jsdom has no layout); the new tests pass in both legs.

@@ -461,6 +461,17 @@ export const ReviewThreadsRail: Story = {
     args: { mode: 'unified', threadLayout: 'rail', autoInlineBelow: 900 },
 };
 
+/**
+ * Bringing an agent in (D15): type `@` in a reply or a new comment to list the agents the app
+ * offers (`[agents]`: Claude and Lint bot here). Arrows and Enter, or a tap, pick one. Posting
+ * asks each agent mentioned to answer (`agentReplyRequest`), and it streams its reply into the
+ * thread. Try it in a reply, or on a new comment started from a line's "+".
+ */
+export const ReviewThreadsAgents: Story = {
+    ...ReviewThreads,
+    args: { mode: 'unified' },
+};
+
 /** Hebrew: thread chrome, dates and announcements follow the locale, right to left. */
 export const ReviewThreadsHebrew: Story = {
     render: (args) => ({

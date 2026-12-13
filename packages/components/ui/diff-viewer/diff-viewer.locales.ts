@@ -151,6 +151,10 @@ export interface DiffViewerLocale extends LocaleMeta {
     newThreadField: string;
     /** Hint in a new thread's empty text field. */
     newThreadPlaceholder: string;
+    /** Accessible name of the `@` list of agents to mention. */
+    mentionList: string;
+    /** Announced as the arrows move through that list: `{name}` is the agent, `{index}` of `{total}`. */
+    mentionActive: string;
 }
 
 export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
@@ -265,6 +269,8 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         newThreadOn: 'New comment on {lines}',
         newThreadField: 'Write a comment',
         newThreadPlaceholder: 'Leave a comment…',
+        mentionList: 'Agents to mention',
+        mentionActive: '{name}, {index} of {total}',
     },
     he: {
         code: 'he',
@@ -378,6 +384,8 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         newThreadOn: 'תגובה חדשה על {lines}',
         newThreadField: 'כתיבת תגובה',
         newThreadPlaceholder: 'כתבו תגובה…',
+        mentionList: 'סוכנים לאזכור',
+        mentionActive: '{name}, {index} מתוך {total}',
     },
     ar: {
         code: 'ar',
@@ -491,5 +499,7 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         newThreadOn: 'تعليق جديد على {lines}',
         newThreadField: 'اكتب تعليقًا',
         newThreadPlaceholder: 'اترك تعليقًا…',
+        mentionList: 'وكلاء للإشارة إليهم',
+        mentionActive: '{name}، {index} من {total}',
     },
 };

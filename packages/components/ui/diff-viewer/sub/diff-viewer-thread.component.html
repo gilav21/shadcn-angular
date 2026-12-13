@@ -99,6 +99,7 @@
             [placeholder]="t().replyPlaceholder"
             [submitLabel]="t().post"
             [focusOnOpen]="focusComposer()"
+            [agents]="context().mentionable"
             [(value)]="replyText"
             (submitted)="postReply($event)"
             (cancelled)="closeReply()"

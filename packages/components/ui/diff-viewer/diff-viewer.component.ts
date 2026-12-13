@@ -1416,6 +1416,7 @@ export class DiffViewerComponent implements DiffViewerHost {
             },
             canWrite: shared.canWrite,
             currentUser: shared.currentUser,
+            mentionable: shared.canWrite ? shared.known : [],
             reply: (body, options) => this.postReply(thread, agents, body, options),
             resolve: () => this.setThreadState(thread, 'resolved'),
             reopen: () => this.setThreadState(thread, 'open'),

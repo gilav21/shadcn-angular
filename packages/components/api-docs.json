@@ -6652,9 +6652,15 @@
       "file": "packages/components/ui/diff-viewer/sub/diff-viewer-composer.component.ts",
       "kind": "component",
       "selector": "ui-diff-viewer-composer",
-      "description": "Where a review message is written: a reply, an edit of one's own message, or the first message of a new thread. Ctrl/⌘+Enter posts and Escape cancels. It only emits: the viewer turns a post into its own event, and the text shows in the thread once the app adds it.",
+      "description": "Where a review message is written: a reply, an edit of one's own message, or the first message of a new thread. Ctrl/⌘+Enter posts and Escape cancels. It only emits: the viewer turns a post into its own event, and the text shows in the thread once the app adds it. Typing `@` lists the agents it may mention (`agents`); arrows move, Enter or Tab picks, Escape closes the list, and a tap picks too. Focus stays in the text field throughout, and a status line announces the agent the arrows are on.",
       "projectsContent": false,
       "inputs": [
+        {
+          "name": "agents",
+          "type": "readonly DiffAuthor[]",
+          "description": "The agents the reader may mention with `@`; none turns the list off.",
+          "default": "[]"
+        },
         {
           "name": "class",
           "type": "string",

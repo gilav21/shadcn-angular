@@ -227,6 +227,8 @@ export interface DiffThreadContext {
     /** The reader may write: the viewer is `commentable` and has a `currentUser`. */
     readonly canWrite: boolean;
     readonly currentUser: DiffAuthor | undefined;
+    /** The agents the reader may mention with `@` in a reply (`[agents]`); none when they may not write. */
+    readonly mentionable: readonly DiffAuthor[];
     reply(body: string, options?: DiffReplyOptions): void;
     resolve(): void;
     reopen(): void;

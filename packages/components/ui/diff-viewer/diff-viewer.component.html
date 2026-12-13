@@ -344,6 +344,7 @@
         [label]="t().newThreadField"
         [placeholder]="t().newThreadPlaceholder"
         [submitLabel]="t().post"
+        [agents]="agents()"
         (submitted)="createThread($event)"
         (cancelled)="closeNewThread()"
       />

@@ -534,6 +534,7 @@ describe('DiffViewerComponent (browser)', () => {
                 [ignoreWhitespace]="ignoreWhitespace()"
                 [lineNumbers]="lineNumbers()"
                 [currentUser]="reader"
+                [agents]="agents"
                 (threadCreate)="created.push($event)"
             />
         </div>
@@ -550,6 +551,7 @@ class CommentHost {
     readonly ignoreWhitespace = signal(false);
     readonly lineNumbers = signal(true);
     readonly reader: DiffAuthor = { id: 'gil', name: 'Gil Avraham', kind: 'person' };
+    readonly agents: readonly DiffAuthor[] = [{ id: 'review-bot', name: 'Review bot with a long name for a phone', kind: 'agent', agent: { product: 'Claude Code' } }];
     readonly created: DiffThreadCreateEvent[] = [];
 }
 
@@ -842,12 +844,29 @@ describe('DiffViewerComponent new threads (browser)', () => {
         expect(shows(4)).toBe('hidden');
         const viewer = rectOf(root.querySelector('[data-slot="diff-viewer"]'));
         const section = root.querySelector<HTMLElement>('[data-slot="diff-viewer-new-thread"]');
+        if (!section) throw new Error('no composer');
         const box = rectOf(section);
         expect([box.left >= viewer.left - 0.5, box.right <= viewer.right + 0.5]).toEqual([true, true]);
-        expect(section?.scrollWidth).toBeLessThanOrEqual(section?.clientWidth ?? 0);
-        const small = Array.from(section?.querySelectorAll('button') ?? []).filter((button) => button.getBoundingClientRect().height < 44);
-        expect(small).toEqual([]);
+        await expectComposerFits(fixture, section);
     });
+
+    /** The composer fits its section, with its buttons and its `@` list of agents at a finger's size. */
+    async function expectComposerFits(fixture: ComponentFixture<CommentHost>, section: HTMLElement): Promise<void> {
+        expect(section.scrollWidth).toBeLessThanOrEqual(section.clientWidth);
+        const field = section.querySelector('textarea');
+        if (!field) throw new Error('no composer');
+        await userEvent.type(field, '@');
+        await settle(fixture);
+        const option = section.querySelector<HTMLElement>('[data-slot="diff-viewer-mention"]');
+        if (!option) throw new Error('no @ list');
+        expect(section.scrollWidth).toBeLessThanOrEqual(section.clientWidth);
+        const small = Array.from(section.querySelectorAll('button')).filter((button) => button.getBoundingClientRect().height < 44);
+        expect(small).toEqual([]);
+        // A tap picks the agent without taking focus from the text.
+        await userEvent.click(option);
+        await settle(fixture);
+        expect([field.value, document.activeElement]).toEqual(['@Review bot with a long name for a phone ', field]);
+    }
 
     it('hides the selection\'s "Comment" once a virtual body recycles the row the selection starts in', async () => {
         const long = Array.from({ length: 1200 }, (...[, i]) => `export const setting${i} = ${i};`);
