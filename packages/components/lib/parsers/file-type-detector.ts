@@ -222,20 +222,45 @@ function readU32LE(data: Uint8Array, offset: number): number {
     return (data[offset] | (data[offset + 1] << 8) | (data[offset + 2] << 16) | (data[offset + 3] << 24)) >>> 0;
 }
 
-function isTextContent(data: Uint8Array): boolean {
-    const checkLen = Math.min(data.length, 512);
-    if (checkLen === 0) return false;
+/** Not a control character: tab, line feed and carriage return, or anything outside C0, DEL and C1. */
+function isPrintable(code: number): boolean {
+    if (code === 0x09 || code === 0x0A || code === 0x0D) return true;
+    return code >= 0x20 && code !== 0x7F && (code < 0x80 || code > 0x9F);
+}
 
-    let printable = 0;
-    for (let i = 0; i < checkLen; i++) {
-        const byte = data[i];
-        if (byte === 0x00) return false;
-        if ((byte >= 0x20 && byte <= 0x7E) || byte === 0x09 || byte === 0x0A || byte === 0x0D) {
-            printable++;
-        }
+/** How much of a file the text check reads. */
+const TEXT_SAMPLE_BYTES = 512;
+
+/**
+ * The file's sample as UTF-8, or null when it is not UTF-8. A sequence cut
+ * where the sample cuts the file is not an error; one cut where the file
+ * itself ends is.
+ */
+function decodeUtf8Sample(data: Uint8Array): string | null {
+    try {
+        return new TextDecoder('utf-8', { fatal: true })
+            .decode(data.subarray(0, TEXT_SAMPLE_BYTES), { stream: data.length > TEXT_SAMPLE_BYTES });
+    } catch {
+        return null;
     }
+}
 
-    return (printable / checkLen) > 0.85;
+/**
+ * Text is a sample that is mostly printable. Valid UTF-8 is judged by its
+ * characters, so Hebrew, Arabic, CJK or Cyrillic text counts as text, not
+ * only ASCII. Anything else is judged by its bytes, where only ASCII counts:
+ * ASCII-heavy text in a legacy 8-bit encoding still passes, binary does not.
+ */
+function isTextContent(data: Uint8Array): boolean {
+    const sample = data.subarray(0, TEXT_SAMPLE_BYTES);
+    if (sample.length === 0 || sample.includes(0x00)) return false;
+
+    const text = decodeUtf8Sample(data);
+    const codes = text === null
+        ? Array.from(sample, byte => (byte < 0x80 ? byte : 0x80))
+        : Array.from(text, char => char.codePointAt(0) ?? 0);
+    const printable = codes.filter(isPrintable).length;
+    return printable / codes.length > 0.85;
 }
 
 export function detectFileType(bytes: Uint8Array): FileTypeResult {

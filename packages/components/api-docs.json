@@ -8067,6 +8067,18 @@
           "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
+          "name": "markdownRenderer",
+          "type": "FileViewerMarkdownRenderer | null",
+          "description": "Loads the component that renders markdown files (`.md`, `.markdown`, or a `text/markdown` file). Unset, markdown shows as plain text with no toggle — which is also what happens while the loader is pending or when it rejects. The usual value, with `rich-text-view` installed (it sanitizes the markdown): `() => import('./ui/rich-text-view').then(m => m.RichTextViewComponent)`. Rendered markdown loads the remote images it links to, which plain text never did: a previewed file's tracking pixel fires. To limit the hosts, wrap the viewer in rich-text-view's policy, which reaches the renderer: `<div [uiRichTextAllow]=\"{ imageHosts: ['docs.acme.com'] }\"><ui-file-viewer …/></div>`. A blocked image keeps its alt text and loads nothing.",
+          "default": "null"
+        },
+        {
+          "name": "markdownView",
+          "type": "FileViewerMarkdownView",
+          "description": "Whether a markdown file shows rendered or as text; the toolbar's Rendered / Text toggle writes it back (two-way: `[(markdownView)]`). Defaults to `'rendered'`: a markdown file is written to be read rendered, and the source is one click away. Without a {@link markdownRenderer} the text shows whatever this says.",
+          "default": "'rendered'"
+        },
+        {
           "name": "page",
           "type": "number",
           "description": "Initial 1-based page/slide for paginated types (PDF, PPT/PPTX). Same seed-not-binding semantics as {@link zoom} — read {@link pageChange} for the live value. Ignored by non-paginated types.",
@@ -8101,6 +8113,12 @@
           "name": "loadError",
           "type": "FileViewerErrorEvent",
           "description": "Emitted for a failed fetch, an unreadable/corrupt file, or a media element that refuses the codec. The viewer shows its own error state, so handle this only to log or to swap in your own UI."
+        },
+        {
+          "name": "markdownView",
+          "type": "FileViewerMarkdownView",
+          "description": "Whether a markdown file shows rendered or as text; the toolbar's Rendered / Text toggle writes it back (two-way: `[(markdownView)]`). Defaults to `'rendered'`: a markdown file is written to be read rendered, and the source is one click away. Without a {@link markdownRenderer} the text shows whatever this says.",
+          "default": "'rendered'"
         },
         {
           "name": "pageChange",

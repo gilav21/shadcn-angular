@@ -1,5 +1,36 @@
 import { Meta, StoryObj, moduleMetadata } from '@storybook/angular';
-import { FileViewerComponent, FileViewerToolbarDirective, FileViewerContentDirective } from './file-viewer.component';
+import { FileViewerComponent, FileViewerToolbarDirective, FileViewerContentDirective, type FileViewerMarkdownRenderer } from './file-viewer.component';
+
+/** The usual renderer: rich-text-view, fetched only when a markdown file opens. */
+const loadRichTextView: FileViewerMarkdownRenderer = () => import('../rich-text-view').then(m => m.RichTextViewComponent);
+
+function createMarkdownFile(): File {
+    const content = [
+        '# Release 2.4',
+        '',
+        'Search is **twice as fast**, and saved filters now sync across devices.',
+        '',
+        '## Upgrading',
+        '',
+        '1. Update the package: `npm install app@2.4`',
+        '2. Run the migration:',
+        '',
+        '```bash',
+        'npx app migrate --to 2.4',
+        '```',
+        '',
+        '| Setting | Old default | New default |',
+        '| --- | --- | --- |',
+        '| `cache` | off | on |',
+        '| `pageSize` | 20 | 50 |',
+        '',
+        '> Filters saved before 2.0 have to be saved again.',
+        '',
+        'See the [full changelog](https://example.com/changelog).',
+        '',
+    ].join('\n');
+    return new File([content], 'RELEASE-NOTES.md', { type: 'text/markdown' });
+}
 
 function createTextFile(): File {
     const content = `# Sample Text File
@@ -58,6 +89,8 @@ const meta: Meta<FileViewerComponent> = {
         zoom: { control: { type: 'range', min: 0.25, max: 3, step: 0.25 }, description: 'Zoom level for zoomable content (image, docx, pptx, text, pdf).' },
         page: { control: 'number', description: 'Current page for paginated content (pptx, pdf).', min: 1 },
         filename: { control: 'text', description: 'Display filename override; falls back to the File object\'s name.' },
+        markdownRenderer: { control: false, description: 'Loader of the component that renders markdown files, e.g. rich-text-view. Unset: markdown shows as text, no toggle.' },
+        markdownView: { control: 'inline-radio', options: ['rendered', 'text'], description: 'Rendered or text view of a markdown file; the toolbar toggle writes it back.' },
     },
     args: {
         class: '',
@@ -68,6 +101,8 @@ const meta: Meta<FileViewerComponent> = {
         zoom: 1,
         page: 1,
         filename: '',
+        markdownRenderer: null,
+        markdownView: 'rendered',
     },
 };
 
@@ -78,6 +113,7 @@ const TEMPLATE = `
     <ui-file-viewer
         [file]="file" [src]="src" [type]="type" [height]="height"
         [zoom]="zoom" [page]="page" [filename]="filename" [class]="class"
+        [markdownRenderer]="markdownRenderer" [(markdownView)]="markdownView"
     />`;
 
 const render: NonNullable<Story['render']> = (args) => ({
@@ -92,6 +128,30 @@ export const TextFile: Story = {
     render: (args) => ({
         props: { ...args, file: createTextFile() },
         template: `<ui-file-viewer [file]="file" [height]="height" [zoom]="zoom" [filename]="filename" />`,
+    }),
+};
+
+/** A markdown file opens rendered; the toolbar's Rendered / Text toggle shows its source. */
+export const MarkdownFile: Story = {
+    render: (args) => ({
+        props: { ...args, file: createMarkdownFile(), markdownRenderer: loadRichTextView },
+        template: `<ui-file-viewer [file]="file" [height]="height" [markdownRenderer]="markdownRenderer" [(markdownView)]="markdownView" />`,
+    }),
+};
+
+/** `markdownView="text"` opens on the source; the toggle still offers the rendered view. */
+export const MarkdownStartsAsText: Story = {
+    render: (args) => ({
+        props: { ...args, file: createMarkdownFile(), markdownRenderer: loadRichTextView },
+        template: `<ui-file-viewer [file]="file" [height]="height" [markdownRenderer]="markdownRenderer" markdownView="text" />`,
+    }),
+};
+
+/** No renderer given (rich-text-view not installed): markdown shows as text and there is no toggle. */
+export const MarkdownWithoutRenderer: Story = {
+    render: (args) => ({
+        props: { ...args, file: createMarkdownFile() },
+        template: `<ui-file-viewer [file]="file" [height]="height" />`,
     }),
 };
 

@@ -667,7 +667,10 @@ export const registry = defineRegistry({
     description: 'In-browser viewer rendering PDF, DOCX, XLSX, images, and other documents.',
     tags: ['file-viewer', 'preview', 'pdf', 'document', 'docx', 'viewer'],
     files: ['file-viewer/file-viewer.component.css', 'file-viewer/file-viewer.component.html', 'file-viewer/file-viewer.component.ts', 'file-viewer/file-viewer.locales.ts', 'file-viewer/index.ts'],
-    dependencies: ['spinner'],
+    dependencies: ['spinner', 'toggle-group'],
+    optionalDependencies: [
+      { name: 'rich-text-view', description: 'Renders markdown files (pass it as markdownRenderer) with a Rendered / Text toggle' },
+    ],
     testFiles: ['file-viewer/file-viewer.component.spec.ts', 'file-viewer/file-viewer.locales.spec.ts'],
     libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'parsers/byte-sink.ts', 'parsers/doc-enhanced-parser.ts', 'parsers/docx-parser.ts', 'parsers/file-type-detector.ts', 'parsers/image-validator.ts', 'parsers/inflate.ts', 'parsers/limits.ts', 'parsers/markup-safety.ts', 'parsers/ole2-reader.ts', 'parsers/pdf-parser.ts', 'parsers/pdf-pixel-perfect.ts', 'parsers/ppt-parser.ts', 'parsers/pptx-parser.ts', 'parsers/svg-sanitizer.ts', 'parsers/ttf-builder.ts', 'parsers/ttf-parser.ts', 'parsers/xlsx-reader.ts', 'parsers/zip-reader.ts'],
     breaking: [

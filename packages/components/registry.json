@@ -1618,7 +1618,14 @@
       "file-viewer/index.ts"
     ],
     "dependencies": [
-      "spinner"
+      "spinner",
+      "toggle-group"
+    ],
+    "optionalDependencies": [
+      {
+        "name": "rich-text-view",
+        "description": "Renders markdown files (pass it as markdownRenderer) with a Rendered / Text toggle"
+      }
     ],
     "testFiles": [
       "file-viewer/file-viewer.component.spec.ts",

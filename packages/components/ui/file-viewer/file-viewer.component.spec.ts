@@ -1,8 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Component } from '@angular/core';
+import { By } from '@angular/platform-browser';
+import { Component, input } from '@angular/core';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as nodeBuffer from 'node:buffer';
-import { FileViewerComponent, FileViewerToolbarDirective, FileViewerContentDirective } from './file-viewer.component';
+import { FileViewerComponent, FileViewerToolbarDirective, FileViewerContentDirective, type FileViewerMarkdownRenderer } from './file-viewer.component';
 import { parseDocx } from '../../lib/parsers/docx-parser';
 
 /** The shape of every image source the document parsers emit. */
@@ -1548,5 +1549,156 @@ describe('FileViewerComponent remaining branch coverage', () => {
 
     it('returns the long-dash-dot connector dash array', () => {
         expect(api.getConnectorDashAttr('lgDashDot')).toContain('12,4,2,4');
+    });
+});
+
+/** Stands in for `rich-text-view`: the viewer only promises it a `value` input. */
+@Component({
+    selector: 'test-markdown-renderer',
+    template: `<article data-testid="rendered-markdown">{{ value() }}</article>`,
+})
+class StubMarkdownRendererComponent {
+    readonly value = input('');
+}
+
+const README = '# Release notes\n\n- Faster search\n- A [changelog](https://example.com/changelog)\n';
+
+@Component({
+    template: `
+        <ui-file-viewer [file]="file" [markdownRenderer]="loader">
+            <ui-file-viewer-toolbar>Release notes</ui-file-viewer-toolbar>
+            <ui-file-viewer-content />
+        </ui-file-viewer>
+    `,
+    imports: [FileViewerComponent, FileViewerToolbarDirective, FileViewerContentDirective],
+})
+class CustomMarkdownHostComponent {
+    readonly file = new File([README], 'README.md', { type: '' });
+    readonly loader = vi.fn<FileViewerMarkdownRenderer>(() => Promise.resolve(StubMarkdownRendererComponent));
+}
+
+describe('FileViewerComponent markdown view', () => {
+    let fixture: ComponentFixture<FileViewerComponent>;
+
+    beforeEach(() => {
+        fixture = TestBed.createComponent(FileViewerComponent);
+    });
+
+    async function open(file: File, renderer: FileViewerMarkdownRenderer | null): Promise<HTMLElement> {
+        fixture.componentRef.setInput('markdownRenderer', renderer);
+        fixture.componentRef.setInput('file', file);
+        fixture.detectChanges();
+        await vi.waitFor(() => expect(fixture.componentInstance.state()).toBe('loaded'));
+        fixture.detectChanges();
+        // The loader resolves on a later microtask than the file load.
+        await Promise.resolve();
+        await Promise.resolve();
+        fixture.detectChanges();
+        return fixture.nativeElement;
+    }
+
+    const rendered = (el: HTMLElement) => el.querySelector('[data-testid="rendered-markdown"]');
+    const source = (el: HTMLElement) => el.querySelector('[data-slot="file-viewer-content"] pre');
+    const toggleItem = (el: HTMLElement, name: string) =>
+        Array.from(el.querySelectorAll<HTMLButtonElement>('[data-slot="file-viewer-markdown-view"] button'))
+            .find(b => b.textContent?.trim() === name);
+
+    it('opens a markdown file rendered, and the toggle switches it to its source and back', async () => {
+        const views: string[] = [];
+        fixture.componentInstance.markdownView.subscribe(v => views.push(v));
+        const el = await open(new File([README], 'README.md', { type: '' }), () => Promise.resolve(StubMarkdownRendererComponent));
+
+        expect(rendered(el)?.textContent).toBe(README);
+        expect(source(el)).toBeNull();
+
+        toggleItem(el, 'Text')!.click();
+        fixture.detectChanges();
+        expect(rendered(el)).toBeNull();
+        expect(source(el)?.textContent).toBe(README);
+
+        // Pressing the pressed item must not leave the file with no view.
+        toggleItem(el, 'Text')!.click();
+        fixture.detectChanges();
+        expect(source(el)?.textContent).toBe(README);
+        expect(toggleItem(el, 'Text')!.getAttribute('aria-pressed')).toBe('true');
+
+        toggleItem(el, 'Rendered')!.click();
+        fixture.detectChanges();
+        expect(rendered(el)?.textContent).toBe(README);
+        expect(views).toEqual(['text', 'rendered']);
+
+        // The toggle belongs to the shown file, not to the last one.
+        fixture.componentRef.setInput('file', null);
+        fixture.detectChanges();
+        expect(el.querySelector('[data-slot="file-viewer-markdown-view"]')).toBeNull();
+    });
+
+    // Name and type only: the File is built in the test, after jsdom's File has been swapped out.
+    it.each([
+        ['its own name, while filename shows a label', 'CHANGELOG.Markdown', '', 'Project changelog'],
+        ['the filename input', 'download', '', 'guide.md'],
+        ['a MIME type with parameters', 'notes', 'text/markdown; charset=UTF-8', ''],
+        ['the legacy MIME type', 'notes', 'text/x-markdown', ''],
+    ])('knows a markdown file by %s', async (...[, name, type, filename]) => {
+        fixture.componentRef.setInput('filename', filename);
+        const el = await open(new File([README], name, { type }), () => Promise.resolve(StubMarkdownRendererComponent));
+
+        expect(rendered(el)?.textContent).toBe(README);
+    });
+
+    it('starts on the source when markdownView is text, with the rendered view a click away', async () => {
+        fixture.componentRef.setInput('markdownView', 'text');
+        const el = await open(new File([README], 'README.md', { type: '' }), () => Promise.resolve(StubMarkdownRendererComponent));
+
+        expect(source(el)?.textContent).toBe(README);
+        expect(toggleItem(el, 'Rendered')).toBeTruthy();
+    });
+
+    it('tries a renderer that failed again when the next markdown file opens', async () => {
+        const loader = vi.fn<FileViewerMarkdownRenderer>()
+            .mockRejectedValueOnce(new Error('chunk failed'))
+            .mockResolvedValue(StubMarkdownRendererComponent);
+        let el = await open(new File([README], 'README.md', { type: '' }), loader);
+        expect(rendered(el)).toBeNull();
+
+        el = await open(new File(['# Changelog\n\n- 2.4: faster search\n'], 'CHANGELOG.md', { type: '' }), loader);
+        expect(rendered(el)?.textContent).toContain('# Changelog');
+        expect(loader).toHaveBeenCalledTimes(2);
+    });
+
+    it('shows a non-markdown text file as text with no toggle, and never loads the renderer for it', async () => {
+        const loader = vi.fn<FileViewerMarkdownRenderer>(() => Promise.resolve(StubMarkdownRendererComponent));
+        const el = await open(new File(['# not a heading, a comment\nkey=value\n'], 'settings.ini', { type: 'text/plain' }), loader);
+
+        expect(source(el)?.textContent).toContain('key=value');
+        expect(el.querySelector('[data-slot="file-viewer-markdown-view"]')).toBeNull();
+        expect(loader).not.toHaveBeenCalled();
+    });
+
+    it('never loads the renderer in custom mode, where only projected content shows', async () => {
+        const host = TestBed.createComponent(CustomMarkdownHostComponent);
+        host.detectChanges();
+        const viewer = host.debugElement.query(By.directive(FileViewerComponent)).componentInstance as FileViewerComponent;
+        await vi.waitFor(() => expect(viewer.state()).toBe('loaded'));
+        host.detectChanges();
+        await Promise.resolve();
+
+        expect(viewer.isMarkdown()).toBe(true);
+        expect(host.componentInstance.loader).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['no renderer is given', null],
+        ['the renderer fails to load', () => Promise.reject(new Error('chunk failed'))],
+        ['the renderer throws instead of rejecting', () => { throw new Error('not installed'); }],
+        ['the renderer is taken away while it loads', () => {
+            fixture.componentRef.setInput('markdownRenderer', null);
+            return Promise.resolve(StubMarkdownRendererComponent);
+        }],
+    ] as const)('keeps a markdown file as text with no toggle when %s', async (...[, renderer]) => {
+        const el = await open(new File([README], 'README.md', { type: '' }), renderer);
+
+        expect(source(el)?.textContent).toBe(README);
+        expect(el.querySelector('[data-slot="file-viewer-markdown-view"]')).toBeNull();
     });
 });

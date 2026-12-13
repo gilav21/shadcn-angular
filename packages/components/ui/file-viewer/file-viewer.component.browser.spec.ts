@@ -1,7 +1,9 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, it, expect } from 'vitest';
-import { cdp } from 'vitest/browser';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { cdp, page } from 'vitest/browser';
 import { FileViewerComponent } from './file-viewer.component';
+import { RichTextAllowDirective } from '../rich-text-editor';
 
 /**
  * Browser-only file-viewer cases: scroll positions need real layout (jsdom
@@ -99,5 +101,134 @@ describe('FileViewerComponent toolbar (browser)', () => {
             expect(r.width).toBeGreaterThanOrEqual(44);
             expect(r.height).toBeGreaterThanOrEqual(44);
         }
+    });
+});
+
+describe('FileViewerComponent markdown (browser)', () => {
+    afterEach(() => emulateTouch(false));
+
+    async function openMarkdown(markdown: string, name = 'CONTRIBUTING.md', locale = 'en'): Promise<HTMLElement> {
+        const fixture = TestBed.createComponent(FileViewerComponent);
+        fixture.componentRef.setInput('locale', locale);
+        fixture.componentRef.setInput('markdownRenderer', () => import('../rich-text-view').then(m => m.RichTextViewComponent));
+        fixture.componentRef.setInput('file', new File([markdown], name));
+        fixture.detectChanges();
+        const el: HTMLElement = fixture.nativeElement;
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(el.querySelector('[data-slot="rich-text-view"]')).not.toBeNull();
+        });
+        return el;
+    }
+
+    it('renders untrusted markdown through the sanitizer: no script, no javascript: link, no handler', async () => {
+        const probe = globalThis as { pwned?: boolean };
+        const el = await openMarkdown([
+            '# Contributing',
+            '',
+            '<script>globalThis.pwned = true</script>',
+            '',
+            'Read the [guide](javascript:globalThis.pwned=true) first.',
+            '',
+            '<img src="missing.png" onerror="globalThis.pwned = true">',
+        ].join('\n'));
+        const view = el.querySelector('[data-slot="rich-text-view"]')!;
+        // Give an error handler that slipped through the chance to fire.
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        expect(view.querySelector('h1')?.textContent).toBe('Contributing');
+        expect(view.textContent).toContain('guide');
+        expect(view.querySelector('script')).toBeNull();
+        expect(Array.from(view.querySelectorAll('a')).filter(a => /^\s*javascript:/i.test(a.getAttribute('href') ?? ''))).toEqual([]);
+        expect(view.querySelector('[onerror]')).toBeNull();
+        expect(probe.pwned).toBeUndefined();
+    });
+
+    /** WCAG 2.5.8, as for the rest of the toolbar. */
+    it('grows the Rendered / Text items to 44x44 touch targets on a coarse pointer', async () => {
+        await emulateTouch(true);
+        const el = await openMarkdown('# Title\n');
+        const items = Array.from(el.querySelectorAll('[data-slot="file-viewer-markdown-view"] button'));
+
+        expect(items.map(b => b.textContent?.trim())).toEqual(['Rendered', 'Text']);
+        for (const r of items.map(b => b.getBoundingClientRect())) {
+            expect(r.width).toBeGreaterThanOrEqual(44);
+            expect(r.height).toBeGreaterThanOrEqual(44);
+        }
+    });
+});
+
+describe('FileViewerComponent toolbar layout (browser)', () => {
+    afterEach(async () => {
+        await emulateTouch(false);
+        await page.viewport(1280, 720);
+    });
+
+    async function toolbarOf(width: number, name: string, locale: string): Promise<{ toolbar: DOMRect; controls: DOMRect[] }> {
+        await page.viewport(width, 720);
+        const fixture = TestBed.createComponent(FileViewerComponent);
+        fixture.componentRef.setInput('locale', locale);
+        fixture.componentRef.setInput('markdownRenderer', () => import('../rich-text-view').then(m => m.RichTextViewComponent));
+        fixture.componentRef.setInput('file', new File(['# Notes\n'], name));
+        fixture.detectChanges();
+        const el: HTMLElement = fixture.nativeElement;
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(el.querySelector('[data-slot="file-viewer-markdown-view"]')).not.toBeNull();
+        });
+        const bar = el.querySelector('[data-slot="file-viewer-toolbar"]')!;
+        const rects = { toolbar: bar.getBoundingClientRect(), controls: Array.from(bar.querySelectorAll('button, a'), c => c.getBoundingClientRect()) };
+        fixture.destroy();
+        return rects;
+    }
+
+    it('keeps every control inside the toolbar on a 320px touch screen, in the longest labels', async () => {
+        await emulateTouch(true);
+        const { toolbar, controls } = await toolbarOf(320, 'README.md', 'ru');
+
+        expect(controls).toHaveLength(5);
+        for (const r of controls) {
+            expect(r.left).toBeGreaterThanOrEqual(toolbar.left);
+            expect(r.right).toBeLessThanOrEqual(toolbar.right);
+        }
+    });
+
+    it('truncates a long name on a wide viewer instead of pushing the controls to a second row', async () => {
+        const short = await toolbarOf(600, 'README.md', 'en');
+        const long = await toolbarOf(600, 'quarterly-results-final-revised-approved-for-board-README.md', 'en');
+
+        expect(long.toolbar.height).toBe(short.toolbar.height);
+    });
+});
+
+@Component({
+    template: `
+        <div [uiRichTextAllow]="{ imageHosts: ['docs.example.com'] }">
+            <ui-file-viewer [file]="file" [markdownRenderer]="renderer" />
+        </div>
+    `,
+    imports: [FileViewerComponent, RichTextAllowDirective],
+})
+class PolicyHostComponent {
+    readonly file = new File([
+        '# Onboarding\n\n![Architecture](https://docs.example.com/architecture.png)\n\n![](https://tracker.example/p.gif?id=123)\n',
+    ], 'ONBOARDING.md');
+    readonly renderer = () => import('../rich-text-view').then(m => m.RichTextViewComponent);
+}
+
+describe('FileViewerComponent markdown image policy (browser)', () => {
+    it('applies an enclosing [uiRichTextAllow] image policy to the rendered markdown, so a tracking pixel is not fetched', async () => {
+        const fixture = TestBed.createComponent(PolicyHostComponent);
+        fixture.detectChanges();
+        const el: HTMLElement = fixture.nativeElement;
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(el.querySelectorAll('[data-slot="rich-text-view"] img')).toHaveLength(2);
+        });
+        const [allowed, blocked] = Array.from(el.querySelectorAll<HTMLImageElement>('[data-slot="rich-text-view"] img'));
+
+        expect(allowed.getAttribute('src')).toBe('https://docs.example.com/architecture.png');
+        expect(blocked.getAttribute('src')).toBeNull();
+        expect(blocked.dataset['blockedSrc']).toBe('https://tracker.example/p.gif?id=123');
     });
 });

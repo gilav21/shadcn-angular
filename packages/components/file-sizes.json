@@ -2590,36 +2590,36 @@
       "lines": 4
     },
     "file-viewer/file-viewer.component.browser.spec.ts": {
-      "bytes": 4638,
-      "lines": 103
+      "bytes": 10921,
+      "lines": 234
     },
     "file-viewer/file-viewer.component.css": {
       "bytes": 847,
       "lines": 31
     },
     "file-viewer/file-viewer.component.html": {
-      "bytes": 12341,
-      "lines": 216
+      "bytes": 13410,
+      "lines": 231
     },
     "file-viewer/file-viewer.component.spec.ts": {
-      "bytes": 74445,
-      "lines": 1552
+      "bytes": 81842,
+      "lines": 1704
     },
     "file-viewer/file-viewer.component.ts": {
-      "bytes": 72647,
-      "lines": 1713
+      "bytes": 79016,
+      "lines": 1837
     },
     "file-viewer/file-viewer.locales.spec.ts": {
       "bytes": 1511,
       "lines": 35
     },
     "file-viewer/file-viewer.locales.ts": {
-      "bytes": 13341,
-      "lines": 242
+      "bytes": 14801,
+      "lines": 278
     },
     "file-viewer/file-viewer.stories.ts": {
-      "bytes": 6058,
-      "lines": 169
+      "bytes": 8741,
+      "lines": 229
     },
     "file-viewer/index.ts": {
       "bytes": 41,
@@ -7576,12 +7576,12 @@
       "lines": 501
     },
     "parsers/file-type-detector.spec.ts": {
-      "bytes": 12316,
-      "lines": 295
+      "bytes": 13479,
+      "lines": 309
     },
     "parsers/file-type-detector.ts": {
-      "bytes": 12327,
-      "lines": 319
+      "bytes": 13492,
+      "lines": 344
     },
     "parsers/fonts/NotoSans-Regular.ttf": {
       "bytes": 679893,

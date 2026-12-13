@@ -12,7 +12,12 @@ import {
     AfterContentInit,
     Directive,
     ElementRef,
+    model,
+    viewChild,
+    type Type,
+    untracked,
 } from '@angular/core';
+import { NgComponentOutlet } from '@angular/common';
 import { DomSanitizer, type SafeHtml, type SafeUrl } from '@angular/platform-browser';
 import type { PixelPerfectPage } from '../../lib/parsers/pdf-pixel-perfect';
 import { cn } from '../../lib/utils';
@@ -20,6 +25,7 @@ import { cssColor, cssFontFamily, imageDataUrl, safeLinkHref } from '../../lib/p
 import { createLocaleBindings, localeForChild, type LocaleInput } from '../../lib/i18n';
 import { FILE_VIEWER_LOCALES, type FileViewerLocale } from './file-viewer.locales';
 import { SpinnerComponent, SPINNER_LOCALES } from '../spinner';
+import { ToggleGroupComponent, ToggleGroupItemComponent } from '../toggle-group';
 import type { FileViewerType, FileTypeResult } from '../../lib/parsers/file-type-detector';
 import type {
     PptxTextFrame, PptxTextRun, PptxBullet,
@@ -38,6 +44,38 @@ export interface FileViewerLoadedEvent {
 export interface FileViewerErrorEvent {
     readonly type: string;
     readonly message: string;
+}
+
+/** How a markdown file is shown: through the markdown renderer, or as its source text. */
+export type FileViewerMarkdownView = 'rendered' | 'text';
+
+/**
+ * Loads the component that renders a markdown file. The component is given the
+ * file's text on its `value` input, so `RichTextViewComponent` fits as it is:
+ * `() => import('./ui/rich-text-view').then(m => m.RichTextViewComponent)`.
+ * A loader, not a component, so the renderer's code is fetched only when a
+ * markdown file is opened.
+ */
+export type FileViewerMarkdownRenderer = () => Promise<Type<unknown>>;
+
+/*
+ * The viewer sniffs bytes, and markdown has no magic bytes: it is plain text.
+ * Only the name or the MIME type the file came with says it is markdown.
+ */
+const MARKDOWN_NAME = /\.(?:md|markdown)$/i;
+const MARKDOWN_MIME = new Set(['text/markdown', 'text/x-markdown']);
+
+/** The file and the shown name are both asked: a display `filename` must not hide README.md. */
+function isMarkdownSource(names: readonly string[], mime: string): boolean {
+    // Only the essence: a fetched type keeps its parameters ("text/markdown; charset=utf-8").
+    // Blob types are lower case already (File API).
+    const essence = mime.split(';')[0].trim();
+    return MARKDOWN_MIME.has(essence) || names.some(name => MARKDOWN_NAME.test(name));
+}
+
+/** Runs a renderer loader outside the calling effect; async, so a loader that throws rejects like one that fails. */
+async function loadRenderer(loader: FileViewerMarkdownRenderer): Promise<Type<unknown>> {
+    return untracked(loader);
 }
 
 // eslint-disable-next-line @angular-eslint/directive-selector -- element-selector projection slot; follows the ui- element convention
@@ -77,7 +115,7 @@ const HEADING_CLASSES: Record<number, string> = {
 @Component({
     selector: 'ui-file-viewer',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [SpinnerComponent],
+    imports: [SpinnerComponent, ToggleGroupComponent, ToggleGroupItemComponent, NgComponentOutlet],
     styleUrl: './file-viewer.component.css',
     templateUrl: './file-viewer.component.html',
     host: { class: 'contents' },
@@ -133,6 +171,28 @@ export class FileViewerComponent implements AfterContentInit, OnDestroy {
     readonly page = input(1);
     /** Overrides the title-bar name. Falls back to `File.name`, the URL's last segment, or `'File'`. */
     readonly filename = input('');
+    /**
+     * Loads the component that renders markdown files (`.md`, `.markdown`, or a
+     * `text/markdown` file). Unset, markdown shows as plain text with no toggle —
+     * which is also what happens while the loader is pending or when it rejects.
+     * The usual value, with `rich-text-view` installed (it sanitizes the markdown):
+     * `() => import('./ui/rich-text-view').then(m => m.RichTextViewComponent)`.
+     *
+     * Rendered markdown loads the remote images it links to, which plain text
+     * never did: a previewed file's tracking pixel fires. To limit the hosts,
+     * wrap the viewer in rich-text-view's policy, which reaches the renderer:
+     * `<div [uiRichTextAllow]="{ imageHosts: ['docs.acme.com'] }"><ui-file-viewer …/></div>`.
+     * A blocked image keeps its alt text and loads nothing.
+     */
+    readonly markdownRenderer = input<FileViewerMarkdownRenderer | null>(null);
+    /**
+     * Whether a markdown file shows rendered or as text; the toolbar's Rendered /
+     * Text toggle writes it back (two-way: `[(markdownView)]`). Defaults to
+     * `'rendered'`: a markdown file is written to be read rendered, and the
+     * source is one click away. Without a {@link markdownRenderer} the text shows
+     * whatever this says.
+     */
+    readonly markdownView = model<FileViewerMarkdownView>('rendered');
 
     /**
      * Emitted once a file has been parsed and rendered, carrying the *resolved* type —
@@ -178,6 +238,56 @@ export class FileViewerComponent implements AfterContentInit, OnDestroy {
     private readonly pptxSlides = signal<ReadonlyArray<{ html: string; width: number; height: number }>>([]);
 
     private readonly blobUrls: string[] = [];
+
+    /**
+     * Name and MIME type of the file being shown, the only marks markdown carries.
+     * A new object per load, so whatever reads it hears every file, even a second
+     * README after a first one.
+     */
+    private readonly source = signal<{ readonly name: string; readonly mime: string }>({ name: '', mime: '' });
+
+    /** The component {@link markdownRenderer} resolved to; null until it has. */
+    protected readonly markdownComponent = signal<Type<unknown> | null>(null);
+    /** The loader {@link markdownComponent} came from, or is being fetched from. */
+    private requestedRenderer: FileViewerMarkdownRenderer | null = null;
+    private readonly markdownToggle = viewChild(ToggleGroupComponent);
+
+    /** True when the loaded text file is markdown, by its name or its MIME type. */
+    readonly isMarkdown = computed(() =>
+        this.detectedType() === 'text' && isMarkdownSource([this.filename(), this.source().name], this.source().mime));
+
+    /** The Rendered / Text toggle shows only for a shown markdown file, and once there is something to render it with. */
+    readonly showMarkdownToggle = computed(() =>
+        this.state() === 'loaded' && this.isMarkdown() && this.markdownComponent() !== null);
+
+    readonly showRenderedMarkdown = computed(() => this.showMarkdownToggle() && this.markdownView() === 'rendered');
+
+    protected readonly markdownRendererLoad = effect(() => {
+        const loader = this.markdownRenderer();
+        if (!loader) {
+            this.requestedRenderer = null;
+            this.markdownComponent.set(null);
+            return;
+        }
+        // Read on every load, so a loader that failed is tried again by the next file.
+        this.source();
+        // Fetched once per loader, and only when a markdown file needs it.
+        // Custom mode renders projected content only, so the renderer would never show.
+        if (this.hasCustomContent() || !this.isMarkdown() || loader === this.requestedRenderer) return;
+        this.requestedRenderer = loader;
+        this.markdownComponent.set(null);
+        loadRenderer(loader).then(
+            component => {
+                if (this.requestedRenderer === loader) this.markdownComponent.set(component);
+            },
+            () => {
+                // No renderer: the text view stays and the toggle never shows. Forget
+                // the loader so the next markdown file opened after the failure tries
+                // again (a chunk that failed on a flaky network may load later).
+                if (this.requestedRenderer === loader) this.requestedRenderer = null;
+            },
+        );
+    });
 
     readonly displayFilename = computed(() => {
         if (this.filename()) return this.filename();
@@ -357,6 +467,19 @@ export class FileViewerComponent implements AfterContentInit, OnDestroy {
     }
 
     /**
+     * `(valueChange)` of the Rendered / Text toggle. Pressing the pressed item
+     * would clear a single-select group and leave the file with no view, so the
+     * group is put back instead.
+     */
+    protected onMarkdownViewToggle(value: string | string[] | undefined): void {
+        if (value === 'rendered' || value === 'text') {
+            this.markdownView.set(value);
+        } else {
+            this.markdownToggle()?.value.set(this.markdownView());
+        }
+    }
+
+    /**
      * `(error)` handler for the `<img>` / `<video>` / `<audio>` elements — parsing
      * succeeded but the browser refused the codec or data. Switches the viewer to its
      * error state and emits {@link loadError} with `message`.
@@ -396,6 +519,7 @@ export class FileViewerComponent implements AfterContentInit, OnDestroy {
         try {
             const buffer = await file.arrayBuffer();
             const bytes = new Uint8Array(buffer);
+            this.source.set({ name: file instanceof File ? file.name : '', mime: file.type });
 
             const typeResult = this.type()
                 ? { type: this.type() as FileViewerType, mimeType: '', extension: '' }

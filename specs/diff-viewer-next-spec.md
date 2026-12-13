@@ -269,3 +269,54 @@ viewer, not only when the body is virtualized as 0.2's F7 note proposed;
 (2) matches in folded runs are counted at once, but only the run holding the
 current match is open (find folds it back when it moves on); (3) the change bar adds one short row above every
 change.
+
+### 2026-12-13 — N8 done: file-viewer markdown Rendered / Text toggle
+
+Branch `file-viewer/markdown-toggle` (from `c5df389c`).
+
+- **API.** `markdownRenderer: FileViewerMarkdownRenderer | null` (a loader,
+  `() => Promise<Type>`; the component gets the file's text on `value`) and
+  `markdownView = model<'rendered' | 'text'>('rendered')`. The usual value is
+  `() => import('./ui/rich-text-view').then(m => m.RichTextViewComponent)`.
+- **Why a loader input, not `import('../rich-text-view')` inside the viewer.**
+  In the copy model a static path to a component the consumer did not install
+  fails their build, so "plain text when it is not installed" (review spec D9)
+  needs the app to name the renderer. A loader keeps it lazy: it runs only when
+  a markdown file opens, once per loader. Unset, pending or rejected: the text
+  view stays and no toggle shows. The registry lists `rich-text-view` under
+  `optionalDependencies`; the hard dependency added is `toggle-group`.
+- **Default `rendered`.** A markdown file is written to be read rendered; the
+  source is one click away, and without a renderer the text shows anyway.
+- **Markdown is known by** `.md` / `.markdown` (the `filename` input or the
+  file's own name, URL loads included) or a `text/markdown` / `text/x-markdown`
+  type; the bytes alone cannot tell markdown from text.
+- Pressing the pressed toggle item keeps it pressed (as the diff viewer's
+  split / unified toggle). The toolbar row now wraps (320 px).
+- Locales: `markdownView`, `markdownRendered`, `markdownText` in all ten.
+- Tests: unit (shipped, stub renderer) for the toggle, MIME detection and
+  `markdownView="text"`, a non-markdown file (no toggle, loader never called),
+  and the fallback (no renderer / loader rejects / renderer removed while
+  loading); browser, with the real `rich-text-view`, for sanitized untrusted
+  markdown (`<script>`, `javascript:` link, `onerror`) and 44 px touch targets.
+  29 mutants of the change, all killed.
+- N9 (diff viewer) can reuse the same input shape for its own toggle.
+- Review round 1 fixed: a MIME type with parameters (`text/markdown; charset=utf-8`,
+  as a fetch returns it) is markdown; a display `filename` no longer hides the
+  file's own `.md` name; a loader that failed is tried again by the next
+  markdown file (the comment said so, the effect never re-ran); the toggle
+  shows only while the file is shown. Also fixed in `file-type-detector`:
+  UTF-8 text in any script is text (it counted only ASCII, so a Hebrew, CJK
+  or Cyrillic README was "unknown" and reached neither view).
+- Review round 2 fixed: the toolbar no longer clips controls at 320 px on a
+  touch screen (the controls group kept `shrink-0`, so its wrap never applied)
+  and a long file name truncates again on a wide viewer instead of pushing the
+  controls to a second row (the title takes `grow basis-32`); both guarded by
+  a browser layout test. A loader that throws is handled like one that
+  rejects; a short file cut inside a UTF-8 character is not text.
+- Review round 3: the renderer is not fetched in custom mode (it could not
+  show). Rendered markdown loads the remote images it links to, which the text
+  view never did; an enclosing `[uiRichTextAllow]` image policy reaches the
+  renderer (browser test), and the `markdownRenderer` JSDoc says so.
+  **Open for the owner:** block remote images by default in the rendered view?
+  rich-text-view has no block-all value (an empty host list means no policy),
+  so a default would need a new rich-text-view option.
