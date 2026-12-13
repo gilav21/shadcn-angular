@@ -484,3 +484,106 @@ parents first), and a sturdier checker (no throws on malformed output,
 thread ids, author kind vs agent, ISO times, column bounds, duplicated or
 skipped threads after a write, renumbered ids). Round 3's fixes have not had
 a fourth review.
+
+### 2026-12-13 — tasks 10e, 10f, 10g: Azure DevOps, Gerrit, SARIF, rdjson (implementation agent)
+
+Branch `diff-review/formats-others` from `e6c12c66`. One lib file each, with a
+spec, shipped as diff-viewer addons `diff-viewer/azure-devops`, `/gerrit`,
+`/sarif`, `/rdjson`.
+
+**Docs checked before coding** (2026-12-13):
+[Azure DevOps Pull Request Threads - List](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-threads/list?view=azure-devops-rest-7.1),
+[Create](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-threads/create?view=azure-devops-rest-7.1),
+[CommentThreadContext](https://learn.microsoft.com/en-us/javascript/api/azure-devops-extension-api/commentthreadcontext),
+[CommentPosition](https://learn.microsoft.com/en-us/javascript/api/azure-devops-extension-api/commentposition),
+[CommentThreadStatus](https://learn.microsoft.com/en-us/javascript/api/azure-devops-extension-api/commentthreadstatus),
+[Azure Repos: review pull requests (suggestions)](https://learn.microsoft.com/en-us/azure/devops/repos/git/review-pull-requests?view=azure-devops);
+[Gerrit REST: changes](https://gerrit-review.googlesource.com/Documentation/rest-api-changes.html),
+[Gerrit REST: timestamps](https://gerrit-review.googlesource.com/Documentation/rest-api.html),
+[Gerrit REST: accounts](https://gerrit-review.googlesource.com/Documentation/rest-api-accounts.html);
+[SARIF 2.1.0 Errata 01](https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/sarif-v2.1.0-errata01-os-complete.html)
+and [its schema](https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json);
+[reviewdog `reviewdog.proto`](https://raw.githubusercontent.com/reviewdog/reviewdog/master/proto/rdf/reviewdog.proto),
+[rdf README](https://github.com/reviewdog/reviewdog/tree/master/proto/rdf),
+[Diagnostic JSON schema](https://raw.githubusercontent.com/reviewdog/reviewdog/master/proto/rdf/jsonschema/Diagnostic.json).
+
+What the docs say, against the 0.4 table:
+
+| Source | Reading taken | Differs from 0.4 |
+|---|---|---|
+| Azure DevOps | `threadContext.rightFile*` = new side, `leftFile*` = old; lines 1-based. `offset`: **the docs contradict themselves** (REST pages "starts at 0", extension API page "starts at 1"); read 1-based with the end one past the last character, so a whole line is `1..length+1`, and `{offset: 1}` at both ends (what tools post) is a whole line. Status: `active`/`pending` open; `fixed`/`wontFix`/`closed`/`byDesign` resolved; `unknown` open; numbers 0–6 as the enum. Replies by `parentCommentId` (0 = none). Suggestions: a fenced block written by the light-bulb button, applied by the PR author; the info string is not in the docs, `suggestion` assumed. | Status enum and suggestions now confirmed; the offset base is not. No outdated flag exists (`trackingCriteria` only says a thread was moved). |
+| Gerrit | As in 0.4: `range` lines 1-based, characters 0-based, end exclusive, `line` = end line. `side: PARENT` = old. A thread's state is its **last** comment's `unresolved`. Timestamps `yyyy-mm-dd hh:mm:ss.fffffffff` UTC. `fix_suggestions[].replacements[]` with `path`, `range`, `replacement`. | No outdated field (a comment's `patch_set` would need the current patch set, which the context does not carry). |
+| SARIF 2.1.0 | Regions 1-based, `endColumn` exclusive; absent `endColumn` = end of the line without its break; `endLine` = `startLine`; a region ending at column 1 of the next line includes the break. Columns in `run.columnKind` (`utf16CodeUnits` / `unicodeCodePoints`, **no default** in the standard; UTF-16 taken). Level per §3.27.10. `fixes[].artifactChanges[].replacements[]` = `deletedRegion` + `insertedContent.text`. | — |
+| rdjson | Lines and columns 1-based; **columns are UTF-8 bytes**; end exclusive; no columns = line-wise (`start`..`end` includes the end line's break; `start` alone excludes it); `end` omitted = zero length. Severity enum `UNKNOWN_SEVERITY/ERROR/WARNING/INFO` (or 0–3). Snake-case JSON. Marked "Proposed / Experimental". | — |
+
+Built:
+
+- **Shared helpers added to `lib/diff-review-format.ts`** (every format with
+  columns or range replacements needs them): `DiffTextRange`/`DiffTextEdit`,
+  `rangeAnchor` (a range → anchor; whole-line columns collapse to a line
+  anchor; an end at column 0 of the next line ends with the line before),
+  `editSuggestion` (edits inside an anchor → `DiffSuggestion.text`),
+  `fitEdits` (a linter fix on its issue, else on the whole lines spanning
+  both), `utf16Column` (UTF-16 / code point / UTF-8 columns), `sameFile` (a
+  reported path or `file://` URI naming the review's file), `DiffFinding` /
+  `findingThread` (a placed finding → a thread, unfittable fixes skipped).
+  Test fixture `lib/diff-review-fixtures.ts` (the `cart.service.ts` review,
+  with a `€ 🛒` line so column units differ).
+- **Azure DevOps** `azureDevOpsFormat({ agentOf })`, read + write of
+  `{ value: thread[] }`. Offsets past their line anchor the whole lines as
+  outdated. System and deleted comments, deleted threads and pull-request-
+  level threads are left out. Write drops: severity, outdated, mentions, a
+  settled suggestion, non-numeric ids, one-sided or whole-line columns, and
+  an agent `agentOf` would not read back.
+- **Gerrit** `gerritFormat({ agentOf })` (default: `SERVICE_USER` accounts are
+  agents, named by display name), read + write of `{ [path]: CommentInfo[] }`.
+  A comment's first fix that touches only this file and stays inside the
+  comment is its suggestion; other fixes are skipped. Write drops: severity,
+  outdated, mentions, a settled suggestion, a thread id other than its first
+  message's, non-numeric account ids, a reply answering nothing (Gerrit
+  chains every reply), one-sided or whole-line columns, unrecognised agents.
+  A line suggestion `''` (delete) is written as a replacement to column 0 of
+  the next line.
+- **SARIF** `sarifFormat({ createdAt })`, import. Author = the driver as an
+  agent (`semanticVersion`/`version` as the model); body = message (markdown,
+  text, or the rule's message string with `{n}` filled) plus the rule id
+  linked to `helpUri`. Resolved when suppressed (not `underReview` /
+  `rejected`) or `baselineState: 'absent'`. `pass` / `notApplicable` skipped.
+  Thread id = `guid`, else `<tool>#<run>.<result>`.
+- **rdjson** `rdjsonFormat({ source, createdAt })`, import of a
+  `DiagnosticResult` or an rdjsonl array. All `suggestions` together are the
+  fix, or none of them. Thread id = `<source>#<n>`; always open.
+- Linter fixes that reach past the issue's columns widen the thread's anchor
+  to the whole lines spanning issue and fix, so the fix stays actionable.
+
+Addons: each is `ui/diff-viewer/addons/<name>/index.ts`, a barrel
+re-exporting its lib file, so `sync-registry` finds the lib closure itself
+(the converter, `diff-review-format.ts`, `diff-review.ts`, `text-diff.ts`)
+and no hand edit of `libFiles` is needed. The manifest requires `attach` on
+every addon; a converter has no directive, so `attach` names the exported
+factory as both symbol and selector, as `infinite-canvas/node-editor-stdlib`
+does. ⚠️ `apply diff-viewer/<format>` therefore has nothing sensible to wire;
+`add` is the command that matters. Sync removed the hand-written
+`dependencies: ['diff-viewer']`, since the converters do not import the viewer.
+
+Tests: azure-devops 5, gerrit 5, sarif 4, rdjson 4, plus 9 for the shared
+helpers in `diff-review-format.spec.ts`; each converter passes
+`checkReviewFormat` on a real-shaped sample (Azure 6 threads / 2 skipped,
+Gerrit 5 / 4, SARIF 6 / 4, rdjson 7 / 4). Mutation check: 113 mutants over
+the four converters and the helpers; all killed after strengthening the
+tests (survivors on the first run: 14, each closed with an input class or
+an assertion), except one equivalent mutant (`lineAt`'s `line >= 1`: a
+negative index already reads `undefined`). One redundant branch the
+mutants exposed (a `file://` strip in `sameFile`) was removed.
+
+Open for the owner:
+
+- ⚠️ Azure DevOps offsets: 1-based taken against the REST pages' "starts at
+  0". One real thread JSON from the UI would settle it; if it is 0-based,
+  only `spanAnchor` / `anchorSpan` change.
+- ⚠️ Azure DevOps suggestion info string `suggestion` is assumed (the docs
+  say "fenced code block").
+- `createdAt` for rdjson (and SARIF without an invocation time) is the time
+  of reading unless the app passes one: the formats carry no time.
+- An addon without a directive still needs `attach`: a manifest change
+  (optional `attach`) would be a CLI publish; not done.
