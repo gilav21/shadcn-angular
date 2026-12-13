@@ -177,6 +177,12 @@ export class FileViewerComponent implements AfterContentInit, OnDestroy {
      * which is also what happens while the loader is pending or when it rejects.
      * The usual value, with `rich-text-view` installed (it sanitizes the markdown):
      * `() => import('./ui/rich-text-view').then(m => m.RichTextViewComponent)`.
+     *
+     * Rendered markdown loads the remote images it links to, which plain text
+     * never did: a previewed file's tracking pixel fires. To limit the hosts,
+     * wrap the viewer in rich-text-view's policy, which reaches the renderer:
+     * `<div [uiRichTextAllow]="{ imageHosts: ['docs.acme.com'] }"><ui-file-viewer …/></div>`.
+     * A blocked image keeps its alt text and loads nothing.
      */
     readonly markdownRenderer = input<FileViewerMarkdownRenderer | null>(null);
     /**
@@ -266,7 +272,8 @@ export class FileViewerComponent implements AfterContentInit, OnDestroy {
         // Read on every load, so a loader that failed is tried again by the next file.
         this.source();
         // Fetched once per loader, and only when a markdown file needs it.
-        if (!this.isMarkdown() || loader === this.requestedRenderer) return;
+        // Custom mode renders projected content only, so the renderer would never show.
+        if (this.hasCustomContent() || !this.isMarkdown() || loader === this.requestedRenderer) return;
         this.requestedRenderer = loader;
         this.markdownComponent.set(null);
         loadRenderer(loader).then(

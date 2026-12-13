@@ -7915,7 +7915,7 @@
         {
           "name": "markdownRenderer",
           "type": "FileViewerMarkdownRenderer | null",
-          "description": "Loads the component that renders markdown files (`.md`, `.markdown`, or a `text/markdown` file). Unset, markdown shows as plain text with no toggle — which is also what happens while the loader is pending or when it rejects. The usual value, with `rich-text-view` installed (it sanitizes the markdown): `() => import('./ui/rich-text-view').then(m => m.RichTextViewComponent)`.",
+          "description": "Loads the component that renders markdown files (`.md`, `.markdown`, or a `text/markdown` file). Unset, markdown shows as plain text with no toggle — which is also what happens while the loader is pending or when it rejects. The usual value, with `rich-text-view` installed (it sanitizes the markdown): `() => import('./ui/rich-text-view').then(m => m.RichTextViewComponent)`. Rendered markdown loads the remote images it links to, which plain text never did: a previewed file's tracking pixel fires. To limit the hosts, wrap the viewer in rich-text-view's policy, which reaches the renderer: `<div [uiRichTextAllow]=\"{ imageHosts: ['docs.acme.com'] }\"><ui-file-viewer …/></div>`. A blocked image keeps its alt text and loads nothing.",
           "default": "null"
         },
         {

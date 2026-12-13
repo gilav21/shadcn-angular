@@ -2566,8 +2566,8 @@
       "lines": 4
     },
     "file-viewer/file-viewer.component.browser.spec.ts": {
-      "bytes": 9321,
-      "lines": 200
+      "bytes": 10921,
+      "lines": 234
     },
     "file-viewer/file-viewer.component.css": {
       "bytes": 847,
@@ -2578,12 +2578,12 @@
       "lines": 231
     },
     "file-viewer/file-viewer.component.spec.ts": {
-      "bytes": 80648,
-      "lines": 1677
+      "bytes": 81842,
+      "lines": 1704
     },
     "file-viewer/file-viewer.component.ts": {
-      "bytes": 78498,
-      "lines": 1830
+      "bytes": 79016,
+      "lines": 1837
     },
     "file-viewer/file-viewer.locales.spec.ts": {
       "bytes": 1511,

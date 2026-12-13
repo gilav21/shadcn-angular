@@ -1,7 +1,9 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { cdp, page } from 'vitest/browser';
 import { FileViewerComponent } from './file-viewer.component';
+import { RichTextAllowDirective } from '../rich-text-editor';
 
 /**
  * Browser-only file-viewer cases: scroll positions need real layout (jsdom
@@ -196,5 +198,37 @@ describe('FileViewerComponent toolbar layout (browser)', () => {
         const long = await toolbarOf(600, 'quarterly-results-final-revised-approved-for-board-README.md', 'en');
 
         expect(long.toolbar.height).toBe(short.toolbar.height);
+    });
+});
+
+@Component({
+    template: `
+        <div [uiRichTextAllow]="{ imageHosts: ['docs.example.com'] }">
+            <ui-file-viewer [file]="file" [markdownRenderer]="renderer" />
+        </div>
+    `,
+    imports: [FileViewerComponent, RichTextAllowDirective],
+})
+class PolicyHostComponent {
+    readonly file = new File([
+        '# Onboarding\n\n![Architecture](https://docs.example.com/architecture.png)\n\n![](https://tracker.example/p.gif?id=123)\n',
+    ], 'ONBOARDING.md');
+    readonly renderer = () => import('../rich-text-view').then(m => m.RichTextViewComponent);
+}
+
+describe('FileViewerComponent markdown image policy (browser)', () => {
+    it('applies an enclosing [uiRichTextAllow] image policy to the rendered markdown, so a tracking pixel is not fetched', async () => {
+        const fixture = TestBed.createComponent(PolicyHostComponent);
+        fixture.detectChanges();
+        const el: HTMLElement = fixture.nativeElement;
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(el.querySelectorAll('[data-slot="rich-text-view"] img')).toHaveLength(2);
+        });
+        const [allowed, blocked] = Array.from(el.querySelectorAll<HTMLImageElement>('[data-slot="rich-text-view"] img'));
+
+        expect(allowed.getAttribute('src')).toBe('https://docs.example.com/architecture.png');
+        expect(blocked.getAttribute('src')).toBeNull();
+        expect(blocked.dataset['blockedSrc']).toBe('https://tracker.example/p.gif?id=123');
     });
 });

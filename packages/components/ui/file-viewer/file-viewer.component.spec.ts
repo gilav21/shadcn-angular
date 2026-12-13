@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Component, input } from '@angular/core';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as nodeBuffer from 'node:buffer';
@@ -1562,6 +1563,20 @@ class StubMarkdownRendererComponent {
 
 const README = '# Release notes\n\n- Faster search\n- A [changelog](https://example.com/changelog)\n';
 
+@Component({
+    template: `
+        <ui-file-viewer [file]="file" [markdownRenderer]="loader">
+            <ui-file-viewer-toolbar>Release notes</ui-file-viewer-toolbar>
+            <ui-file-viewer-content />
+        </ui-file-viewer>
+    `,
+    imports: [FileViewerComponent, FileViewerToolbarDirective, FileViewerContentDirective],
+})
+class CustomMarkdownHostComponent {
+    readonly file = new File([README], 'README.md', { type: '' });
+    readonly loader = vi.fn<FileViewerMarkdownRenderer>(() => Promise.resolve(StubMarkdownRendererComponent));
+}
+
 describe('FileViewerComponent markdown view', () => {
     let fixture: ComponentFixture<FileViewerComponent>;
 
@@ -1658,6 +1673,18 @@ describe('FileViewerComponent markdown view', () => {
         expect(source(el)?.textContent).toContain('key=value');
         expect(el.querySelector('[data-slot="file-viewer-markdown-view"]')).toBeNull();
         expect(loader).not.toHaveBeenCalled();
+    });
+
+    it('never loads the renderer in custom mode, where only projected content shows', async () => {
+        const host = TestBed.createComponent(CustomMarkdownHostComponent);
+        host.detectChanges();
+        const viewer = host.debugElement.query(By.directive(FileViewerComponent)).componentInstance as FileViewerComponent;
+        await vi.waitFor(() => expect(viewer.state()).toBe('loaded'));
+        host.detectChanges();
+        await Promise.resolve();
+
+        expect(viewer.isMarkdown()).toBe(true);
+        expect(host.componentInstance.loader).not.toHaveBeenCalled();
     });
 
     it.each([
