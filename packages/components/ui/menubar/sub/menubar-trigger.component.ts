@@ -8,6 +8,7 @@ import {
   ViewChild,
   OnDestroy,
 } from '@angular/core';
+import { leaveByTab } from '../../../lib/menu-keys';
 import { cn } from '../../../lib/utils';
 import { isTouchDevice } from '../../../lib/touch';
 import { MenubarService } from '../menubar.component';
@@ -95,8 +96,9 @@ export class MenubarTriggerComponent implements OnDestroy {
    * {@link focusNextTrigger}, and ArrowDown or Enter opens this menu and moves
    * focus to its first item on the next macrotask, once the panel has rendered.
    * That first-item lookup skips `data-disabled` rows, so it lands on the same
-   * first item the arrow keys would. Escape is handled by the open content, not
-   * here; Space and typeahead are not handled.
+   * first item the arrow keys would. Tab closes the menu a click or Space left
+   * open around this trigger, without holding focus back. Escape is handled by the
+   * open content, not here; Space and typeahead are not handled.
    */
   onKeydown(event: KeyboardEvent): void {
     if (event.key === 'ArrowLeft') {
@@ -113,6 +115,9 @@ export class MenubarTriggerComponent implements OnDestroy {
       } else {
         this.focusNextTrigger();
       }
+    } else if (event.key === 'Tab') {
+      const panel = document.querySelector<HTMLElement>(`[data-menubar-content="${this.menu.id}"]`);
+      leaveByTab(event, panel, () => this.menu.close());
     } else if (event.key === 'ArrowDown' || event.key === 'Enter') {
       event.preventDefault();
       this.menu.open();

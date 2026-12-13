@@ -57,6 +57,10 @@ describe('bindMenuKeys', () => {
         expect(focused()).toBe('Messages');
         press('Home');
         expect(focused()).toBe('Email link');
+
+        // Nothing lies above the panel itself, so the key is left to scroll it.
+        host.querySelector<HTMLElement>('#root')!.focus();
+        expect(press('PageUp').defaultPrevented).toBe(false);
     });
 
     it('finds an item by what is typed, a Space mid-search included, without reaching the item', () => {

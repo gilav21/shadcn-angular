@@ -1,7 +1,8 @@
 /**
  * The keys a menu answers beyond its arrows, shared by the dropdown, context
- * menu and menubar (WAI-ARIA menu pattern): Home and End, type-to-find, and Tab
- * leaving the menu.
+ * menu and menubar (WAI-ARIA menu pattern): Home, End, PageUp and PageDown,
+ * type-to-find, and Tab leaving the menu. Tab does not walk the controls inside
+ * a menu; content that needs it belongs in a popover.
  */
 
 import { jumpIndex, Typeahead } from './typeahead';
@@ -13,12 +14,12 @@ export function ownMenuItems(menu: HTMLElement): HTMLElement[] {
 }
 
 /**
- * Closes a menu that Tab is leaving. The panel stays in the DOM until the next
- * render, and the browser moves focus before that: inert, the panel cannot take
- * it, whatever link or field it holds.
+ * Closes a menu that Tab is leaving; a Ctrl, Alt or Meta chord leaves it open.
+ * The panel stays in the DOM until the next render, and the browser moves focus
+ * before that: inert, the panel cannot take it, whatever link or field it holds.
  */
-function leaveByTab(host: HTMLElement, close: () => void): void {
-    const panel = host.querySelector<HTMLElement>('[role="menu"]');
+export function leaveByTab(event: KeyboardEvent, panel: HTMLElement | null, close: () => void): void {
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
     // First, so that `close` can move focus out of the panel.
     close();
     panel?.setAttribute('inert', '');
@@ -48,7 +49,7 @@ export function bindMenuKeys(host: HTMLElement, onTab?: () => void): () => void 
         const panel = target.closest<HTMLElement>('[role="menu"]');
         if (!panel) return;
         if (event.key === 'Tab') {
-            if (onTab && !event.ctrlKey && !event.altKey && !event.metaKey) leaveByTab(host, onTab);
+            if (onTab) leaveByTab(event, host.querySelector<HTMLElement>('[role="menu"]'), onTab);
             return;
         }
         const items = ownMenuItems(panel);
@@ -58,7 +59,8 @@ export function bindMenuKeys(host: HTMLElement, onTab?: () => void): () => void 
         const labels = items.map((item) => item.textContent ?? '');
         // Type-ahead first: it also has to see Home and End, which end a search.
         const next = typeahead.handle(event, labels, current, enabled) ?? jumpIndex(event, current, items.length, enabled);
-        if (next === null) return;
+        // With nowhere to go (PageUp on the panel itself) the key is left to scroll the panel.
+        if (next === null || next < 0) return;
         event.preventDefault();
         event.stopPropagation();
         items[next]?.focus();

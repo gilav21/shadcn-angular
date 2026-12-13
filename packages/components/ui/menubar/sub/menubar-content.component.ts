@@ -65,7 +65,7 @@ export class MenubarContentComponent {
    * Escape is the overlay stack's (it closes the menu and returns
    * focus to its trigger), and ArrowLeft/ArrowRight step to the adjacent menu in the bar (mirrored under
    * RTL) which opens it in place. Home, End, type-to-find and Tab come from
-   * `lib/menu-keys`.
+   * `lib/menu-keys`: Tab closes the menu rather than walking controls inside it.
    */
   onKeydown(event: KeyboardEvent): void {
     if (event.key === 'ArrowDown') {

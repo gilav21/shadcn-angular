@@ -531,7 +531,17 @@ describe('Menubar content keyboard navigation', () => {
         keydown(items[1].nativeElement, 'Tab');
         fixture.detectChanges();
         expect(menu.isOpen()).toBe(false);
-        expect(document.activeElement).toBe(fixture.debugElement.query(By.css('[data-slot="menubar-trigger"]')).nativeElement);
+        const trigger = fixture.debugElement.query(By.css('[data-slot="menubar-trigger"]')).nativeElement as HTMLElement;
+        expect(document.activeElement).toBe(trigger);
+
+        // Opened by a click or Space, focus stays on the trigger: Tab from there closes the menu too.
+        openFirstMenu(fixture);
+        const panel = fixture.debugElement.query(By.css('[data-slot="menubar-content"]')).nativeElement as HTMLElement;
+        trigger.focus();
+        keydown(trigger, 'Tab');
+        expect(panel.hasAttribute('inert')).toBe(true);
+        fixture.detectChanges();
+        expect(menu.isOpen()).toBe(false);
     });
 
     it('closes the menu and refocuses the trigger on Escape', () => {

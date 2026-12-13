@@ -308,9 +308,8 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
     if (!groupEl) return null;
 
     const children = Array.from(groupEl.children);
-    const handleIndex = children.findIndex(el =>
-      el === handleEl || el.querySelector('[data-slot="resizable-handle"]') !== null || el.contains(handleEl)
-    );
+    // This handle's own child of the group: another handle, or a panel holding a nested group, has handles too.
+    const handleIndex = children.findIndex(el => el.contains(handleEl));
 
     const { before, after } = this.findAdjacentPanels(children, handleIndex);
     if (!before || !after) return null;

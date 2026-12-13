@@ -271,6 +271,20 @@ class PlainNeighbourHostComponent { }
 class ThreePanelHostComponent { }
 
 describe('Resizable drag guards', () => {
+    it('resizes the two panels around the handle that took the key, not an earlier pair', () => {
+        const fixture = TestBed.createComponent(ThreePanelHostComponent);
+        fixture.detectChanges();
+        fixture.detectChanges();
+        const bars = fixture.nativeElement.querySelectorAll('[data-slot="resizable-handle"]') as NodeListOf<HTMLElement>;
+        const sizes = (): number[] => fixture.debugElement.queryAll(By.directive(ResizablePanelComponent))
+            .map((panel) => (panel.componentInstance as ResizablePanelComponent).size());
+        expect(bars[1].getAttribute('aria-valuenow')).toBe('40');
+
+        bars[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', cancelable: true }));
+
+        expect(sizes()).toEqual([30, 45, 25]);
+    });
+
     it('takes one finger at a time across the handles of a group, which share panels', () => {
         const fixture = TestBed.createComponent(ThreePanelHostComponent);
         fixture.detectChanges();
