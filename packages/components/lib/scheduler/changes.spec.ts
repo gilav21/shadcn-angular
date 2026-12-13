@@ -286,6 +286,14 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
             const withoutTuesday = applySchedulerChange(withBriefing, updateChange(withBriefing, SCHEDULER_EVENT_ADAPTER, { occurrence: briefingOccurrence, scope, changes: { exdates: [cancelled] } }, TIMETABLE_ZONE), SCHEDULER_EVENT_ADAPTER);
             expect(occurrences(withoutTuesday).map(o => zonedParts(o.start, TIMETABLE_ZONE).day)).toEqual([2, 4]);
         }
+        // An extra date after the rule has ended, renamed alone and then from there on: it still shows once.
+        const extraDay: SchedulerEvent = { ...rota, rdates: ['2026-03-12'] };
+        const twelfth = occurrences([extraDay])[3];
+        const audited = applySchedulerChange([extraDay], updateChange([extraDay], SCHEDULER_EVENT_ADAPTER, { occurrence: twelfth, changes: { values: { title: 'Audit' } } }, TIMETABLE_ZONE), SCHEDULER_EVENT_ADAPTER);
+        const audit = occurrences(audited).find(o => o.isOverride);
+        if (!audit) throw new Error('no audit');
+        const renamedOn = applySchedulerChange(audited, updateChange(audited, SCHEDULER_EVENT_ADAPTER, { occurrence: audit, scope: 'following', changes: { values: { title: 'Final audit' } } }, TIMETABLE_ZONE), SCHEDULER_EVENT_ADAPTER);
+        expect(occurrences(renamedOn).map(o => `${zonedParts(o.start, TIMETABLE_ZONE).day} ${o.item.title}`)).toEqual(['2 On call', '3 On call', '4 On call', '12 Final audit']);
         // A rule is the series': changed for one occurrence it is refused, not dropped; re-sent as stored it is no change.
         expect(() => updateChange([rota], SCHEDULER_EVENT_ADAPTER, { occurrence: rotaTuesday, changes: { rrule: 'FREQ=WEEKLY;COUNT=3' } }, TIMETABLE_ZONE)).toThrow('A repeat rule and its dates belong to the whole series');
         expect(updateChange([rota], SCHEDULER_EVENT_ADAPTER, { occurrence: rotaTuesday, changes: { rrule: rota.rrule, values: { title: 'Duty' } } }, TIMETABLE_ZONE).after.map(item => item.title)).toEqual(['Duty']);

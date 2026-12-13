@@ -2810,3 +2810,14 @@ fields the adapter does not map.
   removed RDATE) drops each override whose date the written series no longer
   generates, as a `this` delete does. Otherwise it would still show the date
   the edit took away.
+
+**Round 38.**
+- A change is judged on every occurrence it touches, not the first 5000 a
+  view places: `judgeChange` places with no occurrence cap
+  (`toOccurrences` takes `maxOccurrences`). A series too long for the walk
+  itself (over 100,000 periods from its first occurrence) is refused
+  (`UNJUDGED`), never let past its change rules. `validateSchedule` keeps the
+  view's cap, so it reports what the UI shows.
+- Either half of a split left with only its start (no rule, no RDATE) keeps
+  a one-occurrence rule on the rule path too, so a repointed override still
+  replaces it instead of showing beside it.

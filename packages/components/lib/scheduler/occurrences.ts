@@ -187,7 +187,9 @@ const byStartThenKey = <T>(a: Occurrence<T>, b: Occurrence<T>): number => a.star
  * zone, or `zone` (the display zone) when they have none. A `skip` marking
  * cancels the generated occurrences of a series that start inside it and
  * reports them in `skippedOccurrences`; single items and overrides are never
- * skipped, since someone placed them there on purpose.
+ * skipped, since someone placed them there on purpose. At most
+ * `maxOccurrences` (default 5000) are placed, the earliest first; `truncated`
+ * says when that cut the list.
  *
  * @example
  * const { occurrences, skippedOccurrences } = toOccurrences(lectures, lectureAdapter, semester, 'Europe/Berlin', holidays);
@@ -198,9 +200,10 @@ export function toOccurrences<T>(
     range: Interval,
     zone: string,
     markings: readonly SchedulerMarking[] = [],
+    maxOccurrences?: number,
 ): OccurrenceResult<T> {
     const collected = collect(items, adapter, range, zone);
-    const expansion = expandRecurrence(collected.sources, collected.overrides, range);
+    const expansion = expandRecurrence(collected.sources, collected.overrides, range, { maxOccurrences });
     // Skips are expanded from the earliest occurrence start, so an occurrence that began before the range
     // is skipped (or not) the same way in every view that shows it.
     const earliest = expansion.occurrences.reduce((first, occurrence) => Math.min(first, occurrence.start), range.start);

@@ -901,6 +901,8 @@ function judgeTouched<T>(rules: readonly SchedulerRule<T>[], touched: readonly T
     });
 }
 
+const UNJUDGED = 'This change writes a series too long to judge (its walk from the first occurrence was cut short), so its change rules cannot pass it';
+
 /** What a change concerns: the ids of the items it writes and of the series its overrides belong to, and the times its judging must cover. */
 interface ChangeFocus {
     ids: Set<string>;
@@ -952,7 +954,13 @@ export function judgeChange<T>(before: readonly T[], after: readonly T[], change
     const focus = changeFocus(change, adapter, timeZone, ahead);
     const range = focus.spans.reduce((union, span) => ({ start: Math.min(union.start, span.start), end: Math.max(union.end, span.end) }), evaluationRange(judges, rulesOptions));
     const concerns = (item: T): boolean => focus.ids.has(adapter.id(item)) || focus.ids.has(adapter.recurrence(item, timeZone)?.seriesId ?? '');
-    const place = (items: readonly T[]): Occurrence<T>[] => toOccurrences(items.filter(concerns), adapter, range, timeZone, options.markings).occurrences;
+    const place = (items: readonly T[]): Occurrence<T>[] => {
+        // Every occurrence, not the first 5000 a view shows: a long series' recent ones are the ones change rules judge.
+        const placed = toOccurrences(items.filter(concerns), adapter, range, timeZone, options.markings, Number.POSITIVE_INFINITY);
+        // Cut short only by the walk's own cap: what it did not place it cannot judge, so the change is refused, never let past.
+        if (placed.truncated) throw new RangeError(UNJUDGED);
+        return placed.occurrences;
+    };
     return judgeTouched(judges, touchedBy(place(before), place(after), adapter), env, { change, user: options.user });
 }
 

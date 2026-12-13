@@ -166,14 +166,25 @@ interface Series<T> {
  * divided at `at`, which starts the following half.
  */
 function splitAt(source: SeriesSource, at: number, seriesId: string): { original: SeriesSource; following: SeriesSource } {
+    const { original, following } = cutAt(source, at, seriesId);
+    return { original: stillSeries(original), following: stillSeries(following) };
+}
+
+/**
+ * A half left with only its start (no rule, no RDATE) stays a series with a
+ * one-occurrence rule, so an override of that start still replaces it rather
+ * than showing beside a single item.
+ */
+function stillSeries(half: SeriesSource): SeriesSource {
+    return half.rrule || half.rdates.length > 0 ? half : { ...half, rrule: 'FREQ=DAILY;COUNT=1' };
+}
+
+function cutAt(source: SeriesSource, at: number, seriesId: string): { original: SeriesSource; following: SeriesSource } {
     if (!source.rrule) {
         const [before, from] = [(date: number): boolean => date < at, (date: number): boolean => date > at];
-        const [rdates, laterDates] = [source.rdates.filter(before), source.rdates.filter(from)];
-        // Either half left with only its start stays a series (a one-occurrence rule), so an override of that start still replaces it.
-        const lone = (dates: readonly number[]): string | undefined => (dates.length > 0 ? undefined : 'FREQ=DAILY;COUNT=1');
         return {
-            original: { ...source, rrule: lone(rdates), exdates: source.exdates.filter(before), rdates },
-            following: { ...source, seriesId, rrule: lone(laterDates), start: at, end: endAfter(source, at), exdates: source.exdates.filter(from), rdates: laterDates },
+            original: { ...source, exdates: source.exdates.filter(before), rdates: source.rdates.filter(before) },
+            following: { ...source, seriesId, start: at, end: endAfter(source, at), exdates: source.exdates.filter(from), rdates: source.rdates.filter(from) },
         };
     }
     const { original, following } = splitSeries(source, at, seriesId);

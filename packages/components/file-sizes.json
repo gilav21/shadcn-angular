@@ -7852,12 +7852,12 @@
       "lines": 748
     },
     "scheduler/changes.spec.ts": {
-      "bytes": 57366,
-      "lines": 558
+      "bytes": 58353,
+      "lines": 566
     },
     "scheduler/changes.ts": {
-      "bytes": 45033,
-      "lines": 795
+      "bytes": 45307,
+      "lines": 806
     },
     "scheduler/civil.ts": {
       "bytes": 750,
@@ -7920,8 +7920,8 @@
       "lines": 183
     },
     "scheduler/occurrences.ts": {
-      "bytes": 11267,
-      "lines": 223
+      "bytes": 11435,
+      "lines": 226
     },
     "scheduler/recurrence.spec.ts": {
       "bytes": 29272,
@@ -7960,8 +7960,8 @@
       "lines": 956
     },
     "scheduler/rule-changes.spec.ts": {
-      "bytes": 20111,
-      "lines": 189
+      "bytes": 21356,
+      "lines": 200
     },
     "scheduler/rule-changes.ts": {
       "bytes": 5450,
@@ -8020,8 +8020,8 @@
       "lines": 556
     },
     "scheduler/rules.ts": {
-      "bytes": 54224,
-      "lines": 1093
+      "bytes": 54773,
+      "lines": 1101
     },
     "scheduler/rules.workload.spec.ts": {
       "bytes": 12266,

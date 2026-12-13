@@ -107,6 +107,17 @@ describe('change rules (T-38)', () => {
         const frozen = await validateChange(TIMETABLE_LECTURES, fromFirst, { ...lectureOptions, range: march, now: sunday, rules: [freezeBefore<Lecture>({ hours: 48 })] });
         expect(frozen.violationsAdded.flatMap(v => v.occurrenceKeys)).toEqual(classesBefore(sunday + 48 * 3_600_000));
         expect(frozen.violationsAdded.at(-1)?.occurrenceKeys).toEqual([`CS101@${berlinDate('2026-05-11', '09:00').getTime()}`]);
+        // A daily class held since 2000 (over 9,000 of them) is judged to the end: the one within 48 h is still frozen.
+        const since = (year: string): Lecture => ({ ...master, code: 'DAILY', series: undefined, rule: 'FREQ=DAILY', slot: { begin: berlinDate(`${year}-01-03`, '09:00'), minutes: 90 } });
+        const renameAll = (daily: Lecture): SchedulerChange<Lecture> => {
+            const firstClass = toOccurrences([daily], lectureAdapter, { start: 0, end: sunday }, TIMETABLE_ZONE).occurrences[0];
+            return updateChange([daily], lectureAdapter, { occurrence: firstClass, scope: 'all', changes: renamed }, TIMETABLE_ZONE);
+        };
+        const freezeOptions = { ...lectureOptions, range: march, now: sunday, rules: [freezeBefore<Lecture>({ hours: 48 })] };
+        const longRunning = await validateChange([since('2000')], renameAll(since('2000')), freezeOptions);
+        expect(longRunning.violationsAdded.at(-1)?.occurrenceKeys).toEqual([`DAILY@${berlinDate('2026-05-12', '09:00').getTime()}`]);
+        // One held since 1700 is too long to walk: refused, never let past unjudged.
+        await expect(validateChange([since('1700')], renameAll(since('1700')), freezeOptions)).rejects.toThrow('too long to judge');
         // A rule that reports every class it judges as it was sees the one the user acted on, and only it, from any range.
         const judged = defineChangeRule<Lecture>({ id: 'seen', check: ({ before }) => before !== undefined, actions: ['mark'] });
         const seen = async (change: SchedulerChange<Lecture>, start: string, end: string): Promise<string[]> => {
