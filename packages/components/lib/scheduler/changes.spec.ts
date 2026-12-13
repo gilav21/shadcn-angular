@@ -276,6 +276,17 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         if (!briefingOccurrence) throw new Error('no briefing');
         expect(updateChange(withBriefing, SCHEDULER_EVENT_ADAPTER, { occurrence: briefingOccurrence, scope: 'all', changes: { allDay: false, values: { title: 'Duty' } } }, TIMETABLE_ZONE).after
             .map(item => [item.title, item.allDay])).toContainEqual(['Duty', true]);
+        // Dragged an hour later for all: the rota's days do not move, so it is written as it was and the briefing stays its override, an hour later.
+        const briefingLater = updateChange(withBriefing, SCHEDULER_EVENT_ADAPTER, { occurrence: briefingOccurrence, scope: 'all', changes: { start: briefingOccurrence.start + HOUR, end: briefingOccurrence.end + HOUR } }, TIMETABLE_ZONE).after;
+        expect(briefingLater.map(item => [item.id, item.start, item.end])).toEqual([['rota', '2026-03-02', '2026-03-03'], [briefing.id, '2026-03-03T10:00:00', '2026-03-03T11:00:00']]);
+        // A rule is the series': changed for one occurrence it is refused, not dropped; re-sent as stored it is no change.
+        expect(() => updateChange([rota], SCHEDULER_EVENT_ADAPTER, { occurrence: rotaTuesday, changes: { rrule: 'FREQ=WEEKLY;COUNT=3' } }, TIMETABLE_ZONE)).toThrow('A repeat rule and its dates belong to the whole series');
+        expect(updateChange([rota], SCHEDULER_EVENT_ADAPTER, { occurrence: rotaTuesday, changes: { rrule: rota.rrule, values: { title: 'Duty' } } }, TIMETABLE_ZONE).after.map(item => item.title)).toEqual(['Duty']);
+        // "Does not repeat" for all, from a form that re-sends the extra dates: those go too, or they would still repeat it.
+        const withExtra: SchedulerEvent = { ...rota, rdates: ['2026-03-10'] };
+        const extra = SCHEDULER_EVENT_ADAPTER.recurrence(withExtra, TIMETABLE_ZONE)?.rdates;
+        const once = applySchedulerChange([withExtra], updateChange([withExtra], SCHEDULER_EVENT_ADAPTER, { occurrence: occurrences([withExtra])[1], scope: 'all', changes: { rrule: null, rdates: extra } }, TIMETABLE_ZONE), SCHEDULER_EVENT_ADAPTER);
+        expect(occurrences(once).map(o => zonedParts(o.start, TIMETABLE_ZONE).day)).toEqual([2]);
         // An unzoned series' recurrence ids are floating times, so its occurrences keep its zone too.
         expect(() => updateChange([unzoned], SCHEDULER_EVENT_ADAPTER, { occurrence: unzonedMarch5, changes: { timeZone: 'America/New_York' } }, TIMETABLE_ZONE)).toThrow('An occurrence of an all-day or unzoned series keeps');
         // And one of a zoned series keeps a zone: with none, its floating recurrence id would follow the calendar's.

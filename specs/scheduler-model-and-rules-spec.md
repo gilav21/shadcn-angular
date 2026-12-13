@@ -2791,3 +2791,13 @@ series'. The editor wave's `toFormValue` must read them from the series for
 an override. A single item's re-sent rule and dates are compared with its own
 (none, when it has no recurrence), so a whole-item form never writes series
 fields the adapter does not map.
+
+**Round 36.**
+- Whether an `all` or `following` edit drops the overrides is decided by
+  what the series is written (its start, end or rule), not by the drag. An
+  all-day series dragged a few hours from a timed override moves no day, so
+  it keeps its overrides, and the dragged one moves.
+- "Does not repeat" (`rrule: null`) for `all` or `following` also clears the
+  series' RDATEs and EXDATEs, since an RDATE would still repeat it.
+- A real rule or dates change for `this` is refused (`RULE_REFUSED`) rather
+  than dropped; re-sent as stored it is no change.

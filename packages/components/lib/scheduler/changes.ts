@@ -325,6 +325,9 @@ const KIND_REFUSED = 'Turning a whole series, or its following occurrences, all-
  */
 const FIXED_ZONE_REFUSED = 'An occurrence of an all-day or unzoned series keeps the series\' time zone, and one of a zoned series keeps a zone: its recurrence id names the occurrence only there';
 
+/** A rule and its dates are the series': one occurrence has none of its own to change. */
+const RULE_REFUSED = 'A repeat rule and its dates belong to the whole series: change them for all occurrences, or the following ones, not for one';
+
 const MOVE_REFUSED = 'Moving this series to another day would change which dates its rule falls on (a month day, a "second Monday", a 29 February…); edit its rule instead';
 
 /** The rule's days moved by `days`: weekdays turn (an ordinal stays) and month days shift. */
@@ -403,11 +406,17 @@ function ruleStarts(source: SeriesSource): number[] {
     return expandRecurrence([{ ...source, exdates: [], rdates: [] }], [], range, { maxOccurrences: CHECKED_OCCURRENCES }).occurrences.map(occurrence => occurrence.start);
 }
 
-/** Whether an edit changes which occurrences exist or when: the overrides of the old ones no longer match. */
-const reshapes = <T>({ changes, occurrence }: OccurrenceEdit<T>): boolean =>
-    (changes.start !== undefined && changes.start !== occurrence.start)
-    || (changes.end !== undefined && changes.end !== occurrence.end)
-    || changes.rrule !== undefined;
+/** Whether a series write changes which occurrences exist or when: the overrides of the old ones no longer match. */
+const reshapes = <T>(write: SchedulerWrite<T>, source: SeriesSource): boolean =>
+    (write.start !== undefined && write.start !== source.start)
+    || (write.end !== undefined && write.end !== source.end)
+    || write.rrule !== undefined;
+
+/** The series write of an edit. A series told not to repeat keeps none of its dates either: an RDATE would still repeat it. */
+function seriesEdit<T>(adapter: SchedulerAdapter<T>, edit: OccurrenceEdit<T>, source: SeriesSource): SchedulerWrite<T> {
+    const write = shiftedForSeries(adapter, withoutIdentity(edit.changes), edit.occurrence, source);
+    return write.rrule === null ? { ...write, ...datesWrite(adapter, { exdates: [], rdates: [] }) } : write;
+}
 
 /** An edit without the item's identity: a series half keeps its own id and series id, but takes a new rule. */
 function withoutIdentity<T>(changes: SchedulerWrite<T>): SchedulerWrite<T> {
@@ -521,6 +530,7 @@ function screened<T>(series: Series<T> | undefined, edit: OccurrenceEdit<T>, sco
     }
     const shown = series?.source ?? adapter.recurrence(held, zone) ?? {};
     const kept = withoutStoredShape(rest, shown);
+    if (series !== undefined && scope === 'this' && SERIES_SHAPE.some(field => kept[field] !== undefined)) throw new RangeError(RULE_REFUSED);
     return { ...kept, ...(zoneChanged ? { timeZone } : {}), ...(kindChanged ? { allDay } : {}) };
 }
 
@@ -537,6 +547,8 @@ function withoutStoredShape<T>(changes: SchedulerWrite<T>, stored: StoredShape):
     if (kept.rdates !== undefined && sameDates(kept.rdates, stored.rdates ?? [])) delete kept.rdates;
     return kept;
 }
+
+const SERIES_SHAPE = ['rrule', 'exdates', 'rdates'] as const;
 
 /** A stored rule and its dates: a series' source, or a single item's own recurrence. */
 interface StoredShape {
@@ -625,8 +637,10 @@ function newOverride<T>(series: Series<T>, occurrence: Occurrence<T>, changes: S
 type Sides<T> = Pick<SchedulerItemChange<T>, 'before' | 'after'>;
 
 function updateAll<T>(series: Series<T>, edit: OccurrenceEdit<T>, adapter: SchedulerAdapter<T>, zone: string): Sides<T> {
-    const rewritten = adapter.write(series.item, shiftedForSeries(adapter, withoutIdentity(edit.changes), edit.occurrence, series.source), zone);
-    if (reshapes(edit)) return { before: [series.item, ...series.overrides.map(override => override.item)], after: [rewritten] };
+    const write = seriesEdit(adapter, edit, series.source);
+    const rewritten = adapter.write(series.item, write, zone);
+    // Decided by what the series is written, not by the drag: an all-day series moved a few hours (from a timed override) keeps its days.
+    if (reshapes(write, series.source)) return { before: [series.item, ...series.overrides.map(override => override.item)], after: [rewritten] };
     // A value edit started from an override shows on that override too; the other overrides keep their own values.
     const acted = edit.occurrence.isOverride ? [edit.occurrence.item] : [];
     return { before: [series.item, ...acted], after: [rewritten, ...acted.map(item => adapter.write(item, withoutSeriesFields(edit.changes), zone))] };
@@ -640,10 +654,11 @@ function updateFollowing<T>(series: Series<T>, edit: OccurrenceEdit<T>, adapter:
     // The new half is its own series: a master that names itself as its series (an ICS UID) must not hand that name on.
     const ownSeries = adapter.config.recurrence?.seriesId ? { seriesId: followingId } : {};
     const split = adapter.write(series.item, { ...seriesWrite(adapter, following), ...ownSeries, id: followingId, start: following.start, end: following.end }, zone);
-    const moved = adapter.write(split, shiftedForSeries(adapter, withoutIdentity(edit.changes), edit.occurrence, following), zone);
+    const write = seriesEdit(adapter, edit, following);
+    const moved = adapter.write(split, write, zone);
     const later = series.overrides.filter(override => override.recurrenceId >= at);
     const acted = (item: T): SchedulerWrite<T> => (edit.occurrence.isOverride && adapter.id(item) === edit.occurrence.id ? withoutSeriesFields(edit.changes) : {});
-    const repointed = reshapes(edit) ? [] : later.map(({ item }) => adapter.write(item, { ...acted(item), ...ownSeries }, zone));
+    const repointed = reshapes(write, following) ? [] : later.map(({ item }) => adapter.write(item, { ...acted(item), ...ownSeries }, zone));
     return { before: [series.item, ...later.map(override => override.item)], after: [kept, moved, ...repointed] };
 }
 
