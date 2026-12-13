@@ -255,7 +255,17 @@ export interface ApplyCoreResult {
     readonly failures: InstallFailure[];
     readonly unchecked: UncheckedComponent[];
     /** The paste snippet — always available so callers can show manual wiring. */
-    readonly snippet: { import: string; selector: string; tag: string };
+    readonly snippet: ApplySnippet;
+}
+
+/**
+ * Manual wiring: the import line, plus for a directive addon the attribute
+ * (`selector`) to put on the base tag (`tag`). An import-only addon has neither.
+ */
+export interface ApplySnippet {
+    readonly import: string;
+    readonly selector?: string;
+    readonly tag?: string;
 }
 
 /**
@@ -269,11 +279,11 @@ export async function applyCore(
     const uiAlias = config.aliases.ui || 'src/components/ui';
     const addon = resolveAddonInfo(addonName, uiAlias, getPrefix(config));
 
-    const snippet = {
-        import: addonImportLine(addon),
-        selector: addon.selector,
-        tag: addon.tag,
-    };
+    // An import-only addon's selector is no attribute: handing it out with the
+    // tag would invite the very template edit apply refuses to make.
+    const snippet: ApplySnippet = addon.kind === 'import'
+        ? { import: addonImportLine(addon) }
+        : { import: addonImportLine(addon), selector: addon.selector, tag: addon.tag };
     let installed = false;
     let mergeReport = emptyMergeReport();
     let failures: InstallFailure[] = [];
@@ -312,7 +322,7 @@ export async function applyCore(
 }
 
 /** The ui/blocks folders the CLI manages, which are never wiring targets. */
-function managedDirs(config: Config, cwd: string): string[] {
+export function managedDirs(config: Config, cwd: string): string[] {
     return [config.aliases.ui, config.aliases.blocks]
         .filter((a): a is string => Boolean(a))
         .map(a => resolveProjectPath(cwd, aliasToProjectPath(a)));

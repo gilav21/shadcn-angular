@@ -146,13 +146,17 @@ export class ReviewComponent {
 }
 `;
     await fs.writeFile(file, original);
+    vi.mocked(performInstall).mockResolvedValueOnce({
+      installed: [], current: [], behind: [], skipped: [], declined: [], pruned: [], warnings: [],
+      mergeReport: emptyMergeReport(), failures: [], unchecked: [],
+    });
 
-    const result = await applyCore('diff-viewer/github', [], { branch: 'master', dryRun: true }, dir, getDefaultConfig());
+    const result = await applyCore('diff-viewer/github', [], { branch: 'master', yes: true }, dir, getDefaultConfig());
 
     expect(await fs.readFile(file, 'utf-8')).toBe(original);
-    expect(result.kind).toBe('import');
-    expect(result.targets).toEqual([]);
-    expect(result.snippet.import).toBe("import { GITHUB_REVIEW_FORMAT } from '@/components/ui/diff-viewer/addons/github';");
+    expect(result).toMatchObject({ kind: 'import', installed: true, targets: [], totalWired: 0 });
+    // No selector/tag: they would read as "put GITHUB_REVIEW_FORMAT on <ui-diff-viewer>".
+    expect(result.snippet).toEqual({ import: "import { GITHUB_REVIEW_FORMAT } from '@/components/ui/diff-viewer/addons/github';" });
   });
 });
 

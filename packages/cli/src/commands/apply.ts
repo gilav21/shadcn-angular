@@ -20,6 +20,7 @@ import {
 import {
     ApplyError,
     addonImportLine,
+    managedDirs,
     resolveAddonInfo,
     collectComponentFiles,
     toTarget,
@@ -219,10 +220,7 @@ async function installAndCheckCompat(addon: AddonInfo, cwd: string, uiAlias: str
 
 /** Select the app components to wire (outside the managed ui/blocks folders) and wire each. */
 async function wireIntoApp(addon: AddonInfo, components: string[], options: ApplyOptions, cwd: string, config: Config): Promise<void> {
-    const managed = [config.aliases.ui, config.aliases.blocks]
-        .filter((a): a is string => Boolean(a))
-        .map(a => resolveProjectPath(cwd, aliasToProjectPath(a)));
-    const targets = await selectTargets(addon, components, options, cwd, managed);
+    const targets = await selectTargets(addon, components, options, cwd, managedDirs(config, cwd));
     if (targets.length === 0) { console.log(chalk.dim('Nothing to wire.')); return; }
     let total = 0;
     for (const target of targets) total += await wireTarget(addon, target, options);
