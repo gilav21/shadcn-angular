@@ -6,12 +6,12 @@
 > including the wrap toggle, the "Viewed" checkbox and the per-file fold added
 > 2026-12-11 (`e2013a9d`, `7ac79039`). Do not start before Wave 0 is on master.
 
-**Status:** 🚧 building. Decisions D1–D15 taken (D6 decided 2026-12-11, see the
-build log); tasks 1, 2 and 9 (the library) and 10a–10d (GitHub, GitLab,
-Gitea/Forgejo, Bitbucket Cloud and Data Center formats) done 2026-12-13; open:
-0.2, the suggestion reading flagged in the 2026-12-13 log, and the format
-questions in the 10a–10d log. Wireframes:
-`specs/diff-viewer-review-wireframes.html`.
+**Status:** 🚧 in review. Decisions D1–D15 taken (D6 decided 2026-12-11, see the
+build log). Tasks 1–12 built by 2026-12-14: the library, the host formats, the threads, replies,
+agents, suggestions, new threads, navigation, the rail, the `@` invite, custom threads, the docs,
+e2e, performance and the 320 px pass. Open: 0.2, the suggestion reading flagged in the 2026-12-13
+log, the format questions in the 10a–10d log, the ⚠️ items in the 2026-12-14 log, and the Sonar
+gate, which the lead runs. Wireframes: `specs/diff-viewer-review-wireframes.html`.
 **Scope:** review conversations on lines or selected text, suggested changes
 with accept/decline, and reviews written by agents, on `ui-diff-viewer`.
 **Source:** owner's request 2026-12-11: "modern diff viewers also have an
@@ -1466,3 +1466,111 @@ rewritten. Mutation: 9 mutants, 8 killed on the first pass and the last after th
 case was added.
 
 This was the third and last review round for task 5c.
+
+### 2026-12-14 — tasks 11 and 12: custom threads, docs, e2e, performance, 320 px (implementation agent)
+
+**Custom mode (UC-17).** `<ng-template uiDiffThread>` projected into `ui-diff-viewer` renders every
+thread. The spec named a `<ui-diff-thread>` element; a template directive was chosen instead, like
+`uiDiffAvatar`, because each thread needs its own context and an element cannot be stamped once
+per thread. The template gets `DiffThreadContext`: the thread, `agents`, `suggestion`,
+`suggestedText`, `acceptBlock`, `canWrite`, `mentionable` and the actions `reply`, `resolve`,
+`reopen`, `edit`, `remove`, `accept` and `decline`. The actions are the default UI's own, so their
+guards hold in custom mode too: a blank reply, or an edit or delete of someone else's message,
+emits nothing, and a reply asks the agents in the thread or mentioned. Placement, line marks,
+`[current]` and thread navigation stay the viewer's. Navigation focuses the thread's frame
+(`tabindex="-1"`), and when a projected control the app removed held the focus, focus falls back to
+the frame.
+
+**Stories.** `ReviewThreadsReadOnly`, `ReviewThreadsCustom` (an app card built from `ui-badge` and
+`ui-button`, with `uiDiffAvatar`) and `ReviewFromGitHub` (`GITHUB_REVIEW_FORMAT.read` from the
+`diff-viewer/github` addon) join the earlier review stories.
+
+**Demo.** A new `diff-viewer-review-demo.component.ts` on the diff viewer page shows:
+- a controlled review app with an agent's error and suggestion, a person/agent conversation under
+  it, a resolved thread, a range warning from a lint agent, and an outdated thread;
+- `@` mentions of Claude and Lint bot, with streamed answers;
+- the rail layout;
+- a custom thread card;
+- a GitHub review read through the addon.
+
+Every example has a copy-paste snippet. The labels are in all ten demo locales.
+
+**e2e.** The labels are `npm run e2e -- diff-viewer` and `npm run e2e -- diff-viewer-github`.
+- `diff-viewer` has a `?review` page. Its new spec comments on a line from its "+", replies,
+  resolves, and opens the resolved thread again.
+- `diff-viewer-github` (an `EXPLICIT_SPECS` entry with `names: ['diff-viewer',
+  'diff-viewer/github']`) installs the viewer and the converter addon. It reads GitHub JSON into
+  threads (an agent with a suggestion, a reply, a resolved range) and writes them back.
+- The harnesses and specs type-check with `ngc` and `strictTemplates`, against the sources through
+  the consumer `@/components` paths. The e2e suites were not run here.
+
+**T-13 performance** (`diff-viewer.review.browser.spec.ts`, Chromium on the dev machine): 20k lines
+and 500 threads, spread one per 40 lines.
+
+| Measure | Result | Budget |
+|---|---|---|
+| `anchorThreads` | 2.5–9 ms | 20 ms |
+| First render inline (includes the 20k-line diff) | 75–380 ms | asserted under 2 s |
+| First render rail | 90–114 ms | asserted under 2 s |
+| Rows rendered (virtualized) | 26–37 | asserted ≤ 300 |
+| Threads rendered | 0–4 | asserted ≤ 50 |
+| One streamed message update | 4–5 ms synchronous | asserted under 50 ms |
+| A scroll to 50 % or 90 % | 20–65 ms | asserted under 500 ms |
+
+The rail's `measureRail` cost at most 0.8 ms a call and at most 9 ms a session, so it was left as
+it is.
+
+**320 px pass** (browser leg, touch emulated). The pass covers the header, find, change actions and
+the threads: a long link body, an outdated thread with a long quote and the code it was written
+on, a suggestion, and an open reply. It runs with wrap off and wrap on. Nothing may stick out of
+the viewport or overflow its box, and every visible button must be at least 44 px. The rail falls
+back inline there.
+- It found one real defect: on touch, the text buttons were 44 px tall but narrower than 44 px.
+  "Hide" was the case that failed.
+- Fix: `pointer-coarse:min-w-11` on the thread toggle, Accept, Decline, Resolve and Reopen, the
+  composer's Cancel and Post, the message's reply-to, and the gap expander.
+
+**Portable leg.** The shipped specs failed 15 tests in jsdom: computed Tailwind styles and layout
+that jsdom cannot see, and a `navigator.clipboard` it lacks. The fix:
+- The layout tests moved to `diff-viewer.review.browser.spec.ts` and
+  `diff-viewer.component.browser.spec.ts`.
+- The clipboard is stubbed in the test.
+- The shared review fixtures moved to `diff-viewer.review-fixtures.ts`. That file is test code:
+  eslint's shipped-component rules and the API docs skip `*-fixtures.ts`.
+
+Results:
+- `vitest.portable.config.ts` on diff-viewer and file-viewer: 213 of 213 pass.
+- Browser leg on diff-viewer: 97 pass.
+
+⚠️ diff-viewer is not in `portable-tests.json`'s verified list, so its specs do not ship with
+`--include-tests` today. Verifying it later must also ship the fixtures file the review spec
+imports.
+
+**Mutation.**
+
+| Change checked | Mutants | Killed |
+|---|---|---|
+| Custom mode | 6 | 6 |
+| Fixtures filter of the API docs | 1 | 1 |
+| T-13 test | 4 | 2 |
+| 320 px test | 4 | 3 |
+
+- Custom mode: the template input forced to null, the frame fallback, the own-message guards on
+  edit and delete, and the blank and trim guards on a reply.
+- T-13: removing the index cache and changing `VIRTUALIZE_ABOVE` were both killed. Two mutants
+  survived, and both are equivalent:
+  - unwiring `keepLines` changed neither the time nor the DOM;
+  - bypassing the context cache gave the same output at this size.
+- 320 px: the toggle's `min-w`, the quote's `truncate`, and the code's `overflow-x-auto` were
+  killed. The last two were killed only after the long-quote and spill inputs were added. The
+  message's `break-words` survived as an equivalent: the body still wraps without it.
+
+⚠️ `sync-registry --fix` again rewrote the file-viewer and rich-text-view/hover-card entries. They
+were restored, and the one new file (`sub/diff-viewer-thread.directive.ts`) was added to the
+registry by hand.
+
+⚠️ `GITHUB_REVIEW_FORMAT.write` is typed optional, because `DiffReviewFormat.write?` covers the
+import-only formats. A consumer therefore writes `.write!(…)` or `.write?.(…)` even for a host that
+always writes. Typing the host formats as `Required<…>` would read better.
+
+⚠️ Still not done: the iOS selection check on a real device.
