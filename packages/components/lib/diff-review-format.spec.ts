@@ -1,0 +1,405 @@
+import { describe, expect, it } from 'vitest';
+import type { DiffMessage, DiffThread } from './diff-review';
+import {
+    RDJSON_SEVERITY,
+    SARIF_SEVERITY,
+    anchoredText,
+    buildAuthor,
+    buildReplyChains,
+    checkReviewFormat,
+    fenceSuggestion,
+    parseSuggestionFence,
+    type DiffReviewContext,
+    type DiffReviewDrop,
+    type DiffReviewFormat,
+    type DiffReviewRead,
+    type DiffReviewSample,
+    type DiffReviewWrite,
+} from './diff-review-format';
+
+const CART = [
+    "import { Injectable, computed, signal } from '@angular/core';",
+    "import type { Product } from './product';",
+    '',
+    'export interface CartLine {',
+    '    product: Product;',
+    '    quantity: number;',
+    '}',
+    '',
+    "@Injectable({ providedIn: 'root' })",
+    'export class CartService {',
+    '    private readonly lines = signal<CartLine[]>([]);',
+    '',
+    '    readonly count = computed(() => this.lines().length);',
+    '',
+    '    readonly total = computed(() =>',
+    '        this.lines().reduce((sum, line) => sum + line.product.price * line.quantity, 0),',
+    '    );',
+    '',
+    '    remove(sku: string): void {',
+    '        this.lines.update((lines) => lines.filter((line) => line.product.sku !== sku));',
+    '    }',
+    '}',
+];
+const OLD_CART = CART.map((line) => line.replace('quantity: number', 'qty: number'));
+const CTX: DiffReviewContext = { path: 'src/app/cart.service.ts', oldText: OLD_CART.join('\n') + '\n', newText: CART.join('\n') + '\n' };
+
+// ---------------------------------------------------------------------------
+// "acme-review": an app's own host format, a flat comment list in the shape
+// most hosts use. Built only from the shared helpers, as a new converter is.
+// ---------------------------------------------------------------------------
+
+interface AcmeComment {
+    id: number;
+    in_reply_to?: number;
+    path: string;
+    side: 'LEFT' | 'RIGHT';
+    line: number;
+    start_line?: number;
+    body: string;
+    user: { login: string; avatar?: string | null; agent?: { product: string; model?: string } };
+    created_at: string;
+    level?: string;
+    resolved?: boolean;
+    outdated?: boolean;
+}
+interface AcmeReview {
+    comments: AcmeComment[];
+}
+
+function acmeMessage(comment: AcmeComment, replyTo: string | undefined): DiffMessage {
+    const { body, suggestion } = parseSuggestionFence(comment.body);
+    const { login, avatar, agent } = comment.user;
+    return {
+        id: String(comment.id),
+        author: buildAuthor({ id: login, name: login, avatarUrl: avatar, agent }),
+        body,
+        createdAt: comment.created_at,
+        ...(replyTo ? { replyTo } : {}),
+        ...(suggestion ? { suggestion: { text: suggestion.text, state: 'open' as const } } : {}),
+    };
+}
+
+function acmeRead(data: AcmeReview, ctx: DiffReviewContext): DiffReviewRead {
+    const comments = data.comments.filter((comment) => comment.path === ctx.path);
+    const { chains, skipped } = buildReplyChains(comments, {
+        id: (comment) => comment.id,
+        parentId: (comment) => comment.in_reply_to,
+        createdAt: (comment) => comment.created_at,
+    });
+    const threads: DiffThread[] = [];
+    for (const { root, items } of chains) {
+        const first = root.item;
+        const side = first.side === 'LEFT' ? 'old' : 'new';
+        const startLine = first.start_line ?? first.line;
+        const text = anchoredText(side === 'old' ? ctx.oldText : ctx.newText, startLine, first.line);
+        if (text === undefined) {
+            skipped.push({ item: first, reason: `line ${first.line} is not in ${ctx.path}` });
+            continue;
+        }
+        threads.push({
+            id: root.id,
+            anchor: { side, startLine, endLine: first.line, text },
+            severity: SARIF_SEVERITY.read(first.level),
+            state: first.resolved ? 'resolved' : 'open',
+            outdated: first.outdated,
+            messages: items.map((link) => acmeMessage(link.item, link.replyTo)),
+        });
+    }
+    return { threads, skipped };
+}
+
+function acmeComment(thread: DiffThread, message: DiffMessage, ctx: DiffReviewContext): AcmeComment {
+    const { anchor } = thread;
+    const root = message === thread.messages[0];
+    const fence = message.suggestion ? '\n\n' + fenceSuggestion(message.suggestion.text) : '';
+    return {
+        id: Number(message.id),
+        ...(message.replyTo ? { in_reply_to: Number(message.replyTo) } : {}),
+        path: ctx.path,
+        side: anchor.side === 'old' ? 'LEFT' : 'RIGHT',
+        line: anchor.endLine,
+        ...(anchor.startLine === anchor.endLine ? {} : { start_line: anchor.startLine }),
+        body: message.body + fence,
+        user: { login: message.author.id, avatar: message.author.avatarUrl, agent: message.author.agent },
+        created_at: message.createdAt,
+        ...(root ? { level: SARIF_SEVERITY.write(thread.severity), resolved: thread.state === 'resolved', outdated: thread.outdated === true } : {}),
+    };
+}
+
+/** What acme cannot hold: columns, mentions, a settled suggestion's state. */
+function acmeDrops(thread: DiffThread): DiffReviewDrop[] {
+    const drops: DiffReviewDrop[] = [];
+    if (thread.anchor.startColumn !== undefined || thread.anchor.endColumn !== undefined) drops.push({ threadId: thread.id, field: 'anchor.columns' });
+    if (thread.messages.some((m) => m.mentions?.length)) drops.push({ threadId: thread.id, field: 'messages.mentions' });
+    if (thread.messages.some((m) => m.suggestion && m.suggestion.state !== 'open')) drops.push({ threadId: thread.id, field: 'messages.suggestion' });
+    return drops;
+}
+
+function acmeWrite(threads: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<AcmeReview> {
+    return {
+        data: { comments: threads.flatMap((thread) => thread.messages.map((message) => acmeComment(thread, message, ctx))) },
+        dropped: threads.flatMap((thread) => acmeDrops(thread)),
+    };
+}
+
+const ACME: DiffReviewFormat<AcmeReview> = { id: 'acme-review', read: acmeRead, write: acmeWrite };
+
+/** A comment without one of its fields. */
+const without =
+    (key: keyof AcmeComment) =>
+    (comment: AcmeComment): AcmeComment => {
+        const copy = { ...comment };
+        delete copy[key];
+        return copy;
+    };
+
+const DANA = { login: 'dana', avatar: 'https://example.com/dana.png' };
+const BOT = { login: 'review-bot', avatar: null, agent: { product: 'Claude Code', model: 'Opus 5.5' } };
+const at = (minute: number): string => `2026-12-11T10:${String(minute).padStart(2, '0')}:00Z`;
+const on = (side: 'LEFT' | 'RIGHT', line: number, start?: number) => ({ path: CTX.path, side, line, ...(start ? { start_line: start } : {}) });
+
+/** A real-shaped review: a conversation, an agent thread with revised suggestions, a resolved one, an outdated one, two malformed comments. */
+const REVIEW: AcmeReview = {
+    comments: [
+        { id: 101, ...on('RIGHT', 19), body: 'Should `remove` also clear the discount?', user: DANA, created_at: at(1) },
+        { id: 201, ...on('RIGHT', 16, 15), level: 'warning', body: 'Floating-point money.\n\n```suggestion\n    readonly totalCents = computed(() =>\n        this.lines().reduce((sum, line) => sum + line.product.priceCents * line.quantity, 0),\n```', user: BOT, created_at: at(2) },
+        { id: 103, in_reply_to: 102, ...on('RIGHT', 19), body: 'Agreed, adding it.', user: DANA, created_at: at(9) },
+        { id: 102, in_reply_to: 101, ...on('RIGHT', 19), body: 'Yes: a line can carry a discount.', user: BOT, created_at: at(4) },
+        { id: 202, in_reply_to: 201, ...on('RIGHT', 16, 15), body: 'Why not a Decimal type?', user: DANA, created_at: at(5) },
+        { id: 203, in_reply_to: 201, ...on('RIGHT', 16, 15), body: 'Revised:\n\n````suggestion\n    readonly totalCents = computed(() =>\n        sumCents(this.lines()), // ```cents```\n````', user: BOT, created_at: at(7) },
+        { id: 301, ...on('LEFT', 6), level: 'note', resolved: true, body: '`qty` is unclear.', user: DANA, created_at: at(3) },
+        { id: 401, ...on('RIGHT', 13), outdated: true, level: 'error', body: 'Count lines or items?', user: BOT, created_at: at(6) },
+        { id: 501, in_reply_to: 999, ...on('RIGHT', 13), body: 'Reply to a deleted comment.', user: DANA, created_at: at(8) },
+        { id: 601, ...on('RIGHT', 400), body: 'Points past the end of the file.', user: BOT, created_at: at(8) },
+        { id: 701, path: 'src/app/other.ts', side: 'RIGHT', line: 1, body: 'Another file.', user: DANA, created_at: at(8) },
+    ],
+};
+const SAMPLES: DiffReviewSample<AcmeReview>[] = [{ name: 'cart review', data: REVIEW, ctx: CTX, threads: 4, skipped: 2 }];
+
+/** Threads as their own JSON: the format that holds every field, to break one field at a time. */
+const JSON_FORMAT: DiffReviewFormat<DiffThread[]> = {
+    id: 'json',
+    read: (data) => ({ threads: structuredClone(data), skipped: [] }),
+    write: (threads) => ({ data: structuredClone([...threads]), dropped: [] }),
+};
+const AGENT_THREAD: DiffThread = {
+    id: 't-total',
+    anchor: { side: 'new', startLine: 15, endLine: 16, startColumn: 21, endColumn: 88, text: CART.slice(14, 16).join('\n') },
+    severity: 'warning',
+    state: 'resolved',
+    outdated: true,
+    messages: [
+        { id: 'm1', author: buildAuthor({ id: 'dana', name: 'Dana Levi' }), body: 'Is this safe for money?', createdAt: at(1) },
+        {
+            id: 'm2',
+            author: buildAuthor({ id: 'bot', name: 'Review bot', agent: { product: 'Claude Code', model: 'Opus 5.5' } }),
+            body: 'No: use integer cents. @gemini @dana to double-check.',
+            createdAt: at(2),
+            replyTo: 'm1',
+            mentions: ['gemini', 'dana'],
+            suggestion: { text: CART[14] + '\n        sumCents(this.lines()),', state: 'open' },
+        },
+    ],
+};
+const JSON_SAMPLES: DiffReviewSample<DiffThread[]>[] = [{ data: [AGENT_THREAD], ctx: CTX, threads: 1, skipped: 0 }];
+
+describe('checkReviewFormat', () => {
+    it('passes a correct format, including one that lists what its host cannot hold', () => {
+        expect(checkReviewFormat(ACME, SAMPLES)).toEqual([]);
+
+        const { threads } = ACME.read(REVIEW, CTX);
+        expect(threads.map((t) => [t.id, t.anchor.side, t.anchor.startLine, t.anchor.endLine, t.severity, t.state, !!t.outdated])).toEqual([
+            ['101', 'new', 19, 19, undefined, 'open', false],
+            ['201', 'new', 15, 16, 'warning', 'open', false],
+            ['301', 'old', 6, 6, 'info', 'resolved', false],
+            ['401', 'new', 13, 13, 'error', 'open', true],
+        ]);
+        expect(threads[0].messages.map((m) => [m.id, m.replyTo, m.author.kind])).toEqual([
+            ['101', undefined, 'person'],
+            ['102', '101', 'agent'],
+            ['103', '102', 'person'],
+        ]);
+
+        const noSeverity: DiffReviewFormat<AcmeReview> = {
+            ...ACME,
+            id: 'acme-no-severity',
+            write: (list, ctx) => {
+                const written = acmeWrite(list, ctx);
+                return {
+                    data: { comments: written.data.comments.map(without('level')) },
+                    dropped: [...written.dropped, ...list.map((t) => ({ threadId: t.id, field: 'severity' as const }))],
+                };
+            },
+        };
+        expect(checkReviewFormat(noSeverity, SAMPLES)).toEqual([]);
+
+        // A host that renumbers what it stores (and says so), and normalises what carries no meaning:
+        // a suggestion's final line break, the order of mentions.
+        const renumbered: DiffReviewFormat<DiffThread[]> = {
+            ...JSON_FORMAT,
+            id: 'renumbering-host',
+            write: (list) => ({
+                data: list.map((t) => ({
+                    ...t,
+                    id: 'new-' + t.id,
+                    messages: t.messages.map((m) => ({
+                        ...m,
+                        id: 'n' + m.id,
+                        ...(m.replyTo ? { replyTo: 'n' + m.replyTo } : {}),
+                        ...(m.mentions ? { mentions: [...m.mentions].reverse() } : {}),
+                        ...(m.suggestion ? { suggestion: { ...m.suggestion, text: m.suggestion.text + '\n' } } : {}),
+                    })),
+                })),
+                dropped: list.flatMap((t) => [{ threadId: t.id, field: 'id' as const }, { threadId: t.id, field: 'messages.id' as const }]),
+            }),
+        };
+        expect(checkReviewFormat(renumbered, JSON_SAMPLES)).toEqual([]);
+    });
+
+    const writeWith = (edit: (comments: AcmeComment[]) => AcmeComment[]) => (list: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<AcmeReview> => {
+        const written = acmeWrite(list, ctx);
+        return { ...written, data: { comments: edit(written.data.comments) } };
+    };
+    const skipsNothing = (data: AcmeReview, ctx: DiffReviewContext): DiffReviewRead => ({ ...acmeRead(data, ctx), skipped: [] });
+
+    it.each([
+        {
+            broken: 'a read that throws on a malformed item',
+            format: { ...ACME, read: (data: AcmeReview, ctx: DiffReviewContext) => {
+                if (data.comments.some((c) => c.in_reply_to === 999)) throw new Error('unknown parent 999');
+                return acmeRead(data, ctx);
+            } },
+            problem: 'read threw: unknown parent 999',
+        },
+        {
+            broken: 'a write that loses reply order',
+            format: { ...ACME, write: writeWith((comments) => comments.map((c) => ({ ...c, created_at: at(0) })).reverse()) },
+            problem: 'thread 101: round trip lost messages.id, messages.author, messages.body, messages.createdAt, messages.replyTo without listing it in dropped',
+        },
+        {
+            broken: 'a read that loses malformed items instead of skipping them',
+            format: { ...ACME, read: skipsNothing },
+            problem: 'skipped 0 items, expected 2 (malformed items belong in skipped)',
+        },
+        {
+            broken: 'a read that loses a thread',
+            format: { ...ACME, read: (data: AcmeReview, ctx: DiffReviewContext) => {
+                const read = acmeRead(data, ctx);
+                return { ...read, threads: read.threads.slice(1) };
+            } },
+            problem: 'read 3 threads, expected 4',
+        },
+        {
+            broken: 'a read that leaves the anchor text empty',
+            format: { ...ACME, read: (data: AcmeReview, ctx: DiffReviewContext) => {
+                const read = acmeRead(data, ctx);
+                return { ...read, threads: read.threads.map((t) => ({ ...t, anchor: { ...t.anchor, text: '' } })) };
+            } },
+            problem: 'thread 201: anchor text does not hold one line per anchored line',
+        },
+    ])('reports $broken', ({ format, problem }) => {
+        expect(checkReviewFormat(format, SAMPLES)).toContain(`acme-review sample cart review: ${problem}`);
+    });
+
+    const lastMessage = (t: DiffThread, edit: (m: DiffMessage) => DiffMessage): DiffThread => ({ ...t, messages: [...t.messages.slice(0, -1), edit(t.messages.at(-1) as DiffMessage)] });
+    it.each([
+        { field: 'id', lose: (t: DiffThread): DiffThread => ({ ...t, id: 't-other' }), problem: 'lost in the round trip' },
+        { field: 'anchor.side', lose: (t: DiffThread): DiffThread => ({ ...t, anchor: { ...t.anchor, side: 'old' } }) },
+        { field: 'anchor.lines', lose: (t: DiffThread): DiffThread => ({ ...t, anchor: { ...t.anchor, startLine: 16 } }) },
+        { field: 'anchor.columns', lose: (t: DiffThread): DiffThread => ({ ...t, anchor: { ...t.anchor, endColumn: undefined } }) },
+        { field: 'anchor.text', lose: (t: DiffThread): DiffThread => ({ ...t, anchor: { ...t.anchor, text: t.anchor.text.trim() } }) },
+        { field: 'severity', lose: (t: DiffThread): DiffThread => ({ ...t, severity: undefined }) },
+        { field: 'state', lose: (t: DiffThread): DiffThread => ({ ...t, state: 'open' }) },
+        { field: 'outdated', lose: (t: DiffThread): DiffThread => ({ ...t, outdated: undefined }) },
+        { field: 'messages.id', lose: (t: DiffThread) => lastMessage(t, (m) => ({ ...m, id: 'm-other' })) },
+        { field: 'messages.author', lose: (t: DiffThread) => lastMessage(t, (m) => ({ ...m, author: { ...m.author, agent: { product: 'Claude Code' } } })) },
+        { field: 'messages.body', lose: (t: DiffThread) => lastMessage(t, (m) => ({ ...m, body: m.body + '!' })) },
+        { field: 'messages.createdAt', lose: (t: DiffThread) => lastMessage(t, (m) => ({ ...m, createdAt: '2026-12-12T10:00:00Z' })) },
+        { field: 'messages.replyTo', lose: (t: DiffThread) => lastMessage(t, (m) => ({ ...m, replyTo: undefined })) },
+        { field: 'messages.mentions', lose: (t: DiffThread) => lastMessage(t, (m) => ({ ...m, mentions: [] })) },
+        { field: 'messages.suggestion', lose: (t: DiffThread) => lastMessage(t, (m) => ({ ...m, suggestion: { text: 'x', state: 'accepted' as const } })) },
+        { field: 'messages', lose: (t: DiffThread): DiffThread => ({ ...t, messages: t.messages.slice(0, 1) }), problem: 'round trip lost messages (2 became 1) without listing it in dropped' },
+    ])('reports a write that loses $field', ({ field, lose, problem }) => {
+        const lossy: DiffReviewFormat<DiffThread[]> = { ...JSON_FORMAT, write: (list) => ({ data: list.map(lose), dropped: [] }) };
+        const expected = problem ?? `round trip lost ${field} without listing it in dropped`;
+        expect(checkReviewFormat(lossy, JSON_SAMPLES)).toEqual([`json sample 1: thread t-total: ${expected}`]);
+    });
+});
+
+describe('suggestion fences', () => {
+    it.each([
+        { name: 'GitHub', body: 'Use cents.\n\n```suggestion\nconst total = 0;\n```\n', text: 'const total = 0;', above: 0, below: 0, rest: 'Use cents.' },
+        { name: 'GitLab -N+M', body: '```suggestion:-2+1\na\nb\n```\nPlease check.', text: 'a\nb', above: 2, below: 1, rest: 'Please check.' },
+        { name: 'tildes holding backticks, CRLF', body: 'Fix:\r\n~~~suggestion\r\n```ts\r\nx();\r\n```\r\n~~~', text: '```ts\nx();\n```', above: 0, below: 0, rest: 'Fix:' },
+        { name: 'after inline code that looks like a fence', body: '```suggestion``` blocks work too.\n```suggestion\nx\n```', text: 'x', above: 0, below: 0, rest: '```suggestion``` blocks work too.' },
+        { name: 'a longer fence holding a fence', body: '````suggestion\n```ts\nx\n```\n````', text: '```ts\nx\n```', above: 0, below: 0, rest: '' },
+        { name: 'an indented fence', body: '  ```suggestion\n    if (x) {\n  ```', text: '  if (x) {', above: 0, below: 0, rest: '' },
+        { name: 'deleting the lines', body: '```suggestion\n```', text: '', above: 0, below: 0, rest: '' },
+        { name: 'one empty line', body: '```suggestion\n\n```', text: '\n', above: 0, below: 0, rest: '' },
+    ])('reads $name', ({ body, text, above, below, rest }) => {
+        expect(parseSuggestionFence(body)).toEqual({ body: rest, suggestion: { text, linesAbove: above, linesBelow: below } });
+    });
+
+    it.each([
+        { name: 'an unclosed fence', body: 'Truncated:\n```suggestion\nremove();' },
+        { name: 'an example inside another code block', body: 'Write it as:\n\n````md\n```suggestion\nx\n```\n````' },
+        { name: 'two backticks (inline code, not a fence)', body: '``suggestion\nx\n``' },
+        { name: 'a fence indented four spaces (a code block)', body: '    ```suggestion\n    x\n```' },
+    ])('finds no suggestion in $name', ({ body }) => {
+        expect(parseSuggestionFence(body)).toEqual({ body: body.trim() });
+    });
+
+    it('writes a fence that reads back to the same lines and offsets', () => {
+        for (const text of ['', '\n', 'a\nb', 'a\n\n', 'Run it:\n```sh\nnpm test\n```', 'inline ````` runs']) {
+            expect(parseSuggestionFence(fenceSuggestion(text)).suggestion).toEqual({ text, linesAbove: 0, linesBelow: 0 });
+        }
+        expect(fenceSuggestion('a\r\nb\r\n', { linesAbove: 1 })).toBe('```suggestion:-1+0\na\nb\n```');
+        expect(parseSuggestionFence(fenceSuggestion('x', { linesBelow: 3 })).suggestion).toEqual({ text: 'x', linesAbove: 0, linesBelow: 3 });
+    });
+});
+
+describe('severity maps', () => {
+    it('read host levels case-insensitively and write back the first matching name', () => {
+        expect(['error', 'Warning', 'NOTE', 'none', 'fatal', 3].map((level) => SARIF_SEVERITY.read(level))).toEqual(['error', 'warning', 'info', undefined, undefined, undefined]);
+        expect([...['error', 'warning', 'info'] as const, undefined].map((severity) => SARIF_SEVERITY.write(severity))).toEqual(['error', 'warning', 'note', 'none']);
+        expect(RDJSON_SEVERITY.read('INFO')).toBe('info');
+        expect(RDJSON_SEVERITY.write(undefined)).toBe('UNKNOWN_SEVERITY');
+    });
+});
+
+describe('buildAuthor', () => {
+    it('builds a person or an agent with only the fields the host gave', () => {
+        expect(buildAuthor({ id: 4521, name: 'dana', avatarUrl: null })).toStrictEqual({ id: '4521', name: 'dana', kind: 'person' });
+        expect(buildAuthor({ id: 'bot', name: 'Review bot', avatarUrl: 'https://example.com/bot.png', agent: { product: 'Gemini Carbon', model: '' } })).toStrictEqual({
+            id: 'bot',
+            name: 'Review bot',
+            kind: 'agent',
+            agent: { product: 'Gemini Carbon' },
+            avatarUrl: 'https://example.com/bot.png',
+        });
+    });
+});
+
+describe('buildReplyChains', () => {
+    it('skips comments it cannot place, each with its reason', () => {
+        const comments = [
+            { id: 1, parent: null },
+            { id: 2, parent: 1 },
+            { id: 2, parent: 1 },
+            { id: null, parent: 1 },
+            { id: 3, parent: 4 },
+            { id: 4, parent: 3 },
+            { id: 5, parent: 77 },
+        ];
+        const { chains, skipped } = buildReplyChains(comments, { id: (c) => c.id, parentId: (c) => c.parent });
+        expect(chains.map((chain) => chain.items.map((link) => link.id))).toEqual([['1', '2']]);
+        expect(skipped.map((skip) => [skip.item, skip.reason])).toEqual([
+            [comments[2], 'duplicate comment id 2'],
+            [comments[3], 'comment has no id'],
+            [comments[4], 'reply cycle'],
+            [comments[5], 'reply cycle'],
+            [comments[6], 'reply to unknown comment 77'],
+        ]);
+    });
+});

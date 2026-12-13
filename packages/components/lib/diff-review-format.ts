@@ -1,0 +1,670 @@
+/**
+ * How reviews from a host (GitHub, GitLab, …) or an agent/linter format
+ * (SARIF, rdjson) become `DiffThread`s, and back.
+ *
+ * There is no shared standard for review comments, so each source gets a
+ * converter: a plain object implementing {@link DiffReviewFormat}. The
+ * built-in converters are not special; an app's own format for a product the
+ * library has never heard of is built the same way, from the shared helpers
+ * here, and proves itself with {@link checkReviewFormat}.
+ *
+ * No registry, no DI: an app imports the format it needs and passes
+ * `format.read(json, { path }).threads` to the viewer's `[threads]`.
+ */
+
+import {
+    DIFF_SEVERITIES,
+    type DiffAgentIdentity,
+    type DiffAnchor,
+    type DiffAuthor,
+    type DiffMessage,
+    type DiffSeverity,
+    type DiffThread,
+} from './diff-review';
+import { splitLines } from './text-diff';
+
+/** What a converter knows besides the host's JSON: the file and, when the app has them, its two texts. */
+export interface DiffReviewContext {
+    /** The file the review is about, as the host spells its path. */
+    readonly path: string;
+    readonly oldText?: string;
+    readonly newText?: string;
+}
+
+/** An input item a converter could not read, and why. */
+export interface DiffReviewSkip {
+    readonly item: unknown;
+    readonly reason: string;
+}
+
+/** The result of {@link DiffReviewFormat.read}. Malformed items land in `skipped`, never in an exception. */
+export interface DiffReviewRead {
+    readonly threads: DiffThread[];
+    readonly skipped: DiffReviewSkip[];
+}
+
+/**
+ * A part of a thread {@link checkReviewFormat} compares after a round trip.
+ * `anchor.columns` covers both columns; the `messages.*` fields cover every
+ * message of the thread.
+ */
+export type DiffReviewField =
+    | 'id'
+    | 'anchor.side'
+    | 'anchor.lines'
+    | 'anchor.columns'
+    | 'anchor.text'
+    | 'severity'
+    | 'state'
+    | 'outdated'
+    | 'messages.id'
+    | 'messages.author'
+    | 'messages.body'
+    | 'messages.createdAt'
+    | 'messages.replyTo'
+    | 'messages.mentions'
+    | 'messages.suggestion';
+
+/** Every field {@link checkReviewFormat} compares, in the order it reports them. */
+export const DIFF_REVIEW_FIELDS: readonly DiffReviewField[] = [
+    'id',
+    'anchor.side',
+    'anchor.lines',
+    'anchor.columns',
+    'anchor.text',
+    'severity',
+    'state',
+    'outdated',
+    'messages.id',
+    'messages.author',
+    'messages.body',
+    'messages.createdAt',
+    'messages.replyTo',
+    'messages.mentions',
+    'messages.suggestion',
+];
+
+/** A field of a thread the host cannot hold, so `write` left it out. */
+export interface DiffReviewDrop {
+    readonly threadId: string;
+    readonly field: DiffReviewField;
+}
+
+/** The result of {@link DiffReviewFormat.write}: the host's data, and what it could not carry. */
+export interface DiffReviewWrite<T> {
+    readonly data: T;
+    readonly dropped: DiffReviewDrop[];
+}
+
+/**
+ * A review format. `read` turns the host's data into threads; the optional
+ * `write` turns threads back into it, listing in `dropped` every field the
+ * host cannot hold (a column on GitHub, a severity on GitLab) — never
+ * silently lost. Import-only formats (SARIF, rdjson) leave `write` out.
+ */
+export interface DiffReviewFormat<TIn, TOut = TIn> {
+    /** A short stable name: `'github'`, `'acme-review'`. */
+    readonly id: string;
+    read(data: TIn, ctx: DiffReviewContext): DiffReviewRead;
+    write?(threads: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<TOut>;
+}
+
+// ---------------------------------------------------------------------------
+// Anchors
+// ---------------------------------------------------------------------------
+
+/**
+ * Lines `startLine..endLine` (1-based, inclusive) of `text`, joined by `\n`:
+ * the `anchor.text` a converter fills in from the context's texts. `undefined`
+ * when there is no text or the range is not inside it.
+ */
+export function anchoredText(text: string | undefined, startLine: number, endLine: number): string | undefined {
+    if (text === undefined || !Number.isInteger(startLine) || !Number.isInteger(endLine)) return undefined;
+    const lines = splitLines(text);
+    if (startLine < 1 || endLine < startLine || endLine > lines.length) return undefined;
+    return lines.slice(startLine - 1, endLine).join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Suggestion fences
+// ---------------------------------------------------------------------------
+
+/** A suggested change found in a message body. */
+export interface DiffSuggestionFence {
+    /** The replacement lines, in `DiffSuggestion.text` form. */
+    readonly text: string;
+    /** GitLab's `-N`: lines above the anchor the suggestion also replaces. 0 elsewhere. */
+    readonly linesAbove: number;
+    /** GitLab's `+M`: lines below the anchor the suggestion also replaces. 0 elsewhere. */
+    readonly linesBelow: number;
+}
+
+/** A message body split into its prose and its suggestion. */
+export interface DiffSuggestionBody {
+    /** The body without the suggestion block, blank edges trimmed. */
+    readonly body: string;
+    readonly suggestion?: DiffSuggestionFence;
+}
+
+/** Options for {@link fenceSuggestion}: GitLab's line offsets. Either one writes the `-N+M` form. */
+export interface DiffSuggestionFenceOptions {
+    readonly linesAbove?: number;
+    readonly linesBelow?: number;
+}
+
+const LINE_BREAK = /\r\n|\r|\n/;
+const SUGGESTION_INFO = /^suggestion(?::-(\d+)\+(\d+))?$/;
+
+interface FenceOpening {
+    readonly indent: number;
+    readonly marker: string;
+    readonly info: string;
+}
+
+/** A CommonMark fence opening: up to three spaces, three or more backticks or tildes, an info string. */
+function fenceOpening(line: string): FenceOpening | undefined {
+    let indent = 0;
+    while (line[indent] === ' ') indent++;
+    const char = line[indent];
+    if (indent > 3 || (char !== '`' && char !== '~')) return undefined;
+    let end = indent;
+    while (line[end] === char) end++;
+    const info = line.slice(end);
+    // A backtick fence's info string cannot hold a backtick (CommonMark 4.5).
+    if (end - indent < 3 || (char === '`' && info.includes('`'))) return undefined;
+    return { indent, marker: line.slice(indent, end), info: info.trim() };
+}
+
+/** Whether `line` closes a fence opened with `marker`: the same character, at least as many, nothing after. */
+function closesFence(line: string, marker: string): boolean {
+    const trimmed = line.trimEnd();
+    const body = trimmed.trimStart();
+    if (trimmed.length - body.length > 3 || body.length < marker.length) return false;
+    return [...body].every((char) => char === marker[0]);
+}
+
+/** The index of the line closing the fence opened at `open`, or -1 when it runs to the end. */
+function fenceEnd(lines: readonly string[], open: number, marker: string): number {
+    for (let i = open + 1; i < lines.length; i++) {
+        if (closesFence(lines[i], marker)) return i;
+    }
+    return -1;
+}
+
+/** A content line with up to `indent` leading spaces removed, as CommonMark does inside an indented fence. */
+function unindent(line: string, indent: number): string {
+    let cut = 0;
+    while (cut < indent && line[cut] === ' ') cut++;
+    return line.slice(cut);
+}
+
+/**
+ * Lines in `DiffSuggestion.text` form: joined by `\n`, with a final `\n` only
+ * when the last line is empty, so `splitLines` gives the same lines back (an
+ * empty suggestion deletes; one empty line is `'\n'`).
+ */
+function suggestionText(lines: readonly string[]): string {
+    const joined = lines.join('\n');
+    return lines.at(-1) === '' ? joined + '\n' : joined;
+}
+
+/**
+ * Find the first suggested change in a markdown body: a fenced code block
+ * whose info string is `suggestion` (GitHub) or `suggestion:-N+M` (GitLab).
+ * Fences follow CommonMark: backticks or tildes, three or more, closed by at
+ * least as many of the same; other code blocks are skipped whole, so an
+ * example inside one is not mistaken for a suggestion. An unclosed suggestion
+ * fence is not a suggestion (a truncated body must not delete code); it stays
+ * in the body.
+ */
+export function parseSuggestionFence(markdown: string): DiffSuggestionBody {
+    const lines = markdown.split(LINE_BREAK);
+    let i = 0;
+    while (i < lines.length) {
+        const opening = fenceOpening(lines[i]);
+        const end = opening ? fenceEnd(lines, i, opening.marker) : i;
+        const info = opening && SUGGESTION_INFO.exec(opening.info);
+        if (end < 0) break;
+        if (!opening || !info) {
+            i = end + 1;
+            continue;
+        }
+        const content = lines.slice(i + 1, end).map((line) => unindent(line, opening.indent));
+        const body = [...lines.slice(0, i), ...lines.slice(end + 1)].join('\n').trim();
+        const suggestion = {
+            text: suggestionText(content),
+            linesAbove: Number(info[1] ?? 0),
+            linesBelow: Number(info[2] ?? 0),
+        };
+        return { body, suggestion };
+    }
+    return { body: markdown.trim() };
+}
+
+/**
+ * A suggestion as a fenced block for a message body, GitHub's form, or
+ * GitLab's `suggestion:-N+M` when an option is given. The fence is longer than
+ * any run of backticks in the text, so code containing a fence stays inside.
+ * {@link parseSuggestionFence} reads it back to the same lines.
+ */
+export function fenceSuggestion(text: string, options: DiffSuggestionFenceOptions = {}): string {
+    const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+    const fence = '`'.repeat(Math.max(3, longest + 1));
+    const { linesAbove, linesBelow } = options;
+    const offsets = linesAbove === undefined && linesBelow === undefined;
+    const info = offsets ? 'suggestion' : `suggestion:-${linesAbove ?? 0}+${linesBelow ?? 0}`;
+    return [fence + info, ...splitLines(text), fence].join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Severity
+// ---------------------------------------------------------------------------
+
+/** A two-way map between a host's level names and {@link DiffSeverity}. */
+export interface DiffSeverityMap<T extends string> {
+    /** The severity of a host level, matched case-insensitively; `undefined` for an unknown or neutral one. */
+    read(level: unknown): DiffSeverity | undefined;
+    /** The host level for a severity: the first name mapped to it, `undefined` when none is. */
+    write(severity: DiffSeverity | undefined): T | undefined;
+}
+
+/** Build a {@link DiffSeverityMap} from the host's level names. Map a neutral level to `undefined`. */
+export function severityMap<T extends string>(levels: Readonly<Record<T, DiffSeverity | undefined>>): DiffSeverityMap<T> {
+    const entries = Object.entries(levels) as [T, DiffSeverity | undefined][];
+    const byName = new Map(entries.map(([name, severity]) => [name.toLowerCase(), severity]));
+    return {
+        read: (level) => (typeof level === 'string' ? byName.get(level.toLowerCase()) : undefined),
+        write: (severity) => entries.find(([, mapped]) => mapped === severity)?.[0],
+    };
+}
+
+/** SARIF 2.1 `result.level`. */
+export const SARIF_SEVERITY = severityMap({ error: 'error', warning: 'warning', note: 'info', none: undefined });
+
+/** reviewdog rdjson `Diagnostic.severity`. */
+export const RDJSON_SEVERITY = severityMap({ ERROR: 'error', WARNING: 'warning', INFO: 'info', UNKNOWN_SEVERITY: undefined });
+
+// ---------------------------------------------------------------------------
+// Authors
+// ---------------------------------------------------------------------------
+
+/** What a host says about a comment's author. */
+export interface DiffAuthorInput {
+    /** Hosts number their users; either form becomes a string id. */
+    readonly id: string | number;
+    readonly name: string;
+    readonly avatarUrl?: string | null;
+    /** Present for an agent (a bot account the app knows is an agent): its product and model. */
+    readonly agent?: DiffAgentIdentity;
+}
+
+/** A {@link DiffAuthor} from a host's user: an agent when `agent` is given, a person otherwise. Empty fields are left out. */
+export function buildAuthor(input: DiffAuthorInput): DiffAuthor {
+    const author: DiffAuthor = { id: String(input.id), name: input.name, kind: input.agent ? 'agent' : 'person' };
+    const agent = input.agent && {
+        product: input.agent.product,
+        ...(input.agent.model ? { model: input.agent.model } : {}),
+    };
+    return {
+        ...author,
+        ...(agent ? { agent } : {}),
+        ...(input.avatarUrl ? { avatarUrl: input.avatarUrl } : {}),
+    };
+}
+
+// ---------------------------------------------------------------------------
+// Reply chains
+// ---------------------------------------------------------------------------
+
+/** An id as hosts spell it: a number, a string, or missing. */
+export type DiffHostId = string | number | null | undefined;
+
+/** How {@link buildReplyChains} reads a host's comments. */
+export interface DiffReplyKeys<T> {
+    id(item: T): DiffHostId;
+    /** The comment this one answers; absent for a thread's first comment. */
+    parentId(item: T): DiffHostId;
+    /** ISO time used to order the replies; input order breaks ties and stands in when absent. */
+    createdAt?(item: T): string | null | undefined;
+}
+
+/** One comment of a chain, with the id of the comment it answers. */
+export interface DiffReplyLink<T> {
+    readonly item: T;
+    readonly id: string;
+    readonly replyTo?: string;
+}
+
+/** A thread's comments: its first comment, then every reply under it (at any depth), oldest first. */
+export interface DiffReplyChain<T> {
+    readonly root: DiffReplyLink<T>;
+    readonly items: readonly DiffReplyLink<T>[];
+}
+
+/** The result of {@link buildReplyChains}. */
+export interface DiffReplyChains<T> {
+    readonly chains: DiffReplyChain<T>[];
+    /** Comments without an id, with a duplicate id, answering an unknown comment, or in a reply cycle. */
+    readonly skipped: DiffReviewSkip[];
+}
+
+const keyOf = (value: DiffHostId): string | undefined =>
+    value === null || value === undefined || value === '' ? undefined : String(value);
+
+interface Indexed<T> {
+    readonly link: DiffReplyLink<T>;
+    readonly order: number;
+    readonly time: number;
+}
+
+/** Index comments by id; those without one or repeating one are skipped. */
+function indexComments<T>(items: readonly T[], keys: DiffReplyKeys<T>, skipped: DiffReviewSkip[]): Map<string, Indexed<T>> {
+    const byId = new Map<string, Indexed<T>>();
+    items.forEach((item, order) => {
+        const id = keyOf(keys.id(item));
+        if (id === undefined) skipped.push({ item, reason: 'comment has no id' });
+        else if (byId.has(id)) skipped.push({ item, reason: `duplicate comment id ${id}` });
+        else {
+            const time = Date.parse(keys.createdAt?.(item) ?? '');
+            const replyTo = keyOf(keys.parentId(item));
+            byId.set(id, { link: { item, id, ...(replyTo ? { replyTo } : {}) }, order, time });
+        }
+    });
+    return byId;
+}
+
+/** The id of the chain's first comment, or why there is none. */
+function rootOf<T>(start: Indexed<T>, byId: ReadonlyMap<string, Indexed<T>>): { root?: string; reason?: string } {
+    const seen = new Set<string>();
+    let current = start;
+    while (current.link.replyTo !== undefined) {
+        if (seen.has(current.link.id)) return { reason: 'reply cycle' };
+        seen.add(current.link.id);
+        const parent = byId.get(current.link.replyTo);
+        if (!parent) return { reason: `reply to unknown comment ${current.link.replyTo}` };
+        current = parent;
+    }
+    return { root: current.link.id };
+}
+
+/** Oldest first; a comment without a time keeps its input order. */
+function byTime<T>(a: Indexed<T>, b: Indexed<T>): number {
+    const both = !Number.isNaN(a.time) && !Number.isNaN(b.time);
+    return (both ? a.time - b.time : 0) || a.order - b.order;
+}
+
+/**
+ * Group a host's flat comment list into conversations by a parent-id field
+ * (GitHub `in_reply_to_id`, Bitbucket `parent.id`, Gerrit `in_reply_to`).
+ * Replies of replies join the same chain; each link keeps the id it answers.
+ * Chains come in the order of their first comments; replies oldest first.
+ * Nothing is dropped silently: every comment that cannot be placed is in
+ * `skipped` with the reason, ready for {@link DiffReviewRead.skipped}.
+ */
+export function buildReplyChains<T>(items: readonly T[], keys: DiffReplyKeys<T>): DiffReplyChains<T> {
+    const skipped: DiffReviewSkip[] = [];
+    const byId = indexComments(items, keys, skipped);
+    const members = new Map<string, Indexed<T>[]>();
+    for (const entry of byId.values()) {
+        const { root, reason } = rootOf(entry, byId);
+        if (root === undefined) {
+            skipped.push({ item: entry.link.item, reason: reason ?? 'unplaced comment' });
+            continue;
+        }
+        const list = members.get(root) ?? [];
+        list.push(entry);
+        members.set(root, list);
+    }
+    const chains = [...members.entries()]
+        .sort(([a], [b]) => (byId.get(a)?.order ?? 0) - (byId.get(b)?.order ?? 0))
+        .map(([rootId, list]) => {
+            const root = list.find((entry) => entry.link.id === rootId) ?? list[0];
+            const replies = list.filter((entry) => entry !== root).sort(byTime);
+            return { root: root.link, items: [root, ...replies].map((entry) => entry.link) };
+        });
+    return { chains, skipped };
+}
+
+// ---------------------------------------------------------------------------
+// Contract checker
+// ---------------------------------------------------------------------------
+
+/** One sample a format is checked against: host data, its context, and what reading it should yield. */
+export interface DiffReviewSample<T> {
+    /** Names the sample in the problems; defaults to its position. */
+    readonly name?: string;
+    readonly data: T;
+    readonly ctx: DiffReviewContext;
+    /** How many threads `read` must return. */
+    readonly threads?: number;
+    /** How many items `read` must skip (the sample's deliberately malformed ones). */
+    readonly skipped?: number;
+}
+
+const STATES: ReadonlySet<unknown> = new Set(['open', 'resolved']);
+const SIDES: ReadonlySet<unknown> = new Set(['old', 'new']);
+const KINDS: ReadonlySet<unknown> = new Set(['person', 'agent']);
+const SUGGESTION_STATES: ReadonlySet<unknown> = new Set(['open', 'accepted', 'declined']);
+const SEVERITIES: ReadonlySet<unknown> = new Set(DIFF_SEVERITIES);
+
+const isWhole = (value: unknown, min: number): boolean => typeof value === 'number' && Number.isInteger(value) && value >= min;
+const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
+
+/** The anchor's line range and text: a 1-based range, and one text line per anchored line. */
+function anchorRangeProblem(anchor: DiffAnchor): string | undefined {
+    if (!isWhole(anchor.startLine, 1) || !isWhole(anchor.endLine, anchor.startLine)) {
+        return `anchor lines ${anchor.startLine}..${anchor.endLine} are not a 1-based range`;
+    }
+    const lines = typeof anchor.text === 'string' ? anchor.text.split(LINE_BREAK).length : -1;
+    return lines === anchor.endLine - anchor.startLine + 1 ? undefined : 'anchor text does not hold one line per anchored line';
+}
+
+function anchorProblems(anchor: DiffAnchor | undefined): string[] {
+    if (!anchor) return ['it has no anchor'];
+    const problems: string[] = [];
+    if (!SIDES.has(anchor.side)) problems.push(`anchor side ${String(anchor.side)} is not old or new`);
+    const range = anchorRangeProblem(anchor);
+    if (range) problems.push(range);
+    for (const column of [anchor.startColumn, anchor.endColumn]) {
+        if (column !== undefined && !isWhole(column, 0)) problems.push(`anchor column ${column} is not a whole offset`);
+    }
+    return problems;
+}
+
+/** The parts of a message a converter builds from host fields: its author and its suggestion. */
+function messagePartProblems(message: DiffMessage): string[] {
+    const problems: string[] = [];
+    const { author, suggestion } = message;
+    if (!isText(author?.id) || !isText(author.name) || !KINDS.has(author.kind)) {
+        problems.push('has no valid author (id, name, person or agent)');
+    }
+    if (suggestion && (typeof suggestion.text !== 'string' || !SUGGESTION_STATES.has(suggestion.state))) {
+        problems.push('has a malformed suggestion');
+    }
+    return problems;
+}
+
+function messageProblems(message: DiffMessage, earlier: ReadonlySet<string>): string[] {
+    const label = `message ${String(message.id)}`;
+    const problems = messagePartProblems(message).map((problem) => `${label} ${problem}`);
+    if (!isText(message.id)) problems.push('a message has no id');
+    else if (earlier.has(message.id)) problems.push(`${label} repeats an id`);
+    if (typeof message.body !== 'string') problems.push(`${label} has no body`);
+    if (Number.isNaN(Date.parse(message.createdAt))) problems.push(`${label} createdAt is not an ISO time`);
+    if (message.replyTo !== undefined && !earlier.has(message.replyTo)) {
+        problems.push(`${label} replies to ${message.replyTo}, not an earlier message of its thread`);
+    }
+    return problems;
+}
+
+/** Everything structurally wrong with one thread, each prefixed with its id. */
+function threadProblems(thread: DiffThread): string[] {
+    const problems = anchorProblems(thread.anchor);
+    if (!STATES.has(thread.state)) problems.push(`state ${String(thread.state)} is not open or resolved`);
+    if (thread.severity !== undefined && !SEVERITIES.has(thread.severity)) problems.push(`severity ${thread.severity} is unknown`);
+    if (!Array.isArray(thread.messages) || thread.messages.length === 0) problems.push('it has no messages');
+    const earlier = new Set<string>();
+    for (const message of thread.messages ?? []) {
+        problems.push(...messageProblems(message, earlier));
+        earlier.add(message.id);
+    }
+    return problems.map((problem) => `thread ${String(thread.id)}: ${problem}`);
+}
+
+/** Whether two suggestion texts give the same lines (a final break is not a line). */
+const sameLines = (a: string, b: string): boolean => splitLines(a).join('\n') === splitLines(b).join('\n');
+
+/** The 0-based position of the message a message answers, so renumbered ids still compare. */
+const replyIndex = (thread: DiffThread, message: DiffMessage): number | undefined =>
+    message.replyTo === undefined ? undefined : thread.messages.findIndex((other) => other.id === message.replyTo);
+
+function sameAuthor(a: DiffAuthor, b: DiffAuthor): boolean {
+    return (
+        a.id === b.id &&
+        a.name === b.name &&
+        a.kind === b.kind &&
+        a.agent?.product === b.agent?.product &&
+        a.agent?.model === b.agent?.model
+    );
+}
+
+function sameSuggestion(a: DiffMessage['suggestion'], b: DiffMessage['suggestion']): boolean {
+    if (!a || !b) return a === b;
+    return a.state === b.state && sameLines(a.text, b.text);
+}
+
+const sameMentions = (a: DiffMessage, b: DiffMessage): boolean =>
+    [...(a.mentions ?? [])].sort((x, y) => x.localeCompare(y)).join(' ') ===
+    [...(b.mentions ?? [])].sort((x, y) => x.localeCompare(y)).join(' ');
+
+type MessagePair = readonly [DiffMessage, DiffMessage];
+
+/** Per field, whether every message pair agrees on it. */
+const MESSAGE_FIELDS: readonly (readonly [DiffReviewField, (pair: MessagePair, a: DiffThread, b: DiffThread) => boolean])[] = [
+    ['messages.id', ([x, y]) => x.id === y.id],
+    ['messages.author', ([x, y]) => sameAuthor(x.author, y.author)],
+    ['messages.body', ([x, y]) => x.body === y.body],
+    ['messages.createdAt', ([x, y]) => Date.parse(x.createdAt) === Date.parse(y.createdAt)],
+    ['messages.replyTo', ([x, y], a, b) => replyIndex(a, x) === replyIndex(b, y)],
+    ['messages.mentions', ([x, y]) => sameMentions(x, y)],
+    ['messages.suggestion', ([x, y]) => sameSuggestion(x.suggestion, y.suggestion)],
+];
+
+/** Per field, whether the two threads agree on it. */
+const THREAD_FIELDS: readonly (readonly [DiffReviewField, (a: DiffThread, b: DiffThread) => boolean])[] = [
+    ['id', (a, b) => a.id === b.id],
+    ['anchor.side', (a, b) => a.anchor.side === b.anchor.side],
+    ['anchor.lines', (a, b) => a.anchor.startLine === b.anchor.startLine && a.anchor.endLine === b.anchor.endLine],
+    [
+        'anchor.columns',
+        (a, b) => a.anchor.startColumn === b.anchor.startColumn && a.anchor.endColumn === b.anchor.endColumn,
+    ],
+    ['anchor.text', (a, b) => a.anchor.text === b.anchor.text],
+    ['severity', (a, b) => a.severity === b.severity],
+    ['state', (a, b) => a.state === b.state],
+    ['outdated', (a, b) => !!a.outdated === !!b.outdated],
+];
+
+/** The fields `before` lost on its way to `after`, leaving out those the write declared dropped. */
+function lostFields(before: DiffThread, after: DiffThread, dropped: ReadonlySet<DiffReviewField>): string[] {
+    const lost: string[] = THREAD_FIELDS.filter(([field, same]) => !dropped.has(field) && !same(before, after)).map(
+        ([field]) => field,
+    );
+    if (before.messages.length !== after.messages.length) {
+        return [...lost, `messages (${before.messages.length} became ${after.messages.length})`];
+    }
+    const pairs = before.messages.map((message, i): MessagePair => [message, after.messages[i]]);
+    for (const [field, same] of MESSAGE_FIELDS) {
+        if (!dropped.has(field) && !pairs.every((pair) => same(pair, before, after))) lost.push(field);
+    }
+    return lost;
+}
+
+/** What calling `read` gave: its result, or the problem with it. */
+type ReadOutcome = { readonly read: DiffReviewRead; readonly problem?: never } | { readonly read?: never; readonly problem: string };
+
+const thrown = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/** Call `read`, turning a throw or a malformed result into a problem. */
+function safeRead<T>(format: Pick<DiffReviewFormat<T>, 'read'>, data: T, ctx: DiffReviewContext): ReadOutcome {
+    try {
+        const read = format.read(data, ctx);
+        if (!Array.isArray(read?.threads) || !Array.isArray(read.skipped)) return { problem: 'read did not return { threads, skipped }' };
+        return { read };
+    } catch (error) {
+        return { problem: `read threw: ${thrown(error)}` };
+    }
+}
+
+/** Structural problems of one read: its threads, its skips, and the counts the sample expects. */
+function readProblems<T>(sample: DiffReviewSample<T>, result: DiffReviewRead): string[] {
+    const problems = result.threads.flatMap(threadProblems);
+    const ids = result.threads.map((thread) => thread.id);
+    const repeated = ids.filter((id, i) => ids.indexOf(id) !== i);
+    if (repeated.length > 0) problems.push(`thread ids repeat: ${[...new Set(repeated)].join(', ')}`);
+    if (result.skipped.some((skip) => !isText(skip?.reason))) problems.push('a skipped item has no reason');
+    if (sample.threads !== undefined && result.threads.length !== sample.threads) {
+        problems.push(`read ${result.threads.length} threads, expected ${sample.threads}`);
+    }
+    if (sample.skipped !== undefined && result.skipped.length !== sample.skipped) {
+        problems.push(`skipped ${result.skipped.length} items, expected ${sample.skipped} (malformed items belong in skipped)`);
+    }
+    return problems;
+}
+
+/** Problems of `read(write(threads))`: everything lost that `dropped` does not list. */
+function roundTripProblems<TIn, TOut extends TIn>(
+    format: DiffReviewFormat<TIn, TOut>,
+    threads: readonly DiffThread[],
+    ctx: DiffReviewContext,
+): string[] {
+    let written: DiffReviewWrite<TOut> | undefined;
+    try {
+        written = format.write?.(threads, ctx);
+    } catch (error) {
+        return [`write threw: ${thrown(error)}`];
+    }
+    if (!written || !Array.isArray(written.dropped)) return ['write did not return { data, dropped }'];
+    const { read: reread, problem } = safeRead(format, written.data, ctx);
+    if (!reread) return [`after write, ${problem}`];
+    const dropped = new Map<string, Set<DiffReviewField>>();
+    for (const drop of written.dropped) dropped.set(drop.threadId, (dropped.get(drop.threadId) ?? new Set()).add(drop.field));
+    return threads.flatMap((before, i) => {
+        const fields = dropped.get(before.id) ?? new Set<DiffReviewField>();
+        const after = fields.has('id') ? reread.threads[i] : reread.threads.find((thread) => thread.id === before.id);
+        if (!after) return [`thread ${before.id}: lost in the round trip`];
+        const lost = lostFields(before, after, fields);
+        return lost.length > 0 ? [`thread ${before.id}: round trip lost ${lost.join(', ')} without listing it in dropped`] : [];
+    });
+}
+
+/**
+ * Check a format against the {@link DiffReviewFormat} contract on real-shaped
+ * samples. Returns the problems found; an empty list means it passes. Plain
+ * data in, plain strings out, so any test runner can assert on it:
+ * `expect(checkReviewFormat(myFormat, samples)).toEqual([])`.
+ *
+ * For every sample: `read` does not throw and returns `{ threads, skipped }`;
+ * every thread has an id (unique), a valid anchor (side, a 1-based line range,
+ * whole columns, one text line per anchored line), a state, a known severity,
+ * and messages with unique ids, a valid author, an ISO time, and a `replyTo`
+ * naming an earlier message; every skip has a reason; the counts match the
+ * sample's `threads` / `skipped`. When the format has `write`,
+ * `read(write(threads))` must keep every field in {@link DIFF_REVIEW_FIELDS},
+ * message order included, except those its `dropped` lists for that thread.
+ * Suggestions compare by their lines; reply targets by position, so a host that
+ * renumbers ids passes once it lists `messages.id`.
+ */
+export function checkReviewFormat<TIn, TOut extends TIn>(
+    format: DiffReviewFormat<TIn, TOut>,
+    samples: readonly DiffReviewSample<TIn>[],
+): string[] {
+    return samples.flatMap((sample, i) => {
+        const label = `${format.id} sample ${sample.name ?? i + 1}`;
+        const { read, problem } = safeRead(format, sample.data, sample.ctx);
+        if (!read) return [`${label}: ${problem}`];
+        const problems = readProblems(sample, read);
+        if (format.write && problems.length === 0) problems.push(...roundTripProblems(format, read.threads, sample.ctx));
+        return problems.map((problem) => `${label}: ${problem}`);
+    });
+}

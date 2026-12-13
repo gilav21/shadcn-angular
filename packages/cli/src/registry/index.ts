@@ -2275,7 +2275,7 @@ export const registry = defineRegistry({
     description: 'Side-by-side or unified text diff with word emphasis, collapsed unchanged runs, syntax highlighting and change navigation.',
     tags: ['diff-viewer', 'diff', 'compare', 'changes', 'code'],
     files: ['diff-viewer/diff-viewer.component.css', 'diff-viewer/diff-viewer.component.html', 'diff-viewer/diff-viewer.component.ts', 'diff-viewer/diff-viewer.locales.ts', 'diff-viewer/diff-viewer.types.ts', 'diff-viewer/diff-viewer.utils.ts', 'diff-viewer/index.ts', 'diff-viewer/sub/diff-viewer-header.component.css', 'diff-viewer/sub/diff-viewer-header.component.ts', 'diff-viewer/sub/diff-viewer-row.component.css', 'diff-viewer/sub/diff-viewer-row.component.html', 'diff-viewer/sub/diff-viewer-row.component.ts'],
-    libFiles: ['code-highlight.ts', 'diff-review.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'text-diff.ts'],
+    libFiles: ['code-highlight.ts', 'diff-review-format.ts', 'diff-review.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'text-diff.ts'],
     dependencies: ['badge', 'button', 'checkbox', 'icon', 'toggle-group', 'tooltip', 'virtual-scroll'],
   },
   'query-builder': {

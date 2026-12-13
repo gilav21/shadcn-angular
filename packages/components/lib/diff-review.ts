@@ -14,8 +14,13 @@
  * worker, or in a host-format converter (`diff-review-format.ts`).
  */
 
+import { splitLines } from './text-diff';
+
 /** How urgent a thread is; colours its edge, its anchored line and the header count. */
 export type DiffSeverity = 'error' | 'warning' | 'info';
+
+/** Every {@link DiffSeverity}, most urgent first. */
+export const DIFF_SEVERITIES: readonly DiffSeverity[] = ['error', 'warning', 'info'];
 
 /** A thread is open until someone resolves it. Outdated is separate: see {@link DiffThread.outdated}. */
 export type DiffThreadState = 'open' | 'resolved';
@@ -128,22 +133,9 @@ export interface DiffTextIndex {
 
 const LINE_BREAK = /\r\n|\r|\n/;
 
-/**
- * The lines of a text, split the way `splitLines` in `text-diff.ts` does (every
- * break spelling, a leading byte-order mark and a final break are not lines),
- * so line numbers agree with the viewer's.
- */
-function textLines(text: string): string[] {
-    if (text.length === 0) return [];
-    const body = text.startsWith('\uFEFF') ? text.slice(1) : text;
-    const lines = body.split(LINE_BREAK);
-    if (lines.at(-1) === '') lines.pop();
-    return lines;
-}
-
 /** Index a text for {@link anchorThread}. Linear in its length. */
 export function indexText(text: string): DiffTextIndex {
-    const lines = textLines(text);
+    const lines = splitLines(text);
     const positions = new Map<string, number[]>();
     lines.forEach((line, i) => {
         const list = positions.get(line);
@@ -308,7 +300,7 @@ function replaceSelection(text: string, range: readonly LineSpan[], anchor: Diff
 function replaceLines(text: string, spans: readonly LineSpan[], range: readonly LineSpan[], replacement: string): string {
     const first = range[0];
     const last = range.at(-1) ?? first;
-    const lines = textLines(replacement);
+    const lines = splitLines(replacement);
     if (lines.length > 0) {
         return text.slice(0, first.start) + lines.join(lineBreakAt(text, first.start)) + text.slice(last.end);
     }
