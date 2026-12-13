@@ -170,7 +170,7 @@ function ruleOf(result: SarifResult, run: SarifRun): SarifRule | undefined {
 
 /** The message, from the result or the rule's message strings, with `{0}`… filled in. */
 function messageText(result: SarifResult, rule: SarifRule | undefined): string {
-    const { message } = result;
+    const message = result.message ?? {};
     const template = message.id ? rule?.messageStrings?.[message.id] : undefined;
     const text = message.markdown ?? message.text ?? template?.markdown ?? template?.text ?? '';
     return text.replaceAll(/\{(\d+)\}/g, (found, index: string) => message.arguments?.[Number(index)] ?? found);

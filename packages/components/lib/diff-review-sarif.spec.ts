@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DiffThread } from './diff-review';
 import { buildAuthor, checkReviewFormat } from './diff-review-format';
 import { CART_CTX, CART_LINES, reviewTime } from './diff-review-fixtures';
-import { sarifFormat, type SarifLog } from './diff-review-sarif';
+import { sarifFormat, type SarifLog, type SarifResult } from './diff-review-sarif';
 
 const FORMAT = sarifFormat({ createdAt: reviewTime(30) });
 const LABEL_LINE = CART_LINES[19];
@@ -54,9 +54,15 @@ const LOG: SarifLog = {
                     level: 'warning',
                     message: { text: 'Expected a blank line after the class body.' },
                     locations: [{ physicalLocation: { artifactLocation: { uri: 'src/app/cart.service.ts' }, region: { startLine: 22, startColumn: 1, endColumn: 6 } } }],
-                    fixes: [{ artifactChanges: [{ artifactLocation: { uri: 'src/app/cart.service.ts' }, replacements: [{ deletedRegion: { startLine: 22, startColumn: 1, endLine: 24, endColumn: 1 }, insertedContent: { text: '    }\n\n}\n' } }] }] }],
+                    fixes: [
+                        { artifactChanges: [{ artifactLocation: { uri: 'src/app/cart.service.ts' }, replacements: [{ deletedRegion: { startLine: 22, startColumn: 1, endLine: 24, endColumn: 1 }, insertedContent: { text: '    }\n\n}\n' } }] }] },
+                        { artifactChanges: [{ artifactLocation: { uri: 'src/app/cart.service.ts' }, replacements: [{ deletedRegion: { startLine: 22, startColumn: 6, endColumn: 6 }, insertedContent: { text: '\n' } }] }] },
+                    ],
                 },
                 { ruleId: 'no-var', kind: 'pass', message: { text: 'No var.' }, locations: [{ physicalLocation: { artifactLocation: { uri: 'src/app/cart.service.ts' }, region: { startLine: 11 } } }] },
+                // Another package's file of the same name, in a monorepo.
+                { ruleId: 'max-len', level: 'warning', message: { text: 'Line too long.' }, locations: [{ physicalLocation: { artifactLocation: { uri: 'packages/admin/src/app/cart.service.ts' }, region: { startLine: 3 } } }] },
+                { ruleId: 'no-undef', level: 'error', locations: [{ physicalLocation: { artifactLocation: { uri: 'src/app/cart.service.ts' }, region: { startLine: 3 } } }] } as unknown as SarifResult,
             ],
         },
         {
@@ -116,7 +122,7 @@ const thread = (id: string): DiffThread | undefined => read().threads.find((foun
 
 describe('sarifFormat', () => {
     it('passes the format contract on a real log', () => {
-        expect(checkReviewFormat(FORMAT, [{ name: 'eslint + codeql', data: LOG, ctx: CART_CTX, threads: 6, skipped: 4 }])).toEqual([]);
+        expect(checkReviewFormat(FORMAT, [{ name: 'eslint + codeql', data: LOG, ctx: CART_CTX, threads: 6, skipped: 6 }])).toEqual([]);
     });
 
     it('reads a result as an agent thread with the tool, the level, the message and the rule', () => {
@@ -162,7 +168,9 @@ describe('sarifFormat', () => {
         expect(read().skipped.map((skip) => skip.reason)).toEqual([
             'fix for ESLint#1.1 cannot be shown as a suggestion on its lines',
             'result region is not in the file',
+            'alternative fix for ESLint#1.5 not shown',
             'a pass result is not a finding',
+            'result has no message',
             'fix changes another file',
         ]);
     });

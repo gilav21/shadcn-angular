@@ -38,6 +38,7 @@ import {
     fenceSuggestion,
     parseSuggestionFence,
     rangeAnchor,
+    rangeEndLine,
     type DiffReviewContext,
     type DiffReviewDrop,
     type DiffReviewFormat,
@@ -122,6 +123,9 @@ const samePath = (filePath: string | undefined, path: string): boolean =>
 const isSystem = (comment: AzureDevOpsComment): boolean =>
     comment.commentType === 'system' || comment.commentType === SYSTEM_COMMENT;
 
+/** A comment that is not shown: deleted, or (malformed) without an author. */
+const hidden = (comment: AzureDevOpsComment): boolean => comment.isDeleted === true || !comment.author;
+
 function threadList(data: AzureDevOpsThreads): readonly AzureDevOpsThread[] {
     return Array.isArray(data) ? data : (data as { readonly value?: readonly AzureDevOpsThread[] }).value ?? [];
 }
@@ -153,9 +157,10 @@ function spanAnchor(span: Span, ctx: DiffReviewContext): { anchor: DiffAnchor; o
     const range = { startLine: start.line, startColumn: start.offset - 1, endLine: end.line, endColumn: end.offset - 1 };
     const anchor = wholeLine ? undefined : rangeAnchor(span.side, text, range);
     if (anchor) return { anchor, outdated: false };
-    const lines = anchoredText(text, start.line, end.line);
+    const endLine = rangeEndLine(range);
+    const lines = anchoredText(text, start.line, endLine);
     if (lines === undefined) return undefined;
-    return { anchor: { side: span.side, startLine: start.line, endLine: end.line, text: lines }, outdated: !wholeLine };
+    return { anchor: { side: span.side, startLine: start.line, endLine, text: lines }, outdated: !wholeLine };
 }
 
 /** The positions written for an anchor: its columns plus one, or its lines whole. */
@@ -173,9 +178,14 @@ interface Placed {
     readonly replyTo?: string;
 }
 
-/** A thread's comments, oldest first, each with the id it answers; `parentCommentId: 0` answers nothing. */
+/**
+ * A thread's comments, oldest first, each with the id it answers; `parentCommentId: 0` answers nothing.
+ * Deleted comments still hold the conversation together: they are left out, and a reply to one
+ * answers the nearest comment above it that is shown.
+ */
 function conversation(thread: AzureDevOpsThread, skipped: DiffReviewSkip[]): Placed[] | undefined {
-    const comments = thread.comments.filter((comment) => !comment.isDeleted && !isSystem(comment));
+    const comments = (thread.comments ?? []).filter((comment) => !isSystem(comment));
+    for (const comment of comments) if (!comment.isDeleted && !comment.author) skipped.push({ item: comment, reason: 'comment has no author' });
     const first = comments.find((comment) => !comment.parentCommentId);
     // Every comment is one conversation: those answering nothing follow the first one.
     const { chains, skipped: unplaced } = buildReplyChains(comments, {
@@ -183,9 +193,22 @@ function conversation(thread: AzureDevOpsThread, skipped: DiffReviewSkip[]): Pla
         parentId: (comment) => (comment === first ? undefined : comment.parentCommentId || first?.id),
         createdAt: (comment) => comment.publishedDate,
     });
-    skipped.push(...unplaced);
-    for (const chain of chains.slice(1)) skipped.push(...chain.items.map((link) => ({ item: link.item, reason: 'comment outside its thread' })));
-    return chains[0]?.items.map((link) => ({ comment: link.item, replyTo: link.item.parentCommentId ? link.replyTo : undefined }));
+    skipped.push(...unplaced.filter(({ item }) => !hidden(item as AzureDevOpsComment)));
+    for (const chain of chains.slice(1)) {
+        const lost = chain.items.filter((link) => !hidden(link.item));
+        skipped.push(...lost.map((link) => ({ item: link.item, reason: 'comment outside its thread' })));
+    }
+    const links = chains[0]?.items ?? [];
+    const parentOf = new Map(links.map((link) => [link.id, link.replyTo]));
+    const gone = new Set(links.filter((link) => hidden(link.item)).map((link) => link.id));
+    const shown = (id: string | undefined): string | undefined => {
+        let at = id;
+        while (at !== undefined && gone.has(at)) at = parentOf.get(at);
+        return at;
+    };
+    return links
+        .filter((link) => !hidden(link.item))
+        .map((link) => ({ comment: link.item, replyTo: link.item.parentCommentId ? shown(link.replyTo) : undefined }));
 }
 
 function readMessage(comment: AzureDevOpsComment, replyTo: string | undefined, options: AzureDevOpsFormatOptions): DiffMessage {
@@ -246,6 +269,19 @@ function commentIds(thread: DiffThread): Map<string, number> {
     return new Map(thread.messages.map((message, i) => [message.id, own ? Number(message.id) : i + 1]));
 }
 
+/** Thread ids as Azure numbers them: each thread's own when it is a positive whole number not taken before, else the next free number. */
+function threadIds(threads: readonly DiffThread[]): number[] {
+    const used = new Set<number>();
+    const own = threads.map((thread) => {
+        const id = Number(thread.id);
+        if (!isHostId(thread.id) || used.has(id)) return undefined;
+        used.add(id);
+        return id;
+    });
+    let next = Math.max(0, ...used);
+    return own.map((id) => id ?? ++next);
+}
+
 function writeComment(message: DiffMessage, ids: ReadonlyMap<string, number>): AzureDevOpsComment {
     const { author, suggestion } = message;
     const fence = suggestion?.state === 'open' ? fenceSuggestion(suggestion.text) : '';
@@ -267,7 +303,8 @@ function authorKept(message: DiffMessage, written: AzureDevOpsComment, options: 
 }
 
 /** Every field of `thread` Azure DevOps cannot hold. */
-function drops(thread: DiffThread, comments: readonly AzureDevOpsComment[], options: AzureDevOpsFormatOptions): DiffReviewDrop[] {
+function drops(thread: DiffThread, written: AzureDevOpsThread, options: AzureDevOpsFormatOptions): DiffReviewDrop[] {
+    const { comments } = written;
     const { anchor, messages } = thread;
     const { startColumn, endColumn } = anchor;
     const lastLength = splitLines(anchor.text).at(-1)?.length ?? 0;
@@ -275,7 +312,7 @@ function drops(thread: DiffThread, comments: readonly AzureDevOpsComment[], opti
     const oneSided = (startColumn === undefined) !== (endColumn === undefined);
     const whole = startColumn === 0 && endColumn === lastLength;
     const lost = [
-        ['id', !isHostId(thread.id)],
+        ['id', String(written.id) !== thread.id],
         ['anchor.columns', oneSided || whole],
         ['severity', thread.severity !== undefined],
         ['outdated', thread.outdated === true],
@@ -290,18 +327,19 @@ function drops(thread: DiffThread, comments: readonly AzureDevOpsComment[], opti
 function write(threads: readonly DiffThread[], ctx: DiffReviewContext, options: AzureDevOpsFormatOptions): DiffReviewWrite<AzureDevOpsThreads> {
     const filePath = '/' + ctx.path.replace(/^\/+/, '');
     const dropped: DiffReviewDrop[] = [];
+    const threadId = threadIds(threads);
     const value = threads.map((thread, i): AzureDevOpsThread => {
         const ids = commentIds(thread);
-        const comments = thread.messages.map((message) => writeComment(message, ids));
-        dropped.push(...drops(thread, comments, options));
         const { start, end } = anchorSpan(thread.anchor);
         const span = thread.anchor.side === 'new' ? { rightFileStart: start, rightFileEnd: end } : { leftFileStart: start, leftFileEnd: end };
-        return {
-            id: isHostId(thread.id) ? Number(thread.id) : i + 1,
+        const written: AzureDevOpsThread = {
+            id: threadId[i],
             status: thread.state === 'resolved' ? 'fixed' : 'active',
             threadContext: { filePath, ...span },
-            comments,
+            comments: thread.messages.map((message) => writeComment(message, ids)),
         };
+        dropped.push(...drops(thread, written, options));
+        return written;
     });
     return { data: { value, count: value.length }, dropped };
 }

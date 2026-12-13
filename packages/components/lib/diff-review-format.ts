@@ -154,6 +154,14 @@ export interface DiffTextEdit {
 const isOffset = (value: number, max: number): boolean => Number.isInteger(value) && value >= 0 && value <= max;
 
 /**
+ * The last line a range holds text of: its end line, or the line before when
+ * it ends at column 0 of a later line (it ends with that line's break).
+ */
+export function rangeEndLine(range: Pick<DiffTextRange, 'startLine' | 'endLine' | 'endColumn'>): number {
+    return range.endColumn === 0 && range.endLine > range.startLine ? range.endLine - 1 : range.endLine;
+}
+
+/**
  * The anchor for a range of `text` on `side`, or `undefined` when the range is
  * not inside the text (lines past the end, columns past their line, or a
  * one-line range running backwards).
@@ -167,8 +175,8 @@ export function rangeAnchor(side: DiffAnchorSide, text: string | undefined, rang
     if (text === undefined) return undefined;
     const lines = splitLines(text);
     const { startLine, startColumn } = range;
-    const toNextLine = range.endColumn === 0 && range.endLine > startLine;
-    const endLine = toNextLine ? range.endLine - 1 : range.endLine;
+    const endLine = rangeEndLine(range);
+    const toNextLine = endLine !== range.endLine;
     const anchored = anchoredText(text, startLine, endLine);
     if (anchored === undefined) return undefined;
     const last = lines[endLine - 1];
@@ -261,10 +269,8 @@ export interface DiffFittedEdits {
 export function fitEdits(text: string | undefined, anchor: DiffAnchor, edits: readonly DiffTextEdit[]): DiffFittedEdits | undefined {
     const direct = editSuggestion(anchor, edits);
     if (direct !== undefined) return { anchor, suggestion: direct };
-    const lastLine = (range: DiffTextRange): number =>
-        range.endColumn === 0 && range.endLine > range.startLine ? range.endLine - 1 : range.endLine;
     const startLine = Math.min(anchor.startLine, ...edits.map((edit) => edit.range.startLine));
-    const endLine = Math.max(anchor.endLine, ...edits.map((edit) => lastLine(edit.range)));
+    const endLine = Math.max(anchor.endLine, ...edits.map((edit) => rangeEndLine(edit.range)));
     const lines = anchoredText(text, startLine, endLine);
     if (lines === undefined || edits.length === 0) return undefined;
     const widened: DiffAnchor = { side: anchor.side, startLine, endLine, text: lines };
@@ -299,10 +305,18 @@ export function utf16Column(line: string, column: number, unit: DiffColumnUnit):
     return counted === column ? offset : undefined;
 }
 
+/** A relative path in one spelling: `/` separators, no `./` or `/` in front. */
+const relativePath = (path: string): string => path.replaceAll('\\', '/').replace(/^(?:\.\/|\/)+/, '');
+
+/** An absolute path or URI: `/home/…`, `C:/…`, `file:///…`. */
+const ABSOLUTE = /^(?:\/|[A-Za-z]:\/|[A-Za-z][\w+.-]*:)/;
+
 /**
- * Whether a path a tool reported names the review's file: the same path, or
- * one ending in `/` + it (an absolute path, a `file://` URI, `./` in front,
- * Windows separators, percent-escapes).
+ * Whether a path a tool reported names the review's file. A relative path
+ * (`src/app.ts`, `./src/app.ts`) must be the same path; an absolute one (a
+ * root path, a drive path, a `file://` URI) must end in `/` + it, since the
+ * repository root it sits under is not known. Windows separators and
+ * percent-escapes are read as such.
  */
 export function sameFile(reported: string | undefined, path: string): boolean {
     if (!reported) return false;
@@ -312,10 +326,9 @@ export function sameFile(reported: string | undefined, path: string): boolean {
     } catch {
         // A stray `%` is a literal character in a plain path, not an escape.
     }
-    // Any prefix (a root, `./`, `file:///…`) ends in `/`, so a suffix match covers them all.
-    const want = path.replaceAll('\\', '/').replace(/^(?:\.\/|\/)+/, '');
+    const want = relativePath(path);
     const got = decoded.replaceAll('\\', '/');
-    return got === want || got.endsWith('/' + want);
+    return ABSOLUTE.test(got) ? got.endsWith('/' + want) : relativePath(got) === want;
 }
 
 /** One alternative fix a tool proposes for a finding: its edits to this file, and the tool's own fix object. */
@@ -341,14 +354,18 @@ export interface DiffFinding {
  * A finding as a one-message thread. The first fix {@link fitEdits} can hold
  * becomes the message's open suggestion (the anchor widening to whole lines
  * when the fix reaches past it); every fix before it that cannot be held is
- * listed in `skipped`, never lost silently.
+ * listed in `skipped`, and every fix after it as an alternative not shown, so
+ * none is lost silently.
  */
 export function findingThread(finding: DiffFinding, text: string | undefined, skipped: DiffReviewSkip[]): DiffThread {
     let fitted: DiffFittedEdits | undefined;
     for (const fix of finding.fixes) {
+        if (fitted) {
+            skipped.push({ item: fix.item, reason: `alternative fix for ${finding.id} not shown` });
+            continue;
+        }
         fitted = fitEdits(text, finding.anchor, fix.edits);
-        if (fitted) break;
-        skipped.push({ item: fix.item, reason: `fix for ${finding.id} cannot be shown as a suggestion on its lines` });
+        if (!fitted) skipped.push({ item: fix.item, reason: `fix for ${finding.id} cannot be shown as a suggestion on its lines` });
     }
     const message: DiffMessage = {
         id: finding.id,

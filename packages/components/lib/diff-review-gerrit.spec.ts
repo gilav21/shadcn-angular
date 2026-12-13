@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DiffThread } from './diff-review';
 import { buildAuthor, checkReviewFormat } from './diff-review-format';
 import { CART_CTX, CART_LINES, reviewTime } from './diff-review-fixtures';
-import { gerritFormat, type GerritAccount, type GerritComment, type GerritComments } from './diff-review-gerrit';
+import { gerritFormat, type GerritAccount, type GerritComment, type GerritComments, type GerritFixReplacement } from './diff-review-gerrit';
 
 const PATH = CART_CTX.path;
 const DANA: GerritAccount = { _account_id: 1000096, name: 'Dana Levi', email: 'dana@example.com', username: 'dana', avatars: [{ url: 'https://gerrit.example.com/avatar/dana', height: 26 }] };
@@ -36,6 +36,7 @@ const REVIEW: GerritComments = {
             range: range(15, 13, 16, PRICE + 5),
             fix_suggestions: [
                 { fix_id: 'f-other', description: 'Also rename the model', replacements: [{ path: 'src/app/product.ts', range: range(3, 4, 3, 9), replacement: 'priceCents' }] },
+                { fix_id: 'f-broken', description: 'No range', replacements: [{ path: PATH, replacement: 'totalCents' } as unknown as GerritFixReplacement] },
                 {
                     fix_id: 'f1',
                     description: 'Use cents',
@@ -44,12 +45,13 @@ const REVIEW: GerritComments = {
                         { path: PATH, range: range(16, PRICE, 16, PRICE + 5), replacement: 'priceCents' },
                     ],
                 },
+                { fix_id: 'f2', description: 'Use a Money type', replacements: [{ path: PATH, range: range(16, PRICE, 16, PRICE + 5), replacement: 'money' }] },
             ],
         }),
         comment('b2', DANA, 'Why not a Decimal type?', 5, { line: 16, in_reply_to: 'b1' }),
         comment('c1', DANA, '`qty` is unclear.', 3, { side: 'PARENT', line: 6, unresolved: false }),
         comment('d1', BOT, 'Count lines or items?', 6, { line: 13, range: range(13, 0, 13, CART_LINES[12].length) }),
-        comment('e1', DANA, 'Signals are fine here.', 7, { line: 11, range: range(11, 60, 11, 70) }),
+        comment('e1', DANA, 'Signals are fine here.', 7, { line: 11, range: range(11, 60, 12, 0) }),
         comment('x1', BOT, 'Past the end of the file.', 8, { line: 400 }),
         comment('x2', DANA, 'Whole file: add a header.', 8, {}),
         comment('x3', DANA, 'Answering a deleted comment.', 8, { line: 19, in_reply_to: 'gone' }),
@@ -63,7 +65,7 @@ const thread = (id: string): DiffThread | undefined => read().threads.find((foun
 
 describe('gerritFormat', () => {
     it('passes the format contract on a real review', () => {
-        expect(checkReviewFormat(FORMAT, [{ name: 'cart change', data: REVIEW, ctx: CART_CTX, threads: 5, skipped: 4 }])).toEqual([]);
+        expect(checkReviewFormat(FORMAT, [{ name: 'cart change', data: REVIEW, ctx: CART_CTX, threads: 5, skipped: 6 }])).toEqual([]);
     });
 
     it('reads a conversation, its state from its last comment', () => {
@@ -91,6 +93,8 @@ describe('gerritFormat', () => {
         expect(read().skipped.map((skip) => skip.reason)).toEqual([
             'reply to unknown comment gone',
             'fix changes another file',
+            'fix has a replacement without a range',
+            'alternative fix for b1 not shown',
             'lines 400..400 are not in src/app/cart.service.ts',
             'file comment has no line',
         ]);

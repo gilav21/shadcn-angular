@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DiffThread } from './diff-review';
 import { buildAuthor, checkReviewFormat } from './diff-review-format';
 import { CART_CTX, CART_LINES, reviewTime } from './diff-review-fixtures';
-import { rdjsonFormat, type RdjsonResult } from './diff-review-rdjson';
+import { rdjsonFormat, type RdjsonRange, type RdjsonResult } from './diff-review-rdjson';
 
 const FORMAT = rdjsonFormat({ createdAt: reviewTime(30) });
 const LABEL_LINE = CART_LINES[19];
@@ -60,6 +60,10 @@ const RESULT: RdjsonResult = {
             location: { path, range: { start: { line: 23, column: 1 }, end: { line: 24, column: 1 } } },
             suggestions: [{ range: { start: { line: 23, column: 1 }, end: { line: 24, column: 1 } }, text: '\n}\n' }],
         },
+        // As a proto3 JSON writer emits unset fields: 0 and an empty message.
+        { message: 'Missing return type.', location: { path, range: { start: { line: 21, column: 0 }, end: { line: 0, column: 0 } } }, severity: 0 },
+        { message: 'Name the magic number.', location: { path, range: { start: { line: 21, column: 9 }, end: {} } } },
+        { message: 'No start.', location: { path, range: {} as RdjsonRange } },
     ],
 };
 
@@ -68,7 +72,7 @@ const thread = (id: string): DiffThread | undefined => read().threads.find((foun
 
 describe('rdjsonFormat', () => {
     it('passes the format contract on a real result', () => {
-        expect(checkReviewFormat(FORMAT, [{ name: 'eslint + cspell', data: RESULT, ctx: CART_CTX, threads: 7, skipped: 4 }])).toEqual([]);
+        expect(checkReviewFormat(FORMAT, [{ name: 'eslint + cspell', data: RESULT, ctx: CART_CTX, threads: 9, skipped: 5 }])).toEqual([]);
     });
 
     it('reads a diagnostic as an agent thread with its source, severity and rule', () => {
@@ -89,7 +93,8 @@ describe('rdjsonFormat', () => {
         expect(thread('eslint#2')?.severity).toBe('warning');
         expect(thread('cspell#3')).toMatchObject({ severity: 'info', messages: [{ author: { id: 'cspell' }, body: 'Trim the SKU before labelling it.\n\nRule: `sku-trim`' }] });
         expect(thread('eslint#4')).toMatchObject({ anchor: { startLine: 13, endLine: 13, text: CART_LINES[12] } });
-        expect(thread('eslint#4')?.severity).toBeUndefined();
+        // UNKNOWN_SEVERITY is proto3's unset value: the result's severity applies.
+        expect(thread('eslint#4')?.severity).toBe('warning');
     });
 
     it('reads UTF-8 byte columns, line-wise ranges and suggestions', () => {
@@ -105,11 +110,15 @@ describe('rdjsonFormat', () => {
         expect(thread('eslint#8')?.anchor).toMatchObject({ startColumn: 21, endColumn: CART_LINES[10].length });
         expect(thread('eslint#9')?.anchor).toMatchObject({ startLine: 13, startColumn: 18, endColumn: 18 });
         expect(thread('eslint#10')).toMatchObject({ anchor: { startLine: 23, endLine: 23, text: '}' }, messages: [{ suggestion: { text: '\n}' } }] });
+        expect(thread('eslint#11')).toMatchObject({ anchor: { startLine: 21, endLine: 21, text: CART_LINES[20] }, severity: 'warning' });
+        expect(thread('eslint#11')?.anchor.startColumn).toBeUndefined();
+        expect(thread('eslint#12')?.anchor).toMatchObject({ startLine: 21, endLine: 21, startColumn: 8, endColumn: 8 });
         expect(read().skipped.map((skip) => skip.reason)).toEqual([
             'suggestion range is not in the file',
             'diagnostic range is not in the file',
             'diagnostic range is not in the file',
             'fix for eslint#8 cannot be shown as a suggestion on its lines',
+            'diagnostic range is not in the file',
         ]);
         expect(read().skipped[1].item).toBe(RESULT.diagnostics[4]);
         expect(thread('eslint#4')?.messages[0].suggestion).toBeUndefined();
@@ -125,6 +134,8 @@ describe('rdjsonFormat', () => {
             ['reviewdog#8', undefined],
             ['reviewdog#9', undefined],
             ['reviewdog#10', undefined],
+            ['reviewdog#11', undefined],
+            ['reviewdog#12', undefined],
         ]);
     });
 });

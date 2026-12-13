@@ -52,7 +52,7 @@ const REVIEW = {
             comments: [
                 comment(1, BOT, 'Floating-point money.\n\n```suggestion\n    readonly totalCents = computed(() =>\n        this.lines().reduce((sum, line) => sum + line.product.priceCents\n```', 2),
                 { ...comment(2, BOT, '', 4, 1), isDeleted: true },
-                comment(3, DANA, 'Why not a Decimal type?', 5),
+                comment(3, DANA, 'Why not a Decimal type?', 5, 2),
             ],
         },
         {
@@ -68,15 +68,19 @@ const REVIEW = {
             comments: [
                 comment(1, BOT, 'Unused `label`.', 6),
                 { ...comment(2, DANA, 'Policy changed by Dana', 7), commentType: 'system' },
-                { ...comment(3, DANA, '', 8, 1), isDeleted: true },
+                { ...comment(3, DANA, '', 8, 98), isDeleted: true },
             ],
         },
-        { id: 15, status: 'active', threadContext: right(13, 80, 13, 90), comments: [comment(1, DANA, 'Count lines or items?', 6)] },
+        { id: 15, status: 'active', threadContext: right(13, 80, 14, 1), comments: [comment(1, DANA, 'Count lines or items?', 6)] },
         { id: 16, status: 'active', threadContext: right(400, 1), comments: [comment(1, BOT, 'Past the end of the file.', 8)] },
         { id: 17, status: 'active', threadContext: right(11, 1), comments: [comment(1, DANA, 'Signals here are fine.', 8), comment(2, BOT, 'Answering a deleted comment.', 9, 99)] },
         { id: 18, status: 'active', threadContext: null, comments: [comment(1, DANA, 'Looks good overall.', 10)] },
         { id: 19, status: 'active', threadContext: { ...right(1, 1), filePath: '/src/app/other.ts' }, comments: [comment(1, DANA, 'Another file.', 10)] },
         { id: 20, isDeleted: true, status: 'active', threadContext: right(1, 1), comments: [comment(1, DANA, 'Deleted thread.', 10)] },
+        ...([
+            { id: 21, status: 'active', threadContext: right(2, 1) },
+            { id: 22, status: 'active', threadContext: right(2, 1), comments: [{ id: 1, content: 'No author.', publishedDate: reviewTime(11) }] },
+        ] as unknown as AzureDevOpsThread[]),
     ] satisfies AzureDevOpsThread[],
 };
 
@@ -85,7 +89,7 @@ const thread = (id: string): DiffThread | undefined => read().threads.find((foun
 
 describe('azureDevOpsFormat', () => {
     it('passes the format contract on a real review', () => {
-        expect(checkReviewFormat(FORMAT, [{ name: 'cart review', data: REVIEW, ctx: CART_CTX, threads: 6, skipped: 2 }])).toEqual([]);
+        expect(checkReviewFormat(FORMAT, [{ name: 'cart review', data: REVIEW, ctx: CART_CTX, threads: 6, skipped: 5 }])).toEqual([]);
     });
 
     it('reads a conversation in reply order, the parent ids kept', () => {
@@ -95,8 +99,11 @@ describe('azureDevOpsFormat', () => {
             ['2', '1', 'agent'],
             ['3', '2', 'person'],
         ]);
-        expect(thread('12')).toMatchObject({ state: 'open', messages: [{ id: '1' }, { id: '3' }] });
-        expect(thread('12')?.messages[1].replyTo).toBeUndefined();
+        // Comment 3 answers a deleted comment, which answered comment 1.
+        expect(thread('12')?.messages.map((message) => [message.id, message.replyTo])).toEqual([
+            ['1', undefined],
+            ['3', '1'],
+        ]);
     });
 
     it('reads 1-based offsets as columns, the end after the last character', () => {
@@ -121,8 +128,14 @@ describe('azureDevOpsFormat', () => {
         expect(thread('14')?.state).toBe('resolved');
         expect(thread('14')?.anchor).toEqual({ side: 'new', startLine: 20, endLine: 20, text: CART_LINES[19] });
         expect(thread('14')?.messages.map((message) => message.body)).toEqual(['Unused `label`.']);
-        expect(thread('15')).toMatchObject({ anchor: { startLine: 13, text: CART_LINES[12] }, outdated: true, state: 'open' });
-        expect(read().skipped.map((skip) => skip.reason)).toEqual(['lines 400..400 are not in src/app/cart.service.ts', 'reply to unknown comment 99']);
+        expect(thread('15')).toMatchObject({ anchor: { startLine: 13, endLine: 13, text: CART_LINES[12] }, outdated: true, state: 'open' });
+        expect(read().skipped.map((skip) => skip.reason)).toEqual([
+            'lines 400..400 are not in src/app/cart.service.ts',
+            'reply to unknown comment 99',
+            'thread has no comment',
+            'comment has no author',
+            'thread has no comment',
+        ]);
     });
 
     it('writes threads as Azure DevOps holds them, and lists what it cannot', () => {
@@ -137,12 +150,19 @@ describe('azureDevOpsFormat', () => {
                 { id: 'm2', author: buildAuthor({ id: DANA.id, name: 'Dana Levi' }), body: 'Done.', createdAt: reviewTime(2), replyTo: 'm1' },
             ],
         };
-        const { data, dropped } = FORMAT.write?.([selection], CART_CTX) ?? { data: [], dropped: [] };
+        // A thread keeping Azure's id 1: the others are numbered after it, not over it, a repeated id too.
+        const kept: DiffThread = {
+            id: '1',
+            anchor: { side: 'new', startLine: 3, endLine: 3, text: CART_LINES[2] },
+            state: 'open',
+            messages: [{ id: '1', author: buildAuthor({ id: DANA.id, name: 'Dana Levi' }), body: 'Kept.', createdAt: reviewTime(3) }],
+        };
+        const { data, dropped } = FORMAT.write?.([selection, kept, { ...kept, id: '1' }], CART_CTX) ?? { data: [], dropped: [] };
         expect(data).toEqual({
-            count: 1,
+            count: 3,
             value: [
                 {
-                    id: 1,
+                    id: 2,
                     status: 'fixed',
                     threadContext: { filePath: '/src/app/cart.service.ts', rightFileStart: { line: 16, offset: 1 }, rightFileEnd: { line: 16, offset: CART_LINES[15].length + 1 } },
                     comments: [
@@ -150,8 +170,10 @@ describe('azureDevOpsFormat', () => {
                         { id: 2, parentCommentId: 1, author: { id: DANA.id, displayName: 'Dana Levi' }, content: 'Done.', publishedDate: reviewTime(2), commentType: 'text' },
                     ],
                 },
+                expect.objectContaining({ id: 1 }),
+                expect.objectContaining({ id: 3 }),
             ],
         });
-        expect(dropped.map((drop) => drop.field)).toEqual(['id', 'anchor.columns', 'severity', 'outdated', 'messages.id', 'messages.author', 'messages.mentions', 'messages.suggestion']);
+        expect(dropped.map((drop) => drop.field)).toEqual(['id', 'anchor.columns', 'severity', 'outdated', 'messages.id', 'messages.author', 'messages.mentions', 'messages.suggestion', 'id']);
     });
 });

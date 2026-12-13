@@ -39,6 +39,7 @@ import {
     buildReplyChains,
     editSuggestion,
     rangeAnchor,
+    rangeEndLine,
     type DiffReviewContext,
     type DiffReviewDrop,
     type DiffReviewFormat,
@@ -149,7 +150,8 @@ function readAnchor(comment: GerritComment, ctx: DiffReviewContext): { anchor?: 
     const text = side === 'old' ? ctx.oldText : ctx.newText;
     const { range } = comment;
     const startLine = range?.start_line ?? comment.line;
-    const endLine = range?.end_line ?? comment.line;
+    // A range ending at character 0 ends on the line before, the way rangeAnchor reads it.
+    const endLine = range ? rangeEndLine(toRange(range)) : comment.line;
     if (!startLine || !endLine) return { reason: 'file comment has no line' };
     const anchor = range ? rangeAnchor(side, text, toRange(range)) : undefined;
     if (anchor) return { anchor };
@@ -159,17 +161,32 @@ function readAnchor(comment: GerritComment, ctx: DiffReviewContext): { anchor?: 
     return { anchor: { side, startLine, endLine, text: lines }, outdated: range !== undefined };
 }
 
-/** The suggestion a comment's fixes make to `anchor`, each fix that cannot be held skipped. */
+/** Why a fix cannot be the comment's suggestion, or its suggested text. */
+function fixSuggestion(fix: GerritFixSuggestion, anchor: DiffAnchor, path: string): { text?: string; reason?: string } {
+    const replacements = fix.replacements ?? [];
+    if (replacements.length === 0 || replacements.some((replacement) => !replacement?.range)) return { reason: 'fix has a replacement without a range' };
+    if (replacements.some((replacement) => replacement.path !== path)) return { reason: 'fix changes another file' };
+    const edits: DiffTextEdit[] = replacements.map((replacement) => ({ range: toRange(replacement.range), text: replacement.replacement ?? '' }));
+    const text = editSuggestion(anchor, edits);
+    return text === undefined ? { reason: 'fix changes text outside the comment' } : { text };
+}
+
+/**
+ * The suggestion a comment's fixes make to `anchor`: the first fix it can hold. The fixes it
+ * cannot hold, and the alternatives after the one it holds, are skipped.
+ */
 function readSuggestion(comment: GerritComment, anchor: DiffAnchor, path: string, skipped: DiffReviewSkip[]): string | undefined {
+    let suggestion: string | undefined;
     for (const fix of comment.fix_suggestions ?? []) {
-        const replacements = fix.replacements ?? [];
-        const edits: DiffTextEdit[] = replacements.map((replacement) => ({ range: toRange(replacement.range), text: replacement.replacement }));
-        const here = replacements.length > 0 && replacements.every((replacement) => replacement.path === path);
-        const suggestion = here ? editSuggestion(anchor, edits) : undefined;
-        if (suggestion !== undefined) return suggestion;
-        skipped.push({ item: fix, reason: here ? 'fix changes text outside the comment' : 'fix changes another file' });
+        if (suggestion !== undefined) {
+            skipped.push({ item: fix, reason: `alternative fix for ${comment.id} not shown` });
+            continue;
+        }
+        const { text, reason } = fixSuggestion(fix, anchor, path);
+        if (reason) skipped.push({ item: fix, reason });
+        suggestion = text;
     }
-    return undefined;
+    return suggestion;
 }
 
 function readMessage(comment: PublishedComment, replyTo: string | undefined, suggestion: string | undefined, options: GerritFormatOptions): DiffMessage {

@@ -12,7 +12,10 @@
  *   result's, else the format's `source` option. The body is the message, then
  *   the rule `code`, linked to its `url`.
  * - Severity: the diagnostic's, else the result's: `ERROR`, `WARNING`,
- *   `INFO` (or 1–3); `UNKNOWN_SEVERITY` (0) is a neutral thread.
+ *   `INFO` (or 1–3). `UNKNOWN_SEVERITY` (0) is what proto3 JSON writes for
+ *   an unset severity, so it falls back too; with neither the thread is neutral.
+ * - proto3 JSON also writes an unset line or column as 0 and an unset `end`
+ *   as `{}`: those are read as absent.
  * - Positions: lines and columns start at 1; a column counts UTF-8 bytes and
  *   is converted to UTF-16; the end is exclusive. Without columns a range is
  *   line-wise: `start` alone is that line, `start`..`end` runs to the end of
@@ -121,7 +124,8 @@ const column = (line: string, byte: number): number | undefined => utf16Column(l
  * it is not inside them. Line-wise without columns; the end of the end line
  * when only the end lacks one.
  */
-function toRange(range: RdjsonRange | undefined, lines: readonly string[]): DiffTextRange | undefined {
+function toRange(given: RdjsonRange | undefined, lines: readonly string[]): DiffTextRange | undefined {
+    const range = setRange(given);
     const startLine = range?.start.line ?? 0;
     const startText = lineAt(lines, startLine);
     if (!range || startText === undefined) return undefined;
@@ -131,6 +135,17 @@ function toRange(range: RdjsonRange | undefined, lines: readonly string[]): Diff
     // No end: an insertion point at the start.
     const { endLine, endColumn } = end ? endOf(end, startLine, lines) : { endLine: startLine, endColumn: startColumn };
     return startColumn === undefined || endColumn === undefined ? undefined : { startLine, startColumn, endLine, endColumn };
+}
+
+/** A number proto3 JSON did set: its 0 is the unset value. */
+const set = (value: number | undefined): number | undefined => value || undefined;
+
+/** The range with proto3's unset values (0, an empty `end`) left out; `undefined` without a start. */
+function setRange(range: RdjsonRange | undefined): RdjsonRange | undefined {
+    if (!range?.start) return undefined;
+    const position = ({ line, column }: RdjsonPosition): RdjsonPosition => ({ line: set(line), column: set(column) });
+    const end = range.end && position(range.end);
+    return { start: position(range.start), ...(end?.line ?? end?.column ? { end } : {}) };
 }
 
 /** The 1-based line's text, `undefined` past the file. */
@@ -195,7 +210,7 @@ function readDiagnostic(diagnostic: RdjsonDiagnostic, index: number, scope: Scop
     const finding = {
         id: `${name}#${index + 1}`,
         anchor,
-        severity: severity(diagnostic.severity ?? scope.result?.severity),
+        severity: severity(diagnostic.severity) ?? severity(scope.result?.severity),
         state: 'open' as const,
         author: buildAuthor({ id: name, name, agent: { product: name } }),
         body: body(diagnostic),
