@@ -129,6 +129,18 @@ describe('BoxplotComponent', () => {
             expect(point.getAttribute('aria-label')).toContain('40');
         });
 
+        it('activates an outlier on Space without scrolling the page', async () => {
+            await createFixture();
+            let activations = 0;
+            component.groupClick.subscribe(() => activations++);
+            const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+
+            fixture.nativeElement.querySelector('[data-slot="boxplot-outlier"]').dispatchEvent(space);
+
+            expect(activations).toBe(1);
+            expect(space.defaultPrevented).toBe(true);
+        });
+
         it('hides the outlier points when showOutliers is false', async () => {
             await createFixture();
             fixture.componentRef.setInput('showOutliers', false);
