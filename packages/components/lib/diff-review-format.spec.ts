@@ -536,7 +536,9 @@ describe('roundTripDrops', () => {
             severity: undefined,
             messages: AGENT_THREAD.messages.map((m, i) => ({ ...m, id: String(i + 1), replyTo: i === 0 ? undefined : '1' })),
         };
-        expect(roundTripDrops([AGENT_THREAD], [renumbered])).toEqual(
+        const other: DiffThread = { ...AGENT_THREAD, id: '8', anchor: { ...AGENT_THREAD.anchor, startLine: 1, endLine: 2 } };
+        // The host returned the threads in another order: position would pair the wrong one.
+        expect(roundTripDrops([AGENT_THREAD], [other, renumbered])).toEqual(
             ['id', 'anchor.columns', 'severity', 'messages.id'].map((field) => ({ threadId: 't-total', field })),
         );
         const lostReply: DiffThread = { ...AGENT_THREAD, messages: AGENT_THREAD.messages.slice(0, 1) };

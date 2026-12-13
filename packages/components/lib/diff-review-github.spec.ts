@@ -53,6 +53,8 @@ const REVIEW: GitHubReview = {
             id: 401,
             line: null,
             original_line: 13,
+            original_start_line: 12,
+            start_side: 'RIGHT',
             diff_hunk: '@@ -10,4 +10,4 @@ export class CartService {\n     private readonly lines = signal<CartLine[]>([]);\n \n-    readonly n = computed(() => this.lines().length);\n+    readonly size = computed(() => this.lines().length);',
             body: 'Count lines or items?',
             user: BOT,
@@ -75,7 +77,7 @@ describe('GitHub review format', () => {
             ['101', 'new', 19, 19, 'open', false, undefined],
             ['201', 'new', 15, 16, 'open', false, 'warning'],
             ['301', 'old', 6, 6, 'resolved', false, undefined],
-            ['401', 'new', 13, 13, 'open', true, undefined],
+            ['401', 'new', 12, 13, 'open', true, undefined],
         ]);
         const [talk, money, qty, count] = threads;
         expect(talk.messages.map((m) => [m.id, m.author.kind, m.replyTo, m.mentions])).toEqual([
@@ -96,8 +98,8 @@ describe('GitHub review format', () => {
             ['203', '201', 'A dependency for one sum. Revised:', CART[14] + '\n        sumCents(this.lines()),'],
         ]);
         expect(qty.anchor.text).toBe(OLD_CART[5]);
-        // The code the outdated comment was written against, from its hunk, not today's line 13.
-        expect(count.anchor.text).toBe('    readonly size = computed(() => this.lines().length);');
+        // The code the outdated comment was written against: its hunk's new-side lines, not today's 12..13.
+        expect(count.anchor.text).toBe('\n    readonly size = computed(() => this.lines().length);');
         expect(skipped.map((s) => [(s.item as GitHubReviewComment).id, s.reason])).toEqual([
             [501, 'reply to unknown comment 999'],
             [601, 'a comment on the whole file has no line to anchor'],

@@ -48,7 +48,7 @@ const DISCUSSIONS: GitLabDiscussion[] = [
         individual_note: false,
         notes: [
             note({ id: 1130, position: range(15, 16), body: 'Floating-point money.\n\n```suggestion:-1+0\n' + CENTS + '\n```', author: BOT, created_at: at(2), suggestions: [{ id: 51, from_line: 15, to_line: 16, appliable: true, applied: false }] }),
-            note({ id: 1131, position: range(15, 16), body: 'Or only this line:\n```suggestion:-0+0\n        sumCents(this.lines()),\n```', author: DANA, created_at: at(5), suggestions: [{ id: 52, from_line: 16, to_line: 16, appliable: true, applied: false }] }),
+            note({ id: 1131, position: range(15, 16), body: 'Or through the closing paren:\n```suggestion:-1+1\n' + CENTS + '\n    );\n```', author: DANA, created_at: at(5), suggestions: [{ id: 52, from_line: 15, to_line: 17, appliable: true, applied: false }] }),
             note({ id: 1132, position: range(15, 16), body: 'Revised, @dana:\n\n```suggestion:-1+0\n' + CART[14] + '\n        sumCents(this.lines()),\n```', author: BOT, created_at: at(7), suggestions: [{ id: 53, from_line: 15, to_line: 16, appliable: false, applied: true }] }),
         ],
     },
@@ -91,8 +91,8 @@ describe('GitLab review format', () => {
         expect(money.anchor.text).toBe(CART.slice(14, 16).join('\n'));
         expect(money.messages.map((m) => [m.id, m.replyTo, m.body, m.suggestion, m.mentions])).toEqual([
             ['1130', undefined, 'Floating-point money.', { text: CENTS, state: 'open' }, undefined],
-            // -0+0 points at line 16 alone, not at the thread's 15..16: kept as text, never applied to other lines.
-            ['1131', '1130', 'Or only this line:\n```suggestion:-0+0\n        sumCents(this.lines()),\n```', undefined, undefined],
+            // -1+1 covers 15..17, not the thread's 15..16: kept as text, never applied to other lines.
+            ['1131', '1130', 'Or through the closing paren:\n```suggestion:-1+1\n' + CENTS + '\n    );\n```', undefined, undefined],
             ['1132', '1130', 'Revised, @dana:', { text: CART[14] + '\n        sumCents(this.lines()),', state: 'accepted' }, ['dana']],
         ]);
         expect(qty.anchor.text).toBe(OLD_CART[5]);
