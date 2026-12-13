@@ -107,10 +107,10 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         // Tuesday 24 March 10:00 (winter time) to Sunday 5 April 10:00 (summer time); CS102 skips 17 March, which becomes Sunday 29 March, the DST day.
         const change = updateChange(TIMETABLE_LECTURES, lectureAdapter, { occurrence: occurrenceOf('CS102', '2026-03-24', '10:00'), scope: 'all', changes: later('2026-04-05', '10:00', 0) }, TIMETABLE_ZONE);
         expect(classes(roundTrip(change), 'CS102')).toEqual(at('10:00', ['03-15', '03-22', '04-05', '04-12', '04-19', '04-26'], 'R2'));
-        // The same drag from an edit form that sends back the stored rule (spelled in another part order) and cancelled date: both still move with it.
+        // The same drag from an edit form that sends back the stored rule (in another spelling: part order, a repeated day, the default WKST) and cancelled date: both still move with it.
         const cs102 = TIMETABLE_LECTURES.find(lecture => lecture.code === 'CS102');
         const stored = cs102 && lectureAdapter.recurrence(cs102, TIMETABLE_ZONE);
-        const resent = updateChange(TIMETABLE_LECTURES, lectureAdapter, { occurrence: occurrenceOf('CS102', '2026-03-24', '10:00'), scope: 'all', changes: { ...later('2026-04-05', '10:00', 0), rrule: stored?.rrule?.split(';').reverse().join(';'), exdates: stored?.exdates } }, TIMETABLE_ZONE);
+        const resent = updateChange(TIMETABLE_LECTURES, lectureAdapter, { occurrence: occurrenceOf('CS102', '2026-03-24', '10:00'), scope: 'all', changes: { ...later('2026-04-05', '10:00', 0), rrule: `WKST=MO;${stored?.rrule?.replace('BYDAY=TU', 'BYDAY=TU,TU').split(';').reverse().join(';') ?? ''}`, exdates: stored?.exdates } }, TIMETABLE_ZONE);
         expect(classes(roundTrip(resent), 'CS102')).toEqual(at('10:00', ['03-15', '03-22', '04-05', '04-12', '04-19', '04-26'], 'R2'));
     });
 
@@ -126,6 +126,12 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         const stored = master && lectureAdapter.recurrence(master, TIMETABLE_ZONE);
         const resent = applySchedulerChange(items, updateChange(items, lectureAdapter, { occurrence: override, scope: 'all', changes: { values: { title: 'Introduction to Programming (I)' }, rrule: stored?.rrule, exdates: stored?.exdates } }, TIMETABLE_ZONE), lectureAdapter);
         expect(lengths(resent).sort((a, b) => a - b)).toEqual([90, 180]);
+        // Or the override's own, empty rule and dates: the series keeps its rule, its cancelled class and the override.
+        const cancelling = items.map(lecture => (lecture.code === 'CS101' ? { ...lecture, exdates: [berlinDate('2026-03-23', '09:00')] } : lecture));
+        const own = lectureAdapter.recurrence(override.item, TIMETABLE_ZONE);
+        const ownResent = applySchedulerChange(cancelling, updateChange(cancelling, lectureAdapter, { occurrence: occurrenceOf('CS101', '2026-03-16', '09:00', cancelling), scope: 'all', changes: { values: { title: 'Introduction to Programming (I)' }, rrule: own?.rrule ?? null, exdates: own?.exdates } }, TIMETABLE_ZONE), lectureAdapter);
+        expect(lengths(ownResent).sort((a, b) => a - b)).toEqual([90, 180]);
+        expect(classes(ownResent, 'CS101')).toEqual(classes(cancelling, 'CS101'));
         // The edit shows on the override it was made from as well.
         expect(new Set(toOccurrences(renamed, lectureAdapter, SPRING, TIMETABLE_ZONE).occurrences.filter(o => o.seriesId === 'CS101').map(o => lectureAdapter.title(o.item)))).toEqual(new Set(['Introduction to Programming (I)']));
         const hourLater = { start: override.start + HOUR, end: override.end + HOUR };

@@ -2771,3 +2771,12 @@ with no type, unless the change gives an `end`. Also in rounds 32–33:
   unchanged (`'7'`, not `'007'` or `'0x10'`);
 - under `during`, only one item's parts share its whole start as their id; a
   violation naming several items keeps one id per window part.
+
+**Round 34.**
+- An override's own rule and dates (none: `newOverride` stores empty ones)
+  re-sent with an `all` or `following` edit are no change either, so they
+  never clear the series' cancelled dates or drop its rule.
+- The whole-start identity is for per-item rules only: a rule over windows
+  keeps one violation per window, even when it names one item.
+- A re-sent rule also ignores `WKST=MO` and repeated list entries; re-sent
+  dates ignore a repeated date.

@@ -3,7 +3,7 @@
  * defaults, colour and creation rules. The adapter's `type` accessor picks
  * the type of each item.
  */
-import { newItemId } from './adapter';
+import { DEFAULT_DURATION, newItemId } from './adapter';
 import type { SchedulerAdapter, SchedulerDraft, SchedulerNewItem } from './adapter';
 import { devWarn } from './dev';
 
@@ -40,8 +40,6 @@ export interface SchedulerItemType<T> {
 }
 
 const MINUTE = 60_000;
-/** Minutes a timed item lasts when nothing gives it a length: a new item of no type, or one dragged out of the all-day row. */
-export const DEFAULT_DURATION = 60;
 
 /**
  * The type of `item`: the one whose id the adapter's `type` accessor reads.

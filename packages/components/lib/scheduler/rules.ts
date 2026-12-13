@@ -450,10 +450,11 @@ function defaultInstanceId<T>(rule: SchedulerRule<T>, input: ViolationInput<T>, 
 }
 
 /**
- * The occurrences a violation's default id is read from. One item cut by
- * `during` is known by its whole start, so its parts merge into one
- * violation; several items are known by their parts, so each window they
- * meet in stays its own violation.
+ * The occurrences a per-item rule's violation is known by. A per-item rule
+ * judges an item, so one item cut by `during` is known by its whole start and
+ * its parts merge into one violation. Any other rule judges a window, so its
+ * violations keep their parts' starts: one per window, however many items
+ * they name.
  */
 function identifying<T>(occurrences: readonly Occurrence<T>[], whole: ReadonlyMap<string, Occurrence<T>> | undefined): readonly Occurrence<T>[] {
     if (whole === undefined || new Set(occurrences.map(occurrence => occurrence.key)).size !== 1) return occurrences;
@@ -478,7 +479,7 @@ function makeViolation<T>(rule: SchedulerRule<T>, input: ViolationInput<T>, whol
         value: input.value,
         bound: input.bound,
         unit: input.unit,
-        instanceId: input.instanceId ?? defaultInstanceId(rule, input, identifying(occurrences, whole)),
+        instanceId: input.instanceId ?? defaultInstanceId(rule, input, rule.perItem ? identifying(occurrences, whole) : occurrences),
         penalty: input.penalty,
     };
 }

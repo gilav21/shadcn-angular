@@ -8,7 +8,7 @@
  * week, an import, a bulk assign) is one change of several, undone as one step.
  */
 import { utcOf } from './civil';
-import { newItemId } from './adapter';
+import { DEFAULT_DURATION, newItemId } from './adapter';
 import type { ItemRecurrence, SchedulerAdapter, SchedulerWrite } from './adapter';
 import type { Interval } from './markings';
 import { recurs } from './occurrences';
@@ -16,7 +16,7 @@ import type { Occurrence } from './occurrences';
 import { expandRecurrence, splitSeries } from './recurrence';
 import { formatRRule, parseRRule } from './rrule';
 import type { RRule, RRuleUntil, RecurrenceSource, Weekday } from './types';
-import { DEFAULT_DURATION, resolveItemType } from './item-types';
+import { resolveItemType } from './item-types';
 import type { SchedulerItemType } from './item-types';
 import { addDays, fromZoned, startOfDay, zonedParts } from './zoned';
 
@@ -417,9 +417,9 @@ function withoutIdentity<T>(changes: SchedulerWrite<T>): SchedulerWrite<T> {
 
 /**
  * A start without an end is a move: the occurrence keeps its length.
- * `timedLength`: minutes an all-day item lasts once it is made timed without an end.
+ * `timedLength`: minutes an all-day item lasts once it is made timed without an end, read only then.
  */
-function asMove<T>(edit: OccurrenceEdit<T>, dayZone: string, timedLength: number): OccurrenceEdit<T> {
+function asMove<T>(edit: OccurrenceEdit<T>, dayZone: string, timedLength: () => number): OccurrenceEdit<T> {
     const { changes, occurrence } = edit;
     // A timed item made all-day covers whole days, dragged or not: its hours are dropped.
     if (changes.allDay === true && !occurrence.allDay) {
@@ -430,7 +430,7 @@ function asMove<T>(edit: OccurrenceEdit<T>, dayZone: string, timedLength: number
     if (changes.allDay === false && occurrence.allDay && changes.end === undefined) {
         // Out of the all-day row an item takes its type's default length (UC-6), not its whole days.
         const start = changes.start ?? occurrence.start;
-        return { ...edit, changes: { ...changes, start, end: start + timedLength * 60_000 } };
+        return { ...edit, changes: { ...changes, start, end: start + timedLength() * 60_000 } };
     }
     if (changes.start === undefined || changes.end !== undefined) return edit;
     return { ...edit, changes: { ...changes, end: movedEnd(occurrence, changes.start, changes.allDay ?? occurrence.allDay, dayZone) } };
@@ -479,7 +479,8 @@ function movedEnd<T>(occurrence: Occurrence<T>, start: number, allDay: boolean, 
  * const change = updateChange(lectures, lectureAdapter, { occurrence, scope: 'following', changes: { start, end } }, 'Europe/Berlin');
  */
 export function updateChange<T>(items: readonly T[], adapter: SchedulerAdapter<T>, request: OccurrenceEdit<T>, zone: string, types: readonly SchedulerItemType<T>[] = []): SchedulerItemChange<T> {
-    const timedLength = resolveItemType(request.occurrence.item, adapter, types)?.defaultDuration ?? DEFAULT_DURATION;
+    // Resolved only when needed: an item of an unknown type warns, and most edits never read its length.
+    const timedLength = (): number => resolveItemType(request.occurrence.item, adapter, types)?.defaultDuration ?? DEFAULT_DURATION;
     const moved = asMove(request, writtenZone(adapter, request, zone), timedLength);
     const { occurrence } = moved;
     const series = findSeries(items, adapter, occurrence, zone);
@@ -497,9 +498,9 @@ export function updateChange<T>(items: readonly T[], adapter: SchedulerAdapter<T
 
 /**
  * The changes of an edit, or a refusal. An edit form re-sends what the item
- * holds (its zone, whether it is all-day; an override's own, else the
- * series'): that is dropped, so a no-op never pins a zone or writes a field
- * the adapter does not map. Of a series occurrence, a real change is refused
+ * holds (its zone, whether it is all-day, its rule and dates; an override's
+ * own, else the series'): that is dropped, so a no-op never pins a zone,
+ * clears the series' dates or writes a field the adapter does not map. Of a series occurrence, a real change is refused
  * for `all` and `following`; for `this`, a zone change on an all-day or
  * unzoned series, or one that leaves the occurrence with no zone.
  */
@@ -513,7 +514,10 @@ function screened<T>(series: Series<T> | undefined, edit: OccurrenceEdit<T>, sco
         const refused = refusal(zoneChanged, kindChanged, scope, fixed);
         if (refused !== undefined) throw new RangeError(refused);
     }
-    const kept = series === undefined ? rest : withoutStoredShape(rest, series.source);
+    // An override stores no rule dates of its own (`newOverride`): re-sent, they are its, not a clearing of the series'.
+    const own = edit.occurrence.isOverride ? adapter.recurrence(held, zone) : undefined;
+    const stored: StoredShape[] = [series?.source, own].filter(shape => shape !== undefined);
+    const kept = series === undefined ? rest : withoutStoredShape(rest, stored);
     return { ...kept, ...(zoneChanged ? { timeZone } : {}), ...(kindChanged ? { allDay } : {}) };
 }
 
@@ -522,15 +526,26 @@ function screened<T>(series: Series<T> | undefined, edit: OccurrenceEdit<T>, sco
  * item) are no change: a rule taken as changed drops the overrides, and stale
  * dates would undo the shift a move gives them.
  */
-function withoutStoredShape<T>(changes: SchedulerWrite<T>, source: SeriesSource): SchedulerWrite<T> {
+function withoutStoredShape<T>(changes: SchedulerWrite<T>, held: readonly StoredShape[]): SchedulerWrite<T> {
     const kept = { ...changes };
-    if (kept.rrule !== undefined && sameRule(kept.rrule, source.rrule)) delete kept.rrule;
-    if (kept.exdates !== undefined && sameDates(kept.exdates, source.exdates ?? [])) delete kept.exdates;
-    if (kept.rdates !== undefined && sameDates(kept.rdates, source.rdates ?? [])) delete kept.rdates;
+    const { rrule, exdates, rdates } = changes;
+    if (rrule !== undefined && held.some(stored => sameRule(rrule, stored.rrule))) delete kept.rrule;
+    if (exdates !== undefined && held.some(stored => sameDates(exdates, stored.exdates ?? []))) delete kept.exdates;
+    if (rdates !== undefined && held.some(stored => sameDates(rdates, stored.rdates ?? []))) delete kept.rdates;
     return kept;
 }
 
-/** The same rule, however it is spelled: part order, list order and an explicit `INTERVAL=1` do not count. */
+/** A stored rule and its dates: a series' source, or an override's own recurrence. */
+interface StoredShape {
+    rrule?: string;
+    exdates?: readonly number[];
+    rdates?: readonly number[];
+}
+
+/**
+ * The same rule, however it is spelled: part order, list order, repeated
+ * list entries and the RFC defaults `INTERVAL=1` and `WKST=MO` do not count.
+ */
 function sameRule(sent: string | null, stored: string | undefined): boolean {
     if (sent === null || stored === undefined) return (sent ?? undefined) === stored;
     return canonicalRule(sent) === canonicalRule(stored);
@@ -538,20 +553,34 @@ function sameRule(sent: string | null, stored: string | undefined): boolean {
 
 function canonicalRule(text: string): string {
     try {
-        const { interval, byDay, byMonthDay, byMonth, bySetPos, ...rest } = parseRRule(text);
-        const sortedNumbers = (list: number[] | undefined): number[] | undefined => list && [...list].sort((a, b) => a - b);
-        // ordinal × 7 + weekday is unique per BYDAY entry, so the order is total.
-        const days = byDay && [...byDay].sort((a, b) => ((a.ordinal ?? 0) * 7 + a.weekday) - ((b.ordinal ?? 0) * 7 + b.weekday));
-        return formatRRule({ ...rest, interval: interval === 1 ? undefined : interval, byDay: days, byMonthDay: sortedNumbers(byMonthDay), byMonth: sortedNumbers(byMonth), bySetPos: sortedNumbers(bySetPos) });
+        const parsed = parseRRule(text);
+        const { interval, wkst, byDay, byMonthDay, byMonth, bySetPos, ...rest } = parsed;
+        // ordinal × 7 + weekday is unique per BYDAY entry, so equal ranks are the same entry.
+        const days = byDay && uniqueSorted(byDay, day => (day.ordinal ?? 0) * 7 + day.weekday);
+        const numbers = (list: number[] | undefined): number[] | undefined => list && uniqueSorted(list, value => value);
+        return formatRRule({
+            ...rest,
+            interval: interval === 1 ? undefined : interval,
+            wkst: wkst === MONDAY ? undefined : wkst,
+            byDay: days, byMonthDay: numbers(byMonthDay), byMonth: numbers(byMonth), bySetPos: numbers(bySetPos),
+        });
     } catch {
         // A rule that does not parse has no other spelling to match: only the same text is the same rule.
         return text;
     }
 }
 
-/** The same dates, in any order. */
+const MONDAY = 1;
+
+/** `list` ordered by `rank`, each rank once. */
+function uniqueSorted<V>(list: readonly V[], rank: (value: V) => number): V[] {
+    const byRank = new Map(list.map(value => [rank(value), value]));
+    return [...byRank.keys()].sort((a, b) => a - b).map(key => byRank.get(key) as V);
+}
+
+/** The same dates, in any order, a repeated one counted once. */
 function sameDates(a: readonly number[], b: readonly number[]): boolean {
-    const ordered = (dates: readonly number[]): number[] => [...dates].sort((x, y) => x - y);
+    const ordered = (dates: readonly number[]): number[] => [...new Set(dates)].sort((x, y) => x - y);
     const [left, right] = [ordered(a), ordered(b)];
     return left.length === right.length && left.every((date, index) => date === right[index]);
 }

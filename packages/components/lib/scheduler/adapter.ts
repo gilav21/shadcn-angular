@@ -192,7 +192,9 @@ export interface SchedulerAdapter<T> {
 }
 
 const MINUTE = 60_000;
-const DEFAULT_LENGTH = 60 * MINUTE;
+/** Minutes a timed item lasts when nothing gives it a length: a new item of no type, or one dragged out of the all-day row. */
+export const DEFAULT_DURATION = 60;
+const DEFAULT_LENGTH = DEFAULT_DURATION * MINUTE;
 
 // ── Time values: read any form, write back in the form that was read ──
 

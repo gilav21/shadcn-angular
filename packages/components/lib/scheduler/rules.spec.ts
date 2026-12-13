@@ -131,6 +131,8 @@ describe('evaluateRules', () => {
         const nights: SchedulerRule<Shift> = { id: 'nights', perItem: true, during: lateAndEarly, check: ctx => ctx.occurrences.map(o => ctx.violation({ occurrences: [o] })) };
         const sunday = { start: Date.parse(berlin(22, 0)), end: Date.parse(berlin(23, 0)) };
         expect(evaluateRules(night, [nights], { ...ROSTER_OPTIONS, markings: [], range: sunday }).violations.map(v => v.occurrenceKeys)).toEqual([['night']]);
+        // The same check as a rule over windows, not items: one violation per window, though it names one item.
+        expect(evaluateRules(night, [{ ...nights, perItem: false }], { ...ROSTER_OPTIONS, markings: [], range: sunday }).violations.map(v => v.occurrenceKeys)).toEqual([['night'], ['night']]);
         // Two nights that meet in both windows are two violations, one per window: only one item's parts make one.
         const pair = toOccurrences([
             { ...nurseShift('night', 'w01', 22), startsAt: berlin(22, 22), endsAt: berlin(22, 30) },
