@@ -2,9 +2,12 @@
  * The keys a menu answers beyond its arrows, shared by the dropdown, context
  * menu and menubar (WAI-ARIA menu pattern): Home, End, PageUp and PageDown,
  * type-to-find, and Tab leaving the menu. Tab does not walk the controls inside
- * a menu; content that needs it belongs in a popover.
+ * a menu; content that needs it belongs in a popover. A printable key pressed
+ * on an item is type-to-find's, so it does not reach a `(keydown)` handler on
+ * the item.
  */
 
+import { isImeKey } from './ime';
 import { jumpIndex, Typeahead } from './typeahead';
 
 /** The enabled items of `menu` itself: those of a sub-menu belong to that sub-menu's own `role="menu"`. */
@@ -14,12 +17,13 @@ export function ownMenuItems(menu: HTMLElement): HTMLElement[] {
 }
 
 /**
- * Closes a menu that Tab is leaving; a Ctrl, Alt or Meta chord leaves it open.
+ * Closes a menu that Tab is leaving; a Ctrl, Alt or Meta chord, or a Tab the IME
+ * is using, leaves it open.
  * The panel stays in the DOM until the next render, and the browser moves focus
  * before that: inert, the panel cannot take it, whatever link or field it holds.
  */
 export function leaveByTab(event: KeyboardEvent, panel: HTMLElement | null, close: () => void): void {
-    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.ctrlKey || event.altKey || event.metaKey || isImeKey(event)) return;
     // First, so that `close` can move focus out of the panel.
     close();
     panel?.setAttribute('inert', '');

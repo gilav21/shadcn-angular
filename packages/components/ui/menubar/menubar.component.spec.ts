@@ -724,6 +724,23 @@ describe('Menubar submenu', () => {
         menuEl.focus();
         keydown(menuEl, 'ArrowUp');
         expect(document.activeElement).toBe(items.at(-1));
+
+        // An open submenu keeps its items to itself, at both levels.
+        const nested = fixture.debugElement.queryAll(By.directive(MenubarSubComponent))[1]
+            .componentInstance as MenubarSubComponent;
+        nested.enter();
+        fixture.detectChanges();
+        const step = (key: string): string | undefined => {
+            keydown(document.activeElement as HTMLElement, key);
+            return document.activeElement?.textContent?.trim();
+        };
+        (items.at(-1) as HTMLElement).focus();
+        expect(step('ArrowDown')).toBe('Email');
+        expect(step('ArrowUp')).toBe('More');
+        items[0].closest<HTMLElement>('[data-slot="menubar-content"]')!
+            .querySelector<HTMLElement>('[data-slot="menubar-sub-trigger"]')!.focus();
+        expect(step('ArrowDown')).toBe('New File');
+        expect(step('ArrowUp')).toBe('Share');
     });
 
     it('closes the submenu and refocuses the trigger with ArrowLeft from content (LTR)', () => {

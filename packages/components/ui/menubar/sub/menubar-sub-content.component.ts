@@ -6,10 +6,17 @@ import {
   inject,
   ElementRef,
 } from '@angular/core';
+import { ownMenuItems } from '../../../lib/menu-keys';
 import { cn } from '../../../lib/utils';
 import { isTouchDevice } from '../../../lib/touch';
 import { MenubarService } from '../menubar.component';
 import { MENUBAR_SUB, type MenubarSubComponent } from './menubar-sub.component';
+
+/** The arrow-key ring `item` moves in: the own items of the menu that contains it. */
+function ringOf(item: HTMLElement): HTMLElement[] {
+  const menu = item.closest<HTMLElement>('[role="menu"]');
+  return menu ? ownMenuItems(menu) : [];
+}
 
 @Component({
   selector: 'ui-menubar-sub-content',
@@ -123,13 +130,12 @@ export class MenubarSubContentComponent {
 
   /**
    * Moves focus to the next enabled item, wrapping from the last back to the
-   * first. The ring is scoped to the nearest enclosing `[role="menu"]` of
-   * `currentItem` rather than to this panel, so focus stays within whichever
-   * submenu level the key was pressed in.
+   * first. The ring is the own items of the `[role="menu"]` holding
+   * `currentItem`, so focus stays within whichever submenu level the key was
+   * pressed in and never enters a deeper one that is open beneath it.
    */
   focusNextItem(currentItem: HTMLElement): void {
-    const div = currentItem.closest<HTMLElement>('[role="menu"]') ?? currentItem;
-    const items = Array.from(div.querySelectorAll<HTMLElement>('[role="menuitem"]:not([data-disabled])'));
+    const items = ringOf(currentItem);
     const index = items.indexOf(currentItem);
     const nextIndex = (index + 1) % items.length;
     items[nextIndex]?.focus();
@@ -140,8 +146,7 @@ export class MenubarSubContentComponent {
    * wrapping from the first around to the last.
    */
   focusPrevItem(currentItem: HTMLElement): void {
-    const div = currentItem.closest<HTMLElement>('[role="menu"]') ?? currentItem;
-    const items = Array.from(div.querySelectorAll<HTMLElement>('[role="menuitem"]:not([data-disabled])'));
+    const items = ringOf(currentItem);
     const index = items.indexOf(currentItem);
     // An element outside the ring (the panel itself) has index -1: step back from it to the last item, as the context-menu root does.
     const prevIndex = index <= 0 ? items.length - 1 : index - 1;

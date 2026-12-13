@@ -87,6 +87,8 @@ describe('bindMenuKeys', () => {
         expect(press('p', { ctrlKey: true }).defaultPrevented).toBe(false);
         expect(press('End', { ctrlKey: true }).defaultPrevented).toBe(false);
         press('Tab', { ctrlKey: true });
+        // The IME picks a candidate with Tab.
+        press('Tab', { isComposing: true });
         expect(onTab).not.toHaveBeenCalled();
         expect(focused()).toBe('New Tab');
 

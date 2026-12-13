@@ -8,7 +8,7 @@ import {
   ElementRef,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
-import { bindMenuKeys } from '../../../lib/menu-keys';
+import { bindMenuKeys, ownMenuItems } from '../../../lib/menu-keys';
 import { bindOverlayLayer } from '../../../lib/overlay-stack.service';
 import { MenubarService } from '../menubar.component';
 import { MENUBAR_MENU, type MenubarMenuComponent } from './menubar-menu.component';
@@ -65,7 +65,9 @@ export class MenubarContentComponent {
    * Escape is the overlay stack's (it closes the menu and returns
    * focus to its trigger), and ArrowLeft/ArrowRight step to the adjacent menu in the bar (mirrored under
    * RTL) which opens it in place. Home, End, type-to-find and Tab come from
-   * `lib/menu-keys`: Tab closes the menu rather than walking controls inside it.
+   * `lib/menu-keys`: Tab closes the menu rather than walking controls inside it,
+   * and a printable key pressed on an item is the search's, so it does not reach
+   * a `(keydown)` handler on that item.
    */
   onKeydown(event: KeyboardEvent): void {
     if (event.key === 'ArrowDown') {
@@ -124,13 +126,11 @@ export class MenubarContentComponent {
    * The arrow-key ring for this menu: every `[role="menuitem"]` inside the open
    * panel that does not carry `data-disabled`, so a disabled `ui-menubar-item`
    * is genuinely removed from keyboard navigation rather than just dimmed. The
-   * lookup is a document-wide query keyed on the menu's generated id, and it
-   * descends into any open `ui-menubar-sub-content`, so nested items join the
-   * parent ring while a submenu is open.
+   * lookup is a document-wide query keyed on the menu's generated id. Items of
+   * an open `ui-menubar-sub-content` belong to that submenu and stay out.
    */
   getFocusableItems(): HTMLElement[] {
-    const contentDiv = document.querySelector(`[data-menubar-content="${this.menu.id}"]`);
-    if (!contentDiv) return [];
-    return Array.from(contentDiv.querySelectorAll<HTMLElement>('[role="menuitem"]:not([data-disabled])'));
+    const contentDiv = document.querySelector<HTMLElement>(`[data-menubar-content="${this.menu.id}"]`);
+    return contentDiv ? ownMenuItems(contentDiv) : [];
   }
 }

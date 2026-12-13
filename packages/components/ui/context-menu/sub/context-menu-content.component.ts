@@ -18,6 +18,7 @@ import { DOCUMENT } from '@angular/common';
 import { cn } from '../../../lib/utils';
 import { watchPanel } from '../context-menu-panel.utils';
 import { inheritThemeTokens } from '../../../lib/theme-presets';
+import { isImeKey } from '../../../lib/ime';
 import { bindMenuKeys } from '../../../lib/menu-keys';
 import { CONTEXT_MENU } from '../context-menu.component';
 
@@ -200,10 +201,12 @@ export class ContextMenuContentComponent implements OnDestroy {
      * Keyboard map for the open menu: ArrowDown/ArrowUp walk the enabled items
      * with wrap-around, Home/End and type-to-find come from `lib/menu-keys`, Tab closes the menu and
      * returns focus to where it was. Enter, Space and the sub-menu arrows belong
-     * to the item that has focus. Escape is the overlay stack's.
+     * to the item that has focus. Escape is the overlay stack's. A printable key
+     * pressed on an item is the search's, so it does not reach a `(keydown)`
+     * handler on that item.
      */
     onKeydown(event: KeyboardEvent): void {
-        if (event.ctrlKey || event.altKey || event.metaKey) return;
+        if (event.ctrlKey || event.altKey || event.metaKey || isImeKey(event)) return;
         if (event.key === 'Tab') {
             event.preventDefault();
             this.contextMenu?.close();

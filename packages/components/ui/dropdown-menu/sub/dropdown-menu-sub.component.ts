@@ -8,6 +8,7 @@ import {
     input,
     effect,
     inject,
+    Injector,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
 import { DROPDOWN_MENU } from '../dropdown-menu.component';
@@ -27,6 +28,9 @@ export class DropdownMenuSubComponent {
     /** Extra classes merged onto the element this component renders, after its built-in styling. */
     readonly class = input('');
     readonly classes = computed(() => cn('relative block w-full', this.class()));
+
+    /** This sub-menu's injector, for content stamped from a template declared outside it. */
+    readonly injector = inject(Injector);
 
     isOpen = signal(false);
     private timeoutId: ReturnType<typeof setTimeout> | undefined;

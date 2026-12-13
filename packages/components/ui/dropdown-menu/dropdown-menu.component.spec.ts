@@ -192,6 +192,7 @@ class DataDrivenHostComponent {
         {
             type: 'sub', label: 'More', inset: true, children: [
                 { type: 'item', label: 'Nested' },
+                { type: 'sub', label: 'Deeper', children: [{ type: 'item', label: 'Deepest' }] },
             ],
         },
     ]);
@@ -460,6 +461,25 @@ describe('DropdownMenu interactive-trigger + disabled item', () => {
     });
 });
 
+describe('DropdownMenu with no item to focus', () => {
+    it('closes on Tab from the trigger, where focus stayed', async () => {
+        const fixture = await mount(InteractiveTriggerHostComponent);
+        const menu = openRoot(fixture);
+        vi.advanceTimersByTime(50);
+        const button = (fixture.nativeElement as HTMLElement).querySelector('button')!;
+        button.focus();
+        const panel = (fixture.nativeElement as HTMLElement).querySelector('[data-slot="dropdown-content"]')!;
+
+        const tab = key(button, 'Tab');
+
+        // Out of the browser's way before it moves focus on.
+        expect(panel.hasAttribute('inert')).toBe(true);
+        expect(tab.defaultPrevented).toBe(false);
+        flush(fixture);
+        expect(menu.open()).toBe(false);
+    });
+});
+
 describe('DropdownMenu data-driven items input', () => {
     it('renders separator, label, sub and item branches, and runs the click handler only when one is set', async () => {
         const fixture = await mount(DataDrivenHostComponent);
@@ -489,28 +509,14 @@ describe('DropdownMenu data-driven items input', () => {
     });
 });
 
-describe('DropdownMenu Submenu (LTR)', () => {
-    let fixture: ComponentFixture<SubmenuTestHostComponent>;
-
-    beforeEach(async () => {
-        fixture = await mount(SubmenuTestHostComponent);
+describe('DropdownMenu nested submenus', () => {
+    it.each([
+        { form: 'template', host: SubmenuTestHostComponent },
+        { form: 'items', host: DataDrivenHostComponent },
+    ])('closes a $form submenu along with what holds it, so it does not come back already open', async ({ host }) => {
+        const fixture = await mount<unknown>(host);
         openRoot(fixture);
         vi.advanceTimersByTime(50);
-    });
-
-    it('opens the level 1 submenu with ArrowRight or Enter on its trigger', () => {
-        const sub = subOf(fixture);
-        for (const k of ['ArrowRight', 'Enter']) {
-            subTriggerRow(fixture).focus();
-            key(subTriggerRow(fixture), k);
-            flush(fixture, 100);
-            expect(sub.isOpen(), k).toBe(true);
-            sub.leave();
-            flush(fixture, 100);
-        }
-    });
-
-    it('closes a submenu along with what holds it, so it does not come back already open', () => {
         const sub = subOf(fixture);
         sub.enter();
         flush(fixture, 1);
@@ -532,6 +538,28 @@ describe('DropdownMenu Submenu (LTR)', () => {
 
         expect(sub.isOpen()).toBe(false);
         expect(document.querySelector('[data-slot="dropdown-menu-sub-content"]')).toBeNull();
+    });
+});
+
+describe('DropdownMenu Submenu (LTR)', () => {
+    let fixture: ComponentFixture<SubmenuTestHostComponent>;
+
+    beforeEach(async () => {
+        fixture = await mount(SubmenuTestHostComponent);
+        openRoot(fixture);
+        vi.advanceTimersByTime(50);
+    });
+
+    it('opens the level 1 submenu with ArrowRight or Enter on its trigger', () => {
+        const sub = subOf(fixture);
+        for (const k of ['ArrowRight', 'Enter']) {
+            subTriggerRow(fixture).focus();
+            key(subTriggerRow(fixture), k);
+            flush(fixture, 100);
+            expect(sub.isOpen(), k).toBe(true);
+            sub.leave();
+            flush(fixture, 100);
+        }
     });
 
     it('closes the submenu with ArrowLeft or Escape', () => {

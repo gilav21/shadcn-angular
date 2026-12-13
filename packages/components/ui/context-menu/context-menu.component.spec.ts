@@ -579,7 +579,14 @@ describe('ContextMenu as a keyboard menu', () => {
         expect(document.activeElement).toBe(flyoutPanel);
         press('ArrowUp');
         expect(focused()).toBe('Link');
+        // The IME picks a candidate with Tab, so that Tab leaves the menu open, from a flyout and from the root.
+        press('Tab', { isComposing: true });
+        await settle();
+        expect(focused()).toBe('Link');
         press('ArrowLeft');
+        await settle();
+        expect(focused()).toBe('Share');
+        press('Tab', { isComposing: true });
         await settle();
         expect(focused()).toBe('Share');
     });

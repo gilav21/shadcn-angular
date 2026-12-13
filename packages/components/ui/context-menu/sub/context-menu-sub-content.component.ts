@@ -18,6 +18,7 @@ import { DOCUMENT } from '@angular/common';
 import { cn } from '../../../lib/utils';
 import { watchPanel } from '../context-menu-panel.utils';
 import { inheritThemeTokens } from '../../../lib/theme-presets';
+import { isImeKey } from '../../../lib/ime';
 import { bindMenuKeys } from '../../../lib/menu-keys';
 import { CONTEXT_MENU } from '../context-menu.component';
 import { CONTEXT_MENU_SUB, type ContextMenuSubComponent } from './context-menu-sub.component';
@@ -265,7 +266,7 @@ export class ContextMenuSubContentComponent implements OnDestroy {
      */
     onKeydown(event: KeyboardEvent): void {
         event.stopPropagation();
-        if (event.ctrlKey || event.altKey || event.metaKey) return;
+        if (event.ctrlKey || event.altKey || event.metaKey || isImeKey(event)) return;
         const closeKey = this.contextMenu?.isRtl() ? 'ArrowRight' : 'ArrowLeft';
         const item = event.target as HTMLElement;
         const actions: Record<string, () => void> = {

@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { DROPDOWN_MENU, DropdownMenuService } from '../dropdown-menu.component';
 import { hasInteractiveContent } from '../../../lib/a11y';
+import { leaveByTab } from '../../../lib/menu-keys';
 
 @Component({
     selector: 'ui-dropdown-menu-trigger',
@@ -67,7 +68,8 @@ export class DropdownMenuTriggerComponent {
     /**
      * Enter/Space toggle, as a click does. They are only handled for the
      * wrapper's own activation — projected focusable content already turns them
-     * into a bubbling click. ArrowDown opens the menu from either.
+     * into a bubbling click. ArrowDown opens the menu from either, and Tab
+     * closes an open one.
      */
     onKeydown(event: KeyboardEvent): void {
         if (event.key === 'ArrowDown') {
@@ -75,10 +77,22 @@ export class DropdownMenuTriggerComponent {
             this.menu?.show();
             return;
         }
+        if (event.key === 'Tab') {
+            this.closeForTab(event);
+            return;
+        }
         if (event.target !== event.currentTarget) return;
         if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
             this.menu?.toggle();
         }
+    }
+
+    /** With no item to take it, focus is still on the trigger and the panel's keys never see this Tab. */
+    private closeForTab(event: KeyboardEvent): void {
+        if (!this.menu?.open()) return;
+        const root = this.el.nativeElement.closest('[data-slot="dropdown-menu"]');
+        const panel = root?.querySelector<HTMLElement>('[data-slot="dropdown-content"]') ?? null;
+        leaveByTab(event, panel, () => this.menu?.hide());
     }
 }
