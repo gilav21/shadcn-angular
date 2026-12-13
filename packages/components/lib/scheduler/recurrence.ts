@@ -11,7 +11,7 @@ import type {
     TimeWindow,
     ZonedParts,
 } from './types';
-import { assertTimeZone, daysInMonth, fromZoned, startOfDay, startOfDayAfter, weekdayOf, zonedParts } from './zoned';
+import { assertTimeZone, daysInMonth, fromZoned, isDayStart, startOfDayAfter, weekdayOf, zonedParts } from './zoned';
 
 const SECOND = 1000;
 const DAY = 86_400_000;
@@ -309,9 +309,6 @@ function occurrenceEnd(source: RecurrenceSource): (start: number) => number {
     const days = Math.round(duration / DAY);
     return start => startOfDayAfter(start, days, zone);
 }
-
-/** Whether `at` is where its local day starts: midnight, or the first instant after a skipped one. */
-const isDayStart = (at: number, zone: string): boolean => startOfDay(at, zone) === at;
 
 /** By start, then series; the sort is stable, so ties keep generated-before-override order. */
 const byStart = (a: ExpandedOccurrence, b: ExpandedOccurrence): number => a.start - b.start || a.seriesId.localeCompare(b.seriesId);

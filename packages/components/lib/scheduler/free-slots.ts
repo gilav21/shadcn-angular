@@ -9,7 +9,7 @@ import { expandMarkings, markingApplies } from './markings';
 import type { Interval, MarkingOccurrence, SchedulerMarking } from './markings';
 import type { Occurrence } from './occurrences';
 import { MINUTE, keysIn } from './rule-measures';
-import { addDays, startOfDay, zonedParts } from './zoned';
+import { startOfDay, startOfDayAfter, zonedParts } from './zoned';
 
 /** `all`: every key is free (a meeting). `any`: at least one is (a booking with any provider). */
 export type FreeSlotMode = 'all' | 'any';
@@ -65,7 +65,8 @@ function slotStarts(range: Interval, zone: string, step: number): number[] {
     const starts = new Set<number>();
     let day = startOfDay(range.start, zone);
     while (day < range.end) {
-        const next = addDays(day, 1, zone);
+        // From day start to day start: a range ending before 01:00 still reaches the day after one that starts then.
+        const next = startOfDayAfter(day, 1, zone);
         for (const at of dayGrid(day, next, zone, step)) if (at >= range.start) starts.add(at);
         day = next;
     }

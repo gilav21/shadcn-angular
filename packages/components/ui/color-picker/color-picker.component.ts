@@ -779,17 +779,17 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         this.edited(before);
     }
 
+    /** After a hue or alpha move: one that changed the colour has chosen it (the colour effect emits it); one over black chose nothing. */
+    private moved(before: string): void {
+        if (this.currentColor() !== before) this.holdsColor = true;
+    }
+
     /**
      * After a user edit that sets the colour itself (text, a channel, the SV area). An edit that changes the colour is
      * emitted by the colour effect; one that leaves an empty field's starting black in place changes nothing the effect
      * can see, yet the user chose that colour, so it is emitted here: otherwise a required colour field stays empty
      * under a black swatch. The hue and alpha sliders do not come here: moving one over black chooses nothing.
      */
-    /** After a hue or alpha move: one that changed the colour has chosen it (the colour effect emits it); one over black chose nothing. */
-    private moved(before: string): void {
-        if (this.currentColor() !== before) this.holdsColor = true;
-    }
-
     private edited(before: string): void {
         const color = this.currentColor();
         const chosenAsShown = !this.holdsColor && color === before;

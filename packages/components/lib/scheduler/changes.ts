@@ -18,7 +18,7 @@ import { formatRRule, parseRRule } from './rrule';
 import type { RRule, RRuleUntil, RecurrenceSource, Weekday } from './types';
 import { resolveItemType } from './item-types';
 import type { SchedulerItemType } from './item-types';
-import { addDays, fromZoned, startOfDay, startOfDayAfter, zonedParts } from './zoned';
+import { addDays, fromZoned, isDayStart, startOfDay, startOfDayAfter, zonedParts } from './zoned';
 
 /** Which occurrences of a recurring item an edit applies to. */
 export type SchedulerScope = 'this' | 'following' | 'all';
@@ -233,6 +233,8 @@ function findSeries<T>(items: readonly T[], adapter: SchedulerAdapter<T>, occurr
     const source: SeriesSource = {
         seriesId, start: adapter.start(item, zone), end: adapter.end(item, zone), allDay: false, dateOnly: adapter.allDay(item),
         timeZone: adapter.timeZone(item) ?? zone, rrule: recurrence.rrule, exdates: recurrence.exdates, rdates: recurrence.rdates,
+        // Expanded as the scheduler shows it: a whole-day series repeats at each day's start, which a check of its dates must see.
+        wholeDays: adapter.allDay(item),
     };
     return { item, source, overrides, at: originalStart };
 }
@@ -291,6 +293,8 @@ interface WallMove {
     zone: string;
     wall: number;
     days: number;
+    /** Every date lands on its day's start: an all-day series on day starts, where a day can start at 01:00 (a skipped midnight). */
+    dayStarts?: boolean;
 }
 
 function wallMove(from: number, to: number, zone: string): WallMove {
@@ -301,7 +305,10 @@ function wallMove(from: number, to: number, zone: string): WallMove {
 }
 
 /** A stored date moved the same way: same days later, same change of time of day, across a DST change too. */
-const moveDate = (move: WallMove, date: number): number => fromWallClock(wallClock(date, move.zone) + move.wall, move.zone);
+function moveDate(move: WallMove, date: number): number {
+    const moved = fromWallClock(wallClock(date, move.zone) + move.wall, move.zone);
+    return move.dayStarts ? startOfDay(moved, move.zone) : moved;
+}
 
 function movedUntil(until: RRuleUntil, move: WallMove): RRuleUntil {
     switch (until.kind) {
@@ -373,13 +380,13 @@ function shiftedForSeries<T>(adapter: SchedulerAdapter<T>, changes: SchedulerWri
     }
     const shown = wallMove(occurrence.start, newStart, series.timeZone);
     // An all-day series moves by whole days only, even when the occurrence dragged is a timed override of it.
-    const move = series.dateOnly ? { ...shown, wall: shown.days * DAY } : shown;
+    const move = series.dateOnly ? { ...shown, wall: shown.days * DAY, dayStarts: isDayStart(series.start, series.timeZone) && isDayStart(series.end, series.timeZone) } : shown;
     // A resize leaves the start where it is stored: a round trip through the wall clock picks the first of a repeated hour.
     const start = move.wall === 0 ? series.start : moveDate(move, series.start);
     // Only an all-day occurrence stretches an all-day series: a timed override's end crossing midnight is no day more.
     const stretched = occurrence.allDay ? daysBetween(newStart, newEnd, series.timeZone) - daysBetween(occurrence.start, occurrence.end, series.timeZone) : 0;
     const end = series.dateOnly
-        ? addDays(start, daysBetween(series.start, series.end, series.timeZone) + stretched, series.timeZone)
+        ? dayStep(series.start, series.end, series.timeZone)(start, daysBetween(series.start, series.end, series.timeZone) + stretched, series.timeZone)
         : start + series.end - series.start + (newEnd - newStart) - (occurrence.end - occurrence.start);
     if (move.wall === 0) return { ...changes, start, end };
     const moved = {
@@ -404,7 +411,9 @@ function movedRule(series: SeriesSource, text: string, move: WallMove): string {
     if (move.days === 0) return moved;
     const start = moveDate(move, series.start);
     const expected = ruleStarts(series).map(date => moveDate(move, date));
-    const actual = ruleStarts({ ...series, start, end: start + series.end - series.start, rrule: moved });
+    // Whole days end on a day start too, which a length in milliseconds from a 01:00 start would miss.
+    const end = move.dayStarts ? moveDate(move, series.end) : start + series.end - series.start;
+    const actual = ruleStarts({ ...series, start, end, rrule: moved });
     if (actual.length !== expected.length || actual.some((date, index) => date !== expected[index])) throw new RangeError(MOVE_REFUSED);
     return moved;
 }
@@ -488,8 +497,14 @@ function wholeDays(start: number, end: number | undefined, zone: string): { star
 /** The end of `occurrence` moved to `start`, as an all-day (`allDay`) or timed item. */
 function movedEnd<T>(occurrence: Occurrence<T>, start: number, allDay: boolean, dayZone: string): number {
     if (!allDay) return occurrence.end + (start - occurrence.start);
-    // An all-day occurrence keeps its whole days: across a DST change a day is 23 or 25 hours.
-    return startOfDayAfter(occurrence.end, daysBetween(occurrence.start, start, dayZone), dayZone);
+    // An all-day occurrence keeps its whole days: across a DST change a day is 23 or 25 hours. One over times of day
+    // keeps its end's time.
+    return dayStep(occurrence.start, occurrence.end, dayZone)(occurrence.end, daysBetween(occurrence.start, start, dayZone), dayZone);
+}
+
+/** How a span moves by days: from day start to day start when it lies on day starts (whole days), else keeping its times. */
+function dayStep(start: number, end: number, zone: string): (instant: number, days: number, zone: string) => number {
+    return isDayStart(start, zone) && isDayStart(end, zone) ? startOfDayAfter : addDays;
 }
 
 // ── Update ──
@@ -789,8 +804,12 @@ export function copyRange<T>(items: readonly T[], adapter: SchedulerAdapter<T>, 
     const unmapped = Object.keys(dimensionRemap).filter(dimension => !adapter.dimensions.includes(dimension));
     if (unmapped.length > 0) throw new RangeError(`copyRange: the adapter maps no dimension ${unmapped.join(', ')} to remap`);
     const days = daysBetween(from.start, to, zone);
-    // An all-day item moves from day start to day start; a timed one keeps its time of day.
-    const move = (item: T, at: number): number => (adapter.allDay(item) ? startOfDayAfter : addDays)(at, days, adapter.timeZone(item) ?? zone);
+    // An all-day item on day starts moves from day start to day start; any other keeps its times of day.
+    const move = (item: T, at: number): number => {
+        const itemZone = adapter.timeZone(item) ?? zone;
+        const step = adapter.allDay(item) ? dayStep(adapter.start(item, zone), adapter.end(item, zone), itemZone) : addDays;
+        return step(at, days, itemZone);
+    };
     const copies = items
         .filter(item => {
             const start = adapter.start(item, zone);

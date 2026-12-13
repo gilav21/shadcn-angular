@@ -220,6 +220,12 @@ export function fromZoned(parts: WallTimeInput, zone: string): number {
     return valid.length > 0 ? Math.min(...valid) : local - before;
 }
 
+/** Whether `instant` is where its local day in `zone` starts: midnight, or the first instant after a skipped one. */
+export function isDayStart(instant: InstantInput, zone: string): boolean {
+    const at = toEpoch(instant);
+    return startOfDay(at, zone) === at;
+}
+
 /**
  * The start of the local day `days` days after the one `instant` falls in.
  * Unlike {@link addDays} it keeps no time of day: where a day starts after a

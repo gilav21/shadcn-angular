@@ -2916,3 +2916,23 @@ not.
   so it goes further upwards; only a level with upper edges alone is a minimum.
 - **Colour picker.** A black bound at creation is held; a hue or alpha move that
   changes the colour holds it, one over black holds nothing.
+
+### Review round 45 (2026-12-13)
+
+- **Free slots step day start to day start too.** Round 44 left the slot walk
+  on `addDays` as an equivalent change (its grid runs from wall-clock midnight),
+  but the walk stops at the range's end: a range ending before 01:00 on the day
+  after a skipped midnight lost that day's first slots.
+- **Only spans on day starts snap to day starts.** Round 44 moved an all-day
+  item's dragged end and `copyRange` to `startOfDayAfter` for every all-day
+  item, so one flagged all-day over times of day (09:00 to 17:00) collapsed.
+  `dayStep` now snaps only a span whose start and end are day starts; any other
+  keeps its times.
+- **An all-day series on day starts moves from day start to day start.** The
+  series move (`moveDate`) carried a skipped midnight's 01:00 into later days,
+  and its rule check compared those against the rule's day starts, so moving a
+  daily all-day series in Cairo to start on 24 April was refused. The move
+  snaps every date of such a series to its day's start, the check moves the end
+  with it, and the series is checked as the scheduler shows it
+  (`wholeDays`). A split there was already right: its following half starts
+  the next day and carries the 24th as an extra date.

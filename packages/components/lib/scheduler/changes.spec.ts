@@ -371,6 +371,22 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         const [cairoDay] = updateChange([cairoTalk], SCHEDULER_EVENT_ADAPTER, { occurrence: inCairo(cairoTalk), changes: { allDay: true } }, 'Africa/Cairo').after;
         const [cairoMoved] = updateChange([cairoFair], SCHEDULER_EVENT_ADAPTER, { occurrence: inCairo(cairoFair), changes: { start: Date.parse('2026-04-24T01:00:00+03:00') } }, 'Africa/Cairo').after;
         expect([span(cairoDay), span(cairoMoved)]).toEqual(['2026-04-24T01:00:00+03:00..2026-04-25T00:00:00+03:00', '2026-04-24T01:00:00+03:00..2026-04-25T00:00:00+03:00']);
+        // A daily all-day series split there, or moved to start on it, keeps whole days: 23 hours on the 24th, 24 on the others.
+        const cairoWatch: SchedulerEvent = { id: 'cairo-watch', title: 'Watch', start: '2026-04-20T00:00:00+02:00', end: '2026-04-21T00:00:00+02:00', allDay: true, timeZone: 'Africa/Cairo', rrule: 'FREQ=DAILY;COUNT=7' };
+        const cairoDays = (items: SchedulerEvent[]): string[] => toOccurrences(items, SCHEDULER_EVENT_ADAPTER, cairoWeek, 'Africa/Cairo').occurrences
+            .map(occurrence => `${zonedParts(occurrence.start, 'Africa/Cairo').day} ${zonedParts(occurrence.start, 'Africa/Cairo').hour}h+${(occurrence.end - occurrence.start) / HOUR}`);
+        const watchDays = toOccurrences([cairoWatch], SCHEDULER_EVENT_ADAPTER, cairoWeek, 'Africa/Cairo').occurrences;
+        const cairoSplit = updateChange([cairoWatch], SCHEDULER_EVENT_ADAPTER, { occurrence: watchDays[4], scope: 'following', changes: { dimensions: { calendar: ['night'] } } }, 'Africa/Cairo').after;
+        const cairoShifted = updateChange([cairoWatch], SCHEDULER_EVENT_ADAPTER, { occurrence: watchDays[0], scope: 'all', changes: { start: watchDays[4].start } }, 'Africa/Cairo').after;
+        expect([cairoDays([...cairoSplit]), cairoDays([...cairoShifted])]).toEqual([
+            ['20 0h+24', '21 0h+24', '22 0h+24', '23 0h+24', '24 1h+23', '25 0h+24', '26 0h+24'],
+            ['24 1h+23', '25 0h+24', '26 0h+24', '27 0h+24', '28 0h+24'],
+        ]);
+        // Flagged all-day over times of day, an item dragged or copied keeps those times.
+        const drill: SchedulerEvent = { id: 'drill', title: 'Drill', start: '2026-11-04T09:00:00+01:00', end: '2026-11-04T17:00:00+01:00', allDay: true, timeZone: TIMETABLE_ZONE };
+        const [draggedDrill] = updateChange([drill], SCHEDULER_EVENT_ADAPTER, { occurrence: occurrences([drill])[0], changes: { start: Date.parse('2026-11-05T09:00:00+01:00') } }, TIMETABLE_ZONE).after;
+        const [copiedDrill] = copyRange([drill], SCHEDULER_EVENT_ADAPTER, { start: Date.parse('2026-11-04T00:00:00+01:00'), end: Date.parse('2026-11-05T00:00:00+01:00') }, Date.parse('2026-11-11T00:00:00+01:00'), { zone: TIMETABLE_ZONE }).changes.flatMap(part => ('after' in part ? part.after : []));
+        expect([span(draggedDrill), span(copiedDrill)]).toEqual(['2026-11-05T09:00:00+01:00..2026-11-05T17:00:00+01:00', '2026-11-11T09:00:00+01:00..2026-11-11T17:00:00+01:00']);
 
         // A timed override of an all-day series, dragged two hours later for all: the series stays at midnight.
         const watch = allDay('watch', '2026-10-24T00:00:00+02:00', '2026-10-25T00:00:00+02:00', 'FREQ=DAILY;COUNT=3');

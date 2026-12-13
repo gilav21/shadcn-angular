@@ -7852,12 +7852,12 @@
       "lines": 748
     },
     "scheduler/changes.spec.ts": {
-      "bytes": 60439,
-      "lines": 580
+      "bytes": 62860,
+      "lines": 596
     },
     "scheduler/changes.ts": {
-      "bytes": 45476,
-      "lines": 807
+      "bytes": 46784,
+      "lines": 826
     },
     "scheduler/civil.ts": {
       "bytes": 750,
@@ -7868,12 +7868,12 @@
       "lines": 21
     },
     "scheduler/free-slots.spec.ts": {
-      "bytes": 8333,
-      "lines": 99
+      "bytes": 8796,
+      "lines": 102
     },
     "scheduler/free-slots.ts": {
-      "bytes": 10393,
-      "lines": 210
+      "bytes": 10527,
+      "lines": 211
     },
     "scheduler/ics.spec.ts": {
       "bytes": 27523,
@@ -7928,8 +7928,8 @@
       "lines": 443
     },
     "scheduler/recurrence.ts": {
-      "bytes": 24550,
-      "lines": 501
+      "bytes": 24359,
+      "lines": 498
     },
     "scheduler/recurrence.workload.spec.ts": {
       "bytes": 3627,
@@ -8048,8 +8048,8 @@
       "lines": 168
     },
     "scheduler/zoned.ts": {
-      "bytes": 13946,
-      "lines": 319
+      "bytes": 14215,
+      "lines": 325
     },
     "shortcut-binding.service.spec.ts": {
       "bytes": 22725,
