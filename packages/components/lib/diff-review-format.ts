@@ -141,7 +141,7 @@ export interface DiffSuggestionFence {
 
 /** A message body split into its prose and its suggestion. */
 export interface DiffSuggestionBody {
-    /** The body without the suggestion block, blank edges trimmed. */
+    /** The body without the suggestion block and without blank lines at either end, line breaks as `\n`. */
     readonly body: string;
     readonly suggestion?: DiffSuggestionFence;
 }
@@ -161,26 +161,51 @@ interface FenceOpening {
     readonly info: string;
 }
 
+/** Leading spaces: CommonMark indents a fence with up to three spaces, never a tab. */
+function leadingSpaces(line: string): number {
+    let count = 0;
+    while (line[count] === ' ') count++;
+    return count;
+}
+
+/** The end of the run of `char` starting at `from`. */
+function runEnd(line: string, from: number, char: string): number {
+    let end = from;
+    while (line[end] === char) end++;
+    return end;
+}
+
 /** A CommonMark fence opening: up to three spaces, three or more backticks or tildes, an info string. */
 function fenceOpening(line: string): FenceOpening | undefined {
-    let indent = 0;
-    while (line[indent] === ' ') indent++;
+    const indent = leadingSpaces(line);
     const char = line[indent];
     if (indent > 3 || (char !== '`' && char !== '~')) return undefined;
-    let end = indent;
-    while (line[end] === char) end++;
+    const end = runEnd(line, indent, char);
     const info = line.slice(end);
     // A backtick fence's info string cannot hold a backtick (CommonMark 4.5).
     if (end - indent < 3 || (char === '`' && info.includes('`'))) return undefined;
     return { indent, marker: line.slice(indent, end), info: info.trim() };
 }
 
-/** Whether `line` closes a fence opened with `marker`: the same character, at least as many, nothing after. */
+/**
+ * Whether `line` closes a fence opened with `marker`: up to three spaces, at
+ * least as many of the same character, then only spaces or tabs.
+ */
 function closesFence(line: string, marker: string): boolean {
-    const trimmed = line.trimEnd();
-    const body = trimmed.trimStart();
-    if (trimmed.length - body.length > 3 || body.length < marker.length) return false;
-    return [...body].every((char) => char === marker[0]);
+    const indent = leadingSpaces(line);
+    const end = runEnd(line, indent, marker[0]);
+    if (indent > 3 || end - indent < marker.length) return false;
+    return [...line.slice(end)].every((char) => char === ' ' || char === '\t');
+}
+
+/** `lines` joined by `\n` without the blank lines at either end; inner indentation is kept. */
+function withoutBlankEdges(lines: readonly string[]): string {
+    const filled = (line: string): boolean => line.trim() !== '';
+    const first = lines.findIndex(filled);
+    if (first < 0) return '';
+    let last = lines.length - 1;
+    while (!filled(lines[last])) last--;
+    return lines.slice(first, last + 1).join('\n');
 }
 
 /** The index of the line closing the fence opened at `open`, or -1 when it runs to the end. */
@@ -230,7 +255,7 @@ export function parseSuggestionFence(markdown: string): DiffSuggestionBody {
             continue;
         }
         const content = lines.slice(i + 1, end).map((line) => unindent(line, opening.indent));
-        const body = [...lines.slice(0, i), ...lines.slice(end + 1)].join('\n').trim();
+        const body = withoutBlankEdges([...lines.slice(0, i), ...lines.slice(end + 1)]);
         const suggestion = {
             text: suggestionText(content),
             linesAbove: Number(info[1] ?? 0),
@@ -238,7 +263,7 @@ export function parseSuggestionFence(markdown: string): DiffSuggestionBody {
         };
         return { body, suggestion };
     }
-    return { body: markdown.trim() };
+    return { body: withoutBlankEdges(lines) };
 }
 
 /**
@@ -246,11 +271,20 @@ export function parseSuggestionFence(markdown: string): DiffSuggestionBody {
  * GitLab's `suggestion:-N+M` when an option is given. The fence is longer than
  * any run of backticks in the text, so code containing a fence stays inside.
  * {@link parseSuggestionFence} reads it back to the same lines.
+ *
+ * @throws RangeError when an offset is not a whole number of lines, which no
+ * host could read back.
  */
 export function fenceSuggestion(text: string, options: DiffSuggestionFenceOptions = {}): string {
-    const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
-    const fence = '`'.repeat(Math.max(3, longest + 1));
     const { linesAbove, linesBelow } = options;
+    for (const offset of [linesAbove, linesBelow]) {
+        if (offset !== undefined && !(Number.isInteger(offset) && offset >= 0)) {
+            throw new RangeError(`suggestion line offset ${offset} is not a whole number of lines`);
+        }
+    }
+    let longest = 0;
+    for (const run of text.matchAll(/`+/g)) longest = Math.max(longest, run[0].length);
+    const fence = '`'.repeat(Math.max(3, longest + 1));
     const offsets = linesAbove === undefined && linesBelow === undefined;
     const info = offsets ? 'suggestion' : `suggestion:-${linesAbove ?? 0}+${linesBelow ?? 0}`;
     return [fence + info, ...splitLines(text), fence].join('\n');
@@ -324,7 +358,7 @@ export interface DiffReplyKeys<T> {
     id(item: T): DiffHostId;
     /** The comment this one answers; absent for a thread's first comment. */
     parentId(item: T): DiffHostId;
-    /** ISO time used to order the replies; input order breaks ties and stands in when absent. */
+    /** ISO time used to order the replies; input order breaks ties, and is used for all when any reply has none. */
     createdAt?(item: T): string | null | undefined;
 }
 
@@ -387,17 +421,25 @@ function rootOf<T>(start: Indexed<T>, byId: ReadonlyMap<string, Indexed<T>>): { 
     return { root: current.link.id };
 }
 
-/** Oldest first; a comment without a time keeps its input order. */
-function byTime<T>(a: Indexed<T>, b: Indexed<T>): number {
-    const both = !Number.isNaN(a.time) && !Number.isNaN(b.time);
-    return (both ? a.time - b.time : 0) || a.order - b.order;
+const byOrder = <T>(a: Indexed<T>, b: Indexed<T>): number => a.order - b.order;
+const byTime = <T>(a: Indexed<T>, b: Indexed<T>): number => a.time - b.time || a.order - b.order;
+
+/**
+ * Replies oldest first when every one has a time, else all in input order:
+ * mixing the two is not a total order, and sorting by one would leave the
+ * result to the engine.
+ */
+function orderReplies<T>(replies: Indexed<T>[]): Indexed<T>[] {
+    const timed = replies.every((entry) => !Number.isNaN(entry.time));
+    return replies.sort(timed ? byTime : byOrder);
 }
 
 /**
  * Group a host's flat comment list into conversations by a parent-id field
  * (GitHub `in_reply_to_id`, Bitbucket `parent.id`, Gerrit `in_reply_to`).
  * Replies of replies join the same chain; each link keeps the id it answers.
- * Chains come in the order of their first comments; replies oldest first.
+ * Chains come in the order of their first comments; replies oldest first
+ * when every reply has a time, otherwise in input order.
  * Nothing is dropped silently: every comment that cannot be placed is in
  * `skipped` with the reason, ready for {@link DiffReviewRead.skipped}.
  */
@@ -419,7 +461,7 @@ export function buildReplyChains<T>(items: readonly T[], keys: DiffReplyKeys<T>)
         .sort(([a], [b]) => (byId.get(a)?.order ?? 0) - (byId.get(b)?.order ?? 0))
         .map(([rootId, list]) => {
             const root = list.find((entry) => entry.link.id === rootId) ?? list[0];
-            const replies = list.filter((entry) => entry !== root).sort(byTime);
+            const replies = orderReplies(list.filter((entry) => entry !== root));
             return { root: root.link, items: [root, ...replies].map((entry) => entry.link) };
         });
     return { chains, skipped };
@@ -449,6 +491,9 @@ const SEVERITIES: ReadonlySet<unknown> = new Set(DIFF_SEVERITIES);
 
 const isWhole = (value: unknown, min: number): boolean => typeof value === 'number' && Number.isInteger(value) && value >= min;
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
+const isObject = (value: unknown): boolean => typeof value === 'object' && value !== null;
+/** ISO 8601 date and time with a zone, as hosts send it: `2026-12-11T10:04:00Z`, `…T10:04:00.123+02:00`. */
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 /** The anchor's line range and text: a 1-based range, and one text line per anchored line. */
 function anchorRangeProblem(anchor: DiffAnchor): string | undefined {
@@ -459,15 +504,26 @@ function anchorRangeProblem(anchor: DiffAnchor): string | undefined {
     return lines === anchor.endLine - anchor.startLine + 1 ? undefined : 'anchor text does not hold one line per anchored line';
 }
 
-function anchorProblems(anchor: DiffAnchor | undefined): string[] {
-    if (!anchor) return ['it has no anchor'];
-    const problems: string[] = [];
-    if (!SIDES.has(anchor.side)) problems.push(`anchor side ${String(anchor.side)} is not old or new`);
-    const range = anchorRangeProblem(anchor);
-    if (range) problems.push(range);
-    for (const column of [anchor.startColumn, anchor.endColumn]) {
-        if (column !== undefined && !isWhole(column, 0)) problems.push(`anchor column ${column} is not a whole offset`);
+/** The columns of an anchor whose range and text are valid: whole offsets inside their lines, in order. */
+function columnProblem(anchor: DiffAnchor): string | undefined {
+    const { startColumn, endColumn } = anchor;
+    const lines = anchor.text.split(LINE_BREAK);
+    const inside = (column: number | undefined, line: string | undefined): boolean =>
+        column === undefined || (isWhole(column, 0) && column <= (line ?? '').length);
+    if (!inside(startColumn, lines[0]) || !inside(endColumn, lines.at(-1))) {
+        return `anchor columns ${startColumn}..${endColumn} are not whole offsets inside their lines`;
     }
+    const backwards = anchor.startLine === anchor.endLine && (startColumn ?? 0) > (endColumn ?? Infinity);
+    return backwards ? `anchor columns ${startColumn}..${endColumn} run backwards` : undefined;
+}
+
+function anchorProblems(anchor: DiffAnchor | undefined): string[] {
+    if (!isObject(anchor)) return ['it has no anchor'];
+    const problems: string[] = [];
+    if (!SIDES.has(anchor?.side)) problems.push(`anchor side ${String(anchor?.side)} is not old or new`);
+    const range = anchor && anchorRangeProblem(anchor);
+    const columns = anchor && !range ? columnProblem(anchor) : undefined;
+    for (const problem of [range, columns]) if (problem) problems.push(problem);
     return problems;
 }
 
@@ -485,12 +541,15 @@ function messagePartProblems(message: DiffMessage): string[] {
 }
 
 function messageProblems(message: DiffMessage, earlier: ReadonlySet<string>): string[] {
+    if (!isObject(message)) return ['a message is not an object'];
     const label = `message ${String(message.id)}`;
     const problems = messagePartProblems(message).map((problem) => `${label} ${problem}`);
     if (!isText(message.id)) problems.push('a message has no id');
     else if (earlier.has(message.id)) problems.push(`${label} repeats an id`);
     if (typeof message.body !== 'string') problems.push(`${label} has no body`);
-    if (Number.isNaN(Date.parse(message.createdAt))) problems.push(`${label} createdAt is not an ISO time`);
+    if (!ISO_TIME.test(String(message.createdAt)) || Number.isNaN(Date.parse(message.createdAt))) {
+        problems.push(`${label} createdAt ${message.createdAt} is not an ISO 8601 time`);
+    }
     if (message.replyTo !== undefined && !earlier.has(message.replyTo)) {
         problems.push(`${label} replies to ${message.replyTo}, not an earlier message of its thread`);
     }
@@ -499,14 +558,16 @@ function messageProblems(message: DiffMessage, earlier: ReadonlySet<string>): st
 
 /** Everything structurally wrong with one thread, each prefixed with its id. */
 function threadProblems(thread: DiffThread): string[] {
+    if (!isObject(thread)) return ['a thread is not an object'];
     const problems = anchorProblems(thread.anchor);
     if (!STATES.has(thread.state)) problems.push(`state ${String(thread.state)} is not open or resolved`);
     if (thread.severity !== undefined && !SEVERITIES.has(thread.severity)) problems.push(`severity ${thread.severity} is unknown`);
-    if (!Array.isArray(thread.messages) || thread.messages.length === 0) problems.push('it has no messages');
+    const messages: readonly DiffMessage[] = Array.isArray(thread.messages) ? thread.messages : [];
+    if (messages.length === 0) problems.push('it has no messages');
     const earlier = new Set<string>();
-    for (const message of thread.messages ?? []) {
+    for (const message of messages) {
         problems.push(...messageProblems(message, earlier));
-        earlier.add(message.id);
+        earlier.add(message?.id);
     }
     return problems.map((problem) => `thread ${String(thread.id)}: ${problem}`);
 }
@@ -599,7 +660,7 @@ function safeRead<T>(format: Pick<DiffReviewFormat<T>, 'read'>, data: T, ctx: Di
 /** Structural problems of one read: its threads, its skips, and the counts the sample expects. */
 function readProblems<T>(sample: DiffReviewSample<T>, result: DiffReviewRead): string[] {
     const problems = result.threads.flatMap(threadProblems);
-    const ids = result.threads.map((thread) => thread.id);
+    const ids = result.threads.map((thread) => thread?.id);
     const repeated = ids.filter((id, i) => ids.indexOf(id) !== i);
     if (repeated.length > 0) problems.push(`thread ids repeat: ${[...new Set(repeated)].join(', ')}`);
     if (result.skipped.some((skip) => !isText(skip?.reason))) problems.push('a skipped item has no reason');
@@ -612,9 +673,10 @@ function readProblems<T>(sample: DiffReviewSample<T>, result: DiffReviewRead): s
     return problems;
 }
 
-/** Problems of `read(write(threads))`: everything lost that `dropped` does not list. */
-function roundTripProblems<TIn, TOut extends TIn>(
+/** Problems of `read(write(threads))`: invalid threads, and everything lost that `dropped` does not list. */
+function roundTripProblems<TIn, TOut>(
     format: DiffReviewFormat<TIn, TOut>,
+    toInput: (written: TOut) => TIn,
     threads: readonly DiffThread[],
     ctx: DiffReviewContext,
 ): string[] {
@@ -625,8 +687,16 @@ function roundTripProblems<TIn, TOut extends TIn>(
         return [`write threw: ${thrown(error)}`];
     }
     if (!written || !Array.isArray(written.dropped)) return ['write did not return { data, dropped }'];
-    const { read: reread, problem } = safeRead(format, written.data, ctx);
+    let input: TIn;
+    try {
+        input = toInput(written.data);
+    } catch (error) {
+        return [`toInput threw: ${thrown(error)}`];
+    }
+    const { read: reread, problem } = safeRead(format, input, ctx);
     if (!reread) return [`after write, ${problem}`];
+    const invalid = reread.threads.flatMap(threadProblems);
+    if (invalid.length > 0) return invalid.map((found) => `after write, ${found}`);
     const dropped = new Map<string, Set<DiffReviewField>>();
     for (const drop of written.dropped) dropped.set(drop.threadId, (dropped.get(drop.threadId) ?? new Set()).add(drop.field));
     return threads.flatMap((before, i) => {
@@ -646,7 +716,8 @@ function roundTripProblems<TIn, TOut extends TIn>(
  *
  * For every sample: `read` does not throw and returns `{ threads, skipped }`;
  * every thread has an id (unique), a valid anchor (side, a 1-based line range,
- * whole columns, one text line per anchored line), a state, a known severity,
+ * whole columns inside their lines and in order, one text line per anchored
+ * line), a state, a known severity,
  * and messages with unique ids, a valid author, an ISO time, and a `replyTo`
  * naming an earlier message; every skip has a reason; the counts match the
  * sample's `threads` / `skipped`. When the format has `write`,
@@ -654,17 +725,30 @@ function roundTripProblems<TIn, TOut extends TIn>(
  * message order included, except those its `dropped` lists for that thread.
  * Suggestions compare by their lines; reply targets by position, so a host that
  * renumbers ids passes once it lists `messages.id`.
+ *
+ * A format whose `write` output is not what `read` takes (reading the host's
+ * comment list, writing its create-review payload) passes `toInput`, turning
+ * written data into readable data the way the host would.
  */
-export function checkReviewFormat<TIn, TOut extends TIn>(
+export function checkReviewFormat<T>(format: DiffReviewFormat<T, T>, samples: readonly DiffReviewSample<T>[]): string[];
+export function checkReviewFormat<TIn, TOut>(
     format: DiffReviewFormat<TIn, TOut>,
     samples: readonly DiffReviewSample<TIn>[],
+    toInput: (written: TOut) => TIn,
+): string[];
+export function checkReviewFormat<TIn, TOut>(
+    format: DiffReviewFormat<TIn, TOut>,
+    samples: readonly DiffReviewSample<TIn>[],
+    toInput?: (written: TOut) => TIn,
 ): string[] {
+    // Without toInput the first overload made TOut and TIn the same type.
+    const reinput = toInput ?? ((written: TOut) => written as unknown as TIn);
     return samples.flatMap((sample, i) => {
         const label = `${format.id} sample ${sample.name ?? i + 1}`;
         const { read, problem } = safeRead(format, sample.data, sample.ctx);
         if (!read) return [`${label}: ${problem}`];
         const problems = readProblems(sample, read);
-        if (format.write && problems.length === 0) problems.push(...roundTripProblems(format, read.threads, sample.ctx));
+        if (format.write && problems.length === 0) problems.push(...roundTripProblems(format, reinput, read.threads, sample.ctx));
         return problems.map((problem) => `${label}: ${problem}`);
     });
 }

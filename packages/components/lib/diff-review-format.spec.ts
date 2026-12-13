@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DiffMessage, DiffThread } from './diff-review';
+import type { DiffAuthor, DiffMessage, DiffThread } from './diff-review';
 import {
     RDJSON_SEVERITY,
     SARIF_SEVERITY,
@@ -255,6 +255,10 @@ describe('checkReviewFormat', () => {
             }),
         };
         expect(checkReviewFormat(renumbered, JSON_SAMPLES)).toEqual([]);
+
+        // Reads the host's comment list, writes its create-review payload: another shape, so toInput bridges it.
+        const payload: DiffReviewFormat<AcmeReview, { review: AcmeReview }> = { ...ACME, write: (list, ctx) => ({ ...acmeWrite(list, ctx), data: { review: acmeWrite(list, ctx).data } }) };
+        expect(checkReviewFormat(payload, SAMPLES, (written) => written.review)).toEqual([]);
     });
 
     const writeWith = (edit: (comments: AcmeComment[]) => AcmeComment[]) => (list: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<AcmeReview> => {
@@ -275,7 +279,7 @@ describe('checkReviewFormat', () => {
         {
             broken: 'a write that loses reply order',
             format: { ...ACME, write: writeWith((comments) => comments.map((c) => ({ ...c, created_at: at(0) })).reverse()) },
-            problem: 'thread 101: round trip lost messages.id, messages.author, messages.body, messages.createdAt, messages.replyTo without listing it in dropped',
+            problem: 'after write, thread 101: message 103 replies to 102, not an earlier message of its thread',
         },
         {
             broken: 'a read that loses malformed items instead of skipping them',
@@ -306,7 +310,7 @@ describe('checkReviewFormat', () => {
     it.each([
         { field: 'id', lose: (t: DiffThread): DiffThread => ({ ...t, id: 't-other' }), problem: 'lost in the round trip' },
         { field: 'anchor.side', lose: (t: DiffThread): DiffThread => ({ ...t, anchor: { ...t.anchor, side: 'old' } }) },
-        { field: 'anchor.lines', lose: (t: DiffThread): DiffThread => ({ ...t, anchor: { ...t.anchor, startLine: 16 } }) },
+        { field: 'anchor.lines', lose: (t: DiffThread): DiffThread => ({ ...t, anchor: { ...t.anchor, startLine: 16, endLine: 17 } }) },
         { field: 'anchor.columns', lose: (t: DiffThread): DiffThread => ({ ...t, anchor: { ...t.anchor, endColumn: undefined } }) },
         { field: 'anchor.text', lose: (t: DiffThread): DiffThread => ({ ...t, anchor: { ...t.anchor, text: t.anchor.text.trim() } }) },
         { field: 'severity', lose: (t: DiffThread): DiffThread => ({ ...t, severity: undefined }) },
@@ -327,6 +331,30 @@ describe('checkReviewFormat', () => {
     });
 });
 
+describe('checkReviewFormat on invalid threads', () => {
+    const withMessage = (edit: Partial<DiffMessage>): DiffThread => ({ ...AGENT_THREAD, messages: [{ ...AGENT_THREAD.messages[0], ...edit }] });
+    it.each([
+        { name: 'a thread that is not an object', data: [null as unknown as DiffThread], problem: 'a thread is not an object' },
+        { name: 'messages that are not a list', data: [{ ...AGENT_THREAD, messages: 5 as unknown as DiffMessage[] }], problem: 'thread t-total: it has no messages' },
+        { name: 'columns past their line', data: [{ ...AGENT_THREAD, anchor: { ...AGENT_THREAD.anchor, endColumn: 400 } }], problem: 'thread t-total: anchor columns 21..400 are not whole offsets inside their lines' },
+        { name: 'columns running backwards', data: [{ ...AGENT_THREAD, anchor: { ...AGENT_THREAD.anchor, endLine: 15, text: CART[14], startColumn: 20, endColumn: 4 } }], problem: 'thread t-total: anchor columns 20..4 run backwards' },
+        { name: 'a time that is not ISO 8601', data: [withMessage({ createdAt: 'Dec 11 2026 10:04' })], problem: 'thread t-total: message m1 createdAt Dec 11 2026 10:04 is not an ISO 8601 time' },
+    ])('reports $name', ({ data, problem }) => {
+        expect(checkReviewFormat(JSON_FORMAT, [{ data, ctx: CTX }])).toContain(`json sample 1: ${problem}`);
+    });
+
+    it('reports a write whose threads come back invalid, instead of throwing', () => {
+        const authorless: DiffReviewFormat<DiffThread[]> = {
+            ...JSON_FORMAT,
+            write: (list) => ({ data: list.map((t) => ({ ...t, messages: t.messages.map((m) => ({ ...m, author: undefined as unknown as DiffAuthor })) })), dropped: [] }),
+        };
+        expect(checkReviewFormat(authorless, JSON_SAMPLES)).toEqual([
+            'json sample 1: after write, thread t-total: message m1 has no valid author (id, name, person or agent)',
+            'json sample 1: after write, thread t-total: message m2 has no valid author (id, name, person or agent)',
+        ]);
+    });
+});
+
 describe('suggestion fences', () => {
     it.each([
         { name: 'GitHub', body: 'Use cents.\n\n```suggestion\nconst total = 0;\n```\n', text: 'const total = 0;', above: 0, below: 0, rest: 'Use cents.' },
@@ -335,6 +363,9 @@ describe('suggestion fences', () => {
         { name: 'after inline code that looks like a fence', body: '```suggestion``` blocks work too.\n```suggestion\nx\n```', text: 'x', above: 0, below: 0, rest: '```suggestion``` blocks work too.' },
         { name: 'a longer fence holding a fence', body: '````suggestion\n```ts\nx\n```\n````', text: '```ts\nx\n```', above: 0, below: 0, rest: '' },
         { name: 'an indented fence', body: '  ```suggestion\n    if (x) {\n  ```', text: '  if (x) {', above: 0, below: 0, rest: '' },
+        { name: 'a tab-indented fence line as content', body: '```suggestion\n\t```\n```', text: '\t```', above: 0, below: 0, rest: '' },
+        { name: 'a fence line with an info string as content', body: '```suggestion\n```js\n```', text: '```js', above: 0, below: 0, rest: '' },
+        { name: 'after an indented code example', body: '    npm test\n\n```suggestion\nx\n```', text: 'x', above: 0, below: 0, rest: '    npm test' },
         { name: 'deleting the lines', body: '```suggestion\n```', text: '', above: 0, below: 0, rest: '' },
         { name: 'one empty line', body: '```suggestion\n\n```', text: '\n', above: 0, below: 0, rest: '' },
     ])('reads $name', ({ body, text, above, below, rest }) => {
@@ -347,7 +378,7 @@ describe('suggestion fences', () => {
         { name: 'two backticks (inline code, not a fence)', body: '``suggestion\nx\n``' },
         { name: 'a fence indented four spaces (a code block)', body: '    ```suggestion\n    x\n```' },
     ])('finds no suggestion in $name', ({ body }) => {
-        expect(parseSuggestionFence(body)).toEqual({ body: body.trim() });
+        expect(parseSuggestionFence(body)).toEqual({ body });
     });
 
     it('writes a fence that reads back to the same lines and offsets', () => {
@@ -356,6 +387,8 @@ describe('suggestion fences', () => {
         }
         expect(fenceSuggestion('a\r\nb\r\n', { linesAbove: 1 })).toBe('```suggestion:-1+0\na\nb\n```');
         expect(parseSuggestionFence(fenceSuggestion('x', { linesBelow: 3 })).suggestion).toEqual({ text: 'x', linesAbove: 0, linesBelow: 3 });
+        expect(() => fenceSuggestion('x', { linesAbove: -1 })).toThrow(RangeError);
+        expect(() => fenceSuggestion('x', { linesBelow: 1.5 })).toThrow(RangeError);
     });
 });
 
@@ -382,6 +415,23 @@ describe('buildAuthor', () => {
 });
 
 describe('buildReplyChains', () => {
+    it('orders replies by time when all have one, otherwise by input order', () => {
+        const comments = [
+            { id: 1, parent: undefined, time: at(1) },
+            { id: 2, parent: 1, time: at(5) },
+            { id: 3, parent: 2, time: at(3) },
+            { id: 10, parent: undefined, time: at(1) },
+            { id: 11, parent: 10, time: undefined },
+            { id: 12, parent: 10, time: at(4) },
+            { id: 13, parent: 10, time: at(2) },
+        ];
+        const { chains } = buildReplyChains(comments, { id: (c) => c.id, parentId: (c) => c.parent, createdAt: (c) => c.time });
+        expect(chains.map((chain) => chain.items.map((link) => `${link.id}<${link.replyTo ?? ''}`))).toEqual([
+            ['1<', '3<2', '2<1'],
+            ['10<', '11<10', '12<10', '13<10'],
+        ]);
+    });
+
     it('skips comments it cannot place, each with its reason', () => {
         const comments = [
             { id: 1, parent: null },

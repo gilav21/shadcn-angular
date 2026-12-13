@@ -92,6 +92,7 @@ describe('anchorThread', () => {
         { name: 'a moved block is followed', current: text(moved), thread: TOTAL, start: 19, outdated: undefined },
         { name: 'edited text marks it outdated', current: text(edited), thread: TOTAL, start: 15, outdated: true },
         { name: 'two exact copies are not guessed', current: text(duplicated), thread: TOTAL, start: 15, outdated: true },
+        { name: 'a range longer than its text is outdated', current: text(CART), thread: threadOn(15, 17, {}, { text: CART.slice(14, 16).join('\n') }), start: 15, outdated: true },
         { name: 'deleted text marks it outdated', current: text(CART.slice(0, 22)), thread: REMOVE, start: 23, outdated: true },
     ])('$name', ({ current, thread, start, outdated }) => {
         const result = anchorThread(thread, current);
@@ -204,6 +205,9 @@ describe('applySuggestion', () => {
         expect(applySuggestion(text(CART), { ...thread, anchor: { ...thread.anchor, side: 'old' } })).toBeUndefined();
         const pastLine = withSuggestion(threadOn(13, 13, {}, { startColumn: 4, endColumn: 99 }), 'x');
         expect(applySuggestion(text(CART), pastLine)).toBeUndefined();
+        for (const [startColumn, endColumn] of [[Number.NaN, 10], [-3, 10], [4, 10.5]]) {
+            expect(applySuggestion(text(CART), withSuggestion(threadOn(13, 13, {}, { startColumn, endColumn }), 'x'))).toBeUndefined();
+        }
         const pastEnd = withSuggestion(threadOn(27, 27, {}, { text: '' }), '// end');
         expect(applySuggestion(text(CART), pastEnd)).toBeUndefined();
     });

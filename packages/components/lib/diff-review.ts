@@ -186,8 +186,8 @@ function exactMatches(index: DiffTextIndex, lines: readonly string[]): number[] 
  * - its lines still read the same where it points → returned as it is;
  * - they read the same at exactly one other place (lines were inserted above,
  *   or the block moved) → it follows them, columns kept;
- * - otherwise (the text was edited, deleted, or now occurs at several places)
- *   → marked `outdated`, still pointing where it was written. Never a fuzzy
+ * - otherwise (the text was edited, deleted, or now occurs at several places,
+ *   or the anchor's range does not span as many lines as its text) → marked `outdated`, still pointing where it was written. Never a fuzzy
  *   guess: two exact copies are as unknown as none.
  *
  * `state` is never touched: an open thread stays open, a resolved one stays
@@ -203,6 +203,8 @@ export function anchorThread(thread: DiffThread, current: string | DiffTextIndex
     const index = typeof current === 'string' ? indexText(current) : current;
     const { anchor } = thread;
     const lines = anchorLines(anchor);
+    // A range that does not span its own text cannot be trusted anywhere: applySuggestion refuses it too.
+    if (lines.length !== anchor.endLine - anchor.startLine + 1) return { ...thread, outdated: true };
     if (holdsAt(index, lines, anchor.startLine)) return thread;
     const starts = exactMatches(index, lines);
     if (starts.length !== 1) return { ...thread, outdated: true };
@@ -285,8 +287,12 @@ function lineBreakAt(text: string, from: number): string {
     return LINE_BREAK.exec(text.slice(from))?.[0] ?? LINE_BREAK.exec(text)?.[0] ?? '\n';
 }
 
+/** An absent column, or a whole UTF-16 offset. */
+const isColumn = (column: number | undefined): boolean => column === undefined || (Number.isInteger(column) && column >= 0);
+
 /** Replace the selected text (a column anchor) with `replacement`, its breaks spelled as the file's. */
 function replaceSelection(text: string, range: readonly LineSpan[], anchor: DiffAnchor, replacement: string): string | undefined {
+    if (!isColumn(anchor.startColumn) || !isColumn(anchor.endColumn)) return undefined;
     const first = range[0];
     const last = range.at(-1) ?? first;
     const from = first.start + (anchor.startColumn ?? 0);
@@ -320,8 +326,8 @@ function replaceLines(text: string, spans: readonly LineSpan[], range: readonly 
  * the file's way), its final newline or the lack of one, a byte-order mark.
  *
  * `undefined` when there is nothing safe to apply: no open suggestion, an
- * outdated thread, an anchor on the old side, or anchored lines that no longer
- * read as written (re-anchor with {@link anchorThread} first: an applied
+ * outdated thread, an anchor on the old side, columns that are not whole
+ * offsets inside their lines, or anchored lines that no longer read as written (re-anchor with {@link anchorThread} first: an applied
  * suggestion shifts the threads below it).
  */
 export function applySuggestion(text: string, thread: DiffThread): string | undefined {

@@ -7384,20 +7384,20 @@
       "lines": 65
     },
     "diff-review-format.spec.ts": {
-      "bytes": 22271,
-      "lines": 405
+      "bytes": 26076,
+      "lines": 455
     },
     "diff-review-format.ts": {
-      "bytes": 30364,
-      "lines": 670
+      "bytes": 34445,
+      "lines": 754
     },
     "diff-review.spec.ts": {
-      "bytes": 11459,
-      "lines": 225
+      "bytes": 11876,
+      "lines": 229
     },
     "diff-review.ts": {
-      "bytes": 15720,
-      "lines": 359
+      "bytes": 16312,
+      "lines": 365
     },
     "flip.spec.ts": {
       "bytes": 5667,
