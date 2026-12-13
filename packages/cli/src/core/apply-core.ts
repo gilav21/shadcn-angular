@@ -105,7 +105,7 @@ function attachKind(addonName: string, kind: string | undefined): AddonAttachKin
     if (kind === 'import') return 'import';
     throw new ApplyError(
         `"${addonName}" needs a newer CLI: this version does not know how to apply an addon of kind "${printable(kind)}". ` +
-        'Run `npx @gilav21/shadcn-angular@latest apply` instead.',
+        `Run \`npx @gilav21/shadcn-angular@latest apply ${addonName}\` instead.`,
     );
 }
 

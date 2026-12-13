@@ -62,7 +62,8 @@ export interface AddonAttach {
    * purpose: an older CLI ignores the field, and its validator still needs
    * `import` and `selector` on every addon, so an import-only addon keeps
    * both. A CLI that meets a kind it does not know refuses to wire that
-   * addon instead of rejecting the registry.
+   * addon instead of rejecting the registry. A kind is always a string: a
+   * non-string kind fails the manifest validator from this CLI on.
    */
   readonly kind?: AddonAttachKind;
   /**
@@ -2139,7 +2140,7 @@ export const registry = defineRegistry({
       import: "NodeEditorContextMenuDirective from './ui/infinite-canvas/addons/node-editor-context-menu'",
       selector: 'uiNodeEditorContextMenu',
       kind: 'import',
-      snippet: 'add NodeEditorContextMenuDirective to @Component imports, then put [uiNodeEditorContextMenu]="menu" on <ui-node-editor>',
+      snippet: 'add NodeEditorContextMenuDirective to @Component imports, then add a <ui-context-menu #menu> and put [uiNodeEditorContextMenu]="menu" on <ui-node-editor>',
     },
   },
   'infinite-canvas/node-editor-groups': {
@@ -2156,7 +2157,7 @@ export const registry = defineRegistry({
       import: "NodeEditorGroupsComponent from './ui/infinite-canvas/addons/node-editor-groups'",
       selector: 'ui-node-editor-groups',
       kind: 'import',
-      snippet: 'add NodeEditorGroupsComponent to @Component imports, then place <ui-node-editor-groups> inside <ui-node-editor>',
+      snippet: 'add NodeEditorGroupsComponent to @Component imports, then place <ui-node-editor-groups> in a <div uiNodeEditorUnderlay class="contents"> inside <ui-node-editor>',
     },
   },
   'infinite-canvas/node-editor-history': {

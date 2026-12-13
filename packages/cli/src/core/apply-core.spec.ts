@@ -47,8 +47,11 @@ describe('resolveAddonInfo', () => {
     const attach = { ...real.attach, kind: 'route\u001b[2J' } as unknown as AddonAttach;
     mutable[STDLIB] = { ...real, attach };
     try {
+      expect(() => resolveAddonInfo(STDLIB, 'src/app/ui')).toThrow(ApplyError);
+      const message = (() => { try { resolveAddonInfo(STDLIB, 'src/app/ui'); return ''; } catch (e) { return (e as Error).message; } })();
       // The kind comes from the untrusted live manifest: printed escaped, never raw.
-      expect(() => resolveAddonInfo(STDLIB, 'src/app/ui')).toThrow(String.raw`addon of kind "route\u001b[2J"`);
+      expect(message).toContain(String.raw`addon of kind "route\u001b[2J"`);
+      expect(message).toContain(`npx @gilav21/shadcn-angular@latest apply ${STDLIB}`);
     } finally {
       mutable[STDLIB] = real;
     }
@@ -167,7 +170,7 @@ export class GraphComponent {}
     const result = await applyCore('infinite-canvas/node-editor-context-menu', [], { branch: 'master', dryRun: true }, dir, config);
 
     // A prefixed install renames the tags but never the attribute selectors.
-    expect(result.snippet.usage).toBe('add NodeEditorContextMenuDirective to @Component imports, then put [uiNodeEditorContextMenu]="menu" on <acme-node-editor>');
+    expect(result.snippet.usage).toBe('add NodeEditorContextMenuDirective to @Component imports, then add a <acme-context-menu #menu> and put [uiNodeEditorContextMenu]="menu" on <acme-node-editor>');
     expect(result).not.toHaveProperty('ignored');
   });
 });

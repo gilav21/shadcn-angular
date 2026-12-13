@@ -228,7 +228,7 @@ describe('apply', () => {
         }
 
         expect(out()).toContain('import { NodeEditorContextMenuDirective } from');
-        expect(out()).toContain(String.raw`// add NodeEditorContextMenuDirective to @Component imports, then put [uiNodeEditorContextMenu]="menu" on <ui-node-editor>\u001b[2J`);
+        expect(out()).toContain(String.raw`// add NodeEditorContextMenuDirective to @Component imports, then add a <ui-context-menu #menu> and put [uiNodeEditorContextMenu]="menu" on <ui-node-editor>\u001b[2J`);
         expect(out()).not.toContain('\u001b');
     });
 
