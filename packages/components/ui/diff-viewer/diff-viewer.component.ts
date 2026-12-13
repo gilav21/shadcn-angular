@@ -483,12 +483,12 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** The diff's rows: a new [context] reshapes only the hunks, so the reader's place survives it. */
     private readonly rows = computed(() => this.result().rows);
     /**
-     * The thread navigation last went to, and where it renders, to go on from there once it is
-     * hidden or gone; forgotten with a new diff, like {@link changeIndex}.
+     * The thread navigation last went to, kept to go on from where it renders once it is hidden or
+     * gone; forgotten with a new diff, like {@link changeIndex}.
      */
-    protected readonly currentThread = linkedSignal<readonly DiffRow[], PlacedThread | null>({ source: this.rows, computation: () => null });
-    /** The thread holding focus and where it renders, to land focus after it if it goes. */
-    private focusedThread: PlacedThread | null = null;
+    protected readonly currentThread = linkedSignal<readonly DiffRow[], HeldThread | null>({ source: this.rows, computation: () => null });
+    /** The thread holding focus, to land focus after it if it goes; kept for the rows it was on. */
+    private focusedThread: FocusedThread | null = null;
     /** The first row of the change block each change row is in. */
     private readonly blockStarts = computed(() => {
         const starts: number[] = [];
@@ -503,8 +503,8 @@ export class DiffViewerComponent implements DiffViewerHost {
     protected readonly keepThreadFocus = effect(() => {
         const order = this.threadOrder();
         const held = this.focusedThread;
-        if (!held || order.some((thread) => thread.id === held.id)) return;
-        afterNextRender(() => this.refocusThread(held.place), { injector: this.injector });
+        if (!held || held.rows !== untracked(this.rows) || order.some((thread) => thread.id === held.thread.id)) return;
+        afterNextRender(() => this.refocusThread(held), { injector: this.injector });
     });
     /** The focused change, 0-based; -1 until the reader navigates, and again after the diff changes. */
     protected readonly changeIndex = linkedSignal<readonly DiffRow[], number>({ source: this.rows, computation: () => -1 });
@@ -624,6 +624,9 @@ export class DiffViewerComponent implements DiffViewerHost {
         copy: (target) => this.copy(target),
         openFind: () => this.openFind(),
         threadFilter: this.threadFilter(),
+        threadsNavigable: this.threadsNavigable(),
+        threadIndex: this.threadOrder().findIndex((thread) => thread.id === this.currentThread()?.thread.id),
+        threadTotal: this.threadOrder().length,
         setThreadFilter: (filter) => this.setThreadFilter(filter),
         nextThread: () => this.nextThread(),
         previousThread: () => this.previousThread(),
@@ -810,13 +813,20 @@ export class DiffViewerComponent implements DiffViewerHost {
     protected onBodyFocusIn(event: FocusEvent): void {
         const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-slot="diff-viewer-thread"]') : null;
         const thread = this.threadOrder().find((shown) => shown.id === target?.dataset['thread']);
-        this.focusedThread = thread ? { id: thread.id, place: this.placeOf(thread) } : null;
+        this.focusedThread = thread ? { ...this.hold(thread), rows: this.rows() } : null;
     }
 
     /**
-     * Focus left the body: no thread holds it. Focus lost to nowhere keeps the record only when
-     * its control was removed (the thread is leaving), not when the reader clicked page text.
+     * Forget the focus record after a loss to nowhere, unless the window only lost focus (the
+     * control still has it). A thread leaving needs no record by now: {@link keepThreadFocus} took
+     * it when the thread left the order, before its DOM went.
      */
+    private forgetFocusUnlessWindowBlur(from: Element, held: FocusedThread | null): void {
+        // A record made since (focus landed on another thread) is not this loss's to clear.
+        if (held && this.focusedThread === held && document.activeElement !== from) this.focusedThread = null;
+    }
+
+    /** Focus left the body: no thread holds it; see {@link forgetFocusUnlessWindowBlur} for focus lost to nowhere. */
     protected onBodyFocusOut(event: FocusEvent): void {
         const next = event.relatedTarget;
         const body = event.currentTarget;
@@ -825,10 +835,9 @@ export class DiffViewerComponent implements DiffViewerHost {
             return;
         }
         const from = event.target;
-        if (next === null && from instanceof Node) {
-            queueMicrotask(() => {
-                if (from.isConnected) this.focusedThread = null;
-            });
+        if (next === null && from instanceof Element) {
+            const held = this.focusedThread;
+            queueMicrotask(() => this.forgetFocusUnlessWindowBlur(from, held));
         }
     }
 
@@ -1228,10 +1237,10 @@ export class DiffViewerComponent implements DiffViewerHost {
         const order = this.threadOrder();
         const thread = order.at(index);
         if (!thread || !this.threadsNavigable()) return;
-        this.currentThread.set({ id: thread.id, place: this.placeOf(thread) });
+        this.currentThread.set(this.hold(thread));
         this.status.set(threadAnnouncement(this.t(), thread, index, order.length));
         const lineIndex = this.lines().findIndex((line) => line.type === 'thread' && line.thread.id === thread.id);
-        this.landWhenRendered(++this.navigation, lineIndex, FOCUS_ATTEMPTS, () => this.focusThread(thread.id), () => this.currentThread()?.id === thread.id);
+        this.landWhenRendered(++this.navigation, lineIndex, FOCUS_ATTEMPTS, () => this.focusThread(thread.id), () => this.currentThread()?.thread.id === thread.id);
     }
 
     /** The shown thread one step from the current one, staying at either end; from one no longer shown, the nearest past its place. */
@@ -1239,28 +1248,35 @@ export class DiffViewerComponent implements DiffViewerHost {
         const order = this.threadOrder();
         const current = this.currentThread();
         if (!current) return 0;
-        const at = order.findIndex((thread) => thread.id === current.id);
+        const at = order.findIndex((thread) => thread.id === current.thread.id);
         if (at !== -1) return Math.min(Math.max(at + step, 0), order.length - 1);
-        return this.nearPlace(current.place, step);
+        return this.nearPlace(this.placeOf(current), step);
     }
 
     /** The index of the shown thread nearest after (`1`) or before (`-1`) `place`, else the end that way. */
     private nearPlace(place: ThreadPlace, step: 1 | -1): number {
         const order = this.threadOrder();
-        const after = order.findIndex((thread) => comparePlaces(this.placeOf(thread), place) > 0);
+        const after = order.findIndex((thread) => comparePlaces(this.placeOf(this.hold(thread)), place) > 0);
         if (step === 1) return after === -1 ? order.length - 1 : after;
         return Math.max((after === -1 ? order.length : after) - 1, 0);
     }
 
+    /** A thread and its position in {@link threads}, to place it even after the app removes it. */
+    private hold(thread: DiffThread): HeldThread {
+        return { thread, input: this.threads().indexOf(thread) };
+    }
+
     /**
-     * Where `thread` renders, as a key that sorts the way {@link viewLines} lays threads out: a
-     * split row holds both sides; in unified a change block lists its old lines before its new
-     * ones; threads after one line keep their input order.
+     * Where a thread renders now, in this mode and these rows, as a key that sorts the way
+     * {@link viewLines} lays threads out: a split row holds both sides; in unified a change block
+     * lists its old lines before its new ones; threads after one line keep their input order. A
+     * thread the app removed sits just before the one that took its input position.
      */
-    private placeOf(thread: DiffThread): ThreadPlace {
+    private placeOf({ thread, input: was }: HeldThread): ThreadPlace {
         const rows = this.result().rows;
         const row = threadRow(this.rowsByLine(), rows.length, thread.anchor) ?? -1;
-        const input = this.threads().indexOf(thread);
+        const now = this.threads().indexOf(thread);
+        const input = now === -1 ? was - 0.5 : now;
         const block = this.blockStarts().at(row);
         if (this.effectiveMode() === 'split' || block === undefined || row < 0) return [row, 0, row, input];
         const { side } = thread.anchor;
@@ -1269,8 +1285,8 @@ export class DiffViewerComponent implements DiffViewerHost {
         return [block, shown === 'old' ? 0 : 1, row, input];
     }
 
-    /** Land focus on the thread that now follows `place` (or the last), else on the body, and announce it. */
-    private refocusThread(place: ThreadPlace): void {
+    /** Land focus on the thread that now follows `held` (or the last), else on the body, and announce it. */
+    private refocusThread(held: HeldThread): void {
         const active = document.activeElement;
         if (active !== null && active !== document.body) return;
         this.focusedThread = null;
@@ -1280,7 +1296,7 @@ export class DiffViewerComponent implements DiffViewerHost {
             this.element.nativeElement.querySelector<HTMLElement>('[data-slot="virtual-scroll"], [data-slot="diff-viewer-body"][tabindex]')?.focus();
             return;
         }
-        this.goToThread(this.nearPlace(place, 1));
+        this.goToThread(this.nearPlace(this.placeOf(held), 1));
     }
 
     /** Focus a thread's region and bring it into view; `false` when it is not rendered yet. */
@@ -1403,10 +1419,13 @@ function acceptBlock(
 /** Where a thread renders, as a key that sorts in render order (see `DiffViewerComponent.placeOf`). */
 type ThreadPlace = readonly number[];
 
-/** A thread and where it renders. */
-interface PlacedThread {
-    readonly id: string;
-    readonly place: ThreadPlace;
+/** The thread holding focus, and the rows it was on. */
+type FocusedThread = HeldThread & { readonly rows: readonly DiffRow[] };
+
+/** A thread navigation or focus left, and its index in `threads` then. */
+interface HeldThread {
+    readonly thread: DiffThread;
+    readonly input: number;
 }
 
 function comparePlaces(a: ThreadPlace, b: ThreadPlace): number {

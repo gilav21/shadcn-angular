@@ -747,3 +747,34 @@ Tests: the existing navigation and focus tests add these classes: unified sides,
 order, a removed current thread, threads added above, and a click-away. Mutation: 7 mutants, all
 killed once the split tie had its case. The unified same-side tie uses the same input-order
 term, and has no case of its own.
+
+### 2026-12-13 — review after task 8, round 3 (implementation agent)
+
+`/code-review high` on 9f405016. Each finding was checked against the code. All were fixed:
+
+1. The place stored when navigation landed went stale after the reader switched modes. A split
+   key is not a unified one. Fixed: navigation keeps the thread and its input index, and computes
+   the place in the current mode and rows when it is needed. A thread the app removed sorts just
+   before the thread that took its input position.
+2. The window losing focus (focusout to nowhere, with the control still focused) cleared the
+   viewer's focus record and the thread's claim on focus. A thread resolved meanwhile left focus
+   on the body. Fixed: both keep the record while `document.activeElement` is still the control.
+3. A stale microtask from a removed control could clear a record made since. Fixed: the
+   microtask clears only the record held at focusout.
+4. A thread the virtual body recycled while it held focus pulled focus back when it was hidden
+   later. Fixed: the record goes on any loss to nowhere that is not a window blur. A thread that
+   leaves needs no record by then, because `keepThreadFocus` took it when the thread left the
+   order, before its DOM went.
+5. A focus record from an old diff steered focus in the new one. Fixed: the record keeps the
+   rows it was made on, and a new diff ignores it.
+6. A projected header could not disable its thread buttons or show a position. Fixed: the
+   header context gains `threadsNavigable`, `threadIndex` and `threadTotal`.
+
+Tests: 3 added (the place recomputed after a mode switch, a window blur, the projected header's
+thread controls). The virtual draft test was split, and its recycle half is its own test. The
+rest add input classes to existing tests: a new diff with the focused thread gone, and a removed
+thread tied on its row. Mutation: 9 mutants, all killed. The first pass left 5 survivors: three
+were missing cases, now added; the "thread leaving" check was dead code and was removed; the
+guard it shadowed is now killed.
+
+⚠️ Still open from round 2: thread and change navigation keep separate positions (UC-13).

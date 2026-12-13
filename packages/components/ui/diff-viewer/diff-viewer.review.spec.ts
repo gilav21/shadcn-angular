@@ -6,6 +6,7 @@ import { computeTextDiff } from '../../lib/text-diff';
 import { DiffViewerComponent } from './diff-viewer.component';
 import { DIFF_VIEWER_LOCALES } from './diff-viewer.locales';
 import { DiffAvatarTemplateDirective } from './sub/diff-viewer-avatar.directive';
+import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
 import type {
     DiffAgentReplyRequest,
     DiffMessageCreateEvent,
@@ -139,6 +140,37 @@ function create(inputs: Record<string, unknown>): ComponentFixture<DiffViewerCom
     for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
     fixture.detectChanges();
     return fixture;
+}
+
+/** A 1,200-line diff, virtualized, with one thread near the top the reader may write in, and a way to scroll it. */
+async function virtualReview(): Promise<{
+    fixture: ComponentFixture<DiffViewerComponent>;
+    root: HTMLElement;
+    scroll: (to: 'start' | 'end') => Promise<void>;
+}> {
+    const long = Array.from({ length: 1200 }, (...[, i]) => `export const setting${i} = ${i};`);
+    const changed = long.map((line, i) => (i === 2 ? 'export const setting2 = 20;' : line));
+    const virtualThread: DiffThread = { ...PEOPLE, id: 'virtual', anchor: { side: 'new', startLine: 3, endLine: 3, text: changed[2] } };
+    const fixture = create({
+        oldText: long.join('\n'),
+        newText: changed.join('\n'),
+        collapseUnchanged: false,
+        threads: [virtualThread],
+        commentable: true,
+        currentUser: GIL,
+    });
+    await settled(fixture);
+    const root = fixture.nativeElement as HTMLElement;
+    const port = root.querySelector<HTMLElement>('[data-slot="virtual-scroll"]');
+    const scroll = async (to: 'start' | 'end'): Promise<void> => {
+        port?.scrollTo({ top: to === 'start' ? 0 : port.scrollHeight });
+        port?.dispatchEvent(new Event('scroll'));
+        for (let frame = 0; frame < 3; frame++) {
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+            await settled(fixture);
+        }
+    };
+    return { fixture, root, scroll };
 }
 
 async function settled(fixture: ComponentFixture<unknown>): Promise<void> {
@@ -617,39 +649,27 @@ describe('DiffViewerComponent review actions (controlled)', () => {
     });
 
     it('keeps an open reply and its text when a virtualized thread scrolls away and back, without taking focus', async () => {
-        const long = Array.from({ length: 1200 }, (...[, i]) => `export const setting${i} = ${i};`);
-        const changed = long.map((line, i) => (i === 2 ? 'export const setting2 = 20;' : line));
-        const virtualThread: DiffThread = { ...PEOPLE, id: 'virtual', anchor: { side: 'new', startLine: 3, endLine: 3, text: changed[2] } };
-        const fixture = create({
-            oldText: long.join('\n'),
-            newText: changed.join('\n'),
-            collapseUnchanged: false,
-            threads: [virtualThread],
-            commentable: true,
-            currentUser: GIL,
-        });
-        await settled(fixture);
-        const root = fixture.nativeElement as HTMLElement;
+        const { fixture, root, scroll } = await virtualReview();
         press(fixture, threadEl(root, 'virtual'), 'diff-viewer-reply');
         const field = threadEl(root, 'virtual')?.querySelector('textarea');
         if (!field) throw new Error('no composer');
         field.value = 'Half a thought';
         field.dispatchEvent(new Event('input'));
         fixture.detectChanges();
-        const port = root.querySelector<HTMLElement>('[data-slot="virtual-scroll"]');
-        const scrollTo = async (top: number): Promise<void> => {
-            port?.scrollTo({ top });
-            port?.dispatchEvent(new Event('scroll'));
-            for (let frame = 0; frame < 3; frame++) {
-                await new Promise((resolve) => requestAnimationFrame(resolve));
-                await settled(fixture);
-            }
-        };
-        await scrollTo(port?.scrollHeight ?? 0);
+        await scroll('end');
         expect(threadEl(root, 'virtual')).toBeNull();
         (document.activeElement as HTMLElement | null)?.blur();
-        await scrollTo(0);
+        await scroll('start');
         expect(threadEl(root, 'virtual')?.querySelector('textarea')?.value).toBe('Half a thought');
+        expect(document.activeElement).toBe(document.body);
+    });
+
+    it('pulls nothing back when a thread the virtual body recycled while it held focus is hidden later', async () => {
+        const { fixture, root, scroll } = await virtualReview();
+        threadEl(root, 'virtual')?.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-resolve"] button')?.focus();
+        await scroll('end');
+        fixture.componentRef.setInput('threadFilter', 'resolved');
+        await scroll('end');
         expect(document.activeElement).toBe(document.body);
     });
 
@@ -837,6 +857,13 @@ describe('DiffViewerComponent thread navigation and filter', () => {
     const status = (root: HTMLElement): string | undefined => root.querySelector('[data-slot="diff-viewer-status"]')?.textContent?.trim();
     const shown = (root: HTMLElement): string[] =>
         Array.from(root.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-thread"]'), (thread) => thread.dataset['thread'] ?? '');
+    /** Press a header button and read what it announced. */
+    const visit = async (fixture: ComponentFixture<unknown>, slot: string): Promise<string | undefined> => {
+        const root = fixture.nativeElement as HTMLElement;
+        press(fixture, root, slot);
+        await settled(fixture);
+        return status(root);
+    };
     const pick = (fixture: ComponentFixture<unknown>, filter: string): void => {
         const select = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('[data-slot="diff-viewer-thread-filter"] select');
         if (!select) throw new Error('no filter');
@@ -850,58 +877,57 @@ describe('DiffViewerComponent thread navigation and filter', () => {
     /** T-12, UC-13 */
     it('moves between threads in the order they show, focusing and announcing each', async () => {
         const { fixture, root } = app();
-        const visit = async (slot: string): Promise<string | undefined> => {
-            press(fixture, root, slot);
-            await settled(fixture);
-            return status(root);
-        };
         // Unified lists the removed line before the added one: the old-side thread comes first.
         // Either button starts at the first thread.
-        expect(await visit('diff-viewer-previous-thread')).toBe('Thread 1 of 4, by Gil Avraham');
+        expect(await visit(fixture, 'diff-viewer-previous-thread')).toBe('Thread 1 of 4, by Gil Avraham');
         expect(document.activeElement).toBe(threadEl(root, 'people')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
         expect(threadEl(root, 'people')?.hasAttribute('data-current')).toBe(true);
-        expect(await visit('diff-viewer-next-thread')).toBe('Thread 2 of 4, Error, by Review bot');
+        expect(await visit(fixture, 'diff-viewer-next-thread')).toBe('Thread 2 of 4, Error, by Review bot');
         expect(threadEl(root, 'people')?.hasAttribute('data-current')).toBe(false);
-        expect(await visit('diff-viewer-next-thread')).toBe('Thread 3 of 4, Info, Resolved, by Gemini review');
-        expect(await visit('diff-viewer-next-thread')).toBe('Thread 4 of 4, Warning, Outdated, by Dana Levi');
+        expect(await visit(fixture, 'diff-viewer-next-thread')).toBe('Thread 3 of 4, Info, Resolved, by Gemini review');
+        expect(await visit(fixture, 'diff-viewer-next-thread')).toBe('Thread 4 of 4, Warning, Outdated, by Dana Levi');
         // Past the last: it stays there.
-        expect(await visit('diff-viewer-next-thread')).toBe('Thread 4 of 4, Warning, Outdated, by Dana Levi');
-        expect(await visit('diff-viewer-previous-thread')).toBe('Thread 3 of 4, Info, Resolved, by Gemini review');
+        expect(await visit(fixture, 'diff-viewer-next-thread')).toBe('Thread 4 of 4, Warning, Outdated, by Dana Levi');
+        expect(await visit(fixture, 'diff-viewer-previous-thread')).toBe('Thread 3 of 4, Info, Resolved, by Gemini review');
         expect(document.activeElement).toBe(threadEl(root, 'clear')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
 
         // From a thread the filter then hides, navigation goes on from where it stood, either way.
         pick(fixture, 'open');
-        expect(await visit('diff-viewer-previous-thread')).toBe('Thread 2 of 3, Error, by Review bot');
+        expect(await visit(fixture, 'diff-viewer-previous-thread')).toBe('Thread 2 of 3, Error, by Review bot');
         pick(fixture, 'all');
-        expect(await visit('diff-viewer-next-thread')).toBe('Thread 3 of 4, Info, Resolved, by Gemini review');
+        expect(await visit(fixture, 'diff-viewer-next-thread')).toBe('Thread 3 of 4, Info, Resolved, by Gemini review');
         pick(fixture, 'open');
-        expect(await visit('diff-viewer-next-thread')).toBe('Thread 3 of 3, Warning, Outdated, by Dana Levi');
+        expect(await visit(fixture, 'diff-viewer-next-thread')).toBe('Thread 3 of 3, Warning, Outdated, by Dana Levi');
         // Unified lists a change's old lines before its new ones: from the hidden old-side thread,
         // the new-side thread on the same row comes next.
         pick(fixture, 'all');
-        for (let press = 0; press < 3; press++) await visit('diff-viewer-previous-thread');
+        for (let press = 0; press < 3; press++) await visit(fixture, 'diff-viewer-previous-thread');
         expect(status(root)).toBe('Thread 1 of 4, by Gil Avraham');
         pick(fixture, 'agents');
-        expect(await visit('diff-viewer-next-thread')).toBe('Thread 1 of 2, Error, by Review bot');
+        expect(await visit(fixture, 'diff-viewer-next-thread')).toBe('Thread 1 of 2, Error, by Review bot');
         // The app removes the current thread: navigation goes on from where it was.
         pick(fixture, 'all');
         fixture.componentInstance.threads.set(REVIEW.filter((thread) => thread.id !== 'discount'));
         fixture.detectChanges();
-        expect(await visit('diff-viewer-next-thread')).toBe('Thread 2 of 3, Info, Resolved, by Gemini review');
+        expect(await visit(fixture, 'diff-viewer-next-thread')).toBe('Thread 2 of 3, Info, Resolved, by Gemini review');
         fixture.componentInstance.threads.set(REVIEW);
         fixture.detectChanges();
         // Split shows both on one row, in input order: from the hidden first, the second comes next.
         fixture.componentInstance.mode.set('split');
         fixture.detectChanges();
-        for (let press = 0; press < 3; press++) await visit('diff-viewer-previous-thread');
+        for (let press = 0; press < 3; press++) await visit(fixture, 'diff-viewer-previous-thread');
         expect(status(root)).toBe('Thread 1 of 4, Error, by Review bot');
         pick(fixture, 'people');
-        expect(await visit('diff-viewer-next-thread')).toBe('Thread 1 of 2, by Gil Avraham');
+        expect(await visit(fixture, 'diff-viewer-next-thread')).toBe('Thread 1 of 2, by Gil Avraham');
 
-        // A new diff forgets the position, as it does for changes.
+        // A new diff forgets the position, as it does for changes, and the thread focused in the
+        // old one, gone with it, pulls focus nowhere.
         fixture.componentInstance.next.set(`${CART_NEW}\n`);
-        fixture.detectChanges();
+        fixture.componentInstance.threads.set(REVIEW.filter((thread) => thread.id !== 'people'));
+        await settled(fixture);
+        await settled(fixture);
         expect(root.querySelector('[data-slot="diff-viewer-thread"][data-current]')).toBeNull();
+        expect(document.activeElement).toBe(document.body);
 
         // A folded body has no thread on screen to go to.
         press(fixture, root, 'diff-viewer-collapse');
@@ -922,6 +948,79 @@ describe('DiffViewerComponent thread navigation and filter', () => {
             await settled(fixture);
             expect(document.activeElement).toBe(threadEl(root, 'far')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
         });
+    });
+
+    it('goes on from a hidden thread by where it renders in the current mode', async () => {
+        // One change block of three modified lines: split shows each row's sides together, unified
+        // lists the three old lines before the three new ones.
+        const before = ['const width = 1;', 'const height = 2;', 'const depth = 3;'].join('\n');
+        const after = ['const width = 10;', 'const height = 20;', 'const depth = 30;'].join('\n');
+        const on = (id: string, side: 'old' | 'new', line: number, author: DiffAuthor): DiffThread => ({
+            id,
+            anchor: { side, startLine: line, endLine: line, text: '' },
+            state: 'open',
+            messages: [message(`${id}1`, author, 'Why this value?')],
+        });
+        const threads = [on('height', 'old', 2, GIL), on('width', 'new', 1, BOT), on('depth', 'new', 3, GEMINI)];
+        const fixture = create({ oldText: before, newText: after, threads, mode: 'split' });
+        await visit(fixture, 'diff-viewer-next-thread');
+        expect(await visit(fixture, 'diff-viewer-next-thread')).toBe('Thread 2 of 3, by Gil Avraham');
+        fixture.componentRef.setInput('mode', 'unified');
+        fixture.detectChanges();
+        // In unified the old-side thread now comes first; hidden, the next is the new side's first.
+        pick(fixture, 'agents');
+        expect(await visit(fixture, 'diff-viewer-next-thread')).toBe('Thread 1 of 2, by Review bot');
+
+        // The app removes the focused thread: focus goes to the one that took its place on the row.
+        const tall = on('tall', 'new', 2, GIL);
+        fixture.componentRef.setInput('mode', 'split');
+        pick(fixture, 'all');
+        fixture.componentRef.setInput('threads', [threads[0], tall, ...threads.slice(1)]);
+        fixture.detectChanges();
+        expect(await visit(fixture, 'diff-viewer-next-thread')).toBe('Thread 2 of 4, by Gil Avraham');
+        fixture.componentRef.setInput('threads', [tall, ...threads.slice(1)]);
+        await settled(fixture);
+        await settled(fixture);
+        expect(status(fixture.nativeElement as HTMLElement)).toBe('Thread 2 of 3, by Gil Avraham');
+    });
+
+    it('keeps the reader\'s place when the thread they were in is resolved while the window is away', async () => {
+        const { fixture, root } = app();
+        pick(fixture, 'open');
+        const resolve = threadEl(root, 'discount')?.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-resolve"] button');
+        resolve?.focus();
+        // The window loses focus: focusout to nowhere, and the button keeps focus within the page.
+        resolve?.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+        await settled(fixture);
+        fixture.componentInstance.threads.set(REVIEW.map((thread) => (thread.id === 'discount' ? { ...thread, state: 'resolved' as const } : thread)));
+        await settled(fixture);
+        await settled(fixture);
+        expect(document.activeElement).toBe(threadEl(root, 'checkout')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
+    });
+
+    it('gives a projected header the filter, thread navigation and its position', async () => {
+        const fixture = TestBed.createComponent(ThreadHeaderHost);
+        fixture.detectChanges();
+        const root = fixture.nativeElement as HTMLElement;
+        const button = (id: string): HTMLButtonElement | null => root.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
+        expect(button('next')?.textContent?.trim()).toBe('Next (0 of 4)');
+        button('next')?.click();
+        await settled(fixture);
+        button('next')?.click();
+        await settled(fixture);
+        expect(button('next')?.textContent?.trim()).toBe('Next (2 of 4)');
+        button('previous')?.click();
+        await settled(fixture);
+        expect(status(root)).toBe('Thread 1 of 4, by Gil Avraham');
+        button('agents')?.click();
+        fixture.detectChanges();
+        expect(button('agents')?.textContent?.trim()).toBe('agents');
+        expect(button('next')?.textContent?.trim()).toBe('Next (1 of 2)');
+        expect(shown(root)).toEqual(['discount', 'clear']);
+        // A folded body has no thread on screen to go to.
+        button('fold')?.click();
+        fixture.detectChanges();
+        expect(button('next')?.disabled).toBe(true);
     });
 
     it('moves focus to the next shown thread when the filter hides the one holding it', async () => {
@@ -1006,3 +1105,34 @@ describe('DiffViewerComponent thread navigation and filter', () => {
         expect(shown(preset.nativeElement as HTMLElement)).toEqual(['clear']);
     });
 });
+
+/** A projected header with its own thread controls. */
+@Component({
+    imports: [DiffViewerComponent, DiffViewerHeaderComponent],
+    template: `
+        <ui-diff-viewer [oldText]="old" [newText]="next" [threads]="threads" mode="unified" [autoUnifiedBelow]="0">
+            <ui-diff-viewer-header>
+                <ng-template
+                    let-filter="threadFilter"
+                    let-setFilter="setThreadFilter"
+                    let-nextThread="nextThread"
+                    let-previousThread="previousThread"
+                    let-navigable="threadsNavigable"
+                    let-index="threadIndex"
+                    let-total="threadTotal"
+                    let-toggleCollapsed="toggleCollapsed"
+                >
+                    <button type="button" data-testid="previous" [disabled]="!navigable" (click)="previousThread()">Previous</button>
+                    <button type="button" data-testid="next" [disabled]="!navigable" (click)="nextThread()">Next ({{ index + 1 }} of {{ total }})</button>
+                    <button type="button" data-testid="agents" (click)="setFilter('agents')">{{ filter }}</button>
+                    <button type="button" data-testid="fold" (click)="toggleCollapsed()">Fold</button>
+                </ng-template>
+            </ui-diff-viewer-header>
+        </ui-diff-viewer>
+    `,
+})
+class ThreadHeaderHost {
+    readonly old = CART_OLD;
+    readonly next = CART_NEW;
+    readonly threads = [DISCOUNT, CHECKOUT, PEOPLE, CLEAR];
+}

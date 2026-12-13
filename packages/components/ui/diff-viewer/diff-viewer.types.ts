@@ -258,6 +258,12 @@ export interface DiffViewerHeaderContext {
     readonly openFind: () => void;
     /** Which threads show and navigation visits. */
     readonly threadFilter: DiffThreadFilter;
+    /** A thread shows to go to (and the body is not folded): when not, the default header disables its thread buttons. */
+    readonly threadsNavigable: boolean;
+    /** The thread navigation last went to among the shown ones, 0-based; -1 before any, or once it is hidden. */
+    readonly threadIndex: number;
+    /** How many threads show. */
+    readonly threadTotal: number;
     /** Show other threads, as the default header's filter does. */
     readonly setThreadFilter: (filter: DiffThreadFilter) => void;
     /** Focus and announce the next shown thread, as the default header's button does. */

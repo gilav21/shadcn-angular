@@ -181,8 +181,9 @@ export class DiffViewerThreadComponent implements OnInit {
         }
         // Focus went nowhere: the reader clicked page text, or a re-render removed the focused
         // control. Only the second leaves the thread its claim on focus.
+        // The window losing focus leaves the control focused: that keeps the claim too.
         queueMicrotask(() => {
-            if (from.isConnected) this.holdsFocus = false;
+            if (from.isConnected && document.activeElement !== from) this.holdsFocus = false;
         });
     }
 
