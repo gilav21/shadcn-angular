@@ -513,7 +513,8 @@ option labels unchecked).
   undo history and an IME composition stay). The focused field is rebuilt
   only when its bindings cannot show the write: a write back to what it held
   before the user's edit (a parent rejecting a character changes no binding)
-  or a cleared radio. Focus then goes back to the same kind of part at the
+  or a cleared value, which radio, select, a single toggle group and the
+  colour picker ignore. Focus then goes back to the same kind of part at the
   same place among its kind (the chip input, not the remove button now in
   its position), caret included. On the server none of this runs (review
   rounds 50-52, 2026-12-13).

@@ -195,7 +195,7 @@ describe('T-1 rendering', () => {
         await settle();
         expect(labelled.filter((key) => !labelNamesRequiredControl(key))).toEqual([]);
         // A colour the field already holds is the one its picker shows, so the next drag starts from it.
-        await render({ version: 1, nodes: [
+        const palette = await render({ version: 1, nodes: [
             { kind: 'field', key: 'brand', type: 'color', label: 'Brand', defaultValue: '#ff0000' },
             { kind: 'field', key: 'born', type: 'date', label: 'Born', defaultValue: '1985-06-01' },
         ] });
@@ -204,6 +204,11 @@ describe('T-1 rendering', () => {
         const buttonName = (key: string): string => accessibleName(nativeIn(key, '[data-slot="form-renderer-control"] button'));
         expect(buttonName('brand')).toBe('Brand #ff0000');
         expect(buttonName('born')).toMatch(/^Born \S.*1985/);
+        // Cleared while focus is in it, the picker (which keeps showing a colour it is told is '') is rebuilt without it.
+        nativeIn('brand', '[data-slot="form-renderer-control"] button').focus();
+        palette.value.set({ ...palette.value(), brand: '' });
+        await settle();
+        expect([palette.value()['brand'], controlIn('brand', ColorPickerComponent)[0].currentColor()]).toEqual(['', '#000000']);
     });
 
     it('an empty schema renders no fields and a valid form', async () => {
@@ -289,6 +294,12 @@ describe('T-2 value', () => {
         expect([controlIn('firstName', InputComponent)[0] === firstName, nativeIn('firstName').value]).toEqual([true, 'Grace']);
         typeName('GRACE H', 7);
         await settle();
+        // Once that keystroke is rendered, a write back to the value before it rejects nothing either.
+        host.value.set({ ...host.value(), firstName: 'Grace' });
+        await settle();
+        expect([controlIn('firstName', InputComponent)[0] === firstName, nativeIn('firstName').value]).toEqual([true, 'Grace']);
+        typeName('GRACE H', 7);
+        await settle();
         // Rejected, the value is the one the control was bound to: only a new control shows it, and focus and caret go back to it.
         typeName('GRACE! H', 6);
         await settle();
@@ -342,6 +353,11 @@ describe('T-2 value', () => {
         host.value.set({ ...host.value(), teamSize: null });
         await settle();
         expect(controlIn('teamSize', RadioGroupComponent)[0].internalValue()).toBeNull();
+        // So is a select, which ignores a cleared value too.
+        fieldOf('level')?.querySelector<HTMLElement>('button')?.focus();
+        host.value.set({ ...host.value(), level: null });
+        await settle();
+        expect(controlIn('level', SelectComponent)[0].internalValue()).toBeUndefined();
         host.value.set({ ...host.value(), teamSize: 5 });
         await settle();
         // The same when the write lacks keys and comes with new field types, so the schema effect fills it first.

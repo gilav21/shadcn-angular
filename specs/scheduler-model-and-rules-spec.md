@@ -3010,3 +3010,10 @@ not.
   otherwise the bindings update it in place. A rebuilt field gets focus back by kind of part and place among that kind,
   not by position among all parts, so a chip's remove button no longer takes the chip input's focus. The focus code
   does not run on the server, where `HTMLElement` is undefined and threw.
+
+### Review round 53 (2026-12-13)
+
+- Form renderer: a focused field is rebuilt on any cleared value (`null`, `undefined`, `''`, `[]`), not only a cleared
+  radio: select, a single toggle group and the colour picker ignore one too, and kept showing the old choice.
+- Form renderer: the user's edit stops counting once it is rendered, so a later outside write back to the value
+  before it reaches the focused control through its bindings instead of re-creating it.

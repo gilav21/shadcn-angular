@@ -269,7 +269,11 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         const shown = this.produced;
         this.produced = value;
         // An equal copy (a store, a spread in a valueChange handler) is not a new value: rebuilding would drop focus.
-        if (shown === undefined || sameValue(value, shown)) return;
+        if (shown === undefined || sameValue(value, shown)) {
+            // The edit is rendered: its bindings hold it now, not the value before it.
+            this.lastEdit = null;
+            return;
+        }
         untracked(() => {
             // A later outside write is filled from defaults as the first value is; the schema effect alone never sees it.
             const compiled = this.compiled();
@@ -513,12 +517,12 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
     /**
      * Whether the focused field's control would go on showing something other than `value`, so that only a new
      * control shows it: a write back to what the field held before the user's edit (a parent rejecting it) changes
-     * none of its bindings, and radio-group ignores a cleared value. Any other write reaches the control through its
-     * bindings, which keeps focus, undo history and an IME composition where they are.
+     * none of its bindings, and a cleared value is one several controls ignore (radio, select, a single toggle group,
+     * the colour picker). Any other write reaches the control through its bindings, which keeps focus, undo history
+     * and an IME composition where they are.
      */
     private bindingsMiss(key: string, value: unknown, edit: FieldEdit | null): boolean {
-        if (edit?.key === key && sameEntry(value, edit.before)) return true;
-        return (value === null || value === undefined) && this.compiled()?.byKey.get(key)?.node.type === 'radio';
+        return (edit?.key === key && sameEntry(value, edit.before)) || isCleared(value);
     }
 
     /** Where focus is among the fields, to give it back once its field is rebuilt. `null` on the server, which has no `HTMLElement`. */
@@ -595,6 +599,11 @@ function focusWithin(root: Element | null): boolean {
         if (candidate.ownerDocument.activeElement === candidate) return true;
     }
     return false;
+}
+
+/** No value at all: what a reset or a parent clearing a field writes. */
+function isCleared(value: unknown): boolean {
+    return value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
 }
 
 /** The elements of `root` that take focus, in order. Array.from: a consumer's tsconfig may lack DOM.Iterable. */
