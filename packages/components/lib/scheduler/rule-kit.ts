@@ -6,7 +6,7 @@
  */
 import type { Occurrence } from './occurrences';
 import { levelEdge } from './rules';
-import type { ResolvedLevel, RuleAction, RuleCombine, RuleContext, RuleLevel, RuleUnit, SchedulerRule, SchedulerSeverity, SchedulerViolation } from './rules';
+import type { LevelDirection, ResolvedLevel, RuleAction, RuleCombine, RuleContext, RuleLevel, RuleUnit, SchedulerRule, SchedulerSeverity, SchedulerViolation } from './rules';
 import type { RuleMessageParams, RuleMessages } from './rules.locales';
 import type { Interval, SchedulerWindow } from './markings';
 
@@ -89,8 +89,13 @@ export interface Reached<T> {
     dimension?: string;
     /** The bound named in the violation; default: the level's edge. */
     bound?: number;
+    /** Which way the value goes further past `bound`; default: up for a level with a lower edge, else down. */
+    direction?: LevelDirection;
     instanceId?: string;
 }
+
+/** A level with a lower edge is a cap reached from below; one with only upper edges is a minimum reached from above. */
+const directionOf = (level: ResolvedLevel): LevelDirection => (level.atLeast ?? level.above) === undefined ? 'down' : 'up';
 
 /** What a levelled violation falls back to when its level gives no message (its actions fall back to the rule's). */
 export interface RuleDefaults {
@@ -109,7 +114,7 @@ export function levelViolation<T>(ctx: RuleContext<T>, options: RuleDefaults, re
         unit: reached.unit,
         severity: level.level.severity,
         actions: level.level.actions,
-        level: { index: level.index, label: level.level.label },
+        level: { index: level.index, label: level.level.label, direction: reached.direction ?? directionOf(level) },
         instanceId: reached.instanceId,
         penalty: level.level.penalty,
         dimension: reached.dimension,

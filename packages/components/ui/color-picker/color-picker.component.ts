@@ -525,7 +525,7 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     onHueChange(event: Event): void {
         const v = +(event.target as HTMLInputElement).value;
         this.hue.set(v);
-        this.commitHsv();
+        this.rgba.set({ ...hsvToRgb({ h: v, s: this.saturation(), v: this.hsvValue() }), a: this.alphaValue() });
     }
 
     /** Handler for the alpha slider's `input` event; the 0..100 slider value is rescaled to the 0..1 channel via {@link setAlpha}. */
@@ -537,10 +537,8 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     /** Set the alpha channel (0..1) and sync the canonical color. */
     setAlpha(a: number): void {
         const clamped = Math.max(0, Math.min(1, a));
-        const before = this.currentColor();
         this.alphaValue.set(clamped);
         this.rgba.update(prev => ({ ...prev, a: clamped }));
-        this.edited(before);
     }
 
     /** Applies a colour written as text. Anything `parseColor` rejects is ignored silently, leaving the previous colour. Accepts any CSS colour, not just hex. */
@@ -627,10 +625,11 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         const before = this.currentColor();
         this.applyRgba(parsed);
         const picked = this.currentColor();
+        const chosenAsShown = !this.holdsColor && picked === before;
         this.holdsColor = true;
         // Picking the colour already shown leaves the colour effect quiet, yet it is the user's choice: the
-        // starting black of an empty field could never be chosen otherwise.
-        if (picked === before) {
+        // starting black of an empty field could never be chosen otherwise. A field holding that colour has nothing to choose.
+        if (chosenAsShown) {
             this.onChange(picked);
             this.colorChange.emit(picked);
         }
@@ -774,9 +773,10 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     }
 
     /**
-     * After a user edit. An edit that changes the colour is emitted by the colour effect; one that leaves an empty
-     * field's starting black in place changes nothing the effect can see, yet the user chose that colour, so it is
-     * emitted here: otherwise a required colour field stays empty under a black swatch.
+     * After a user edit that sets the colour itself (text, a channel, the SV area). An edit that changes the colour is
+     * emitted by the colour effect; one that leaves an empty field's starting black in place changes nothing the effect
+     * can see, yet the user chose that colour, so it is emitted here: otherwise a required colour field stays empty
+     * under a black swatch. The hue and alpha sliders do not come here: moving one over black chooses nothing.
      */
     private edited(before: string): void {
         const color = this.currentColor();

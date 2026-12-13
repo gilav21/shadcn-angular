@@ -1202,11 +1202,11 @@
       "lines": 470
     },
     "color-picker/color-picker.component.spec.ts": {
-      "bytes": 57711,
-      "lines": 1259
+      "bytes": 57844,
+      "lines": 1261
     },
     "color-picker/color-picker.component.ts": {
-      "bytes": 37104,
+      "bytes": 37384,
       "lines": 834
     },
     "color-picker/color-picker.locales.ts": {
@@ -7916,8 +7916,8 @@
       "lines": 48
     },
     "scheduler/occurrences.spec.ts": {
-      "bytes": 17276,
-      "lines": 193
+      "bytes": 18077,
+      "lines": 201
     },
     "scheduler/occurrences.ts": {
       "bytes": 11157,
@@ -7928,8 +7928,8 @@
       "lines": 443
     },
     "scheduler/recurrence.ts": {
-      "bytes": 23670,
-      "lines": 485
+      "bytes": 24552,
+      "lines": 501
     },
     "scheduler/recurrence.workload.spec.ts": {
       "bytes": 3627,
@@ -7952,12 +7952,12 @@
       "lines": 165
     },
     "scheduler/rule-actions.spec.ts": {
-      "bytes": 53996,
-      "lines": 569
+      "bytes": 56156,
+      "lines": 585
     },
     "scheduler/rule-actions.ts": {
-      "bytes": 51095,
-      "lines": 982
+      "bytes": 51555,
+      "lines": 987
     },
     "scheduler/rule-changes.spec.ts": {
       "bytes": 24235,
@@ -7976,8 +7976,8 @@
       "lines": 449
     },
     "scheduler/rule-kit.ts": {
-      "bytes": 7751,
-      "lines": 163
+      "bytes": 8209,
+      "lines": 168
     },
     "scheduler/rule-measures.ts": {
       "bytes": 15273,
@@ -8004,7 +8004,7 @@
       "lines": 689
     },
     "scheduler/rules-builtin.ts": {
-      "bytes": 80646,
+      "bytes": 80758,
       "lines": 1579
     },
     "scheduler/rules-define.spec.ts": {
@@ -8020,16 +8020,16 @@
       "lines": 563
     },
     "scheduler/rules.ts": {
-      "bytes": 59185,
-      "lines": 1182
+      "bytes": 59590,
+      "lines": 1195
     },
     "scheduler/rules.workload.spec.ts": {
       "bytes": 12266,
       "lines": 194
     },
     "scheduler/types.ts": {
-      "bytes": 9134,
-      "lines": 251
+      "bytes": 9258,
+      "lines": 252
     },
     "scheduler/week-start.spec.ts": {
       "bytes": 4039,

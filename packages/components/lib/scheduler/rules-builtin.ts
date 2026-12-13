@@ -14,7 +14,7 @@ import { devWarn } from './dev';
 import { base, consecutivePairs, dimensionOf, fromPreset, groupsOf, keyOf, levelViolation, recordOf, text, withMessage } from './rule-kit';
 import type { BuiltinRuleOptions, MessageKind, Reached, RuleDefaults, RuleGroupBy } from './rule-kit';
 import { compareLevels, formatDays, formatMinutes, formatSpan, formatValue, levelEdge, reachedLevels, resolveLevels, widenBy } from './rules';
-import type { Duration, ResolvedLevel, RuleAction, RuleBound, RuleCombine, RuleContext, RuleLevel, RuleLookaround, RuleUnit, SchedulerRule, SchedulerSeverity, SchedulerViolation } from './rules';
+import type { Duration, LevelDirection, ResolvedLevel, RuleAction, RuleBound, RuleCombine, RuleContext, RuleLevel, RuleLookaround, RuleUnit, SchedulerRule, SchedulerSeverity, SchedulerViolation } from './rules';
 import { addDays, startOfDay, zonedParts } from './zoned';
 
 export type { BuiltinRuleOptions, RuleGroupBy } from './rule-kit';
@@ -699,7 +699,7 @@ function gapRule<T>(definition: Defined<T, GapShape<T>>): SchedulerRule<T> {
         // A gap is too short below a level's upper edge; a band (8 h to 11 h) names that edge, not its floor.
         const needed = level.below ?? level.atMost ?? levelEdge(level);
         const message = text(ctx, 'gap', { key, value: formatMinutes(gap, ctx.messages), bound: formatMinutes(needed, ctx.messages), when: formatSpan(range, ctx.zone, ctx.locale) });
-        return levelViolation(ctx, definition, { level, key, value: gap, range, occurrences: [previous, next], unit: 'minutes', message, bound: needed });
+        return levelViolation(ctx, definition, { level, key, value: gap, range, occurrences: [previous, next], unit: 'minutes', message, bound: needed, direction: 'down' });
     };
     return {
         ...ruleBase(definition),
@@ -1232,11 +1232,11 @@ export type DurationOptions<T> = BuiltinRuleOptions<T> & (
  * else at an inclusive edge (a band names its upper edge; a level with no
  * edge is "longer than 0").
  */
-function lengthWording(level: ResolvedLevel, minutes: number): { kind: 'tooShort' | 'tooLong' | 'lengthAtLimit'; bound: number } {
+function lengthWording(level: ResolvedLevel, minutes: number): { kind: 'tooShort' | 'tooLong' | 'lengthAtLimit'; bound: number; direction?: LevelDirection } {
     const upper = Math.min(level.below ?? Infinity, level.atMost ?? Infinity);
     // A length is never negative, so a level with no upper edge starts at 0 at the latest.
     const lower = Math.max(level.above ?? -Infinity, level.atLeast ?? -Infinity, Number.isFinite(upper) ? -Infinity : 0);
-    if (minutes < upper && Number.isFinite(upper)) return { kind: 'tooShort', bound: upper };
+    if (minutes < upper && Number.isFinite(upper)) return { kind: 'tooShort', bound: upper, direction: 'down' };
     if (minutes > lower && Number.isFinite(lower)) return { kind: 'tooLong', bound: lower };
     return { kind: 'lengthAtLimit', bound: levelEdge(level) };
 }
@@ -1293,7 +1293,7 @@ function durationRule<T>(definition: Defined<T, DurationShape>): SchedulerRule<T
                 const wording = lengthWording(level, minutes);
                 const message = text(ctx, wording.kind, { value: formatMinutes(minutes, ctx.messages), bound: formatMinutes(wording.bound, ctx.messages) });
                 const instanceId = `${id}|${level.index}|${occurrence.key}`;
-                return levelViolation(ctx, definition, { level, key: undefined, value: minutes, range, occurrences: [occurrence], unit: 'minutes', message, instanceId, bound: wording.bound });
+                return levelViolation(ctx, definition, { level, key: undefined, value: minutes, range, occurrences: [occurrence], unit: 'minutes', message, instanceId, bound: wording.bound, direction: wording.direction });
             })),
     };
 }

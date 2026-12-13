@@ -349,19 +349,24 @@ const SEVERITY_RANK: Readonly<Record<SchedulerViolation['severity'], number>> = 
 
 /**
  * Whether `violation` went further than `held`, an instance of its rule and
- * key over some of the same items. A measured level's direction is read from
- * its value: at or over its edge, a higher edge (or a higher value past the
- * same edge) is further; under it (a rest below 8 h), a lower one is. A
- * violation without a measure is further only at a graver severity.
+ * key over some of the same items, in its level's direction (a cap upwards, a
+ * minimum rest downwards): another level is further when its edge is (a
+ * higher cap); the same level, or one with the same edge, when the value is
+ * further past the edge. That edge can differ where the bound depends on the
+ * instant (more hours allowed at weekends), so the distance past it is
+ * compared, never the raw value. A rule that gives no direction has it read
+ * from the value: at or over its edge is upwards. A violation without a
+ * measure is further only at a graver severity.
  */
 function further(violation: SchedulerViolation, held: SchedulerViolation): boolean {
     const { value, bound } = violation;
     if (value === undefined || bound === undefined || held.value === undefined || held.bound === undefined) {
         return SEVERITY_RANK[violation.severity] > SEVERITY_RANK[held.severity];
     }
-    const up = value >= bound;
-    if (bound !== held.bound) return up ? bound > held.bound : bound < held.bound;
-    return up ? value > held.value : value < held.value;
+    const up = (violation.level?.direction ?? (value >= bound ? 'up' : 'down')) === 'up';
+    if (violation.level?.index !== held.level?.index && bound !== held.bound) return up ? bound > held.bound : bound < held.bound;
+    const past = up ? value - bound : bound - value;
+    return past > (up ? held.value - held.bound : held.bound - held.value);
 }
 
 const within = (outer: Interval | undefined, inner: Interval | undefined): boolean =>

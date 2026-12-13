@@ -6,7 +6,7 @@ import type { RuleActionContext, RuleActionError, RuleActionOptions, RuleGateCon
 import { validateSchedule } from './rules';
 import type { SchedulerRule, SchedulerViolation } from './rules';
 import { lockPast } from './rule-changes';
-import { concurrency, coverage, maxMinutesPerPeriod } from './rules-builtin';
+import { concurrency, coverage, duration, maxMinutesPerPeriod, minGap } from './rules-builtin';
 import { SCHEDULER_EVENT_ADAPTER } from './adapter';
 import type { SchedulerEvent } from './types';
 import { apptAdapter } from './__fixtures__/adapters';
@@ -162,6 +162,22 @@ describe('rule actions (T-32)', () => {
         const resized = (minutes: number): Appt => visit('d2', 'dr-d', 11, 0, minutes);
         const resize = (from: number, to: number): Promise<boolean> => applyWithRules([morning, resized(from)], { kind: 'update', before: [resized(from)], after: [resized(to)] }, { ...options, rules: [longDay] }).then(result => result.allowed);
         expect(await Promise.all([resize(40, 50), resize(40, 70), resize(70, 80), resize(70, 50)])).toEqual([true, false, false, true]);
+        // A minimum goes further downwards, even onto its inclusive edge and in a band: a 30-minute rest lengthened to the 60 it is still
+        // blocked at is better, shortened to 20 is worse.
+        const shortRest = minGap<Appt>({ dimension: 'doctor', levels: [{ atLeast: 10, atMost: 60, severity: 'error', actions: ['block'] }] });
+        const first = visit('g1', 'dr-g', 9, 0);
+        const second = visit('g2', 'dr-g', 10, 0);
+        const restTo = (minutes: number): Promise<boolean> => applyWithRules([first, second], { kind: 'update', before: [second], after: [{ ...second, start: first.end + minutes * MINUTE, end: first.end + (minutes + 30) * MINUTE }] }, { ...options, rules: [shortRest] }).then(result => result.allowed);
+        // A bound read at the item's time is compared by how far past it the length is: 50 minutes against the morning's 30 is
+        // further than 70 against the afternoon's 60, not as far as 100.
+        const longVisit = duration<Appt>({ levels: [{ above: (...[, at]: [string, number]) => (at < jerusalem(7, 12, 0) ? 30 : 60), severity: 'error', actions: ['block'] }] });
+        const morningVisit = visit('v1', 'dr-v', 9, 0, 50);
+        const moveTo = (minutes: number): Promise<boolean> => applyWithRules([morningVisit], { kind: 'update', before: [morningVisit], after: [visit('v1', 'dr-v', 13, 0, minutes)] }, { ...options, rules: [longVisit] }).then(result => result.allowed);
+        // A length band worded as too short goes further downwards: a 30-minute visit lengthened to 50 is better, cut to 20 worse.
+        const shortVisit = duration<Appt>({ levels: [{ atLeast: 15, atMost: 60, severity: 'error', actions: ['block'] }] });
+        const brief = visit('w1', 'dr-w', 9, 0);
+        const lengthen = (minutes: number): Promise<boolean> => applyWithRules([brief], { kind: 'update', before: [brief], after: [visit('w1', 'dr-w', 9, 0, minutes)] }, { ...options, rules: [shortVisit] }).then(result => result.allowed);
+        expect(await Promise.all([restTo(60), restTo(20), moveTo(70), moveTo(100), lengthen(50), lengthen(20)])).toEqual([true, false, true, false, true, false]);
         // Without a measure, the same visits are worse only at a graver severity: renaming a patient asks nothing, marking one urgent blocks.
         const busyDay: SchedulerRule<Appt> = {
             id: 'busy-day', check: ctx => {

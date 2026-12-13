@@ -98,6 +98,17 @@ function panelField(name: string): HTMLInputElement {
     return document.querySelector(name === 'hex' ? 'input[placeholder="#000000"]' : `input[aria-label="${name}"]`) as HTMLInputElement;
 }
 
+function rangeEvent(value: number, max = 360): Event {
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.min = '0';
+    input.max = String(max);
+    input.value = String(value);
+    const ev = new Event('input');
+    Object.defineProperty(ev, 'target', { value: input });
+    return ev;
+}
+
 describe('ColorPickerComponent', () => {
     let fixture: ComponentFixture<ColorPickerTestHostComponent>;
     let host: ColorPickerTestHostComponent;
@@ -572,17 +583,6 @@ describe('ColorPickerComponent', () => {
     });
 
     describe('Hue and alpha sliders', () => {
-        function rangeEvent(value: number, max = 360): Event {
-            const input = document.createElement('input');
-            input.type = 'range';
-            input.min = '0';
-            input.max = String(max);
-            input.value = String(value);
-            const ev = new Event('input');
-            Object.defineProperty(ev, 'target', { value: input });
-            return ev;
-        }
-
         it('onHueChange updates hue and recomputes the color', async () => {
             const picker = await openAndGetPicker(fixture);
             picker.applyRgba({ r: 255, g: 0, b: 0, a: 1 });
@@ -797,6 +797,8 @@ describe('ColorPickerComponent', () => {
                 picker => picker.onRgbChange('r', 0),
                 picker => picker.onAreaKeyDown(new KeyboardEvent('keydown', { key: 'ArrowDown' })),
                 picker => { picker.writeValue('#000000'); picker.onHexInput('#000000'); },
+                picker => { picker.onHueChange(rangeEvent(200)); picker.onAlphaChange(rangeEvent(100, 100)); },
+                picker => { picker.writeValue('#000000'); picker.selectPreset('#000000'); },
             ];
             const chosen: string[][] = [];
             for (const edit of edits) {
@@ -810,7 +812,7 @@ describe('ColorPickerComponent', () => {
                 await fresh.whenStable();
                 chosen.push(seen);
             }
-            expect(chosen).toEqual([['#000000'], ['#000000'], ['#000000'], []]);
+            expect(chosen).toEqual([['#000000'], ['#000000'], ['#000000'], [], [], []]);
         });
 
         it('does not echo a written value back through onChange or colorChange, but still emits a later user pick', async () => {

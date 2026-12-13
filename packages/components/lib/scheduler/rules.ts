@@ -67,6 +67,19 @@ export interface RuleLevel {
     penalty?: number;
 }
 
+/**
+ * Which way a measured value goes further past its level: `up` for a cap (more
+ * hours, more at once), `down` for a minimum (a shorter rest, fewer staff).
+ */
+export type LevelDirection = 'up' | 'down';
+
+/** The level a violation reached: its place in the rule's list, its label, and which way its value goes further past it. */
+export interface ViolationLevel {
+    index: number;
+    label?: string;
+    direction?: LevelDirection;
+}
+
 /** A rule broken somewhere: what, where, by which items. */
 export interface SchedulerViolation {
     ruleId: string;
@@ -83,7 +96,7 @@ export interface SchedulerViolation {
     range?: Interval;
     actions: RuleAction[];
     /** The level reached, for rules with levels. */
-    level?: { index: number; label?: string };
+    level?: ViolationLevel;
     /** The measured value and the level edge it crossed, both in `unit`. */
     value?: number;
     bound?: number;
@@ -103,7 +116,7 @@ export interface ViolationInput<T> {
     range?: Interval;
     severity?: SchedulerSeverity;
     actions?: readonly RuleAction[];
-    level?: { index: number; label?: string };
+    level?: ViolationLevel;
     value?: number;
     bound?: number;
     unit?: RuleUnit;

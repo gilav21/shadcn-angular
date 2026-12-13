@@ -2876,3 +2876,26 @@ same items is worse when it went further than every instance it grew from:
 So a day lengthened past its blocking cap, or a blocked day lengthened
 further, is gated. A shortened day, or a renamed patient in a busy day, is
 not.
+
+### Review round 43 (2026-12-13)
+
+- **Gating reads the level's direction, not the value.** `further()` took the
+  direction from `value >= bound`, so a minimum rest lengthened onto its
+  inclusive `atMost` edge counted as going further and was refused. A
+  violation's `level` now carries `direction` (`up` for a cap, `down` for a
+  minimum): a level with a lower edge is a cap, one with only upper edges a
+  minimum; a gap always goes down, and a length band worded as too short goes
+  down. The same level (or one with the same edge) is compared by how far past
+  its edge the value is, so a bound that depends on the instant (more minutes
+  allowed in the afternoon) compares like with like. A hand-written rule that
+  gives no direction keeps the old reading.
+- **Whole-day repeats start where each local day starts.** In a zone that
+  skips midnight (Cairo, 24 April 2026), the first day starts at 01:00 and the
+  later repeats kept that wall clock. A whole-day series now repeats at a day's
+  start, and each repeat ends where its last day ends.
+- **Colour picker.** An edit that keeps an empty field's starting black (text,
+  a channel, the SV area) chooses it, once; the hue and alpha sliders do not,
+  and re-picking the preset a field already holds emits nothing.
+- Left as nits: a bound `value` of `'#000000'` reads as an empty field until
+  the first edit, because the colour effect writes the starting black into
+  `value` too.

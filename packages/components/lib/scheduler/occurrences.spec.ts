@@ -148,6 +148,14 @@ describe('toOccurrences', () => {
         const springFair: SchedulerEvent = { ...autumnFair, start: '2026-03-29', end: '2026-03-30' };
         const lastHalfHour = toOccurrences([springFair], SCHEDULER_EVENT_ADAPTER, { start: Date.parse('2026-04-05T21:30:00Z'), end: Date.parse('2026-04-05T23:00:00Z') }, ROSTER_ZONE).occurrences;
         expect(lastHalfHour.map(occurrence => new Date(occurrence.start).toISOString())).toEqual(['2026-04-04T22:00:00.000Z']);
+        // Where a day starts after midnight (Cairo skips 00:00 into 01:00 on 24 April), a whole-day repeat still spans each later
+        // whole day from its first instant, not the first day's 01:00 or its 23 hours.
+        const cairoFair: SchedulerEvent = { ...autumnFair, start: '2026-04-24', end: '2026-04-25', rrule: 'FREQ=WEEKLY;COUNT=2' };
+        expect(toOccurrences([cairoFair], SCHEDULER_EVENT_ADAPTER, { start: Date.parse('2026-04-20T00:00:00Z'), end: Date.parse('2026-05-08T00:00:00Z') }, 'Africa/Cairo').occurrences
+            .map(occurrence => [occurrence.start, occurrence.end].map(at => new Date(at).toISOString()))).toEqual([
+            ['2026-04-23T22:00:00.000Z', '2026-04-24T21:00:00.000Z'],
+            ['2026-04-30T21:00:00.000Z', '2026-05-01T21:00:00.000Z'],
+        ]);
         // Flagged all-day but stored with times of day: each repeat keeps those times' length, not a rounding to whole days.
         const drill: SchedulerEvent = { id: 'drill', title: 'Drill', start: '2026-03-02T09:00:00', end: '2026-03-02T15:00:00', allDay: true, timeZone: ROSTER_ZONE, rrule: 'FREQ=WEEKLY;COUNT=2' };
         expect(toOccurrences([drill], SCHEDULER_EVENT_ADAPTER, SPRING, ROSTER_ZONE).occurrences.map(occurrence => (occurrence.end - occurrence.start) / 3_600_000)).toEqual([6, 6]);
