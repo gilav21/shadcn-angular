@@ -21,7 +21,7 @@ import {
     type DiffSeverity,
     type DiffThread,
 } from './diff-review';
-import { splitLines } from './text-diff';
+import { computeTextDiff, splitLines } from './text-diff';
 
 /** What a converter knows besides the host's JSON: the file and, when the app has them, its two texts. */
 export interface DiffReviewContext {
@@ -128,6 +128,39 @@ export function anchoredText(text: string | undefined, startLine: number, endLin
     return lines.slice(startLine - 1, endLine).join('\n');
 }
 
+/** The lines both texts share: each side's line number mapped to the other side's. */
+export interface DiffLinePairs {
+    readonly old: ReadonlyMap<number, number>;
+    readonly new: ReadonlyMap<number, number>;
+}
+
+/**
+ * Refuse a context without both texts, for a host whose comments carry no
+ * code: its `read` can anchor nothing without them, so a `write` could not
+ * measure what it dropped, nor tell an unchanged line from a changed one.
+ *
+ * @throws RangeError naming the host when a text is missing.
+ */
+export function requireTexts(ctx: DiffReviewContext, host: string): void {
+    if (ctx.oldText === undefined || ctx.newText === undefined) {
+        throw new RangeError(`${host} needs the old and the new text of ${ctx.path} to write its review`);
+    }
+}
+
+/**
+ * The unchanged lines of the context's diff, for a host that gives such a
+ * line both numbers. Empty unless the context has both texts.
+ */
+export function unchangedLinePairs(ctx: DiffReviewContext): DiffLinePairs {
+    if (ctx.oldText === undefined || ctx.newText === undefined) return { old: new Map(), new: new Map() };
+    const equal = computeTextDiff(ctx.oldText, ctx.newText, { wordDiff: false }).rows.filter((row) => row.kind === 'equal');
+    const pairs = equal.flatMap((row) => (row.oldNo !== undefined && row.newNo !== undefined ? [[row.oldNo, row.newNo] as const] : []));
+    return {
+        old: new Map(pairs),
+        new: new Map(pairs.map(([oldNo, newNo]) => [newNo, oldNo])),
+    };
+}
+
 // ---------------------------------------------------------------------------
 // Suggestion fences
 // ---------------------------------------------------------------------------
@@ -157,6 +190,20 @@ export interface DiffSuggestionFenceOptions {
 
 const LINE_BREAK = /\r\n|\r|\n/;
 const SUGGESTION_INFO = /^suggestion(?::-(\d+)\+(\d+))?$/;
+const PLAIN_SUGGESTION_INFO = /^suggestion$/;
+
+/** Options for {@link parseSuggestionFence}. */
+export interface DiffSuggestionParseOptions {
+    /**
+     * Whether `suggestion:-N+M` is a suggestion (default `true`). Only GitLab
+     * reads the offsets; on another host the block is plain code, and a
+     * reader that took it would apply it to the wrong lines.
+     */
+    readonly offsets?: boolean;
+}
+
+/** Suggestion fences as every host but GitLab reads them: `suggestion` only. */
+export const PLAIN_FENCE: DiffSuggestionParseOptions = { offsets: false };
 
 interface FenceOpening {
     readonly indent: number;
@@ -245,14 +292,14 @@ interface SuggestionBlock {
 }
 
 /** The last closed suggestion block of `lines`, other fenced blocks skipped whole. */
-function lastSuggestionBlock(lines: readonly string[]): SuggestionBlock | undefined {
+function lastSuggestionBlock(lines: readonly string[], infoPattern: RegExp): SuggestionBlock | undefined {
     let found: SuggestionBlock | undefined;
     let i = 0;
     while (i < lines.length) {
         const opening = fenceOpening(lines[i]);
         const end = opening ? fenceEnd(lines, i, opening.marker) : i;
         if (end < 0) break;
-        const info = opening && SUGGESTION_INFO.exec(opening.info);
+        const info = opening && infoPattern.exec(opening.info);
         if (opening && info) found = { start: i, end, opening, info };
         i = end + 1;
     }
@@ -269,10 +316,11 @@ function lastSuggestionBlock(lines: readonly string[]): SuggestionBlock | undefi
  * in the body. With several suggestion blocks the last one is the suggestion,
  * as a later suggestion revises an earlier one, and the others stay in the
  * body: a writer appending its block after the body then reads back the same.
+ * With `offsets: false` a `suggestion:-N+M` block is plain code.
  */
-export function parseSuggestionFence(markdown: string): DiffSuggestionBody {
+export function parseSuggestionFence(markdown: string, options: DiffSuggestionParseOptions = {}): DiffSuggestionBody {
     const lines = markdown.split(LINE_BREAK);
-    const block = lastSuggestionBlock(lines);
+    const block = lastSuggestionBlock(lines, options.offsets === false ? PLAIN_SUGGESTION_INFO : SUGGESTION_INFO);
     if (!block) return { body: withoutBlankEdges(lines) };
     const { start, end, opening, info } = block;
     const content = lines.slice(start + 1, end).map((line) => unindent(line, opening.indent));
@@ -310,6 +358,185 @@ export function fenceSuggestion(text: string, options: DiffSuggestionFenceOption
     const offsets = linesAbove === undefined && linesBelow === undefined;
     const info = offsets ? 'suggestion' : `suggestion:-${linesAbove ?? 0}+${linesBelow ?? 0}`;
     return [fence + info, ...splitLines(text), fence].join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Mentions
+// ---------------------------------------------------------------------------
+
+/** How a host spells an @mention in a message body. */
+export interface DiffMentionSyntax {
+    /**
+     * Matches one mention; its first group that matched is the mentioned
+     * author's id (alternatives, such as a quoted form, use one group each).
+     */
+    readonly pattern: RegExp;
+    /** The text that mentions `id`. */
+    write(id: string): string;
+}
+
+/**
+ * `@username` as GitLab, Gitea, Forgejo and Bitbucket Data Center write it:
+ * letters, digits, `_`, `.` and `-`, not ending in `.` or `-`, so a sentence's
+ * full stop is not part of the name. Not after a word character, which keeps
+ * e-mail addresses out.
+ */
+export const AT_USERNAME: DiffMentionSyntax = {
+    pattern: /(?<![\w.+-])@(\w(?:[\w.-]*\w)?)(?![\w@/])/g,
+    write: (id) => `@${id}`,
+};
+
+/** Code spans: a run of backticks closed by a run of the same length (CommonMark 6.1). */
+const CODE_SPAN = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g;
+
+/** A list item's first line: a bullet or an ordinal, then a space or the line's end. */
+const LIST_ITEM = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
+const PARAGRAPH_BREAK = /\n[ \t]*\n/;
+
+const isBlank = (line: string): boolean => line.trim() === '';
+const isIndented = (line: string): boolean => line.startsWith('    ') || line.startsWith('\t');
+
+/** The index after the indented code block starting at `start`: its indented and blank lines. */
+function indentedBlockEnd(lines: readonly string[], start: number): number {
+    let end = start;
+    while (end < lines.length && (isIndented(lines[end]) || isBlank(lines[end]))) end++;
+    return end;
+}
+
+/**
+ * Whether a list goes on past a prose line: a list item starts one, a line
+ * that is not indented after a blank one ends it, and blank or indented lines
+ * leave it as it was.
+ */
+function stillInList(line: string, inList: boolean, afterBlank: boolean): boolean {
+    if (isBlank(line) || isIndented(line)) return inList;
+    return LIST_ITEM.test(line) || (inList && !afterBlank);
+}
+
+/**
+ * The markdown with code blocks and code spans blanked: a decorator in code
+ * is not a mention. A code block is fenced, or indented after a blank line
+ * outside a list (CommonMark 4.4); a code span never crosses a paragraph.
+ */
+function proseOnly(markdown: string): string {
+    const lines = markdown.split(LINE_BREAK);
+    const prose: string[] = [];
+    let inList = false;
+    let i = 0;
+    while (i < lines.length) {
+        const line = lines[i];
+        const opening = fenceOpening(line);
+        const afterBlank = prose.length === 0 || isBlank(prose.at(-1) ?? '');
+        if (opening) {
+            const end = fenceEnd(lines, i, opening.marker);
+            prose.push('');
+            i = end < 0 ? lines.length : end + 1;
+        } else if (isIndented(line) && afterBlank && !inList) {
+            prose.push('');
+            i = indentedBlockEnd(lines, i);
+        } else {
+            inList = stillInList(line, inList, afterBlank);
+            prose.push(line);
+            i++;
+        }
+    }
+    return prose
+        .join('\n')
+        .split(PARAGRAPH_BREAK)
+        .map((paragraph) => paragraph.replace(CODE_SPAN, ' '))
+        .join('\n\n');
+}
+
+/**
+ * The ids a body mentions, each once, in the order they first appear. Code
+ * blocks and code spans are skipped, so `` `@Injectable` `` is not a mention.
+ */
+export function parseMentions(markdown: string, syntax: DiffMentionSyntax): string[] {
+    const pattern = new RegExp(syntax.pattern.source, syntax.pattern.flags.includes('g') ? syntax.pattern.flags : syntax.pattern.flags + 'g');
+    const ids = [...proseOnly(markdown).matchAll(pattern)].flatMap((match) => match.slice(1).find(Boolean) ?? []);
+    return [...new Set(ids)];
+}
+
+/**
+ * `body` with every id of `mentions` spelled as the host's @mention text, so
+ * the host notifies them (D15). A mention the body already spells is left
+ * where it is, in any letter case, as the hosts match user names; the others
+ * are added as a last paragraph.
+ */
+export function withMentions(body: string, mentions: readonly string[] | undefined, syntax: DiffMentionSyntax): string {
+    const present = new Set(parseMentions(body, syntax).map((id) => id.toLowerCase()));
+    const missing = (mentions ?? []).filter((id) => !present.has(id.toLowerCase()));
+    if (missing.length === 0) return body;
+    const line = missing.map((id) => syntax.write(id)).join(' ');
+    return body === '' ? line : `${body}\n\n${line}`;
+}
+
+/** A host comment's markdown read into a message's parts. */
+export interface DiffMarkdownParts {
+    readonly body: string;
+    readonly suggestion?: DiffSuggestionFence;
+    /** Present only when the body mentions someone. */
+    readonly mentions?: readonly string[];
+}
+
+/**
+ * Split a host comment into body, suggestion ({@link parseSuggestionFence},
+ * which `fence` configures) and mentions ({@link parseMentions}).
+ */
+export function readMarkdown(markdown: string, syntax: DiffMentionSyntax, fence?: DiffSuggestionParseOptions): DiffMarkdownParts {
+    const { body, suggestion } = parseSuggestionFence(markdown, fence);
+    const mentions = parseMentions(body, syntax);
+    return { body, ...(suggestion ? { suggestion } : {}), ...(mentions.length > 0 ? { mentions } : {}) };
+}
+
+/**
+ * A message as host markdown: its body, its mentions as @text
+ * ({@link withMentions}), and its suggestion as a fenced block after them
+ * ({@link fenceSuggestion}; pass GitLab's offsets in `fence`).
+ * {@link readMarkdown} reads it back.
+ */
+export function writeMarkdown(message: DiffMessage, syntax: DiffMentionSyntax, fence?: DiffSuggestionFenceOptions): string {
+    const body = withMentions(message.body, message.mentions, syntax);
+    if (!message.suggestion) return body;
+    const block = fenceSuggestion(message.suggestion.text, fence);
+    return body === '' ? block : `${body}\n\n${block}`;
+}
+
+// ---------------------------------------------------------------------------
+// Host ids
+// ---------------------------------------------------------------------------
+
+const DECIMAL_ID = /^[1-9]\d*$/;
+
+/**
+ * Numbers for the message ids of `threads`, for a host that keeps ids as
+ * integers: one map per thread, as a message id need only be unique in its
+ * thread. An id that is a decimal number keeps it unless an earlier thread
+ * took it; any other gets the next number above every one in use, in order, so
+ * written comments never collide.
+ */
+export function hostNumbers(threads: readonly DiffThread[]): Map<string, number>[] {
+    const numeric = (id: string): boolean => DECIMAL_ID.test(id) && Number.isSafeInteger(Number(id));
+    const ids = threads.flatMap((thread) => thread.messages.map((message) => message.id));
+    let next = Math.max(0, ...ids.filter(numeric).map(Number)) + 1;
+    const taken = new Set<number>();
+    return threads.map((thread) => {
+        const numbers = new Map<string, number>();
+        for (const { id } of thread.messages) {
+            if (numbers.has(id)) continue;
+            const number = numeric(id) && !taken.has(Number(id)) ? Number(id) : next++;
+            taken.add(number);
+            numbers.set(id, number);
+        }
+        return numbers;
+    });
+}
+
+/** A Unix time in milliseconds as ISO 8601, `undefined` when it is not a time. */
+export function isoTime(epochMs: unknown): string | undefined {
+    if (typeof epochMs !== 'number' || !Number.isFinite(epochMs)) return undefined;
+    const date = new Date(epochMs);
+    return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
 // ---------------------------------------------------------------------------
@@ -700,6 +927,52 @@ function lostFields(before: DiffThread, after: DiffThread, dropped: ReadonlySet<
         if (!dropped.has(field) && !pairs.every((pair) => same(pair, before, after))) lost.push(field);
     }
     return lost;
+}
+
+/** Every field of `before` that `after` does not keep. A changed message count loses every message field. */
+function changedFields(before: DiffThread, after: DiffThread): DiffReviewField[] {
+    const changed = THREAD_FIELDS.filter(([, same]) => !same(before, after)).map(([field]) => field);
+    if (before.messages.length !== after.messages.length) {
+        return [...changed, ...MESSAGE_FIELDS.map(([field]) => field)];
+    }
+    const pairs = before.messages.map((message, i): MessagePair => [message, after.messages[i]]);
+    return [...changed, ...MESSAGE_FIELDS.filter(([, same]) => !pairs.every((pair) => same(pair, before, after))).map(([field]) => field)];
+}
+
+/**
+ * The `dropped` list of a write, measured instead of predicted: `after` is
+ * what reading the written data gives back, and every field a thread does not
+ * keep, compared as {@link checkReviewFormat} compares them, is listed. A
+ * thread is matched to the re-read one sharing most of its id, its anchor's
+ * side and lines, and its first message's time (a host may renumber ids, move
+ * the anchor or rewrite the body, rarely all three); each re-read thread
+ * matches once, and a thread sharing none lists every field. A format
+ * computing `dropped` this way cannot lose a field silently.
+ */
+export function roundTripDrops(before: readonly DiffThread[], after: readonly DiffThread[]): DiffReviewDrop[] {
+    const unmatched = new Set(after);
+    return before.flatMap((thread) => {
+        const other = matchOf(thread, [...unmatched]);
+        if (other) unmatched.delete(other);
+        const fields = other ? changedFields(thread, other) : DIFF_REVIEW_FIELDS;
+        return fields.map((field) => ({ threadId: thread.id, field }));
+    });
+}
+
+/** The re-read thread `thread` became: the first sharing the most of id, place and start time, none when it shares none. */
+function matchOf(thread: DiffThread, candidates: readonly DiffThread[]): DiffThread | undefined {
+    const { side, startLine, endLine } = thread.anchor;
+    const score = (candidate: DiffThread): number =>
+        Number(candidate.id === thread.id) +
+        Number(candidate.anchor.side === side && candidate.anchor.startLine === startLine && candidate.anchor.endLine === endLine) +
+        Number(candidate.messages[0]?.createdAt === thread.messages[0]?.createdAt);
+    let best: DiffThread | undefined;
+    let bestScore = 0;
+    for (const candidate of candidates) {
+        const candidateScore = score(candidate);
+        if (candidateScore > bestScore) [best, bestScore] = [candidate, candidateScore];
+    }
+    return best;
 }
 
 /** What calling `read` gave: its result, or the problem with it. */
