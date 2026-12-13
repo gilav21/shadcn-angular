@@ -1204,3 +1204,59 @@ describe('DiffViewerComponent rail (browser)', () => {
         expect(document.activeElement?.closest('[data-slot="virtual-scroll"] [data-thread="end1200"]')).not.toBeNull();
     });
 });
+
+/** A bare viewer with `inputs`, split kept at any width (these tests are not about the fallback). */
+function viewer(inputs: Record<string, unknown>): ComponentFixture<DiffViewerComponent> {
+    const fixture = TestBed.createComponent(DiffViewerComponent);
+    fixture.componentRef.setInput('autoUnifiedBelow', 0);
+    for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+    fixture.detectChanges();
+    return fixture;
+}
+
+const TS_OLD = 'export function total(items: Item[]): number {\n    let sum = 0;\n    for (const item of items) sum += item.price;\n    return sum;\n}\n';
+const TS_NEW = 'export function total(items: Item[]): number {\n    let sum = 0;\n    for (const item of items) sum += item.price * item.quantity;\n    return sum;\n}\n';
+
+describe('DiffViewerComponent wrapping and paint (browser)', () => {
+    it('the wrap toggle flips wrapping, says so with aria-pressed, emits wrapChange, and yields to a new [wrap]', () => {
+        const fixture = viewer({ oldText: TS_OLD, newText: TS_NEW });
+        const emitted: boolean[] = [];
+        fixture.componentInstance.wrapChange.subscribe((wrap) => emitted.push(wrap));
+        const root = fixture.nativeElement as HTMLElement;
+        const toggle = () => root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-wrap"] button')!;
+        const lineWraps = () => getComputedStyle(root.querySelector('[data-slot="diff-viewer-line"]')!).whiteSpace === 'pre-wrap';
+
+        expect([toggle().getAttribute('aria-pressed'), lineWraps()]).toEqual(['false', false]);
+        toggle().click();
+        fixture.detectChanges();
+        expect([toggle().getAttribute('aria-pressed'), lineWraps()]).toEqual(['true', true]);
+        toggle().click();
+        fixture.detectChanges();
+        expect(emitted).toEqual([true, false]);
+
+        // The consumer's binding stays the source of truth: as [(wrap)] does, it echoes the press,
+        // and a later value it sets wins over the last press.
+        toggle().click();
+        fixture.componentRef.setInput('wrap', true);
+        fixture.detectChanges();
+        expect(lineWraps()).toBe(true);
+        fixture.componentRef.setInput('wrap', false);
+        fixture.detectChanges();
+        expect([toggle().getAttribute('aria-pressed'), lineWraps()]).toEqual(['false', false]);
+    });
+
+    /** T-13: syntax colour and diff tint as painted. */
+    it('paints a token colour over the row tint, and a changed word tint over its token colour', () => {
+        const fixture = viewer({ oldText: 'const retries = 3;\nexport const LIMIT = 10;\n', newText: 'const retries = 3;\nexport const LIMIT = 25;\n', language: 'ts' });
+        const host = fixture.nativeElement as HTMLElement;
+        const newSide = () => host.querySelector('[data-slot="diff-viewer-row"][data-kind="modify"] [data-side="new"] [data-slot="diff-viewer-line"]')!;
+        host.style.setProperty('--diff-add-bg', 'rgb(1, 2, 3)');
+        host.style.setProperty('--diff-add-word-bg', 'rgb(4, 5, 6)');
+        host.style.setProperty('--diff-token-keyword', 'rgb(7, 8, 9)');
+        host.style.setProperty('--diff-token-number', 'rgb(10, 11, 12)');
+        const style = (selector: string) => getComputedStyle(newSide().querySelector(selector)!);
+        expect(getComputedStyle(newSide().closest('[data-slot="diff-viewer-cell"]')!).backgroundColor).toBe('rgb(1, 2, 3)');
+        expect([style('[data-token="keyword"]').color, style('[data-token="keyword"]').backgroundColor]).toEqual(['rgb(7, 8, 9)', 'rgba(0, 0, 0, 0)']);
+        expect([style('[data-changed]').color, style('[data-changed]').backgroundColor]).toEqual(['rgb(10, 11, 12)', 'rgb(4, 5, 6)']);
+    });
+});

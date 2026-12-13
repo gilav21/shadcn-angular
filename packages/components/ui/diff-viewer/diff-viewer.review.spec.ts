@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DiffAuthor, DiffMessage, DiffThread } from '../../lib/diff-review';
 import { computeTextDiff } from '../../lib/text-diff';
 import { DiffViewerComponent } from './diff-viewer.component';
@@ -11,200 +11,37 @@ import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
 import type {
     DiffAgentReplyRequest,
     DiffMessageCreateEvent,
-    DiffMessageDeleteEvent,
     DiffMessageEditEvent,
     DiffSuggestionAcceptEvent,
-    DiffSuggestionDeclineEvent,
     DiffThreadCreateEvent,
     DiffThreadResolveEvent,
-    DiffViewerMarkdownRenderer,
     DiffViewerMode,
 } from './diff-viewer.types';
-
-/*
- * A real-shaped review of cart.service.ts (spec §2): a person-to-person conversation, an agent
- * thread with a suggestion and a back-and-forth, a resolved thread, and a thread whose code
- * changed (outdated).
- */
-const CART_OLD = `import { Injectable } from '@angular/core';
-
-@Injectable({ providedIn: 'root' })
-export class CartService {
-  total(lines: CartLine[]): number {
-    let sum = 0;
-    for (const line of lines) {
-      sum += line.quantity * line.unitPrice;
-    }
-    return sum;
-  }
-
-  async checkout(cartId) {
-    return this.http.post('/api/checkout', { cartId });
-  }
-}
-`;
-const CART_NEW = `import { Injectable } from '@angular/core';
-
-@Injectable({ providedIn: 'root' })
-export class CartService {
-  total(lines: CartLine[]): number {
-    let sum = 0;
-    for (const line of lines) {
-      sum += line.quantity * line.unitPrice * (1 - line.discount);
-    }
-    return sum;
-  }
-
-  /** Empties the cart without placing an order. */
-  clear(cartId: string) {
-    return this.http.delete(\`/api/carts/\${cartId}\`);
-  }
-
-  checkout(cartId: string) {
-    return this.http.post('/api/checkout', { cartId });
-  }
-}
-`;
-
-/** A 1×1 PNG: a picture that loads. */
-const PHOTO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
-/** Not an image: a picture that fails to load. */
-const BROKEN = 'data:image/png;base64,bm90IGFuIGltYWdl';
-
-const DANA: DiffAuthor = { id: 'dana', name: 'Dana Levi', kind: 'person', avatarUrl: PHOTO };
-const GIL: DiffAuthor = { id: 'gil', name: 'Gil Avraham', kind: 'person' };
-const BOT: DiffAuthor = { id: 'review-bot', name: 'Review bot', kind: 'agent', agent: { product: 'Claude Code', model: 'Opus 5.5' } };
-const GEMINI: DiffAuthor = { id: 'gemini', name: 'Gemini review', kind: 'agent', agent: { product: 'Gemini Carbon' }, avatarUrl: PHOTO };
-const GEMINI_LITE: DiffAuthor = { id: 'gemini-lite', name: 'Gemini', kind: 'agent', agent: { product: 'Gemini Carbon Lite' } };
-const BROKEN_AGENT: DiffAuthor = { id: 'lint-bot', name: 'Lint bot', kind: 'agent', agent: { product: 'Lint' }, avatarUrl: BROKEN };
-const BROKEN_PERSON: DiffAuthor = { id: 'noa', name: 'Noa Peretz', kind: 'person', avatarUrl: BROKEN };
-
-const message = (id: string, author: DiffAuthor, body: string, extra: Partial<DiffMessage> = {}): DiffMessage => ({
-    id,
-    author,
-    body,
-    createdAt: '2026-12-13T08:00:00Z',
-    ...extra,
-});
-
-const DISCOUNT_LINE = '      sum += line.quantity * line.unitPrice * (1 - line.discount);';
-const SELECTED = '* (1 - line.discount)';
-const SELECTED_AT = DISCOUNT_LINE.indexOf(SELECTED);
-
-/** An agent's error on a selection, with a suggestion, answered back and forth. */
-const DISCOUNT: DiffThread = {
-    id: 'discount',
-    anchor: { side: 'new', startLine: 8, endLine: 8, startColumn: SELECTED_AT, endColumn: SELECTED_AT + SELECTED.length, text: DISCOUNT_LINE },
-    severity: 'error',
-    state: 'open',
-    messages: [
-        message('d1', BOT, 'A discount above 1 makes the line **negative**. Clamp it.', {
-            suggestion: { text: '* (1 - Math.min(line.discount, 1))', state: 'open' },
-        }),
-        message('d2', DANA, 'Discounts are validated at checkout, can this really happen?', { replyTo: 'd1' }),
-        message('d3', BOT, 'Yes: applyCoupon() stacks coupons without a cap.', { replyTo: 'd2' }),
-        message('d4', GIL, 'Good catch, applying it.'),
-    ],
-};
-
-/** Resolved: an agent's info note on the new method, answered by a person. */
-const CLEAR: DiffThread = {
-    id: 'clear',
-    anchor: { side: 'new', startLine: 14, endLine: 14, text: '  clear(cartId: string) {' },
-    severity: 'info',
-    state: 'resolved',
-    messages: [message('c1', GEMINI, 'Missing return type on clear().'), message('c2', GIL, 'Added.')],
-};
-
-/** Outdated and open: written on a line that has since changed. */
-const CHECKOUT: DiffThread = {
-    id: 'checkout',
-    anchor: { side: 'new', startLine: 18, endLine: 18, text: '  async checkout(cartId) {' },
-    severity: 'warning',
-    state: 'open',
-    outdated: true,
-    messages: [message('k1', DANA, 'Should checkout retry when the payment call times out?')],
-};
-
-/** People only, on the removed side of the modified line. */
-const PEOPLE: DiffThread = {
-    id: 'people',
-    anchor: { side: 'old', startLine: 8, endLine: 8, text: '      sum += line.quantity * line.unitPrice;' },
-    state: 'open',
-    messages: [message('p1', GIL, 'Why did this never round?'), message('p2', DANA, 'It rounds in the template.', { replyTo: 'p1' })],
-};
-
-const REVIEW = [DISCOUNT, CLEAR, CHECKOUT, PEOPLE];
-
-function create(inputs: Record<string, unknown>): ComponentFixture<DiffViewerComponent> {
-    const fixture = TestBed.createComponent(DiffViewerComponent);
-    fixture.componentRef.setInput('autoUnifiedBelow', 0);
-    for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
-    fixture.detectChanges();
-    return fixture;
-}
-
-/** A 1,200-line diff, virtualized, with one thread near the top the reader may write in, and a way to scroll it. */
-async function virtualReview(): Promise<{
-    fixture: ComponentFixture<DiffViewerComponent>;
-    root: HTMLElement;
-    scroll: (to: 'start' | 'end') => Promise<void>;
-}> {
-    const long = Array.from({ length: 1200 }, (...[, i]) => `export const setting${i} = ${i};`);
-    const changed = long.map((line, i) => (i === 2 ? 'export const setting2 = 20;' : line));
-    const virtualThread: DiffThread = { ...PEOPLE, id: 'virtual', anchor: { side: 'new', startLine: 3, endLine: 3, text: changed[2] } };
-    const fixture = create({
-        oldText: long.join('\n'),
-        newText: changed.join('\n'),
-        collapseUnchanged: false,
-        threads: [virtualThread],
-        commentable: true,
-        currentUser: GIL,
-    });
-    await settled(fixture);
-    const root = fixture.nativeElement as HTMLElement;
-    const port = root.querySelector<HTMLElement>('[data-slot="virtual-scroll"]');
-    const scroll = async (to: 'start' | 'end'): Promise<void> => {
-        port?.scrollTo({ top: to === 'start' ? 0 : port.scrollHeight });
-        port?.dispatchEvent(new Event('scroll'));
-        for (let frame = 0; frame < 3; frame++) {
-            await new Promise((resolve) => requestAnimationFrame(resolve));
-            await settled(fixture);
-        }
-    };
-    return { fixture, root, scroll };
-}
-
-async function settled(fixture: ComponentFixture<unknown>): Promise<void> {
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-}
-
-const threadEl = (root: HTMLElement, id: string): HTMLElement | null => root.querySelector<HTMLElement>(`[data-slot="diff-viewer-thread"][data-thread="${id}"]`);
-
-/** The rendered lines in order: a code line as the text of its anchored side, a thread as `#id`. */
-function sequence(root: HTMLElement): string[] {
-    const items = root.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-row"], [data-slot="diff-viewer-thread"]');
-    return Array.from(items, (item) => {
-        if (item.dataset['slot'] === 'diff-viewer-thread') return `#${item.dataset['thread']}`;
-        const lines = Array.from(item.querySelectorAll('[data-slot="diff-viewer-line"]'), (line) => line.textContent?.trim());
-        return lines.join(' | ');
-    });
-}
-
-/** What an avatar shows when its picture does not: initials, or the bot. */
-function fallbackShown(avatar: HTMLElement): string {
-    const initials = avatar.querySelector('[data-slot="diff-viewer-initials"]')?.textContent;
-    if (initials) return initials;
-    return avatar.querySelector('[data-slot="diff-viewer-agent-icon"]') ? 'bot' : '';
-}
-
-/** The entry right before thread `id` in {@link sequence}. */
-function lineBefore(root: HTMLElement, id: string): string | undefined {
-    const order = sequence(root);
-    return order[order.indexOf(`#${id}`) - 1];
-}
+import {
+    app,
+    BOT,
+    CART_NEW,
+    CART_OLD,
+    CHECKOUT,
+    CLEAR,
+    create,
+    DISCOUNT,
+    DISCOUNT_LINE,
+    GEMINI,
+    GEMINI_LITE,
+    GIL,
+    lineBefore,
+    message,
+    messagesOf,
+    PEOPLE,
+    press,
+    REVIEW,
+    sequence,
+    settled,
+    threadEl,
+    write,
+    type ReviewEvent,
+} from './diff-viewer.review-fixtures';
 
 describe('DiffViewerComponent review threads', () => {
     afterEach(() => vi.restoreAllMocks());
@@ -296,23 +133,6 @@ describe('DiffViewerComponent review threads', () => {
         }
     });
 
-    it('sizes an inline thread to what the body shows: its client width, less a scrollbar or border', async () => {
-        // Headless Chromium hides scrollbars; a border narrows the client area the same way a classic scrollbar does.
-        const scrollbars = document.createElement('style');
-        scrollbars.textContent = '[data-slot="diff-viewer-body"] { border-inline: 10px solid; }';
-        document.head.append(scrollbars);
-        onTestFinished(() => scrollbars.remove());
-        const wide = `\n// ${'a long trailing comment '.repeat(30)}`;
-        const fixture = create({ oldText: CART_OLD + wide, newText: CART_NEW + wide, threads: [DISCOUNT], mode: 'unified' });
-        await settled(fixture);
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-        await settled(fixture);
-        const root = fixture.nativeElement as HTMLElement;
-        const body = root.querySelector<HTMLElement>('[data-slot="diff-viewer-body"]');
-        expect((body?.offsetWidth ?? 0) - (body?.clientWidth ?? 0)).toBe(20);
-        expect(body?.scrollWidth).toBeGreaterThan(body?.clientWidth ?? 0);
-        expect(root.querySelector('.diff-thread-line')?.getBoundingClientRect().width).toBe(body?.clientWidth);
-    });
 
     /** T-8 */
     it('says who wrote each message: a person, or an agent with its product and model', () => {
@@ -341,46 +161,6 @@ describe('DiffViewerComponent review threads', () => {
         expect(threadEl(root, 'people')?.querySelector('section')?.getAttribute('aria-label')).toBe('Thread: old line 8, Open');
     });
 
-    /** T-8: the four D14 avatar classes, a picture that fails, and the app's own template. */
-    it('draws a person round with picture or initials, and an agent square with the bot or its picture plus a badge', async () => {
-        const avatars: DiffThread = {
-            ...PEOPLE,
-            id: 'avatars',
-            messages: [
-                message('a1', DANA, 'person with a picture'),
-                message('a2', GIL, 'person without one'),
-                message('a3', BOT, 'agent without one'),
-                message('a4', GEMINI, 'agent with a picture'),
-                message('a5', BROKEN_PERSON, 'person whose picture fails'),
-                message('a6', BROKEN_AGENT, 'agent whose picture fails'),
-            ],
-        };
-        const fixture = create({ oldText: CART_OLD, newText: CART_NEW, threads: [avatars] });
-        const root = fixture.nativeElement as HTMLElement;
-        await vi.waitFor(() => {
-            fixture.detectChanges();
-            expect(root.querySelectorAll('img[data-slot="avatar-image"][style*="block"]')).toHaveLength(2);
-        });
-        await settled(fixture);
-        const drawn = Array.from(root.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-avatar"]'), (avatar) => {
-            const disc = avatar.querySelector<HTMLElement>('[data-slot="avatar"]');
-            const img = avatar.querySelector<HTMLImageElement>('img');
-            return {
-                // A circle's radius is half its 24 px side or more; a rounded square's is a few pixels.
-                square: disc ? Number.parseFloat(getComputedStyle(disc).borderRadius) < 12 : false,
-                shows: img && getComputedStyle(img).display !== 'none' ? 'picture' : fallbackShown(avatar),
-                badge: avatar.querySelector('[data-slot="diff-viewer-agent-badge"]') !== null,
-            };
-        });
-        expect(drawn).toEqual([
-            { square: false, shows: 'picture', badge: false },
-            { square: false, shows: 'GA', badge: false },
-            { square: true, shows: 'bot', badge: false },
-            { square: true, shows: 'picture', badge: true },
-            { square: false, shows: 'NP', badge: false },
-            { square: true, shows: 'bot', badge: false },
-        ]);
-    });
 
     it('draws every avatar with a projected uiDiffAvatar template instead', () => {
         @Component({
@@ -408,45 +188,6 @@ describe('DiffViewerComponent review threads', () => {
         ]);
     });
 
-    /** T-8: severity colours, as rendered, and the header's open-thread counts. */
-    it('colours a thread and its line by severity, greys a resolved thread, and counts open threads by severity', () => {
-        const fixture = create({ oldText: CART_OLD, newText: CART_NEW, threads: REVIEW, mode: 'unified' });
-        const root = fixture.nativeElement as HTMLElement;
-        const host = root.querySelector<HTMLElement>('[data-slot="diff-viewer"]');
-        const colourOf = (value: string): string => {
-            const probe = document.createElement('span');
-            probe.style.color = value;
-            host?.append(probe);
-            const colour = getComputedStyle(probe).color;
-            probe.remove();
-            return colour;
-        };
-        const edge = (id: string): string => getComputedStyle(threadEl(root, id)?.querySelector('section') as Element).borderInlineStartColor;
-        expect(edge('discount')).toBe(colourOf('var(--_sev-error)'));
-        expect(edge('checkout')).toBe(colourOf('var(--_sev-warning)'));
-        expect(edge('people')).toBe(colourOf('var(--_sev-none)'));
-        expect(edge('clear')).toBe(colourOf('var(--_sev-resolved)'));
-        expect(new Set([edge('discount'), edge('checkout'), edge('people'), edge('clear')]).size).toBe(4);
-
-        const cell = (text: string): HTMLElement | undefined =>
-            Array.from(root.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-line"]'))
-                .find((line) => line.textContent?.trim() === text)
-                ?.closest<HTMLElement>('[data-slot="diff-viewer-cell"]') ?? undefined;
-        expect(getComputedStyle(cell('sum += line.quantity * line.unitPrice * (1 - line.discount);') as Element).boxShadow).toContain(
-            colourOf('var(--_sev-error)'),
-        );
-        // An outdated thread points at nothing: its line is not marked.
-        expect(getComputedStyle(cell('checkout(cartId: string) {') as Element).boxShadow).toBe('none');
-
-        const counts = root.querySelector<HTMLElement>('[data-slot="diff-viewer-thread-counts"]');
-        expect(counts?.querySelector('.sr-only')?.textContent).toBe('Open threads: Error 1, Warning 1, Other 1');
-        expect(counts?.querySelector('[data-slot="diff-viewer-open-threads"]')?.textContent?.trim()).toBe('3 open');
-
-        // Every thread resolved: the count still says so to a screen reader.
-        fixture.componentRef.setInput('threads', [CLEAR]);
-        fixture.detectChanges();
-        expect(root.querySelector('[data-slot="diff-viewer-thread-counts"] .sr-only')?.textContent).toBe('0 open');
-    });
 
     it('folds a resolved thread to its header until Show, and shows an outdated thread with the code it was written on', () => {
         const fixture = create({ oldText: CART_OLD, newText: CART_NEW, threads: [CLEAR, CHECKOUT] });
@@ -498,74 +239,6 @@ describe('DiffViewerComponent review threads', () => {
     });
 });
 
-
-/** An app that owns the review (D2): it records every event and passes threads back when it chooses. */
-@Component({
-    imports: [DiffViewerComponent],
-    template: `
-        <ui-diff-viewer
-            [oldText]="old" [newText]="next()" [threads]="threads()" [commentable]="commentable()" [currentUser]="user()"
-            [agents]="agents()" [mode]="mode()" [markdownRenderer]="renderer()" [autoUnifiedBelow]="0"
-            (threadCreate)="events.push(['threadCreate', $event])"
-            (messageCreate)="events.push(['messageCreate', $event])"
-            (messageEdit)="events.push(['messageEdit', $event])"
-            (messageDelete)="events.push(['messageDelete', $event])"
-            (threadResolve)="events.push(['threadResolve', $event])"
-            (suggestionAccept)="events.push(['suggestionAccept', $event])"
-            (suggestionDecline)="events.push(['suggestionDecline', $event])"
-            (agentReplyRequest)="events.push(['agentReplyRequest', $event])"
-        />
-    `,
-})
-class ReviewApp {
-    readonly old = CART_OLD;
-    readonly next = signal(CART_NEW);
-    readonly threads = signal<readonly DiffThread[]>(REVIEW);
-    readonly commentable = signal(true);
-    readonly user = signal<DiffAuthor | undefined>(GIL);
-    readonly mode = signal<DiffViewerMode>('unified');
-    readonly agents = signal<readonly DiffAuthor[]>([BOT, GEMINI]);
-    readonly renderer = signal<DiffViewerMarkdownRenderer | null>(null);
-    readonly events: [string, unknown][] = [];
-}
-
-type ReviewEvent =
-    | DiffThreadCreateEvent
-    | DiffMessageCreateEvent
-    | DiffMessageEditEvent
-    | DiffMessageDeleteEvent
-    | DiffThreadResolveEvent
-    | DiffSuggestionAcceptEvent
-    | DiffSuggestionDeclineEvent
-    | DiffAgentReplyRequest;
-
-function app(): { fixture: ComponentFixture<ReviewApp>; root: HTMLElement; events: () => [string, ReviewEvent][] } {
-    const fixture = TestBed.createComponent(ReviewApp);
-    fixture.detectChanges();
-    return { fixture, root: fixture.nativeElement as HTMLElement, events: () => fixture.componentInstance.events as [string, ReviewEvent][] };
-}
-
-/** Click the button in slot `slot` inside `scope`. */
-function press(fixture: ComponentFixture<unknown>, scope: Element | null | undefined, slot: string): void {
-    const button = scope?.querySelector<HTMLButtonElement>(`[data-slot="${slot}"] button, button[data-slot="${slot}"]`);
-    if (!button) throw new Error(`no button ${slot}`);
-    button.click();
-    fixture.detectChanges();
-}
-
-/** Type into the open composer in `scope` and post it with Ctrl+Enter. */
-function write(fixture: ComponentFixture<unknown>, scope: Element | null | undefined, text: string): void {
-    const field = scope?.querySelector<HTMLTextAreaElement>('[data-slot="diff-viewer-composer"] textarea');
-    if (!field) throw new Error('no composer');
-    field.value = text;
-    field.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
-    fixture.detectChanges();
-}
-
-const messagesOf = (thread: HTMLElement | null): string[] =>
-    Array.from(thread?.querySelectorAll('[data-slot="diff-viewer-message-body"]') ?? [], (body) => body.textContent?.trim() ?? '');
 
 describe('DiffViewerComponent review actions (controlled)', () => {
     /** T-6 */
@@ -650,30 +323,7 @@ describe('DiffViewerComponent review actions (controlled)', () => {
         expect(messagesOf(thread).at(-1)).toBe('Good catch, applying it.');
     });
 
-    it('keeps an open reply and its text when a virtualized thread scrolls away and back, without taking focus', async () => {
-        const { fixture, root, scroll } = await virtualReview();
-        press(fixture, threadEl(root, 'virtual'), 'diff-viewer-reply');
-        const field = threadEl(root, 'virtual')?.querySelector('textarea');
-        if (!field) throw new Error('no composer');
-        field.value = 'Half a thought';
-        field.dispatchEvent(new Event('input'));
-        fixture.detectChanges();
-        await scroll('end');
-        expect(threadEl(root, 'virtual')).toBeNull();
-        (document.activeElement as HTMLElement | null)?.blur();
-        await scroll('start');
-        expect(threadEl(root, 'virtual')?.querySelector('textarea')?.value).toBe('Half a thought');
-        expect(document.activeElement).toBe(document.body);
-    });
 
-    it('pulls nothing back when a thread the virtual body recycled while it held focus is hidden later', async () => {
-        const { fixture, root, scroll } = await virtualReview();
-        threadEl(root, 'virtual')?.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-resolve"] button')?.focus();
-        await scroll('end');
-        fixture.componentRef.setInput('threadFilter', 'resolved');
-        await scroll('end');
-        expect(document.activeElement).toBe(document.body);
-    });
 
     it('offers no writing without commentable or without a reader', () => {
         const { fixture, root } = app();
@@ -937,31 +587,6 @@ describe('DiffViewerComponent new threads', () => {
         expect(reachable.map((button) => button.getAttribute('aria-label'))).toEqual(['Comment on line 8 of the original']);
     });
 
-    /** F2 groundwork: an app opens the composer on a range of its own. */
-    it('opens a new thread on a range the app names, far down a virtualized body, and keeps its text while it scrolls away', async () => {
-        const { fixture, root, scroll } = await virtualReview();
-        // A range the diff does not hold opens nothing: lines past its end, columns past a line's
-        // end, or a span that ends before it starts.
-        fixture.componentInstance.startThread({ side: 'new', startLine: 1199, endLine: 1201 });
-        fixture.componentInstance.startThread({ side: 'new', startLine: 1190, endLine: 1191, startColumn: 4, endColumn: 99 });
-        fixture.componentInstance.startThread({ side: 'new', startLine: 1190, endLine: 1190, startColumn: 13, endColumn: 4 });
-        await settled(fixture);
-        expect(composer(root)).toBeNull();
-        fixture.componentInstance.startThread({ side: 'new', startLine: 1190, endLine: 1192, startColumn: 13, endColumn: 4 });
-        await vi.waitFor(async () => {
-            await settled(fixture);
-            expect(document.activeElement).toBe(composer(root)?.querySelector('textarea'));
-        });
-        expect(composer(root)?.getAttribute('aria-label')).toBe('New comment on new lines 1190–1192');
-        const field = composer(root)?.querySelector('textarea');
-        if (!field) throw new Error('no composer');
-        field.value = 'These three could be one table.';
-        field.dispatchEvent(new Event('input'));
-        await scroll('start');
-        expect(composer(root)).toBeNull();
-        await scroll('end');
-        expect(composer(root)?.querySelector('textarea')?.value).toBe('These three could be one table.');
-    });
 });
 
 describe('DiffViewerComponent agent replies', () => {
@@ -1262,27 +887,6 @@ describe('DiffViewerComponent suggestions', () => {
         expect(thread?.querySelector('[data-slot="diff-viewer-decline"]')).not.toBeNull();
     });
 
-    /** UC-19, D13 */
-    it('draws Accept as an outline button with a green accent, not the primary button, and Decline as plain outline', () => {
-        const { root } = app();
-        const thread = threadEl(root, 'discount');
-        const style = (slot: string): CSSStyleDeclaration => getComputedStyle(thread?.querySelector(`[data-slot="${slot}"] button, button[data-slot="${slot}"]`) as Element);
-        const colourOf = (value: string): string => {
-            const probe = document.createElement('span');
-            probe.style.color = value;
-            thread?.append(probe);
-            const colour = getComputedStyle(probe).color;
-            probe.remove();
-            return colour;
-        };
-        const accept = style('diff-viewer-accept');
-        expect(accept.color).toBe(colourOf('color-mix(in oklab, var(--_sev-resolved) 70%, var(--foreground))'));
-        expect(accept.borderTopColor).toBe(colourOf('color-mix(in oklab, var(--_sev-resolved) 55%, var(--border))'));
-        expect(accept.backgroundColor).not.toBe(colourOf('var(--primary)'));
-        const decline = style('diff-viewer-decline');
-        expect(decline.borderTopColor).toBe(colourOf('var(--input)'));
-        expect(decline.color).toBe(colourOf('var(--foreground)'));
-    });
 });
 
 describe('DiffViewerComponent thread navigation and filter', () => {
@@ -1366,24 +970,6 @@ describe('DiffViewerComponent thread navigation and filter', () => {
         expect(root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next-thread"] button')?.disabled).toBe(true);
     });
 
-    it('lands on a thread far down a virtualized body', async () => {
-        const long = Array.from({ length: 1500 }, (...[, i]) => `export const setting${i} = ${i};`);
-        const changed = long.map((line, i) => (i === 1399 ? 'export const setting1399 = 0;' : line));
-        // An app's thread id may be anything, even one the viewer uses for a thread being started.
-        const far: DiffThread = { ...PEOPLE, id: 'new-thread', anchor: { side: 'new', startLine: 1400, endLine: 1400, text: changed[1399] } };
-        const fixture = create({ oldText: long.join('\n'), newText: changed.join('\n'), collapseUnchanged: false, threads: [far], commentable: true, currentUser: GIL });
-        await settled(fixture);
-        const root = fixture.nativeElement as HTMLElement;
-        expect(root.querySelector('[data-slot="diff-viewer-body"]')?.hasAttribute('data-virtual')).toBe(true);
-        expect(threadEl(root, 'new-thread')).toBeNull();
-        fixture.componentInstance.startThread({ side: 'new', startLine: 2, endLine: 2 });
-        await settled(fixture);
-        press(fixture, root, 'diff-viewer-next-thread');
-        await vi.waitFor(async () => {
-            await settled(fixture);
-            expect(document.activeElement).toBe(threadEl(root, 'new-thread')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
-        });
-    });
 
     it('goes on from a hidden thread by where it renders in the current mode', async () => {
         // One change block of three modified lines: split shows each row's sides together, unified

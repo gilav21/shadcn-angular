@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { computeHunks, computeTextDiff } from '../../lib/text-diff';
 import { DiffViewerComponent } from './diff-viewer.component';
 import { formatPatch } from './diff-viewer.copy';
@@ -104,6 +104,18 @@ function create(inputs: Record<string, unknown>): ComponentFixture<DiffViewerCom
     return fixture;
 }
 
+/** A clipboard that records what is written: jsdom has none, and a browser's needs a user gesture. */
+function stubClipboard(): ReturnType<typeof vi.fn<(text: string) => Promise<void>>> {
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+    const had = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    onTestFinished(() => {
+        if (had) Object.defineProperty(navigator, 'clipboard', had);
+        else Reflect.deleteProperty(navigator, 'clipboard');
+    });
+    return writeText;
+}
+
 /** Render, wait for pending work (an afterNextRender landing), and render what it changed. */
 async function settled(fixture: ComponentFixture<DiffViewerComponent>): Promise<void> {
     fixture.detectChanges();
@@ -148,7 +160,7 @@ describe('DiffViewerComponent', () => {
 
     it('renders and walks its changes without ResizeObserver or scrollIntoView, as in a consumer\'s jsdom tests', () => {
         vi.stubGlobal('ResizeObserver', undefined);
-        const scrollIntoView = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')!;
+        const scrollIntoView = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
         Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
         const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         try {
@@ -158,7 +170,7 @@ describe('DiffViewerComponent', () => {
             const status = (fixture.nativeElement as HTMLElement).querySelector('[data-slot="diff-viewer-status"]')!.textContent!.trim();
             expect([rowsIn(fixture.nativeElement).length > 0, status.startsWith('Change 1 of'), errors.mock.calls]).toEqual([true, true, []]);
         } finally {
-            Object.defineProperty(Element.prototype, 'scrollIntoView', scrollIntoView);
+            if (scrollIntoView) Object.defineProperty(Element.prototype, 'scrollIntoView', scrollIntoView);
             vi.unstubAllGlobals();
         }
     });
@@ -202,12 +214,10 @@ describe('DiffViewerComponent', () => {
         expect(root.querySelector('[data-slot="diff-viewer"]')!.getAttribute('data-mode')).toBe('unified');
         expect(unifiedLines(root)).toEqual([' alpha', '-bravo', '-charlie', '+BRAVO', '+CHARLIE 2', '+', ' delta', '+echo']);
 
-        // Without gutters the line sits flush; with wrap it breaks instead of scrolling.
+        // Without gutters the line sits flush.
         fixture.componentRef.setInput('lineNumbers', false);
-        fixture.componentRef.setInput('wrap', true);
         fixture.detectChanges();
         expect(root.querySelector('[data-slot="diff-viewer-line-number"]')).toBeNull();
-        expect(getComputedStyle(root.querySelector('[data-slot="diff-viewer-line"]')!).whiteSpace).toBe('pre-wrap');
     });
 
     /** T-11 */
@@ -235,31 +245,6 @@ describe('DiffViewerComponent', () => {
         expect(emitted).toEqual(['unified', 'split']);
     });
 
-    it('the wrap toggle flips wrapping, says so with aria-pressed, emits wrapChange, and yields to a new [wrap]', () => {
-        const fixture = create({ oldText: TS_OLD, newText: TS_NEW });
-        const emitted: boolean[] = [];
-        fixture.componentInstance.wrapChange.subscribe((wrap) => emitted.push(wrap));
-        const root = fixture.nativeElement as HTMLElement;
-        const toggle = () => root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-wrap"] button')!;
-        const lineWraps = () => getComputedStyle(root.querySelector('[data-slot="diff-viewer-line"]')!).whiteSpace === 'pre-wrap';
-
-        expect([toggle().getAttribute('aria-pressed'), lineWraps()]).toEqual(['false', false]);
-        toggle().click();
-        fixture.detectChanges();
-        expect([toggle().getAttribute('aria-pressed'), lineWraps()]).toEqual(['true', true]);
-        toggle().click();
-        fixture.detectChanges();
-        expect(emitted).toEqual([true, false]);
-
-        // The consumer's binding stays the source of truth: as [(wrap)] does, it echoes the press,
-        // and a later value it sets wins over the last press.
-        toggle().click();
-        fixture.componentRef.setInput('wrap', true);
-        fixture.detectChanges();
-        fixture.componentRef.setInput('wrap', false);
-        fixture.detectChanges();
-        expect([toggle().getAttribute('aria-pressed'), lineWraps()]).toEqual(['false', false]);
-    });
 
     it('a reviewable file has a Viewed checkbox that folds the body, writes [(reviewed)] and pauses navigation', () => {
         const plain = create({ oldText: TS_OLD, newText: TS_NEW });
@@ -469,17 +454,6 @@ describe('DiffViewerComponent', () => {
         expect(Array.from(oldSide.querySelectorAll('[data-token="keyword"]'), (span) => span.textContent)).toEqual(['export', 'const']);
         expect(Array.from(oldSide.querySelectorAll('[data-changed][data-token="number"]'), (span) => span.textContent)).toEqual(['10']);
 
-        // As painted: the row tint is the cell background, a token sets only its colour, and a
-        // changed word adds the word tint over its token colour.
-        const host = fixture.nativeElement as HTMLElement;
-        host.style.setProperty('--diff-add-bg', 'rgb(1, 2, 3)');
-        host.style.setProperty('--diff-add-word-bg', 'rgb(4, 5, 6)');
-        host.style.setProperty('--diff-token-keyword', 'rgb(7, 8, 9)');
-        host.style.setProperty('--diff-token-number', 'rgb(10, 11, 12)');
-        const style = (selector: string) => getComputedStyle(newSide().querySelector(selector)!);
-        expect(getComputedStyle(newSide().closest('[data-slot="diff-viewer-cell"]')!).backgroundColor).toBe('rgb(1, 2, 3)');
-        expect([style('[data-token="keyword"]').color, style('[data-token="keyword"]').backgroundColor]).toEqual(['rgb(7, 8, 9)', 'rgba(0, 0, 0, 0)']);
-        expect([style('[data-changed]').color, style('[data-changed]').backgroundColor]).toEqual(['rgb(10, 11, 12)', 'rgb(4, 5, 6)']);
 
         fixture.componentRef.setInput('wordDiff', false);
         fixture.detectChanges();
@@ -569,7 +543,7 @@ describe('DiffViewerComponent', () => {
 
     /** UC-1 header: copy buttons put each side's text on the clipboard, and only a copy that succeeded says so. */
     it('copies the original and the modified text, and a denied copy claims nothing', async () => {
-        const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+        const writeText = stubClipboard();
         // A Windows-saved original: the copy must hand back the same bytes, not normalised lines.
         const windowsOld = CONFIG_V1.replaceAll('\n', '\r\n');
         const fixture = create({ oldText: windowsOld, newText: CONFIG_V2 });
@@ -664,7 +638,7 @@ describe('DiffViewerComponent', () => {
 
     /** T-F6: each change copies its own lines of either side; Copy as patch gives the exact unified patch. */
     it('copies one side of a change, and the whole diff as a patch the ignore options do not thin', async () => {
-        const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+        const writeText = stubClipboard();
         // An inserted key (no original lines) and a re-indented line the view ignores.
         const reindented = CONFIG_V2.replace('  "port": 8080,', '    "port": 8080,');
         const fixture = create({ oldText: CONFIG_V1, newText: reindented, ignoreWhitespace: true, oldLabel: 'a/config.json', newLabel: 'b/config.json' });
@@ -953,7 +927,6 @@ describe('DiffViewerComponent custom header', () => {
             return root.querySelector(`[data-testid="${id}"]`)!.textContent;
         };
         expect(press('wrap')).toBe('wrapped');
-        expect(getComputedStyle(root.querySelector('[data-slot="diff-viewer-line"]')!).whiteSpace).toBe('pre-wrap');
         expect(press('viewed')).toBe('viewed');
         expect(root.querySelector('[data-slot="diff-viewer-body"]')).toBeNull();
         expect(press('viewed')).toBe('to review');
@@ -964,7 +937,7 @@ describe('DiffViewerComponent custom header', () => {
         expect(root.querySelector('[data-slot="diff-viewer-body"]')).not.toBeNull();
 
         // …and opens find and copies the patch through the same context.
-        const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+        const writeText = stubClipboard();
         press('find');
         expect(root.querySelector('[data-slot="diff-viewer-find"]')).not.toBeNull();
         press('patch');

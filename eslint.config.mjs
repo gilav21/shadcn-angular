@@ -185,7 +185,7 @@ export default tseslint.config(
   // deliberately not required (CLAUDE.md's own template uses `@ContentChild`).
   {
     files: ['packages/components/**/*.ts'],
-    ignores: ['**/*.spec.ts', '**/*.stories.ts', '**/*-demo.component.ts'],
+    ignores: ['**/*.spec.ts', '**/*.stories.ts', '**/*-demo.component.ts', '**/*-fixtures.ts'],
     rules: {
       '@angular-eslint/prefer-on-push-component-change-detection': 'error',
       '@angular-eslint/prefer-signals': [

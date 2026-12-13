@@ -243,14 +243,14 @@ function toClass(raw: RawClass, kind: 'component' | 'directive', readSource: Sou
 /**
  * Reduce compodoc output to the committed extract. Only classes under
  * `packages/components/ui/` are kept — demo and story classes are not library
- * API. Sorted by file then class name so the output is byte-stable.
+ * API, nor are the test hosts a spec shares through a `*-fixtures.ts` file. Sorted by file then class name so the output is byte-stable.
  */
 export function extractApiDocs(docs: RawDocumentation, readSource: SourceReader): ApiDocs {
     const classes = [
         ...(docs.components ?? []).map(c => toClass(c, 'component', readSource)),
         ...(docs.directives ?? []).map(c => toClass(c, 'directive', readSource)),
     ]
-        .filter(c => c.file.startsWith(UI_SOURCE_ROOT))
+        .filter(c => c.file.startsWith(UI_SOURCE_ROOT) && !c.file.endsWith('-fixtures.ts'))
         .sort((a, b) => a.file.localeCompare(b.file) || a.name.localeCompare(b.name));
     return { version: 2, classes };
 }

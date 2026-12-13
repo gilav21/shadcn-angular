@@ -1,0 +1,231 @@
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import type { DiffThread } from '../../lib/diff-review';
+import {
+    app,
+    BOT,
+    BROKEN_AGENT,
+    BROKEN_PERSON,
+    CART_NEW,
+    CART_OLD,
+    CLEAR,
+    create,
+    DANA,
+    DISCOUNT,
+    fallbackShown,
+    GEMINI,
+    GIL,
+    message,
+    PEOPLE,
+    press,
+    REVIEW,
+    settled,
+    threadEl,
+    virtualReview,
+} from './diff-viewer.review-fixtures';
+
+/*
+ * The review tests that need real layout, computed style or a virtual scroller: jsdom (the
+ * portable leg, diff-viewer.review.spec.ts) has none of them.
+ */
+describe('DiffViewerComponent review threads', () => {
+    it('sizes an inline thread to what the body shows: its client width, less a scrollbar or border', async () => {
+        // Headless Chromium hides scrollbars; a border narrows the client area the same way a classic scrollbar does.
+        const scrollbars = document.createElement('style');
+        scrollbars.textContent = '[data-slot="diff-viewer-body"] { border-inline: 10px solid; }';
+        document.head.append(scrollbars);
+        onTestFinished(() => scrollbars.remove());
+        const wide = `\n// ${'a long trailing comment '.repeat(30)}`;
+        const fixture = create({ oldText: CART_OLD + wide, newText: CART_NEW + wide, threads: [DISCOUNT], mode: 'unified' });
+        await settled(fixture);
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        await settled(fixture);
+        const root = fixture.nativeElement as HTMLElement;
+        const body = root.querySelector<HTMLElement>('[data-slot="diff-viewer-body"]');
+        expect((body?.offsetWidth ?? 0) - (body?.clientWidth ?? 0)).toBe(20);
+        expect(body?.scrollWidth).toBeGreaterThan(body?.clientWidth ?? 0);
+        expect(root.querySelector('.diff-thread-line')?.getBoundingClientRect().width).toBe(body?.clientWidth);
+    });
+
+    /** T-8: the four D14 avatar classes, a picture that fails, and the app's own template. */
+    it('draws a person round with picture or initials, and an agent square with the bot or its picture plus a badge', async () => {
+        const avatars: DiffThread = {
+            ...PEOPLE,
+            id: 'avatars',
+            messages: [
+                message('a1', DANA, 'person with a picture'),
+                message('a2', GIL, 'person without one'),
+                message('a3', BOT, 'agent without one'),
+                message('a4', GEMINI, 'agent with a picture'),
+                message('a5', BROKEN_PERSON, 'person whose picture fails'),
+                message('a6', BROKEN_AGENT, 'agent whose picture fails'),
+            ],
+        };
+        const fixture = create({ oldText: CART_OLD, newText: CART_NEW, threads: [avatars] });
+        const root = fixture.nativeElement as HTMLElement;
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(root.querySelectorAll('img[data-slot="avatar-image"][style*="block"]')).toHaveLength(2);
+        });
+        await settled(fixture);
+        const drawn = Array.from(root.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-avatar"]'), (avatar) => {
+            const disc = avatar.querySelector<HTMLElement>('[data-slot="avatar"]');
+            const img = avatar.querySelector<HTMLImageElement>('img');
+            return {
+                // A circle's radius is half its 24 px side or more; a rounded square's is a few pixels.
+                square: disc ? Number.parseFloat(getComputedStyle(disc).borderRadius) < 12 : false,
+                shows: img && getComputedStyle(img).display !== 'none' ? 'picture' : fallbackShown(avatar),
+                badge: avatar.querySelector('[data-slot="diff-viewer-agent-badge"]') !== null,
+            };
+        });
+        expect(drawn).toEqual([
+            { square: false, shows: 'picture', badge: false },
+            { square: false, shows: 'GA', badge: false },
+            { square: true, shows: 'bot', badge: false },
+            { square: true, shows: 'picture', badge: true },
+            { square: false, shows: 'NP', badge: false },
+            { square: true, shows: 'bot', badge: false },
+        ]);
+    });
+
+    /** T-8: severity colours, as rendered, and the header's open-thread counts. */
+    it('colours a thread and its line by severity, greys a resolved thread, and counts open threads by severity', () => {
+        const fixture = create({ oldText: CART_OLD, newText: CART_NEW, threads: REVIEW, mode: 'unified' });
+        const root = fixture.nativeElement as HTMLElement;
+        const host = root.querySelector<HTMLElement>('[data-slot="diff-viewer"]');
+        const colourOf = (value: string): string => {
+            const probe = document.createElement('span');
+            probe.style.color = value;
+            host?.append(probe);
+            const colour = getComputedStyle(probe).color;
+            probe.remove();
+            return colour;
+        };
+        const edge = (id: string): string => getComputedStyle(threadEl(root, id)?.querySelector('section') as Element).borderInlineStartColor;
+        expect(edge('discount')).toBe(colourOf('var(--_sev-error)'));
+        expect(edge('checkout')).toBe(colourOf('var(--_sev-warning)'));
+        expect(edge('people')).toBe(colourOf('var(--_sev-none)'));
+        expect(edge('clear')).toBe(colourOf('var(--_sev-resolved)'));
+        expect(new Set([edge('discount'), edge('checkout'), edge('people'), edge('clear')]).size).toBe(4);
+
+        const cell = (text: string): HTMLElement | undefined =>
+            Array.from(root.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-line"]'))
+                .find((line) => line.textContent?.trim() === text)
+                ?.closest<HTMLElement>('[data-slot="diff-viewer-cell"]') ?? undefined;
+        expect(getComputedStyle(cell('sum += line.quantity * line.unitPrice * (1 - line.discount);') as Element).boxShadow).toContain(
+            colourOf('var(--_sev-error)'),
+        );
+        // An outdated thread points at nothing: its line is not marked.
+        expect(getComputedStyle(cell('checkout(cartId: string) {') as Element).boxShadow).toBe('none');
+
+        const counts = root.querySelector<HTMLElement>('[data-slot="diff-viewer-thread-counts"]');
+        expect(counts?.querySelector('.sr-only')?.textContent).toBe('Open threads: Error 1, Warning 1, Other 1');
+        expect(counts?.querySelector('[data-slot="diff-viewer-open-threads"]')?.textContent?.trim()).toBe('3 open');
+
+        // Every thread resolved: the count still says so to a screen reader.
+        fixture.componentRef.setInput('threads', [CLEAR]);
+        fixture.detectChanges();
+        expect(root.querySelector('[data-slot="diff-viewer-thread-counts"] .sr-only')?.textContent).toBe('0 open');
+    });
+});
+
+describe('DiffViewerComponent review actions (controlled)', () => {
+    it('keeps an open reply and its text when a virtualized thread scrolls away and back, without taking focus', async () => {
+        const { fixture, root, scroll } = await virtualReview();
+        press(fixture, threadEl(root, 'virtual'), 'diff-viewer-reply');
+        const field = threadEl(root, 'virtual')?.querySelector('textarea');
+        if (!field) throw new Error('no composer');
+        field.value = 'Half a thought';
+        field.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        await scroll('end');
+        expect(threadEl(root, 'virtual')).toBeNull();
+        (document.activeElement as HTMLElement | null)?.blur();
+        await scroll('start');
+        expect(threadEl(root, 'virtual')?.querySelector('textarea')?.value).toBe('Half a thought');
+        expect(document.activeElement).toBe(document.body);
+    });
+
+    it('pulls nothing back when a thread the virtual body recycled while it held focus is hidden later', async () => {
+        const { fixture, root, scroll } = await virtualReview();
+        threadEl(root, 'virtual')?.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-resolve"] button')?.focus();
+        await scroll('end');
+        fixture.componentRef.setInput('threadFilter', 'resolved');
+        await scroll('end');
+        expect(document.activeElement).toBe(document.body);
+    });
+});
+
+describe('DiffViewerComponent new threads', () => {
+    const composer = (root: HTMLElement): HTMLElement | null => root.querySelector<HTMLElement>('[data-slot="diff-viewer-new-thread"]');
+
+    /** F2 groundwork: an app opens the composer on a range of its own. */
+    it('opens a new thread on a range the app names, far down a virtualized body, and keeps its text while it scrolls away', async () => {
+        const { fixture, root, scroll } = await virtualReview();
+        // A range the diff does not hold opens nothing: lines past its end, columns past a line's
+        // end, or a span that ends before it starts.
+        fixture.componentInstance.startThread({ side: 'new', startLine: 1199, endLine: 1201 });
+        fixture.componentInstance.startThread({ side: 'new', startLine: 1190, endLine: 1191, startColumn: 4, endColumn: 99 });
+        fixture.componentInstance.startThread({ side: 'new', startLine: 1190, endLine: 1190, startColumn: 13, endColumn: 4 });
+        await settled(fixture);
+        expect(composer(root)).toBeNull();
+        fixture.componentInstance.startThread({ side: 'new', startLine: 1190, endLine: 1192, startColumn: 13, endColumn: 4 });
+        await vi.waitFor(async () => {
+            await settled(fixture);
+            expect(document.activeElement).toBe(composer(root)?.querySelector('textarea'));
+        });
+        expect(composer(root)?.getAttribute('aria-label')).toBe('New comment on new lines 1190–1192');
+        const field = composer(root)?.querySelector('textarea');
+        if (!field) throw new Error('no composer');
+        field.value = 'These three could be one table.';
+        field.dispatchEvent(new Event('input'));
+        await scroll('start');
+        expect(composer(root)).toBeNull();
+        await scroll('end');
+        expect(composer(root)?.querySelector('textarea')?.value).toBe('These three could be one table.');
+    });
+});
+
+describe('DiffViewerComponent suggestions', () => {
+    /** UC-19, D13 */
+    it('draws Accept as an outline button with a green accent, not the primary button, and Decline as plain outline', () => {
+        const { root } = app();
+        const thread = threadEl(root, 'discount');
+        const style = (slot: string): CSSStyleDeclaration => getComputedStyle(thread?.querySelector(`[data-slot="${slot}"] button, button[data-slot="${slot}"]`) as Element);
+        const colourOf = (value: string): string => {
+            const probe = document.createElement('span');
+            probe.style.color = value;
+            thread?.append(probe);
+            const colour = getComputedStyle(probe).color;
+            probe.remove();
+            return colour;
+        };
+        const accept = style('diff-viewer-accept');
+        expect(accept.color).toBe(colourOf('color-mix(in oklab, var(--_sev-resolved) 70%, var(--foreground))'));
+        expect(accept.borderTopColor).toBe(colourOf('color-mix(in oklab, var(--_sev-resolved) 55%, var(--border))'));
+        expect(accept.backgroundColor).not.toBe(colourOf('var(--primary)'));
+        const decline = style('diff-viewer-decline');
+        expect(decline.borderTopColor).toBe(colourOf('var(--input)'));
+        expect(decline.color).toBe(colourOf('var(--foreground)'));
+    });
+});
+
+describe('DiffViewerComponent thread navigation and filter', () => {
+    it('lands on a thread far down a virtualized body', async () => {
+        const long = Array.from({ length: 1500 }, (...[, i]) => `export const setting${i} = ${i};`);
+        const changed = long.map((line, i) => (i === 1399 ? 'export const setting1399 = 0;' : line));
+        // An app's thread id may be anything, even one the viewer uses for a thread being started.
+        const far: DiffThread = { ...PEOPLE, id: 'new-thread', anchor: { side: 'new', startLine: 1400, endLine: 1400, text: changed[1399] } };
+        const fixture = create({ oldText: long.join('\n'), newText: changed.join('\n'), collapseUnchanged: false, threads: [far], commentable: true, currentUser: GIL });
+        await settled(fixture);
+        const root = fixture.nativeElement as HTMLElement;
+        expect(root.querySelector('[data-slot="diff-viewer-body"]')?.hasAttribute('data-virtual')).toBe(true);
+        expect(threadEl(root, 'new-thread')).toBeNull();
+        fixture.componentInstance.startThread({ side: 'new', startLine: 2, endLine: 2 });
+        await settled(fixture);
+        press(fixture, root, 'diff-viewer-next-thread');
+        await vi.waitFor(async () => {
+            await settled(fixture);
+            expect(document.activeElement).toBe(threadEl(root, 'new-thread')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
+        });
+    });
+});
