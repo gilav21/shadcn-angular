@@ -82,13 +82,13 @@ function hasStory(name: string): boolean {
     return existsSync(path.join(UI_ROOT, `${name}.stories.ts`));
 }
 
-/** Shipped component sources: every `.ts` under `ui/` except specs, stories and demo scaffolding. */
+/** Shipped component sources: every `.ts` under `ui/` except specs, stories, test fixtures and demo scaffolding. */
 function listShippedSources(dir: string, out: string[]): string[] {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) {
             listShippedSources(full, out);
-        } else if (entry.name.endsWith('.ts') && !/\.(spec|stories)\.ts$|-demo\./.test(entry.name)) {
+        } else if (entry.name.endsWith('.ts') && !/\.(spec|stories)\.ts$|-fixtures\.ts$|-demo\./.test(entry.name)) {
             out.push(full);
         }
     }
