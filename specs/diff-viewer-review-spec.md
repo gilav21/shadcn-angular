@@ -1574,3 +1574,43 @@ import-only formats. A consumer therefore writes `.write!(…)` or `.write?.(…
 always writes. Typing the host formats as `Required<…>` would read better.
 
 ⚠️ Still not done: the iOS selection check on a real device.
+
+### 2026-12-14 — review after tasks 11 and 12, rounds 1–3 (implementation agent)
+
+`/code-review high` ran three times on the diff against 7362e1b2. Every finding was checked
+against the code.
+
+- **Round 1:** 1 important issue and 5 nits.
+  - Important: the custom-thread demo viewer had no `(threadCreate)` handler, so a posted comment
+    vanished. The rail and custom snippets had the same gap. Fixed, and checked in the browser: the
+    thread now stays and the mentioned agent answers in it; without the binding it vanishes.
+  - An agent asked into a new thread found its thread by timestamp. It now uses the id `create()`
+    gave (demo and story).
+  - Fixed: the custom card's labels are localized, the review snippet appends to the app's current
+    thread and compiles, and the fixtures file lost a duplicated header comment.
+- **Round 2:** 1 important issue and 3 nits.
+  - Important: a projected `uiDiffThread` replaces the messages, so the story's `uiDiffAvatar`
+    never rendered. The card now draws its own avatars and the story text is corrected.
+  - Fixed: markdown bodies render through `ui-rich-text-view`, the story clears its streaming
+    timers on destroy, and the baseline freshness check ignores `*-fixtures.ts`.
+- **Round 3:** 1 pre-existing issue and 3 nits.
+  - The story's `clear` thread anchor was off by one line. Fixed.
+  - The custom header's `toggleWrap` → `pre-wrap` path had lost its check in the portable split. A
+    browser test covers it now; unwiring `toggleWrap` turns it red.
+  - Custom cards now draw inside the thread frame instead of a second box.
+
+Final runs on 163f2a42:
+- browser leg (diff-viewer, file-viewer, `lib/diff-review*`): 383 pass;
+- portable leg (diff-viewer, file-viewer): 213 pass;
+- CLI config: 2258 pass.
+
+The full CLI run had found one more break, fixed on this branch: the completeness check read
+`diff-viewer.review-fixtures.ts` as a shipped component.
+
+⚠️ Left as is, raised in rounds 1 and 3: the T-13 test asserts wall-clock budgets in the default
+browser leg. The 20 ms anchoring limit is the §3.2 budget, and best-of-5 measures 2.5–9 ms. Under
+heavy parallel load (both coverage legs at once) it could flake. If it does, move the timings to
+a `*.workload.spec.ts` and keep the count checks.
+
+⚠️ Round 3 was the last round the brief allows. The fixes made after it have not had a review of
+their own.
