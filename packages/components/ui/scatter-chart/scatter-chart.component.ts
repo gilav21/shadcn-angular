@@ -118,7 +118,7 @@ export class ScatterChartComponent implements AfterViewInit {
     readonly dir = input<ChartDirection>('auto');
 
     /**
-     * Emitted when a point is clicked or activated with Enter while focused.
+     * Emitted when a point is clicked or activated with Enter or Space while focused.
      * `index` is the point's position **within its own series**, not a flat
      * index across the chart, and the payload carries no series identifier —
      * track the series yourself if you need it. The originating event is not
@@ -302,7 +302,7 @@ export class ScatterChartComponent implements AfterViewInit {
     /**
      * Emits {@link pointClick} for the addressed point, silently doing nothing
      * if the indices don't resolve. Bound to each circle's `click` and
-     * `keydown.enter` so keyboard users can activate a focused point.
+     * `keydown.enter`/`keydown.space` so keyboard users can activate a focused point.
      */
     onPointClick(seriesIndex: number, pointIndex: number): void {
         const point = this.series()[seriesIndex]?.points[pointIndex];

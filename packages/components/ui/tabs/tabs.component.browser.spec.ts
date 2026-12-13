@@ -163,3 +163,51 @@ describe('TabsComponent with no selection at init (browser)', () => {
         expect(panel?.getAttribute('aria-labelledby')).toBe(alpha.id);
     });
 });
+
+@Component({
+    selector: 'app-wrapped-tab',
+    template: `<ui-tabs-trigger value="general settings">General</ui-tabs-trigger>`,
+    imports: [TabsTriggerComponent],
+})
+class WrappedTabComponent {}
+
+@Component({
+    template: `
+        <ui-tabs [defaultValue]="selected">
+            <ui-tabs-list>
+                @for (format of formats; track format) {
+                    <ui-tabs-trigger [value]="format">{{ format }}</ui-tabs-trigger>
+                }
+                <app-wrapped-tab />
+            </ui-tabs-list>
+            <ui-tabs-content value="general settings">General panel</ui-tabs-content>
+        </ui-tabs>
+    `,
+    imports: [TabsComponent, TabsListComponent, TabsTriggerComponent, TabsContentComponent, WrappedTabComponent],
+})
+class GeneratedHostComponent {
+    selected = '';
+    readonly formats = ['hex', 'rgb'];
+}
+
+describe('TabsComponent with generated and wrapped triggers (browser)', () => {
+    it.each([
+        ['', ['0', '-1', '-1']],
+        ['general settings', ['-1', '-1', '0']],
+    ])('with "%s" selected puts exactly one trigger in the tab order', async (selected, tabindexes) => {
+        const fixture = TestBed.createComponent(GeneratedHostComponent);
+        fixture.componentInstance.selected = selected;
+        await fixture.whenStable();
+        const root = fixture.nativeElement as HTMLElement;
+        const triggers = Array.from(root.querySelectorAll<HTMLElement>('[role="tab"]'));
+
+        expect(triggers.map(t => t.getAttribute('tabindex'))).toEqual(tabindexes);
+
+        triggers[2].click();
+        await fixture.whenStable();
+        const panel = root.querySelector('[role="tabpanel"]')!;
+        expect(triggers[2].getAttribute('aria-controls')).toBe(panel.id);
+        expect(panel.id).not.toMatch(/\s/);
+        expect(panel.getAttribute('aria-labelledby')).toBe(triggers[2].id);
+    });
+});

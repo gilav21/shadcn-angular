@@ -81,9 +81,10 @@ describe('Pagination Integration', () => {
         fixture.detectChanges();
     });
 
-    it('should have aria-hidden on ellipsis', () => {
+    it('hides the ellipsis dots from assistive technology but not its label', () => {
         const ellipsis = fixture.debugElement.query(By.css('[data-slot="pagination-ellipsis"]'));
-        expect(ellipsis.nativeElement.getAttribute('aria-hidden')).toBe('true');
+        expect(ellipsis.nativeElement.querySelector('svg').getAttribute('aria-hidden')).toBe('true');
+        expect(ellipsis.nativeElement.querySelector('.sr-only').closest('[aria-hidden]')).toBeNull();
     });
 
     it('should mark active page with aria-current="page"', () => {

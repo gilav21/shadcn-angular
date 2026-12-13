@@ -7,7 +7,6 @@ import {
   signal,
   InjectionToken,
   forwardRef,
-  contentChildren,
   effect,
   untracked,
   TemplateRef,
@@ -27,15 +26,22 @@ export interface TabConfig {
 
 export const TABS = new InjectionToken<TabsComponent>('TABS');
 
-/** What `<ui-tabs>` needs from a projected trigger; a token keeps the two files free of an import cycle. */
+/** What `<ui-tabs>` needs from a `<ui-tabs-trigger>`; an interface keeps the two files free of an import cycle. */
 export interface TabsTriggerRef {
   value(): string;
-  readonly tabs: TabsComponent | null;
+  readonly element: HTMLElement;
 }
 
-export const TABS_TRIGGER = new InjectionToken<TabsTriggerRef>('TABS_TRIGGER');
-
 let tabsIdCounter = 0;
+
+function byDocumentOrder(a: TabsTriggerRef, b: TabsTriggerRef): number {
+  return a.element.compareDocumentPosition(b.element) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+}
+
+/** ARIA id references are space-separated, so a tab value cannot go into an id as it is. */
+function idPart(value: string): string {
+  return value.replaceAll(/[%\s]/g, char => encodeURIComponent(char));
+}
 
 @Component({
   selector: 'ui-tabs',
@@ -98,8 +104,8 @@ let tabsIdCounter = 0;
 })
 export class TabsComponent implements OnInit {
   /**
-   * Value of the tab selected on init. Read once in `ngOnInit` — changing it later has no
-   * effect; call {@link selectTab} instead. Left empty, simple mode falls back to the first
+   * Value of the tab selected on init (or when a late {@link tabs} array first arrives).
+   * Changing it after a tab is selected has no effect; call {@link selectTab} instead. Left empty, simple mode falls back to the first
    * entry of {@link tabs}, while template mode starts with no tab active and every
    * `<ui-tabs-content>` hidden.
    */
@@ -126,7 +132,11 @@ export class TabsComponent implements OnInit {
 
   classes = computed(() => cn('w-full', this.class()));
 
-  private readonly projectedTriggers = contentChildren(TABS_TRIGGER, { descendants: true });
+  /**
+   * Triggers add themselves once their inputs are bound, so one rendered by `@for` or inside a
+   * consumer's own component counts too; a content query would see neither safely.
+   */
+  private readonly triggers = signal<readonly TabsTriggerRef[]>([]);
 
   /**
    * The value whose trigger is in the page's tab order: the active one, or the first enabled
@@ -135,10 +145,16 @@ export class TabsComponent implements OnInit {
   readonly tabbableValue = computed(() => {
     const values = this.tabs().length > 0
       ? this.tabs().filter(tab => !tab.disabled).map(tab => tab.value)
-      : this.projectedTriggers().filter(trigger => trigger.tabs === this).map(trigger => trigger.value());
+      : [...this.triggers()].sort(byDocumentOrder).map(trigger => trigger.value());
     const active = this.activeTab();
     return values.includes(active) ? active : values[0] ?? active;
   });
+
+  /** Counts a `<ui-tabs-trigger>` towards {@link tabbableValue}; returns the function that removes it. */
+  registerTrigger(trigger: TabsTriggerRef): () => void {
+    this.triggers.update(list => [...list, trigger]);
+    return () => this.triggers.update(list => list.filter(other => other !== trigger));
+  }
 
   /** Selects the first tab when {@link tabs} arrives after init, as it would have at init. */
   protected readonly selectFirstLateTab = effect(() => {
@@ -232,11 +248,11 @@ export class TabsComponent implements OnInit {
    * Namespaced per `<ui-tabs>` instance so several tab sets can reuse the same values.
    */
   getTriggerId(value: string): string {
-    return `${this.tabsId}-trigger-${value}`;
+    return `${this.tabsId}-trigger-${idPart(value)}`;
   }
 
   /** Counterpart to {@link getTriggerId} for the panel — the id a `<ui-tabs-trigger>` references via `aria-controls`. */
   getPanelId(value: string): string {
-    return `${this.tabsId}-panel-${value}`;
+    return `${this.tabsId}-panel-${idPart(value)}`;
   }
 }

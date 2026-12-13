@@ -41,8 +41,8 @@ import { PAGINATION_LOCALES, type PaginationLocale } from './pagination.locales'
           @for (page of pageNumbers(); track $index) {
             <li>
               @if (page === -1) {
-                <span class="flex h-9 w-9 items-center justify-center" data-slot="pagination-ellipsis" aria-hidden="true">
-                  <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
+                <span class="flex h-9 w-9 items-center justify-center" data-slot="pagination-ellipsis">
+                  <svg aria-hidden="true" class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
                     <circle cx="12" cy="12" r="1.5" />
                     <circle cx="19" cy="12" r="1.5" />
                     <circle cx="5" cy="12" r="1.5" />

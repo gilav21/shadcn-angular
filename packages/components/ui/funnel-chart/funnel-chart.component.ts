@@ -121,7 +121,7 @@ export class FunnelChartComponent {
     readonly dir = input<ChartDirection>('auto');
 
     /**
-     * Emitted when a stage is clicked, or activated with Enter while focused.
+     * Emitted when a stage is clicked, or activated with Enter or Space while focused.
      * The payload's `point` is the original {@link data} entry and `index` its
      * position; no `event` is attached, so use the DOM event on your own
      * handler if you need modifier keys.
@@ -243,8 +243,8 @@ export class FunnelChartComponent {
 
     /**
      * Emits {@link stageClick} for the stage at `index`, silently ignoring an
-     * index that no longer resolves against {@link data}. Bound to both `click`
-     * and `keydown.enter`.
+     * index that no longer resolves against {@link data}. Bound to `click`,
+     * `keydown.enter` and `keydown.space`.
      */
     onStageClick(index: number): void {
         const d = this.data()[index];

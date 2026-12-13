@@ -14,7 +14,7 @@ import {
 import { cn, isRtl } from '../../lib/utils';
 import { observeChartWidth } from '../../lib/chart-responsive';
 import { WaterfallBar, ChartClickEvent, ChartDirection } from '../../lib/chart.types';
-import { formatChartValue, withChartTitle, extent } from '../../lib/chart.utils';
+import { formatChartValue, formatChartValueOrGap, MISSING_VALUE_LABEL, withChartTitle, extent } from '../../lib/chart.utils';
 import { linearScale, niceDomain, bandScale } from '../../lib/chart-scale';
 import { nearestPointX, pointerToSvg } from '../../lib/chart-interaction';
 import { ChartTooltipComponent, ChartTooltipRow } from '../chart-tooltip';
@@ -105,8 +105,13 @@ export class WaterfallChartComponent implements AfterViewInit {
     private readonly t = createLocaleSelector(this.locale, WATERFALL_CHART_LOCALES);
 
     /** Accessible name of `bar`, from the active locale. */
+    /** A bar's value as text; a missing one shows as a dash rather than "NaN". */
+    valueText(value: number): number | string {
+        return Number.isFinite(value) ? value : MISSING_VALUE_LABEL;
+    }
+
     barLabel(bar: PlacedBar): string {
-        return interpolate(this.t().barLabel, { name: bar.name, value: bar.value, total: bar.toLevel });
+        return interpolate(this.t().barLabel, { name: bar.name, value: this.valueText(bar.value), total: bar.toLevel });
     }
     /** Human-readable chart name, used only to prefix the accessible summary on the container. */
     readonly title = input<string | undefined>(undefined);
@@ -120,7 +125,7 @@ export class WaterfallChartComponent implements AfterViewInit {
     readonly dir = input<ChartDirection>('auto');
 
     /**
-     * Emitted when a bar is clicked or activated with Enter while focused. The
+     * Emitted when a bar is clicked or activated with Enter or Space while focused. The
      * payload's `point` carries the bar's `name` and its own `value` (the
      * delta, not the cumulative level) plus the {@link data} index; no
      * `MouseEvent` is forwarded.
@@ -151,14 +156,14 @@ export class WaterfallChartComponent implements AfterViewInit {
     private readonly levels = computed(() => {
         let running = 0;
         return this.data().map(bar => {
-            // A missing value counts as no change, or every later bar would be NaN.
-            const value = Number.isFinite(bar.value) ? bar.value : 0;
+            // A missing value leaves the level alone, whether the bar is a delta or a total.
+            const known = Number.isFinite(bar.value);
             if (bar.type === 'total') {
-                running = value;
-                return { from: 0, to: value };
+                if (known) running = bar.value;
+                return { from: 0, to: running };
             }
             const from = running;
-            running += value;
+            if (known) running += bar.value;
             return { from, to: running };
         });
     });
@@ -239,7 +244,7 @@ export class WaterfallChartComponent implements AfterViewInit {
         const bar = this.bars()[i];
         if (!bar) return [];
         return [
-            { label: this.t().change, value: formatChartValue(bar.value), color: bar.color },
+            { label: this.t().change, value: formatChartValueOrGap(bar.value), color: bar.color },
             { label: this.t().total, value: formatChartValue(bar.toLevel) },
         ];
     });
@@ -292,7 +297,7 @@ export class WaterfallChartComponent implements AfterViewInit {
         this.setHover(null);
     }
 
-    /** Emits {@link barClick} for the bar at this {@link data} index; a no-op if the index no longer resolves. Bound to both `click` and `keydown.enter` on the bar rect. */
+    /** Emits {@link barClick} for the bar at this {@link data} index; a no-op if the index no longer resolves. Bound to the bar rect's `click`, `keydown.enter` and `keydown.space`. */
     onBarClick(index: number): void {
         const d = this.data()[index];
         if (d) this.barClick.emit({ point: { name: d.name, value: d.value }, index });

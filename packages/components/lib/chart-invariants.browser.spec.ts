@@ -552,14 +552,25 @@ describe('keyboard and missing values', () => {
         expect(scrolling).toEqual([]);
     });
 
+    it('a waterfall total with no value keeps the level reached', async () => {
+        const fixture = TestBed.createComponent(WaterfallChartComponent);
+        fixture.componentRef.setInput('data', [
+            { name: 'A', value: 100 },
+            { name: 'Sum', type: 'total', value: Number.NaN },
+            { name: 'C', value: 10 },
+        ]);
+        await fixture.whenStable();
+        expect(fixture.componentInstance.bars().map(b => b.toLevel)).toEqual([100, 100, 110]);
+    });
+
     it.each([
-        ['gauge', GaugeChartComponent, { value: Number.NaN }],
+        ['gauge', GaugeChartComponent, { value: undefined }],
         [
             'waterfall',
             WaterfallChartComponent,
-            { data: [{ name: 'A', value: 5 }, { name: 'B', value: Number.NaN }, { name: 'C', value: 3 }] },
+            { showValues: true, data: [{ name: 'A', value: 5 }, { name: 'B', value: Number.NaN }, { name: 'C', value: 3 }] },
         ],
-    ] as [string, Type<unknown>, Record<string, unknown>][])('%s draws no NaN geometry for a missing value', async (...[, type, inputs]) => {
+    ] as [string, Type<unknown>, Record<string, unknown>][])('%s shows no NaN for a missing value', async (...[, type, inputs]) => {
         const fixture = TestBed.createComponent(type);
         for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
         await fixture.whenStable();
@@ -567,6 +578,7 @@ describe('keyboard and missing values', () => {
         expect(paths.length).toBeGreaterThan(0);
         const attributes = paths.flatMap(el => ['d', 'x', 'y', 'height', 'y1', 'y2'].map(name => el.getAttribute(name) ?? ''));
         expect(attributes.filter(v => v.includes('NaN'))).toEqual([]);
+        expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('NaN');
     });
 });
 

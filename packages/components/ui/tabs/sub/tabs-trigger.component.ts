@@ -4,16 +4,17 @@ import {
   input,
   computed,
   inject,
-  forwardRef,
+  ElementRef,
+  DestroyRef,
+  OnInit,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
-import { TABS, TABS_TRIGGER } from '../tabs.component';
+import { TABS } from '../tabs.component';
 
 @Component({
   selector: 'ui-tabs-trigger',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './tabs-trigger.component.css',
-  providers: [{ provide: TABS_TRIGGER, useExisting: forwardRef(() => TabsTriggerComponent) }],
   template: `
     <button
       type="button"
@@ -34,7 +35,7 @@ import { TABS, TABS_TRIGGER } from '../tabs.component';
   `,
   host: { '[class]': '"contents"' },
 })
-export class TabsTriggerComponent {
+export class TabsTriggerComponent implements OnInit {
   /** Value activated when this trigger is clicked, and the key linking it to the `<ui-tabs-content>` with the same value. Required and must be unique within the `<ui-tabs>`. */
   value = input.required<string>();
   /**
@@ -45,8 +46,9 @@ export class TabsTriggerComponent {
    */
   class = input('');
 
-  /** The owning `<ui-tabs>`, which reads it to tell its own triggers from a nested set's. */
-  readonly tabs = inject(TABS, { optional: true });
+  private readonly tabs = inject(TABS, { optional: true });
+  private readonly destroyRef = inject(DestroyRef);
+  readonly element: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   readonly isActive = computed(() => this.tabs?.activeTab() === this.value());
   readonly isTabbable = computed(() => this.tabs?.tabbableValue() === this.value());
@@ -62,6 +64,11 @@ export class TabsTriggerComponent {
       this.class()
     )
   );
+
+  ngOnInit(): void {
+    const unregister = this.tabs?.registerTrigger(this);
+    if (unregister) this.destroyRef.onDestroy(unregister);
+  }
 
   /**
    * Activates this trigger's tab through the parent `<ui-tabs>`, which emits `tabChange`.

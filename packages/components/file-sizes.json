@@ -14,8 +14,8 @@
       "lines": 478
     },
     "accordion/accordion.component.ts": {
-      "bytes": 4079,
-      "lines": 114
+      "bytes": 4305,
+      "lines": 119
     },
     "accordion/accordion.stories.ts": {
       "bytes": 8079,
@@ -586,7 +586,7 @@
       "lines": 312
     },
     "bubble-chart/bubble-chart.component.ts": {
-      "bytes": 12957,
+      "bytes": 12982,
       "lines": 328
     },
     "bubble-chart/bubble-chart.locales.ts": {
@@ -2642,7 +2642,7 @@
       "lines": 324
     },
     "funnel-chart/funnel-chart.component.ts": {
-      "bytes": 11054,
+      "bytes": 11075,
       "lines": 253
     },
     "funnel-chart/funnel-chart.locales.ts": {
@@ -2666,8 +2666,8 @@
       "lines": 84
     },
     "gauge-chart/gauge-chart.component.ts": {
-      "bytes": 5190,
-      "lines": 98
+      "bytes": 5441,
+      "lines": 104
     },
     "gauge-chart/gauge-chart.locales.ts": {
       "bytes": 1752,
@@ -3674,7 +3674,7 @@
       "lines": 312
     },
     "line-chart/line-chart.component.ts": {
-      "bytes": 14025,
+      "bytes": 14034,
       "lines": 339
     },
     "line-chart/line-chart.locales.ts": {
@@ -4166,8 +4166,8 @@
       "lines": 15
     },
     "pagination/pagination.component.spec.ts": {
-      "bytes": 20565,
-      "lines": 456
+      "bytes": 20721,
+      "lines": 457
     },
     "pagination/pagination.component.ts": {
       "bytes": 8174,
@@ -4186,7 +4186,7 @@
       "lines": 23
     },
     "pagination/sub/pagination-ellipsis.component.ts": {
-      "bytes": 1734,
+      "bytes": 1758,
       "lines": 45
     },
     "pagination/sub/pagination-item.component.ts": {
@@ -5570,7 +5570,7 @@
       "lines": 200
     },
     "scatter-chart/scatter-chart.component.ts": {
-      "bytes": 12396,
+      "bytes": 12421,
       "lines": 311
     },
     "scatter-chart/scatter-chart.locales.ts": {
@@ -6526,16 +6526,16 @@
       "lines": 9
     },
     "tabs/sub/tabs-trigger.component.ts": {
-      "bytes": 2973,
-      "lines": 80
+      "bytes": 3107,
+      "lines": 87
     },
     "tabs/tabs-simple.component.spec.ts": {
       "bytes": 8204,
       "lines": 222
     },
     "tabs/tabs.component.browser.spec.ts": {
-      "bytes": 7498,
-      "lines": 165
+      "bytes": 9358,
+      "lines": 213
     },
     "tabs/tabs.component.css": {
       "bytes": 222,
@@ -6546,8 +6546,8 @@
       "lines": 181
     },
     "tabs/tabs.component.ts": {
-      "bytes": 9957,
-      "lines": 242
+      "bytes": 10753,
+      "lines": 258
     },
     "tabs/tabs.stories.ts": {
       "bytes": 5301,
@@ -7094,7 +7094,7 @@
       "lines": 43
     },
     "waterfall-chart/waterfall-chart.component.html": {
-      "bytes": 2434,
+      "bytes": 2445,
       "lines": 77
     },
     "waterfall-chart/waterfall-chart.component.spec.ts": {
@@ -7102,8 +7102,8 @@
       "lines": 350
     },
     "waterfall-chart/waterfall-chart.component.ts": {
-      "bytes": 13057,
-      "lines": 300
+      "bytes": 13374,
+      "lines": 305
     },
     "waterfall-chart/waterfall-chart.locales.ts": {
       "bytes": 3297,
@@ -7220,8 +7220,8 @@
       "lines": 125
     },
     "chart-invariants.browser.spec.ts": {
-      "bytes": 40866,
-      "lines": 780
+      "bytes": 41457,
+      "lines": 792
     },
     "chart-path.spec.ts": {
       "bytes": 6875,

@@ -137,7 +137,7 @@ export class LineChartComponent implements AfterViewInit {
      */
     readonly dir = input<ChartDirection>('auto');
 
-    /** Emitted when a point marker is clicked or activated with Enter. Requires {@link showPoints}; the payload's `event` is always undefined. */
+    /** Emitted when a point marker is clicked or activated with Enter or Space. Requires {@link showPoints}; the payload's `event` is always undefined. */
     readonly pointClick = output<ChartClickEvent>();
     /** Emitted with the nearest category's point from the first *visible* series on pointer move, and with `null` on pointer-leave. `index` is the category index, so consumers can mirror the highlight across their own series. */
     readonly pointHover = output<ChartClickEvent | null>();
