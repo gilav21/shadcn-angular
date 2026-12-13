@@ -1985,6 +1985,10 @@
       "bytes": 295,
       "lines": 6
     },
+    "diff-viewer/addons/gerrit/index.ts": {
+      "bytes": 259,
+      "lines": 6
+    },
     "diff-viewer/diff-viewer.component.browser.spec.ts": {
       "bytes": 22165,
       "lines": 404
@@ -7406,6 +7410,14 @@
     "diff-review-format.ts": {
       "bytes": 45674,
       "lines": 980
+    },
+    "diff-review-gerrit.spec.ts": {
+      "bytes": 8074,
+      "lines": 137
+    },
+    "diff-review-gerrit.ts": {
+      "bytes": 15126,
+      "lines": 322
     },
     "diff-review.spec.ts": {
       "bytes": 12085,

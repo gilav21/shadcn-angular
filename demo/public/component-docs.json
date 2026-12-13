@@ -7064,6 +7064,21 @@
       "api": []
     },
     {
+      "name": "diff-viewer/gerrit",
+      "description": "Gerrit change comments to diff-viewer review threads and back: lines and character ranges, replies, unresolved state, fix suggestions.",
+      "category": "editor",
+      "install": "npx @gilav21/shadcn-angular@latest add diff-viewer/gerrit",
+      "importStatement": null,
+      "selector": null,
+      "dependencies": [],
+      "npmDependencies": [],
+      "snippet": null,
+      "snippetSkipReason": "no element or attribute selector in the registry source",
+      "demoRoute": null,
+      "demoFile": null,
+      "api": []
+    },
+    {
       "name": "dock",
       "description": "macOS-style dock of icons that magnify on hover for quick app navigation.",
       "category": "navigation",

@@ -6881,7 +6881,8 @@
       "virtual-scroll"
     ],
     "addons": [
-      "diff-viewer/azure-devops"
+      "diff-viewer/azure-devops",
+      "diff-viewer/gerrit"
     ]
   },
   "diff-viewer/azure-devops": {
@@ -6910,6 +6911,34 @@
     "attach": {
       "import": "azureDevOpsFormat from './ui/diff-viewer/addons/azure-devops'",
       "selector": "azureDevOpsFormat"
+    }
+  },
+  "diff-viewer/gerrit": {
+    "name": "diff-viewer/gerrit",
+    "type": "addon",
+    "parent": "diff-viewer",
+    "category": "editor",
+    "description": "Gerrit change comments to diff-viewer review threads and back: lines and character ranges, replies, unresolved state, fix suggestions.",
+    "tags": [
+      "gerrit",
+      "review",
+      "code-review",
+      "comments",
+      "converter",
+      "addon"
+    ],
+    "files": [
+      "diff-viewer/addons/gerrit/index.ts"
+    ],
+    "libFiles": [
+      "diff-review-format.ts",
+      "diff-review-gerrit.ts",
+      "diff-review.ts",
+      "text-diff.ts"
+    ],
+    "attach": {
+      "import": "gerritFormat from './ui/diff-viewer/addons/gerrit'",
+      "selector": "gerritFormat"
     }
   },
   "query-builder": {
