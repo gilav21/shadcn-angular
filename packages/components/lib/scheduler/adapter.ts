@@ -390,12 +390,18 @@ function keysOf(value: unknown): string[] {
     return [...new Set(keys)];
 }
 
-/** A dimension's keys in the shape the item stores them: an array stays an array, a number a number. */
+/**
+ * A dimension's keys in the shape the item stores them: an array stays an
+ * array, a number a number. Only keys that read as numbers are written as
+ * numbers; another key (`w13` copied onto a numbered worker) stays text, never `NaN`.
+ */
 function dimensionValue(keys: readonly string[], original: unknown): unknown {
-    if (Array.isArray(original)) return typeof original[0] === 'number' ? keys.map(Number) : [...keys];
+    if (Array.isArray(original)) return typeof original[0] === 'number' && keys.every(isNumeric) ? keys.map(Number) : [...keys];
     if (keys.length === 0) return original === undefined ? undefined : null;
-    return typeof original === 'number' ? Number(keys[0]) : keys[0];
+    return typeof original === 'number' && isNumeric(keys[0]) ? Number(keys[0]) : keys[0];
 }
+
+const isNumeric = (key: string): boolean => key.trim() !== '' && Number.isFinite(Number(key));
 
 /** What the scheduler cannot do when a field is read with a function and there is no `patch()`. */
 const CANNOT: Readonly<Record<string, string>> = {

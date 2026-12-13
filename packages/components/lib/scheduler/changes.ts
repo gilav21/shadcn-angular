@@ -16,6 +16,7 @@ import type { Occurrence } from './occurrences';
 import { expandRecurrence, splitSeries } from './recurrence';
 import { formatRRule, parseRRule } from './rrule';
 import type { RRule, RRuleUntil, RecurrenceSource, Weekday } from './types';
+import { DEFAULT_DURATION } from './item-types';
 import { addDays, fromZoned, startOfDay, zonedParts } from './zoned';
 
 /** Which occurrences of a recurring item an edit applies to. */
@@ -422,6 +423,11 @@ function asMove<T>(edit: OccurrenceEdit<T>, dayZone: string): OccurrenceEdit<T> 
         const end = changes.end ?? (changes.start === undefined ? occurrence.end : undefined);
         return { ...edit, changes: { ...changes, ...wholeDays(changes.start ?? occurrence.start, end, dayZone) } };
     }
+    if (changes.allDay === false && occurrence.allDay && changes.end === undefined) {
+        // Out of the all-day row an item takes a timed item's default length (one hour, UC-3), not its whole days.
+        const start = changes.start ?? occurrence.start;
+        return { ...edit, changes: { ...changes, start, end: start + DEFAULT_DURATION * 60_000 } };
+    }
     if (changes.start === undefined || changes.end !== undefined) return edit;
     return { ...edit, changes: { ...changes, end: movedEnd(occurrence, changes.start, changes.allDay ?? occurrence.allDay, dayZone) } };
 }
@@ -499,7 +505,28 @@ function screened<T>(series: Series<T> | undefined, edit: OccurrenceEdit<T>, sco
         const refused = refusal(zoneChanged, kindChanged, scope, fixed);
         if (refused !== undefined) throw new RangeError(refused);
     }
-    return { ...rest, ...(zoneChanged ? { timeZone } : {}), ...(kindChanged ? { allDay } : {}) };
+    const kept = series === undefined ? rest : withoutStoredShape(rest, series.source);
+    return { ...kept, ...(zoneChanged ? { timeZone } : {}), ...(kindChanged ? { allDay } : {}) };
+}
+
+/**
+ * A series' rule and dates re-sent as stored (an edit form sends the whole
+ * item) are no change: a rule taken as changed drops the overrides, and stale
+ * dates would undo the shift a move gives them.
+ */
+function withoutStoredShape<T>(changes: SchedulerWrite<T>, source: SeriesSource): SchedulerWrite<T> {
+    const kept = { ...changes };
+    if (kept.rrule !== undefined && (kept.rrule ?? undefined) === source.rrule) delete kept.rrule;
+    if (kept.exdates !== undefined && sameDates(kept.exdates, source.exdates ?? [])) delete kept.exdates;
+    if (kept.rdates !== undefined && sameDates(kept.rdates, source.rdates ?? [])) delete kept.rdates;
+    return kept;
+}
+
+/** The same dates, in any order. */
+function sameDates(a: readonly number[], b: readonly number[]): boolean {
+    const ordered = (dates: readonly number[]): number[] => [...dates].sort((x, y) => x - y);
+    const [left, right] = [ordered(a), ordered(b)];
+    return left.length === right.length && left.every((date, index) => date === right[index]);
 }
 
 /**

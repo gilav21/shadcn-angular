@@ -40,7 +40,8 @@ export interface SchedulerItemType<T> {
 }
 
 const MINUTE = 60_000;
-const DEFAULT_DURATION = 60;
+/** Minutes a timed item lasts when nothing gives it a length: a new item of no type, or one dragged out of the all-day row. */
+export const DEFAULT_DURATION = 60;
 
 /**
  * The type of `item`: the one whose id the adapter's `type` accessor reads.

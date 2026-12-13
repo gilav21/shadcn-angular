@@ -107,6 +107,11 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         // Tuesday 24 March 10:00 (winter time) to Sunday 5 April 10:00 (summer time); CS102 skips 17 March, which becomes Sunday 29 March, the DST day.
         const change = updateChange(TIMETABLE_LECTURES, lectureAdapter, { occurrence: occurrenceOf('CS102', '2026-03-24', '10:00'), scope: 'all', changes: later('2026-04-05', '10:00', 0) }, TIMETABLE_ZONE);
         expect(classes(roundTrip(change), 'CS102')).toEqual(at('10:00', ['03-15', '03-22', '04-05', '04-12', '04-19', '04-26'], 'R2'));
+        // The same drag from an edit form that sends back the stored rule and cancelled date: both still move with it.
+        const cs102 = TIMETABLE_LECTURES.find(lecture => lecture.code === 'CS102');
+        const stored = cs102 && lectureAdapter.recurrence(cs102, TIMETABLE_ZONE);
+        const resent = updateChange(TIMETABLE_LECTURES, lectureAdapter, { occurrence: occurrenceOf('CS102', '2026-03-24', '10:00'), scope: 'all', changes: { ...later('2026-04-05', '10:00', 0), rrule: stored?.rrule, exdates: stored?.exdates } }, TIMETABLE_ZONE);
+        expect(classes(roundTrip(resent), 'CS102')).toEqual(at('10:00', ['03-15', '03-22', '04-05', '04-12', '04-19', '04-26'], 'R2'));
     });
 
     it('an override of its own length: the series keeps its length when the override is edited for all, or moved from there on', () => {
@@ -116,6 +121,11 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         const override = occurrenceOf('CS101', '2026-03-16', '09:00', items);
         const renamed = applySchedulerChange(items, updateChange(items, lectureAdapter, { occurrence: override, scope: 'all', changes: { values: { title: 'Introduction to Programming (I)' } } }, TIMETABLE_ZONE), lectureAdapter);
         expect(lengths(renamed).sort((a, b) => a - b)).toEqual([90, 180]);
+        // The same edit from a form that sends back the series' rule and dates as stored: the override is kept.
+        const master = items.find(lecture => lecture.code === 'CS101');
+        const stored = master && lectureAdapter.recurrence(master, TIMETABLE_ZONE);
+        const resent = applySchedulerChange(items, updateChange(items, lectureAdapter, { occurrence: override, scope: 'all', changes: { values: { title: 'Introduction to Programming (I)' }, rrule: stored?.rrule, exdates: stored?.exdates } }, TIMETABLE_ZONE), lectureAdapter);
+        expect(lengths(resent).sort((a, b) => a - b)).toEqual([90, 180]);
         // The edit shows on the override it was made from as well.
         expect(new Set(toOccurrences(renamed, lectureAdapter, SPRING, TIMETABLE_ZONE).occurrences.filter(o => o.seriesId === 'CS101').map(o => lectureAdapter.title(o.item)))).toEqual(new Set(['Introduction to Programming (I)']));
         const hourLater = { start: override.start + HOUR, end: override.end + HOUR };
@@ -298,9 +308,11 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         const fair = allDay('fair', '2026-10-24', '2026-10-25');
         const [moved] = updateChange([fair], SCHEDULER_EVENT_ADAPTER, { occurrence: occurrences([fair])[0], changes: { start: midnight('2026-10-25') } }, TIMETABLE_ZONE).after;
         expect(span(moved)).toBe('2026-10-25..2026-10-26');
-        // Dragged out of the all-day row to 09:00: a timed item, which keeps its length in hours.
+        // Dragged out of the all-day row to 09:00, or only made timed: a timed item of the default hour, not a 25-hour block.
         const [timed] = updateChange([fair], SCHEDULER_EVENT_ADAPTER, { occurrence: occurrences([fair])[0], changes: { allDay: false, start: midnight('2026-10-25') + 10 * HOUR } }, TIMETABLE_ZONE).after;
-        expect(span(timed)).toBe('2026-10-25T09:00:00..2026-10-26T09:00:00');
+        expect(span(timed)).toBe('2026-10-25T09:00:00..2026-10-25T10:00:00');
+        const [untoggled] = updateChange([fair], SCHEDULER_EVENT_ADAPTER, { occurrence: occurrences([fair])[0], changes: { allDay: false } }, TIMETABLE_ZONE).after;
+        expect(span(untoggled)).toBe('2026-10-24T00:00:00..2026-10-24T01:00:00');
         // A timed talk dropped in that day's all-day row: one whole day, 25 hours long.
         const talk: SchedulerEvent = { id: 'talk', title: 'Talk', start: '2026-10-25T09:00:00+01:00', end: '2026-10-25T10:00:00+01:00', timeZone: TIMETABLE_ZONE };
         const [dropped] = updateChange([talk], SCHEDULER_EVENT_ADAPTER, { occurrence: occurrences([talk])[0], changes: { allDay: true, start: midnight('2026-10-25') } }, TIMETABLE_ZONE).after;

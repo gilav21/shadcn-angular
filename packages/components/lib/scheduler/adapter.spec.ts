@@ -326,6 +326,8 @@ describe('dimensionKeys', () => {
         const desks = defineSchedulerAdapter<Desk>({ id: 'id', start: 'at', end: 'to', dimensions: { floor: 'floor', seat: 'seats' } });
         const desk: Desk = { id: 'd', at: 0, to: 1, floor: 3, seats: [11, 12] };
         expect(desks.write(desk, { dimensions: { floor: ['4'], seat: ['12', '14'] } })).toEqual({ ...desk, floor: 4, seats: [12, 14] });
+        // A key that is no number (copied from elsewhere) is written as it is, never as NaN.
+        expect(desks.write(desk, { dimensions: { floor: ['roof'], seat: ['12', 'window'] } })).toEqual({ ...desk, floor: 'roof', seats: ['12', 'window'] });
         const unset: Desk = { id: 'u', at: 0, to: 1, seats: [] };
         expect(desks.write(unset, { dimensions: { floor: [] } })).toEqual(unset);
     });

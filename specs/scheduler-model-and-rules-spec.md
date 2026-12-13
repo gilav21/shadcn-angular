@@ -2755,3 +2755,14 @@ the round 17–20 guards:
 - A timed item never stores a date. A date-only time it writes becomes a
   floating date-time (a date's timed form), whether the write or an earlier
   one made it timed.
+
+**Round 32 correction: all-day → timed takes the default hour.** The
+round 18–19 line "a drag out of the all-day row to a timed slot keeps the
+length in hours" contradicted UC-3, whose default duration (60 minutes)
+applies to any item made timed without an end. An all-day item made timed,
+by a drag or by a plain `{ allDay: false }`, now lasts `DEFAULT_DURATION`
+unless the change gives an `end`. Also in this round:
+- a re-sent `rrule`, `exdates` or `rdates` equal to the stored ones is no
+  change, so an edit form that sends the whole item back still moves the
+  series' rule and cancelled dates with the drag;
+- a numeric dimension writes numbers only for keys that read as numbers.
