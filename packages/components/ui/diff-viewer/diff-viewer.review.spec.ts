@@ -768,12 +768,39 @@ describe('DiffViewerComponent new threads', () => {
         expect(events()).toEqual([]);
         expect(document.activeElement).toBe(root.querySelector('[data-slot="diff-viewer-body"]'));
 
-        // A new diff drops a thread being started, as it drops the reader's place.
+        // A new diff drops a thread being started and its text, as it drops the reader's place.
         plus(root, 'new', 14)?.click();
         await settled(fixture);
+        const field = composer(root)?.querySelector('textarea');
+        if (!field) throw new Error('no composer');
+        field.value = 'Half a thought';
+        field.dispatchEvent(new Event('input'));
         fixture.componentInstance.next.set(`${CART_NEW}\n`);
         await settled(fixture);
         expect(composer(root)).toBeNull();
+        plus(root, 'new', 14)?.click();
+        await settled(fixture);
+        expect(composer(root)?.querySelector('textarea')?.value).toBe('');
+
+        // Writing revoked (the session ended): a post could not succeed, so the composer goes.
+        fixture.componentInstance.commentable.set(false);
+        await settled(fixture);
+        expect(composer(root)).toBeNull();
+    });
+
+    it('keeps a thread being started out of thread navigation, opens folded lines for it, and lets the keyboard reach the "+" of the current change', async () => {
+        const { fixture, root } = app();
+        const viewer = fixture.debugElement.query((node) => node.componentInstance instanceof DiffViewerComponent).componentInstance as DiffViewerComponent;
+        // Line 1 sits in a folded run: the composer opens with its line showing.
+        expect(root.querySelector('[data-slot="diff-viewer-cell"][data-new-line="1"]')).toBeNull();
+        viewer.startThread({ side: 'new', startLine: 1, endLine: 1 });
+        await settled(fixture);
+        expect(root.querySelector('[data-slot="diff-viewer-cell"][data-new-line="1"]')).not.toBeNull();
+        expect(composer(root)?.previousElementSibling).toBeNull();
+        // It is no thread yet: navigation neither counts nor visits it.
+        press(fixture, root, 'diff-viewer-next-thread');
+        await settled(fixture);
+        expect(root.querySelector('[data-slot="diff-viewer-status"]')?.textContent).toBe('Thread 1 of 4, by Gil Avraham');
 
         // The keyboard reaches the "+" of the change it navigated to, and only that one.
         press(fixture, root, 'diff-viewer-next');

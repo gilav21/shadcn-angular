@@ -1,4 +1,5 @@
 import {
+    afterEveryRender,
     afterNextRender,
     booleanAttribute,
     ChangeDetectionStrategy,
@@ -338,7 +339,9 @@ export class DiffViewerComponent implements DiffViewerHost {
         () => {
             const index = this.rowsByLine();
             const pinned = new Set<number>();
-            for (const thread of this.shownThreads()) {
+            // A thread being started keeps its lines showing too, wherever the app opened it.
+            const fresh = this.openNewThread()?.thread;
+            for (const thread of fresh ? [...this.shownThreads(), fresh] : this.shownThreads()) {
                 const rows = anchorRows(index, thread.anchor);
                 if (rows) for (let row = rows.start; row <= rows.end; row++) pinned.add(row);
             }
@@ -376,7 +379,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         const index = this.rowsByLine();
         const byRow = new Map<number, DiffRowThread[]>();
         // A new thread's composer follows the threads already on its line.
-        const fresh = this.newThread();
+        const fresh = this.openNewThread();
         const threads = fresh ? [...this.shownThreads(), fresh.thread] : this.shownThreads();
         for (const thread of threads) {
             const row = threadRow(index, rows.length, thread.anchor);
@@ -402,7 +405,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** The mark of every anchored line, keyed by row and side. */
     protected readonly threadMarks = computed(() => {
         // The lines a new thread is being written on are marked as a thread's are.
-        const fresh = this.newThread()?.thread;
+        const fresh = this.openNewThread()?.thread;
         return lineMarks(this.rowsByLine(), fresh ? [...this.shownThreads(), fresh] : this.shownThreads());
     });
     /** The thread marks of each rendered code line, keyed by line id; only lines a thread points at. */
@@ -489,7 +492,8 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** A folded body has no change on screen to go to. */
     protected readonly navigable = computed(() => this.changeTotal() > 0 && !this.folded());
     /** The shown threads in the order they render, which is the order navigation visits them. */
-    private readonly threadOrder = computed(() => this.lines().flatMap((line) => (line.type === 'thread' ? [line.thread] : [])));
+    /** The threads in render order; a thread being started is no thread yet. */
+    private readonly threadOrder = computed(() => this.lines().flatMap((line) => (line.type === 'thread' && line.id !== NEW_THREAD_LINE ? [line.thread] : [])));
     protected readonly threadsNavigable = computed(() => this.threadOrder().length > 0 && !this.folded());
     /** The diff's rows: a new [context] reshapes only the hunks, so the reader's place survives it. */
     private readonly rows = computed(() => this.result().rows);
@@ -745,11 +749,13 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     /** The thread being started: where it points, and the stand-in that places its composer. Gone with a new diff. */
     protected readonly newThread = linkedSignal<readonly DiffRow[], NewThread | null>({ source: this.rows, computation: () => null });
-    /** The new thread's text, kept while its composer scrolls out of a virtualized body and back. */
-    protected readonly newThreadText = signal('');
+    /** The thread being started while the reader may write: revoking writing hides it, and posting could not succeed. */
+    protected readonly openNewThread = computed(() => (this.canWrite() ? this.newThread() : null));
+    /** The new thread's text, kept while its composer scrolls out of a virtualized body and back; gone with a new diff. */
+    protected readonly newThreadText = linkedSignal<readonly DiffRow[], string>({ source: this.rows, computation: () => '' });
     /** Where the new thread points, for its composer's name: "New comment on new lines 8–10". */
     protected readonly newThreadLabel = computed(() => {
-        const anchor = this.newThread()?.anchor;
+        const anchor = this.openNewThread()?.anchor;
         if (!anchor) return '';
         const t = this.t();
         return interpolate(t.newThreadOn, { lines: anchorLabel(t, anchor) });
@@ -771,6 +777,14 @@ export class DiffViewerComponent implements DiffViewerHost {
         const follow = (): void => this.onSelectionChange();
         document.addEventListener('scroll', follow, { capture: true, passive: true });
         onCleanup(() => document.removeEventListener('scroll', follow, { capture: true }));
+    });
+
+    /**
+     * While the selection's button shows, each render checks it again: a virtual body that
+     * recycles the row a selection ends in moves that end without a selectionchange.
+     */
+    protected readonly recheckSelection = afterEveryRender(() => {
+        if (untracked(this.selectionComment)) this.onSelectionChange();
     });
 
     /**
@@ -805,7 +819,7 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     /** Post the new thread: the app adds it to `[threads]`; agents it mentions are asked to answer. */
     protected createThread(submit: DiffComposerSubmit): void {
-        const fresh = this.newThread();
+        const fresh = this.openNewThread();
         const message = fresh ? this.draftMessage(submit.body, { mentions: submit.mentions }) : null;
         if (!fresh || !message) return;
         this.threadCreate.emit({ anchor: fresh.anchor, message });
@@ -833,7 +847,8 @@ export class DiffViewerComponent implements DiffViewerHost {
     protected onSelectionChange(): void {
         const found = this.canWrite() ? this.selectedRange() : null;
         const current = this.selectionComment();
-        if (found === null && current === null) return;
+        // Unchanged (a drag over the same text, or a selection elsewhere on the page): nothing to render.
+        if (JSON.stringify(found) === JSON.stringify(current)) return;
         this.selectionComment.set(found);
     }
 
@@ -842,10 +857,12 @@ export class DiffViewerComponent implements DiffViewerHost {
         const selection = document.getSelection();
         const body = this.bodyRef()?.nativeElement;
         if (!selection || selection.rangeCount === 0 || selection.isCollapsed || !body) return null;
-        // Only this body's code lines count: text in a thread or outside the viewer anchors nothing.
         const ranges = Array.from({ length: selection.rangeCount }, (...[, i]) => selection.getRangeAt(i));
+        // Both ends inside this body's rows. An end between rows is one a virtual body recycled
+        // the row of: the browser moved it to the list, and the anchor would silently shrink.
+        if (!ranges.every((range) => inRowOf(body, range.startContainer) && inRowOf(body, range.endContainer))) return null;
         const column = this.effectiveMode() === 'split' ? selectionColumn(selection.anchorNode, body.dataset['selectSide']) : null;
-        const range = selectionAnchor(ranges, body, column);
+        const range = selectionAnchor(ranges, body, column, (side, line) => this.lineText(side, line));
         const end = ranges.at(-1)?.getClientRects();
         const rect = end?.item(end.length - 1);
         if (!range || !rect) return null;
@@ -853,6 +870,12 @@ export class DiffViewerComponent implements DiffViewerHost {
         // Kept on screen: the button is about 6rem wide, and sits after the selection's end.
         const left = rtl ? Math.max(rect.left, SELECTION_BUTTON_ROOM) : Math.min(rect.right, globalThis.innerWidth - SELECTION_BUTTON_ROOM);
         return { range, top: rect.bottom + 4, left, rtl };
+    }
+
+    /** The text of line `line` on `side` as the diff holds it. */
+    private lineText(side: DiffAnchorSide, line: number): string | undefined {
+        const row = this.result().rows.at(this.rowsByLine()[side][line] ?? -1);
+        return side === 'old' ? row?.oldLine : row?.newLine;
     }
 
     /** On a touch screen a tap chooses a row, so its "+" shows: there is no hover to reveal it. */
@@ -1711,6 +1734,13 @@ function columnAt(body: HTMLElement, x: number): 'old' | 'new' | undefined {
 }
 
 /** A node inside a review thread, whose text is a conversation, not code. */
+/** `node` sits inside one of `body`'s rows. */
+function inRowOf(body: HTMLElement, node: Node): boolean {
+    const element = node instanceof Element ? node : node.parentElement;
+    const row = element?.closest('[data-slot="diff-viewer-row"]');
+    return !!row && body.contains(row);
+}
+
 function inThread(node: Node): boolean {
     const element = node instanceof Element ? node : node.parentElement;
     return element?.closest('[data-slot="diff-viewer-thread"]') != null;

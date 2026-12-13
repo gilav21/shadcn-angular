@@ -103,8 +103,29 @@
     }
 }
 
+/*
+ * Without line numbers there is no gutter to sit over: the "+" shows only on the current change
+ * (for the keyboard) or a tapped row, over the start of the line. Pointer readers select text.
+ */
+:host(.diff-row-bare) .diff-add-comment {
+    display: none;
+    inset-inline-end: auto;
+    inset-inline-start: 0;
+}
+
+:host(.diff-row-bare[data-current]) .diff-add-comment,
+:host(.diff-row-bare[data-armed]) .diff-add-comment {
+    display: grid;
+}
+
+/*
+ * A finger's 44px "+" is wider than a gutter: over the gutter it would cover the previous
+ * column's text, so it sits over the start of its own line (a tap, not a drag, reaches it).
+ */
 @media (pointer: coarse) {
     .diff-add-comment {
+        inset-inline-end: auto;
+        inset-inline-start: 0;
         width: 2.75rem;
         height: 2.75rem;
     }

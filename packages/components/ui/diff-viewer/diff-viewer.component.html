@@ -244,7 +244,7 @@
 
 <ng-template #lineTemplate let-line>
   @if (line.type === 'thread') {
-    @if (line.thread === newThread()?.thread) {
+    @if (line.thread === openNewThread()?.thread) {
       <div data-slot="diff-viewer-thread-line" class="diff-thread-line">
         <section data-slot="diff-viewer-new-thread" class="diff-new-thread grid gap-2 text-sm" [attr.aria-label]="newThreadLabel()">
           <p class="text-xs text-muted-foreground">{{ newThreadLabel() }}</p>

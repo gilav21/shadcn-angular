@@ -77,11 +77,6 @@
     --_mark: var(--_sev-info);
 }
 
-/*
- * An inline thread spans the full width of the lines, which, unwrapped, may be far wider than
- * the viewer: it sticks to the visible start and is as wide as the viewer, so it never scrolls
- * out of view sideways.
- */
 /* A new thread's composer, framed as the thread it becomes. */
 .diff-new-thread {
     border: 1px solid var(--border);
@@ -110,6 +105,11 @@
     translate: -100% 0;
 }
 
+/*
+ * An inline thread spans the full width of the lines, which, unwrapped, may be far wider than
+ * the viewer: it sticks to the visible start and is as wide as the viewer, so it never scrolls
+ * out of view sideways.
+ */
 .diff-thread-line {
     position: sticky;
     inset-inline-start: 0;

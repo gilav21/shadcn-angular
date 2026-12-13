@@ -531,6 +531,8 @@ describe('DiffViewerComponent (browser)', () => {
                 [collapseUnchanged]="false"
                 [mode]="mode()"
                 [commentable]="commentable()"
+                [ignoreWhitespace]="ignoreWhitespace()"
+                [lineNumbers]="lineNumbers()"
                 [currentUser]="reader"
                 (threadCreate)="created.push($event)"
             />
@@ -545,6 +547,8 @@ class CommentHost {
     readonly language = signal<string | undefined>('typescript');
     readonly mode = signal<DiffViewerMode>('unified');
     readonly commentable = signal(true);
+    readonly ignoreWhitespace = signal(false);
+    readonly lineNumbers = signal(true);
     readonly reader: DiffAuthor = { id: 'gil', name: 'Gil Avraham', kind: 'person' };
     readonly created: DiffThreadCreateEvent[] = [];
 }
@@ -564,6 +568,8 @@ function textPoint(element: Element, offset: number): [Node, number] {
         if (left <= length) return [node, left];
         left -= length;
     }
+    // An empty line has no text node: its only point is its start.
+    if (offset === 0) return [element, 0];
     throw new Error(`offset ${offset} is past the line`);
 }
 
@@ -653,7 +659,6 @@ describe('DiffViewerComponent new threads (browser)', () => {
             side: 'old',
             startLine: 1,
             endLine: 2,
-            startColumn: 0,
             endColumn: 10,
             text: `${LONG_OLD[0]}\n${LONG_OLD[1]}`,
         });
@@ -667,7 +672,6 @@ describe('DiffViewerComponent new threads (browser)', () => {
             startLine: 2,
             endLine: 3,
             startColumn: 7,
-            endColumn: LONG_OLD[2].length,
             text: `${LONG_OLD[1]}\n${LONG_OLD[2]}`,
         });
 
@@ -685,6 +689,39 @@ describe('DiffViewerComponent new threads (browser)', () => {
         expect(rectOf(rtlButton).right).toBeLessThanOrEqual(innerWidth);
         expect(await post(rtlButton, 'Which bugs?')).toEqual({ side: 'new', startLine: 1, endLine: 1, startColumn: from, endColumn: first.length - 1, text: first });
 
+        // Ignoring whitespace, an unchanged line shows the new text: an offset into it says nothing
+        // about the old line, so that end anchors the whole line.
+        host.dir.set('ltr');
+        host.language.set('typescript');
+        host.ignoreWhitespace.set(true);
+        host.oldText.set('function total() {\n\treturn sum();\n\tlog();\n}');
+        host.newText.set('function total() {\n    return sum();\n}');
+        await settle(fixture);
+        expect(await post(await select(line('old', 2), 8, line('old', 3), 3), 'Was the log needed?')).toEqual({
+            side: 'old',
+            startLine: 2,
+            endLine: 3,
+            endColumn: 3,
+            text: '\treturn sum();\n\tlog();',
+        });
+        // And at the other end: from a removed line into an unchanged one below it.
+        host.oldText.set('function total() {\n\tlog();\n\treturn sum();\n}');
+        await settle(fixture);
+        expect(await post(await select(line('old', 2), 1, line('old', 3), 8), 'Why log first?')).toEqual({
+            side: 'old',
+            startLine: 2,
+            endLine: 3,
+            startColumn: 1,
+            text: '\tlog();\n\treturn sum();',
+        });
+
+        // A triple-click ends where the next line starts: an empty line there is not part of it.
+        host.ignoreWhitespace.set(false);
+        host.oldText.set('alpha\n\nomega');
+        host.newText.set('alpha\n\nomega!');
+        await settle(fixture);
+        expect(await post(await select(line('new', 1), 0, line('new', 2), 0), 'Rename?')).toEqual({ side: 'new', startLine: 1, endLine: 1, text: 'alpha' });
+
         // Text outside the viewer is not code to comment on; nor is any without writing.
         const outside = document.createElement('p');
         outside.textContent = 'Release notes';
@@ -696,7 +733,7 @@ describe('DiffViewerComponent new threads (browser)', () => {
 
     /** T-10, T-11 */
     it('shows a line\'s "+" on hover for a mouse, on a tap for a finger at 44 px, and fits the composer in 320 px', async () => {
-        const { fixture, root, line, select } = await renderComments((host) => host.width.set(320));
+        const { fixture, host, root, line, select } = await renderComments((setup) => setup.width.set(320));
         const plusOf = (n: number): HTMLElement | null =>
             line('new', n).closest('[data-slot="diff-viewer-cell"]')?.querySelector<HTMLElement>('[data-slot="diff-viewer-add-comment"]') ?? null;
         const shows = (n: number): string | undefined => {
@@ -712,6 +749,14 @@ describe('DiffViewerComponent new threads (browser)', () => {
         line('new', 3).dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'mouse' }));
         await settle(fixture);
         expect(shows(3)).toBe('hidden');
+        // Without line numbers there is no gutter: a mouse comments by selecting.
+        host.lineNumbers.set(false);
+        await settle(fixture);
+        await userEvent.hover(line('new', 4));
+        expect(plusOf(4) && getComputedStyle(plusOf(4) as HTMLElement).display).toBe('none');
+        await userEvent.unhover(line('new', 4));
+        host.lineNumbers.set(true);
+        await settle(fixture);
 
         await emulateTouch(true);
         await page.viewport(320, 640);
@@ -720,6 +765,8 @@ describe('DiffViewerComponent new threads (browser)', () => {
         await settle(fixture);
         expect([shows(3), shows(4)]).toEqual(['hidden', 'visible']);
         expect(Math.min(rectOf(plusOf(4)).width, rectOf(plusOf(4)).height)).toBeGreaterThanOrEqual(44);
+        // Over its own line, not the gutter or the column before it.
+        expect(rectOf(plusOf(4)).left).toBeGreaterThanOrEqual(rectOf(plusOf(4)?.closest('[data-slot="diff-viewer-cell"]')).left - 0.5);
         // Long-press selects a word: the "Comment" beside it takes a finger too.
         const comment = rectOf(await select(line('new', 3), 7, line('new', 3), 12));
         expect(Math.min(comment.width, comment.height)).toBeGreaterThanOrEqual(44);
@@ -736,5 +783,21 @@ describe('DiffViewerComponent new threads (browser)', () => {
         expect(section?.scrollWidth).toBeLessThanOrEqual(section?.clientWidth ?? 0);
         const small = Array.from(section?.querySelectorAll('button') ?? []).filter((button) => button.getBoundingClientRect().height < 44);
         expect(small).toEqual([]);
+    });
+
+    it('hides the selection\'s "Comment" once a virtual body recycles the row the selection starts in', async () => {
+        const long = Array.from({ length: 1200 }, (...[, i]) => `export const setting${i} = ${i};`);
+        const { fixture, root, line, select } = await renderComments((setup) => {
+            setup.oldText.set(long.join('\n'));
+            setup.newText.set(long.map((text, i) => (i === 3 ? text.replace(';', ' * 2;') : text)).join('\n'));
+        });
+        expect(await select(line('new', 3), 5, line('new', 28), 6)).not.toBeNull();
+        // Far enough that row 3 is recycled, near enough that the selection's end still shows.
+        const port = root.querySelector<HTMLElement>('[data-slot="virtual-scroll"]');
+        port?.scrollTo({ top: rectOf(line('new', 3)).height * 15 });
+        for (let frame = 0; frame < 3; frame++) await settle(fixture);
+        expect([root.querySelector('[data-new-line="3"]'), root.querySelector('[data-new-line="28"]') !== null]).toEqual([null, true]);
+        // Its anchor would now be whatever rows the shrunk range still covers.
+        expect(root.querySelector('[data-slot="diff-viewer-selection-comment"]')).toBeNull();
     });
 });

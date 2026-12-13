@@ -10,19 +10,25 @@ interface CoveredLine {
     readonly from: number;
     /** UTF-16 offset in the line's text where the covered part ends, exclusive. */
     readonly to: number;
-    readonly length: number;
+    /** The text the line shows: under ignore options an unchanged line shows the new side's. */
+    readonly shown: string;
 }
+
+/** The text of line `line` on `side`, as the diff holds it; `undefined` when it holds none. */
+export type DiffLineText = (side: DiffAnchorSide, line: number) => string | undefined;
 
 /**
  * The anchor a text selection inside a diff body points at: one side, the first and last line
  * it covers on that side, and the columns where it starts and ends. Columns are offsets in the
  * line's text (what the pieces of its line element spell), never DOM positions, so syntax spans,
- * find marks and `dir="auto"` prose do not move them. A selection covering its lines whole has
- * no columns. A split view passes the `column` it reads; unified passes `null` and the side is
- * the first covered line's (an unchanged line shows both: then the last line's, else new).
- * `null` when no range covers a line.
+ * find marks and `dir="auto"` prose do not move them. A column is set only where the selection
+ * cuts into its line, and only when that line shows the anchored side's text (`textOf`): under
+ * ignore options an unchanged line shows the new text, and an offset into it would point into the
+ * old text elsewhere, so such an end anchors the whole line. A split view passes the `column` it
+ * reads; unified passes `null` and the side is the first covered line's (an unchanged line shows
+ * both: then the last line's, else new). `null` when no range covers a line.
  */
-export function selectionAnchor(ranges: readonly Range[], body: HTMLElement, column: DiffAnchorSide | null): DiffAnchorRange | null {
+export function selectionAnchor(ranges: readonly Range[], body: HTMLElement, column: DiffAnchorSide | null, textOf: DiffLineText): DiffAnchorRange | null {
     const live = ranges.filter((range) => !range.collapsed);
     if (live.length === 0) return null;
     const covered: CoveredLine[] = [];
@@ -36,9 +42,11 @@ export function selectionAnchor(ranges: readonly Range[], body: HTMLElement, col
     const first = onSide.at(0);
     const last = onSide.at(-1);
     if (!first || !last) return null;
-    const whole = first.from === 0 && last.to === last.length;
-    const columns = whole ? {} : { startColumn: first.from, endColumn: last.to };
-    return { side, startLine: first[side] ?? 0, endLine: last[side] ?? 0, ...columns };
+    const startLine = first[side] ?? 0;
+    const endLine = last[side] ?? 0;
+    const start = first.from > 0 && textOf(side, startLine) === first.shown ? { startColumn: first.from } : {};
+    const end = last.to < last.shown.length && textOf(side, endLine) === last.shown ? { endColumn: last.to } : {};
+    return { side, startLine, endLine, ...start, ...end };
 }
 
 /** The side a unified selection anchors on: the first line's; for an unchanged first line, the last line's, else new. */
@@ -53,16 +61,19 @@ function anchorSide(covered: readonly CoveredLine[]): DiffAnchorSide {
 /** What `ranges` cover of one line element, or `null` when none reaches into its text. */
 function coveredLine(line: HTMLElement, ranges: readonly Range[]): CoveredLine | null {
     const cell = line.closest<HTMLElement>('[data-slot="diff-viewer-cell"]');
-    const length = line.textContent?.length ?? 0;
+    const shown = line.textContent ?? '';
+    const length = shown.length;
     for (const range of ranges) {
         if (!range.intersectsNode(line)) continue;
         const whole = document.createRange();
         whole.selectNodeContents(line);
         const from = range.compareBoundaryPoints(Range.START_TO_START, whole) > 0 ? offsetIn(line, range.startContainer, range.startOffset) : 0;
         const to = range.compareBoundaryPoints(Range.END_TO_END, whole) < 0 ? offsetIn(line, range.endContainer, range.endOffset) : length;
-        // A range merely touching the line's edge covers none of it; a wholly covered empty line counts.
-        if (to > from || (from === 0 && to === length)) {
-            return { old: lineNumber(cell?.dataset['oldLine']), new: lineNumber(cell?.dataset['newLine']), from, to, length };
+        // A range merely touching the line's edge covers none of it; an empty line counts only
+        // when the range passes over it, not when it ends where the line starts (a triple-click).
+        const passes = length === 0 && range.compareBoundaryPoints(Range.START_TO_START, whole) < 0 && range.compareBoundaryPoints(Range.END_TO_END, whole) > 0;
+        if (to > from || passes) {
+            return { old: lineNumber(cell?.dataset['oldLine']), new: lineNumber(cell?.dataset['newLine']), from, to, shown };
         }
     }
     return null;

@@ -836,3 +836,42 @@ mentions.
 ⚠️ The selection button was checked in Chromium with touch emulation, not on a real phone. If
 iOS clears the selection on the tap before the click, the button goes before it is pressed.
 Task 12's device pass should check it.
+
+### 2026-12-13 — review after task 6, round 1 (implementation agent)
+
+`/code-review high` on ce49e3ad found 10 issues. All 10 were checked against the code and are
+real, and all were fixed:
+
+1. Thread navigation counted and visited the new-thread composer's stand-in line. It showed
+   "Thread 1 of 1" on a diff with no threads, and focus went nowhere. Fixed: `threadOrder`
+   leaves it out.
+2. `startThread` on a line in a folded run showed the composer below the fold bar, with the
+   line hidden. Fixed: a thread being started pins its rows, as a thread does.
+3. Text typed for a new thread came back in the next one after a new diff. Fixed:
+   `newThreadText` resets with the rows.
+4. Under `ignoreWhitespace`/`ignoreCase` an unchanged unified line shows the new text, but an
+   old-side anchor's column was applied to the old text. Fixed: a column is set only where the
+   selection cuts into its line, and only when the line shows the anchored side's text
+   (`selectionAnchor` takes a `textOf` lookup). Otherwise that end anchors the whole line, so a
+   whole-line start or end now has no column, independently of the other end.
+5. The "+" sat over nothing without line numbers, and at 44 px on touch over the previous
+   column's text. Fixed: without a gutter it shows only on the current change or a tapped
+   row, and under `pointer: coarse` it sits over the start of its own line.
+6. Revoking writing (`commentable` off, or `currentUser` cleared) left a composer whose Post
+   did nothing. Fixed: `openNewThread` shows it only while the reader may write.
+7. In a virtual body, scrolling the row a selection starts in out of the window silently
+   shrank the anchor to the rows still rendered. Fixed: a selection end that the browser moved
+   between rows hides the button. Each render checks the selection again
+   (`afterEveryRender`), because recycling a row fires no `selectionchange`.
+8. A triple-click, which ends at the start of the next line, counted an empty next line.
+   Fixed: an empty line counts only when the range passes over it.
+9. (nit) Every selection change on the page re-rendered the button. Fixed: a selection ending
+   outside this body's rows returns early, and an unchanged result sets nothing.
+10. (nit) A CSS comment had come apart from its rule. Fixed.
+
+Tests: one test added (the virtual recycle). The rest add input classes to existing tests: a
+selection under `ignoreWhitespace` at either end, an empty line after a triple-click, no line
+numbers, the touch "+" inside its cell, a new diff with text typed, writing revoked, a folded
+line opened by `startThread`, and navigation with a composer open. Mutation: 12 mutants, 11
+killed. The template's `canWrite` gate on the selection button survived because the per-render
+check already hides it, so the gate was removed.
