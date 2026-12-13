@@ -248,7 +248,9 @@ export function editSuggestion(anchor: DiffAnchor, edits: readonly DiffTextEdit[
     const spans = edits.map((edit) => blockSpan(anchor, lines, starts, edit));
     let patched = '';
     let position = from;
-    for (const span of [...spans].sort((a, b) => (a?.start ?? 0) - (b?.start ?? 0))) {
+    // By start, then end: an insertion at a replacement's start goes first, whatever order the tool listed them in.
+    const ordered = [...spans].sort((a, b) => (a?.start ?? 0) - (b?.start ?? 0) || (a?.end ?? 0) - (b?.end ?? 0));
+    for (const span of ordered) {
         if (!span || span.start < position || span.end > to) return undefined;
         patched += block.slice(position, span.start) + span.text;
         position = span.end;
@@ -314,7 +316,11 @@ const relativePath = (path: string): string => path.replaceAll('\\', '/').replac
 /** An absolute path or URI: `/home/…`, `C:/…`, `file:///…`. */
 const ABSOLUTE = /^(?:\/|[A-Za-z]:\/|[A-Za-z][\w+.-]*:)/;
 
-/** A path or URI in one spelling: percent-escapes decoded, `/` separators, no `file://` and no `/` before a drive. */
+/**
+ * A path or URI in one spelling: percent-escapes decoded, `/` separators, a
+ * local `file:` URI as its path (`file:///p`, `file://localhost/p`, `file:/p`),
+ * no `/` before a drive, and the drive letter lower-cased (drives ignore case).
+ */
 function plainPath(value: string): string {
     let decoded = value;
     try {
@@ -322,7 +328,10 @@ function plainPath(value: string): string {
     } catch {
         // A stray `%` is a literal character in a plain path, not an escape.
     }
-    return decoded.replaceAll('\\', '/').replace(/^file:\/\/(?=\/)/i, '').replace(/^\/([A-Za-z]:\/)/, '$1');
+    return decoded
+        .replaceAll('\\', '/')
+        .replace(/^file:(?:\/\/(?:localhost)?)?(?=\/)/i, '')
+        .replace(/^\/?([A-Za-z]):\//, (...[, drive]: string[]) => `${drive.toLowerCase()}:/`);
 }
 
 /**

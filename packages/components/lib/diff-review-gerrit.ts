@@ -239,7 +239,13 @@ function placeable(comments: readonly GerritComment[], skipped: DiffReviewSkip[]
 
 function read(data: GerritComments, ctx: DiffReviewContext, options: GerritFormatOptions): DiffReviewRead {
     const skipped: DiffReviewSkip[] = [];
-    const comments = placeable(data[ctx.path] ?? [], skipped);
+    const given: unknown = data;
+    if (typeof given !== 'object' || given === null || Array.isArray(given)) {
+        return { threads: [], skipped: [{ item: data, reason: 'not a Gerrit comments map' }] };
+    }
+    const list: unknown = data[ctx.path] ?? [];
+    if (!Array.isArray(list)) return { threads: [], skipped: [{ item: list, reason: `comments of ${ctx.path} are not a list` }] };
+    const comments = placeable(list, skipped);
     const { chains, skipped: unplaced } = buildReplyChains(comments, {
         id: (comment) => comment.id,
         parentId: (comment) => comment.in_reply_to,
@@ -296,9 +302,10 @@ const hasColumns = (anchor: DiffAnchor): boolean => anchor.startColumn !== undef
 function writeFix(anchor: DiffAnchor, text: string, path: string): GerritFixSuggestion {
     const range = anchorRange(anchor);
     const deletesLines = !hasColumns(anchor) && text === '';
+    const lines = hasColumns(anchor) ? text : splitLines(text).join('\n');
     const replacement: GerritFixReplacement = deletesLines
         ? { path, range: { ...range, end_line: anchor.endLine + 1, end_character: 0 }, replacement: '' }
-        : { path, range, replacement: hasColumns(anchor) ? text : splitLines(text).join('\n') };
+        : { path, range, replacement: lines };
     return { description: SUGGESTED_CHANGE, replacements: [replacement] };
 }
 
@@ -318,7 +325,8 @@ function writeComment(thread: DiffThread, message: DiffMessage, i: number, path:
         id: message.id,
         path,
         ...(anchor.side === 'old' ? { side: 'PARENT' as const } : {}),
-        line: anchor.endLine,
+        // CommentInput: with a range, `line` is the range's end line.
+        line: range?.end_line ?? anchor.endLine,
         ...(range ? { range } : {}),
         ...(replyTo ? { in_reply_to: replyTo } : {}),
         message: message.body,

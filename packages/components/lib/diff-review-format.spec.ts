@@ -12,6 +12,7 @@ import {
     fenceSuggestion,
     parseSuggestionFence,
     rangeAnchor,
+    sameFile,
     utf16Column,
     type DiffReviewContext,
     type DiffReviewDrop,
@@ -529,6 +530,10 @@ describe('editSuggestion and fitEdits', () => {
     it('applies edits inside a selection to the selected text', () => {
         const selection: DiffAnchor = { ...lines, startLine: 16, startColumn: price - 13, endColumn: price + 5, text: CART[15] };
         expect(editSuggestion(selection, [toCents])).toBe('line.product.priceCents');
+        // An insertion where a replacement starts: the same suggestion in either order.
+        const unit = { range: { startLine: 16, startColumn: price, endLine: 16, endColumn: price }, text: 'unit' };
+        expect(editSuggestion(selection, [unit, toCents])).toBe('line.product.unitpriceCents');
+        expect(editSuggestion(selection, [toCents, unit])).toBe('line.product.unitpriceCents');
     });
 
     it('is undefined for edits it cannot hold', () => {
@@ -552,6 +557,20 @@ describe('editSuggestion and fitEdits', () => {
         const dropNext = { range: { startLine: 16, startColumn: 0, endLine: 17, endColumn: 0 }, text: '' };
         const onTotal: DiffAnchor = { side: 'new', startLine: 15, endLine: 15, startColumn: 13, endColumn: 18, text: CART[14] };
         expect(fitEdits(CTX.newText, onTotal, [dropNext])).toEqual({ anchor: lines, suggestion: CART[14] });
+    });
+});
+
+describe('sameFile', () => {
+    it('matches a relative path exactly, and an absolute one under the root or, without one, by its end', () => {
+        const path = 'src/app/cart.service.ts';
+        expect(sameFile('./src/app/cart.service.ts', path)).toBe(true);
+        expect(sameFile('packages/admin/src/app/cart.service.ts', path)).toBe(false);
+        expect(sameFile('file:///home/ci/shop/packages/admin/src/app/cart.service.ts', path)).toBe(true);
+        expect(sameFile('file:///home/ci/shop/packages/admin/src/app/cart.service.ts', path, '/home/ci/shop')).toBe(false);
+        for (const reported of ['file:///home/ci/shop/src/app/cart.service.ts', 'file:/home/ci/shop/src/app/cart.service.ts', 'file://localhost/home/ci/shop/src/app/cart.service.ts', '/home/ci/shop/src/app/cart%2Eservice.ts']) {
+            expect(sameFile(reported, path, 'file:///home/ci/shop/')).toBe(true);
+        }
+        expect(sameFile('file:///c:/work/shop/src/app/cart.service.ts', path, 'C:\\work\\shop')).toBe(true);
     });
 });
 

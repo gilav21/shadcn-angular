@@ -78,6 +78,8 @@ const thread = (id: string): DiffThread | undefined => read().threads.find((foun
 describe('gerritFormat', () => {
     it('passes the format contract on a real review', () => {
         expect(checkReviewFormat(FORMAT, [{ name: 'cart change', data: REVIEW, ctx: CART_CTX, threads: 7, skipped: 7 }])).toEqual([]);
+        expect(FORMAT.read(null as never, CART_CTX)).toEqual({ threads: [], skipped: [{ item: null, reason: 'not a Gerrit comments map' }] });
+        expect(FORMAT.read({ [PATH]: 'none' } as never, CART_CTX).skipped.map((skip) => skip.reason)).toEqual([`comments of ${PATH} are not a list`]);
     });
 
     it('reads a conversation, its state from its last comment', () => {
@@ -162,6 +164,9 @@ describe('gerritFormat', () => {
             },
         ]);
         expect(dropped.map((drop) => drop.field)).toEqual(['id', 'severity', 'messages.createdAt', 'messages.author', 'messages.replyTo', 'messages.mentions']);
+        // Whole lines ending on an empty one: the range ends at the next line's start, and `line` is the range's end line.
+        const imports: DiffThread = { ...lines, anchor: { side: 'new', startLine: 1, endLine: 3, text: CART_LINES.slice(0, 3).join('\n') } };
+        expect(FORMAT.write?.([imports], CART_CTX).data[PATH][0]).toMatchObject({ line: 4, range: range(1, 0, 4, 0) });
         // A selection ending at the start of a later line reads back ending on the line before.
         const toLineStart: DiffThread = { ...lines, anchor: { ...lines.anchor, startColumn: 4, endColumn: 0 } };
         expect(FORMAT.write?.([toLineStart], CART_CTX).dropped.map((drop) => drop.field)).toEqual(

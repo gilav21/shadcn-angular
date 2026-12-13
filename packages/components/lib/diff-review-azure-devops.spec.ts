@@ -69,6 +69,7 @@ const REVIEW = {
                 comment(1, BOT, 'Unused `label`.', 6),
                 { ...comment(2, DANA, 'Policy changed by Dana', 7), commentType: 'system' },
                 { ...comment(3, DANA, '', 8, 98), isDeleted: true },
+                comment(4, BOT, 'Noted.', 9, 2),
             ],
         },
         { id: 15, status: 'active', threadContext: right(13, 80, 14, 1), comments: [comment(1, DANA, 'Count lines or items?', 6)] },
@@ -92,6 +93,7 @@ const thread = (id: string): DiffThread | undefined => read().threads.find((foun
 describe('azureDevOpsFormat', () => {
     it('passes the format contract on a real review', () => {
         expect(checkReviewFormat(FORMAT, [{ name: 'cart review', data: REVIEW, ctx: CART_CTX, threads: 7, skipped: 5 }])).toEqual([]);
+        expect(FORMAT.read(null as never, CART_CTX)).toEqual({ threads: [], skipped: [{ item: null, reason: 'not an Azure DevOps threads list' }] });
     });
 
     it('reads a conversation in reply order, the parent ids kept', () => {
@@ -129,7 +131,11 @@ describe('azureDevOpsFormat', () => {
         expect(thread('13')?.anchor.startColumn).toBeUndefined();
         expect(thread('14')?.state).toBe('resolved');
         expect(thread('14')?.anchor).toEqual({ side: 'new', startLine: 20, endLine: 20, text: CART_LINES[19] });
-        expect(thread('14')?.messages.map((message) => message.body)).toEqual(['Unused `label`.']);
+        // A reply to the system comment answers the comment that one sits under.
+        expect(thread('14')?.messages.map((message) => [message.body, message.replyTo])).toEqual([
+            ['Unused `label`.', undefined],
+            ['Noted.', '1'],
+        ]);
         expect(thread('23')?.anchor).toEqual({ side: 'new', startLine: 1, endLine: 3, text: CART_LINES.slice(0, 3).join('\n') });
         expect(thread('15')).toMatchObject({ anchor: { startLine: 13, endLine: 13, text: CART_LINES[12] }, outdated: true, state: 'open' });
         expect(read().skipped.map((skip) => skip.reason)).toEqual([
@@ -184,5 +190,8 @@ describe('azureDevOpsFormat', () => {
         const toLineStart: DiffThread = { ...kept, anchor: { side: 'new', startLine: 15, endLine: 16, startColumn: 4, endColumn: 0, text: CART_LINES.slice(14, 16).join('\n') } };
         expect(FORMAT.write?.([point], CART_CTX).dropped.map((drop) => drop.field)).toEqual(['anchor.columns']);
         expect(FORMAT.write?.([toLineStart], CART_CTX).dropped.map((drop) => drop.field)).toEqual(['anchor.lines', 'anchor.columns', 'anchor.text']);
+        // Without a start column it is written from offset 1: whole lines, its lines and text kept.
+        const fromLineStart: DiffThread = { ...toLineStart, anchor: { side: 'new', startLine: 15, endLine: 16, endColumn: 0, text: CART_LINES.slice(14, 16).join('\n') } };
+        expect(FORMAT.write?.([fromLineStart], CART_CTX).dropped.map((drop) => drop.field)).toEqual(['anchor.columns']);
     });
 });

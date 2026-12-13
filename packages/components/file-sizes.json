@@ -7400,48 +7400,48 @@
       "lines": 65
     },
     "diff-review-azure-devops.spec.ts": {
-      "bytes": 11042,
-      "lines": 188
+      "bytes": 11801,
+      "lines": 197
     },
     "diff-review-azure-devops.ts": {
-      "bytes": 17519,
-      "lines": 364
+      "bytes": 17861,
+      "lines": 369
     },
     "diff-review-fixtures.ts": {
       "bytes": 1748,
       "lines": 46
     },
     "diff-review-format.spec.ts": {
-      "bytes": 34662,
-      "lines": 568
+      "bytes": 36095,
+      "lines": 587
     },
     "diff-review-format.ts": {
-      "bytes": 51122,
-      "lines": 1107
+      "bytes": 51526,
+      "lines": 1116
     },
     "diff-review-gerrit.spec.ts": {
-      "bytes": 10549,
-      "lines": 171
+      "bytes": 11229,
+      "lines": 176
     },
     "diff-review-gerrit.ts": {
-      "bytes": 17979,
-      "lines": 378
+      "bytes": 18471,
+      "lines": 386
     },
     "diff-review-rdjson.spec.ts": {
-      "bytes": 9907,
-      "lines": 159
+      "bytes": 10068,
+      "lines": 160
     },
     "diff-review-rdjson.ts": {
-      "bytes": 12365,
-      "lines": 269
+      "bytes": 12528,
+      "lines": 270
     },
     "diff-review-sarif.spec.ts": {
-      "bytes": 11984,
-      "lines": 186
+      "bytes": 12994,
+      "lines": 194
     },
     "diff-review-sarif.ts": {
-      "bytes": 14129,
-      "lines": 311
+      "bytes": 16206,
+      "lines": 346
     },
     "diff-review.spec.ts": {
       "bytes": 12085,

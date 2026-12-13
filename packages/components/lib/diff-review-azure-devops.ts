@@ -125,11 +125,14 @@ const samePath = (filePath: string | undefined, path: string): boolean =>
 const isSystem = (comment: AzureDevOpsComment): boolean =>
     comment.commentType === 'system' || comment.commentType === SYSTEM_COMMENT;
 
-/** A comment that is not shown: deleted, or (malformed) without an author. */
-const hidden = (comment: AzureDevOpsComment): boolean => comment.isDeleted === true || !comment.author;
+/** A comment that is not shown: deleted, a system note, or (malformed) without an author. */
+const hidden = (comment: AzureDevOpsComment): boolean => comment.isDeleted === true || isSystem(comment) || !comment.author;
 
-function threadList(data: AzureDevOpsThreads): readonly AzureDevOpsThread[] {
-    return Array.isArray(data) ? data : (data as { readonly value?: readonly AzureDevOpsThread[] }).value ?? [];
+/** The threads of the list, `undefined` when `data` is neither the list body nor an array. */
+function threadList(data: AzureDevOpsThreads | null | undefined): readonly AzureDevOpsThread[] | undefined {
+    if (Array.isArray(data)) return data;
+    const value: unknown = (data as { readonly value?: unknown } | null | undefined)?.value;
+    return Array.isArray(value) ? value : undefined;
 }
 
 interface Span {
@@ -183,11 +186,11 @@ interface Placed {
 
 /**
  * A thread's comments, oldest first, each with the id it answers; `parentCommentId: 0` answers nothing.
- * Deleted comments still hold the conversation together: they are left out, and a reply to one
+ * Deleted and system comments still hold the conversation together: they are left out, and a reply to one
  * answers the nearest comment above it that is shown.
  */
 function conversation(thread: AzureDevOpsThread, skipped: DiffReviewSkip[]): Placed[] | undefined {
-    const comments = (thread.comments ?? []).filter((comment) => !isSystem(comment));
+    const comments = thread.comments ?? [];
     for (const comment of comments) if (!comment.isDeleted && !comment.author) skipped.push({ item: comment, reason: 'comment has no author' });
     const first = comments.find((comment) => !comment.parentCommentId);
     // Every comment is one conversation: those answering nothing follow the first one.
@@ -256,7 +259,9 @@ function readThread(thread: AzureDevOpsThread, ctx: DiffReviewContext, options: 
 function read(data: AzureDevOpsThreads, ctx: DiffReviewContext, options: AzureDevOpsFormatOptions): DiffReviewRead {
     const skipped: DiffReviewSkip[] = [];
     const threads: DiffThread[] = [];
-    for (const thread of threadList(data)) {
+    const list = threadList(data);
+    if (!list) return { threads, skipped: [{ item: data, reason: 'not an Azure DevOps threads list' }] };
+    for (const thread of list) {
         if (!thread || thread.isDeleted || !samePath(thread.threadContext?.filePath, ctx.path)) continue;
         const read = readThread(thread, ctx, options, skipped);
         if (read) threads.push(read);
@@ -315,7 +320,7 @@ function drops(thread: DiffThread, written: AzureDevOpsThread, options: AzureDev
     const oneSided = (startColumn === undefined) !== (endColumn === undefined);
     // Offset 1 at both ends reads back as whole lines.
     const whole = startColumn === 0 && (endColumn === lastLength || endColumn === 0);
-    const moved = endsAtLineStart(anchor) && startColumn !== 0;
+    const moved = endsAtLineStart(anchor) && (startColumn ?? 0) !== 0;
     const lost = [
         ['id', String(written.id) !== thread.id],
         ['anchor.lines', moved],

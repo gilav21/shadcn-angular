@@ -62,6 +62,7 @@ const LOG: SarifLog = {
                 { ruleId: 'no-var', kind: 'pass', message: { text: 'No var.' }, locations: [{ physicalLocation: { artifactLocation: { uri: 'src/app/cart.service.ts' }, region: { startLine: 11 } } }] },
                 // Another package's file of the same name, in a monorepo.
                 { ruleId: 'max-len', level: 'warning', message: { text: 'Line too long.' }, locations: [{ physicalLocation: { artifactLocation: { uri: 'packages/admin/src/app/cart.service.ts' }, region: { startLine: 3 } } }] },
+                { ruleId: 'no-debugger', level: 'error', message: { text: 'Unexpected debugger.' }, locations: [{ physicalLocation: { artifactLocation: { uri: 'src/app/cart.service.ts' }, region: { charOffset: 120, charLength: 8 } } }] },
                 { ruleId: 'no-undef', level: 'error', locations: [{ physicalLocation: { artifactLocation: { uri: 'src/app/cart.service.ts' }, region: { startLine: 3 } } }] } as unknown as SarifResult,
             ],
         },
@@ -82,7 +83,9 @@ const LOG: SarifLog = {
                 },
             },
             columnKind: 'unicodeCodePoints',
-            artifacts: [{ location: { uri: 'src/app/cart.service.ts' } }],
+            // §3.4.4: the artifact sits under SRC, which sits under REPO.
+            originalUriBaseIds: { REPO: { uri: 'file:///home/ci/work/shop' }, SRC: { uri: 'src/', uriBaseId: 'REPO' } },
+            artifacts: [{ location: { uri: 'app/cart.service.ts', uriBaseId: 'SRC' } }],
             results: [
                 {
                     ruleId: 'js/string-concat',
@@ -104,6 +107,7 @@ const LOG: SarifLog = {
                     baselineState: 'absent',
                     message: { markdown: 'Money as **floating point**.', text: 'Money as floating point.' },
                     locations: [{ physicalLocation: { artifactLocation: { index: 0 }, region: { startLine: 16, startColumn: 44, endColumn: 62 } } }],
+                    fixes: [{ artifactChanges: [{ artifactLocation: { index: 0 }, replacements: [{ deletedRegion: { charOffset: 410, charLength: 5 }, insertedContent: { text: 'cents' } }] }] }],
                 },
                 {
                     rule: { id: 'js/unused-import' },
@@ -122,7 +126,8 @@ const thread = (id: string): DiffThread | undefined => read().threads.find((foun
 
 describe('sarifFormat', () => {
     it('passes the format contract on a real log', () => {
-        expect(checkReviewFormat(FORMAT, [{ name: 'eslint + codeql', data: LOG, ctx: CART_CTX, threads: 6, skipped: 6 }])).toEqual([]);
+        expect(checkReviewFormat(FORMAT, [{ name: 'eslint + codeql', data: LOG, ctx: CART_CTX, threads: 6, skipped: 8 }])).toEqual([]);
+        expect(FORMAT.read(null as never, CART_CTX)).toEqual({ threads: [], skipped: [{ item: null, reason: 'not a SARIF log' }] });
     });
 
     it('reads a result as an agent thread with the tool, the level, the message and the rule', () => {
@@ -155,6 +160,7 @@ describe('sarifFormat', () => {
         expect(ids('file:///home/ci/work/shop/')).toContain('ESLint#1.2');
         expect(ids('/home/ci/work/shop')).toContain('ESLint#1.2');
         expect(ids('/home/ci/work/shop/packages/admin')).not.toContain('ESLint#1.2');
+        expect(ids('/home/ci/work/shop')).toContain('CodeQL#2.2');
     });
 
     it('converts columns from the run unit, and widens the anchor to hold a fix', () => {
@@ -179,7 +185,9 @@ describe('sarifFormat', () => {
             'result region is not in the file',
             'alternative fix for ESLint#1.5 not shown',
             'a pass result is not a finding',
+            'result region is given only by character offsets, which are not read',
             'result has no message',
+            'fix region is given only by character offsets, which are not read',
             'fix changes another file',
         ]);
     });

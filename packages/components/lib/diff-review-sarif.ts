@@ -132,6 +132,8 @@ export interface SarifRun {
     readonly columnKind?: 'utf16CodeUnits' | 'unicodeCodePoints';
     readonly invocations?: readonly { readonly startTimeUtc?: string; readonly endTimeUtc?: string }[];
     readonly artifacts?: readonly { readonly location?: SarifArtifactLocation }[];
+    /** §3.14.14: what each `uriBaseId` stands for. */
+    readonly originalUriBaseIds?: Readonly<Record<string, SarifArtifactLocation>>;
 }
 
 /** `sarifLog`. */
@@ -197,10 +199,36 @@ function level(result: SarifResult, rule: SarifRule | undefined): SarifLevel {
     return rule?.defaultConfiguration?.level ?? 'warning';
 }
 
-function artifactUri(location: SarifArtifactLocation | undefined, run: SarifRun): string | undefined {
-    if (location?.uri) return location.uri;
-    return location?.index === undefined ? undefined : run.artifacts?.[location.index]?.location?.uri;
+/** A URI with a scheme, or a root path: one a base does not apply to. */
+const ABSOLUTE_URI = /^(?:\/|[A-Za-z][\w+.-]*:)/;
+/** How many bases a `uriBaseId` may chain through before the chain counts as a loop. */
+const MAX_BASES = 8;
+
+/**
+ * §3.4.4: a relative `uri` sits under its `uriBaseId`, which the run's
+ * `originalUriBaseIds` may resolve (in turn through its own base). A base the
+ * run does not resolve (`%SRCROOT%` as ESLint writes it) is taken to be the
+ * repository root, so the `uri` stays as it is.
+ */
+function resolvedUri(location: SarifArtifactLocation | undefined, run: SarifRun, depth: number): string | undefined {
+    const uri = location?.uri;
+    const baseId = location?.uriBaseId;
+    if (uri === undefined || !baseId || ABSOLUTE_URI.test(uri) || depth >= MAX_BASES) return uri;
+    const base = resolvedUri(run.originalUriBaseIds?.[baseId], run, depth + 1);
+    if (!base) return uri;
+    return base.endsWith('/') ? base + uri : `${base}/${uri}`;
 }
+
+function artifactUri(location: SarifArtifactLocation | undefined, run: SarifRun): string | undefined {
+    const indexed = location?.index === undefined ? undefined : run.artifacts?.[location.index]?.location;
+    return resolvedUri(location?.uri ? location : indexed, run, 0);
+}
+
+/** Why a region gave no range: character offsets alone (§3.30.2), which are not read, or lines outside the file. */
+const regionMiss = (region: SarifRegion | undefined, what: string): string =>
+    region && !region.startLine && region.charOffset !== undefined
+        ? `${what} region is given only by character offsets, which are not read`
+        : `${what} region is not in the file`;
 
 /** A SARIF region as a 0-based UTF-16 range over the file's lines, or `undefined` when it is not inside them. */
 function regionRange(region: SarifRegion | undefined, scope: RunScope): DiffTextRange | undefined {
@@ -233,7 +261,10 @@ function fixesOf(result: SarifResult, scope: RunScope, skipped: DiffReviewSkip[]
             return range ? [{ range, text: replacement.insertedContent?.text ?? '' }] : [];
         });
         if (here && edits.length === replacements.length) fixes.push({ item: fix, edits });
-        else skipped.push({ item: fix, reason: here ? 'fix region is not in the file' : 'fix changes another file' });
+        else if (here) {
+            const missed = replacements.find((replacement) => !regionRange(replacement.deletedRegion, scope));
+            skipped.push({ item: fix, reason: regionMiss(missed?.deletedRegion, 'fix') });
+        } else skipped.push({ item: fix, reason: 'fix changes another file' });
     }
     return fixes;
 }
@@ -257,7 +288,7 @@ function readResult(result: SarifResult, index: number, scope: RunScope, skipped
     };
     if (NOT_FINDINGS.has(result.kind ?? 'fail')) return skip(`a ${result.kind} result is not a finding`);
     if (!text) return skip('result has no message');
-    if (!anchor) return skip('result region is not in the file');
+    if (!anchor) return skip(regionMiss(physical?.region, 'result'));
     const finding = {
         id: result.guid ?? `${scope.author.name}#${scope.number}.${index + 1}`,
         anchor,
@@ -291,7 +322,11 @@ function read(data: SarifLog, ctx: DiffReviewContext, options: SarifFormatOption
     const threads: DiffThread[] = [];
     const skipped: DiffReviewSkip[] = [];
     const readAt = new Date().toISOString();
-    (data.runs ?? []).forEach((run, r) => {
+    // `runs: null` is a log whose tool did not run (§3.13.4): nothing to read, nothing malformed.
+    const log: unknown = data;
+    const runs: unknown = typeof log === 'object' && log !== null ? data.runs ?? [] : undefined;
+    if (!Array.isArray(runs)) return { threads, skipped: [{ item: data, reason: 'not a SARIF log' }] };
+    (runs as readonly SarifRun[]).forEach((run, r) => {
         if (!run?.tool?.driver?.name) {
             skipped.push({ item: run, reason: 'run has no tool name' });
             return;

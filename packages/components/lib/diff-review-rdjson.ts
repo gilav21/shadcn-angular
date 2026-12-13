@@ -244,10 +244,11 @@ function readDiagnostic(diagnostic: RdjsonDiagnostic, index: number, scope: Scop
 }
 
 function read(data: RdjsonInput, ctx: DiffReviewContext, options: RdjsonFormatOptions): DiffReviewRead {
-    const result = Array.isArray(data) ? undefined : (data as RdjsonResult);
-    const diagnostics: readonly RdjsonDiagnostic[] = result ? result.diagnostics ?? [] : (data as readonly RdjsonDiagnostic[]);
+    const result = Array.isArray(data) ? undefined : (data as RdjsonResult | null | undefined);
+    const diagnostics: unknown = result ? result.diagnostics ?? [] : data;
+    if (!Array.isArray(diagnostics)) return { threads: [], skipped: [{ item: data, reason: 'not an rdjson result or rdjsonl diagnostics' }] };
     const scope: Scope = {
-        result,
+        result: result ?? undefined,
         ctx,
         lines: splitLines(ctx.newText ?? ''),
         source: options.source ?? 'reviewdog',
@@ -256,7 +257,7 @@ function read(data: RdjsonInput, ctx: DiffReviewContext, options: RdjsonFormatOp
     };
     const threads: DiffThread[] = [];
     const skipped: DiffReviewSkip[] = [];
-    diagnostics.forEach((diagnostic, i) => {
+    (diagnostics as readonly RdjsonDiagnostic[]).forEach((diagnostic, i) => {
         const thread = diagnostic ? readDiagnostic(diagnostic, i, scope, skipped) : undefined;
         if (thread) threads.push(thread);
     });
