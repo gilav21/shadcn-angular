@@ -49,7 +49,6 @@
         type="button"
         data-slot="diff-viewer-add-comment"
         class="diff-add-comment"
-        [attr.data-side]="cell.side"
         [attr.data-stop]="plusStop() === cell.side ? '' : null"
         [attr.tabindex]="plusStop() === cell.side ? 0 : -1"
         [attr.aria-label]="commentLabel(at)"

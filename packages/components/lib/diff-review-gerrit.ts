@@ -32,8 +32,9 @@
  * a suggestion's accepted or declined state, a time that does not parse
  * (written as the Unix epoch), a thread id that is not its
  * first message's id, a message id another thread in the file already uses
- * (Gerrit's comment ids are unique per file, a review's only per thread: the
- * later one is written as `<id>-<n>`), an account id that is not a number, a message after
+ * (a review's message ids are unique only per thread, Gerrit's comment ids
+ * across the change: the later one is written as `<id>-<n>`), an account id
+ * that is not a number, a message after
  * the first answering nothing (Gerrit chains every reply), one-sided or
  * whole-line columns, and an agent `agentOf` would not recognise again.
  */
@@ -320,6 +321,8 @@ function writeAccount(message: DiffMessage): GerritAccount {
 /**
  * The comment id each thread's messages are written with. A message keeps its id unless an
  * earlier thread in the file has it: then it is `<id>-<n>`, the first `n` no message uses.
+ * `write` sees one file: an app that merges several files into one review gives its messages
+ * ids unique across them.
  */
 function commentIds(threads: readonly DiffThread[]): Map<string, string>[] {
     const used = new Set(threads.flatMap((thread) => thread.messages.map((message) => message.id)));

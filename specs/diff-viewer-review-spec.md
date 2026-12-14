@@ -1705,3 +1705,20 @@ thread whose id was its root's). The demo and story changes have no test leg.
   thread in the model; `hostNumbers` assumes the same), and a `replyTo` naming another thread's
   message is written as is (pre-existing).
 - Mutation: 5 more mutants (17 in all), all killed.
+
+**Review round 2:** 7 findings, all checked against the code; 6 fixed, 1 documented.
+- Fixed: the "+" carried its own `data-side`, which the copy bar's column test (`columnAt`)
+  counted as part of the old column: in a right-to-left split without line numbers, a hidden
+  "+" (no box) stretched the old column over the whole row. The side is now read from the "+"'s
+  cell. T-F6's bar press gained that input class.
+- Fixed: the virtual fallback could still pick a "+" past the rendered window. The stop is now
+  the first "+" from the screen's top to the window's end, else one rendered above.
+- Fixed: a tap leaves its row hovered on a touch screen, which painted the stop "+" there at full
+  size. It stays clipped until it has focus. The touch test now taps with a real pointer.
+- Fixed: the stop's scans no longer slice or search the whole diff on every scroll (an id→index
+  map and the current change's line are computed once per change of lines).
+- Fixed: the review snippet's `accept` marks the suggestion accepted, as the live demo does.
+- Fixed: the gutter test is four tests, one per behaviour.
+- Documented: Gerrit comment ids are unique across a change, not per file. `write` sees one file,
+  so an app merging several files into one review must give messages ids unique across them.
+- Mutation: 5 more mutants (22 in all), all killed.

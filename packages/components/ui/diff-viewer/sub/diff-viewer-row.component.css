@@ -113,6 +113,11 @@
     :host(:hover:not([data-armed]):not([data-current])) .diff-add-comment:not([data-stop]) {
         visibility: hidden;
     }
+
+    /* A tap leaves its row hovered: the stop there stays clipped until it has focus. */
+    :host(:hover:not([data-armed]):not([data-current])) .diff-add-comment[data-stop]:not(:focus-visible) {
+        clip-path: inset(50%);
+    }
 }
 
 /*

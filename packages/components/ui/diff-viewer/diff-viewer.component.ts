@@ -995,7 +995,7 @@ export class DiffViewerComponent implements DiffViewerHost {
      */
     private readonly gutterFocus = linkedSignal<readonly DiffRow[], GutterStop | null>({ source: this.rows, computation: () => null });
     /**
-     * The gutter's one tab stop (a roving tabindex): the "+" focused last, else the current
+     * The gutter's one tab stop (a roving tabindex): the "+" the reader went to last, else the current
      * change's first "+", while its line is rendered; else the first "+" on screen. A virtual
      * body renders a window of lines, and a stop outside it would leave the gutter with none.
      * The arrow keys move it.
@@ -1004,16 +1004,30 @@ export class DiffViewerComponent implements DiffViewerHost {
         if (!this.canWrite()) return null;
         const lines = this.lines();
         const port = this.virtual() ? this.virtualScroll() : undefined;
-        const rendered = port?.renderRange();
-        const shown = (index: number): boolean => index !== -1 && (!rendered || (index >= rendered.start && index < rendered.end));
-        const held = this.gutterFocus();
-        const heldAt = held ? lines.findIndex((line) => line.id === held.lineId) : -1;
-        const heldLine = lines[heldAt];
-        if (held && shown(heldAt) && isCodeLine(heldLine) && cellCommentAt(heldLine, held.side)) return held;
-        const change = this.changeIndex();
-        const currentAt = change === -1 ? -1 : lines.findIndex((line) => isCodeLine(line) && line.change === change);
+        const rendered = port?.renderRange() ?? { start: 0, end: lines.length };
+        const shown = (index: number): boolean => index >= rendered.start && index < rendered.end;
+        const held = this.heldStop(shown);
+        if (held) return held;
+        const currentAt = this.currentChangeLine();
         const current = shown(currentAt) ? firstStop(lines, currentAt, currentAt + 1) : null;
-        return current ?? firstStop(lines, port?.viewportRange().start ?? 0, lines.length);
+        // Read once per scroll: the scans stay inside the rendered window.
+        const start = port?.viewportRange().start ?? 0;
+        return current ?? firstStop(lines, start, rendered.end) ?? firstStop(lines, rendered.start, start);
+    });
+    /** The "+" the reader went to last, while its line is `shown` and still has that "+". */
+    private heldStop(shown: (index: number) => boolean): GutterStop | null {
+        const held = this.gutterFocus();
+        if (!held) return null;
+        const index = this.gutterLineIndex().get(held.lineId) ?? -1;
+        const line = this.lines()[index];
+        return shown(index) && isCodeLine(line) && cellCommentAt(line, held.side) ? held : null;
+    }
+    /** Each line's index by id, for {@link gutterStop}, which a virtual body reads on every scroll. */
+    private readonly gutterLineIndex = computed(() => new Map(this.lines().map((line, index) => [line.id, index])));
+    /** The index of the current change's first line, or `-1`. */
+    private readonly currentChangeLine = computed(() => {
+        const change = this.changeIndex();
+        return change === -1 ? -1 : this.lines().findIndex((line) => isCodeLine(line) && line.change === change);
     });
 
     /** The side of `line` whose "+" is the gutter's tab stop, or `null`. */
@@ -1030,9 +1044,7 @@ export class DiffViewerComponent implements DiffViewerHost {
      */
     private onGutterKey(event: KeyboardEvent): boolean {
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !(event.target instanceof HTMLElement)) return false;
-        const button = event.target.closest<HTMLElement>('[data-slot="diff-viewer-add-comment"]');
-        const lineId = button?.closest<HTMLElement>('[data-slot="diff-viewer-row"]')?.dataset['line'];
-        const side = button?.dataset['side'];
+        const { lineId, side } = plusOf(event.target.closest<HTMLElement>('[data-slot="diff-viewer-add-comment"]'));
         if (!lineId || !isLineSide(side)) return false;
         const lines = this.lines();
         const from = lines.findIndex((line) => line.id === lineId);
@@ -1074,7 +1086,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         const row = Array.from(this.element.nativeElement.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-row"]')).find(
             (element) => element.dataset['line'] === stop.lineId,
         );
-        const button = row?.querySelector<HTMLElement>(`[data-slot="diff-viewer-add-comment"][data-side="${stop.side}"]`);
+        const button = row?.querySelector<HTMLElement>(`[data-slot="diff-viewer-cell"][data-side="${stop.side}"] [data-slot="diff-viewer-add-comment"]`);
         if (!button) return false;
         button.focus({ preventScroll: true });
         // Optional call: jsdom, where a consumer's tests run, has no scrollIntoView.
@@ -1302,8 +1314,7 @@ export class DiffViewerComponent implements DiffViewerHost {
      */
     private holdGutterFocus(target: EventTarget | null): void {
         if (!(target instanceof HTMLElement) || target.dataset['slot'] !== 'diff-viewer-add-comment') return;
-        const lineId = target.closest<HTMLElement>('[data-slot="diff-viewer-row"]')?.dataset['line'];
-        const side = target.dataset['side'];
+        const { lineId, side } = plusOf(target);
         const held = this.gutterFocus();
         if (lineId && isLineSide(side) && (held?.lineId !== lineId || held.side !== side)) this.gutterFocus.set({ lineId, side });
     }
@@ -2328,9 +2339,18 @@ function isLineSide(side: string | undefined): side is DiffLineSide {
     return side === 'old' || side === 'new' || side === 'both';
 }
 
+/** The line and cell side of a "+" button, read from its row and cell. */
+function plusOf(button: HTMLElement | null): { lineId: string | undefined; side: string | undefined } {
+    return {
+        lineId: button?.closest<HTMLElement>('[data-slot="diff-viewer-row"]')?.dataset['line'],
+        side: button?.closest<HTMLElement>('[data-slot="diff-viewer-cell"]')?.dataset['side'],
+    };
+}
+
 /** The first "+" in `lines[from..to)`, in reading order (split: the old side first). */
 function firstStop(lines: readonly DiffViewLine[], from: number, to: number): GutterStop | null {
-    for (const line of lines.slice(from, to)) {
+    for (let index = from; index < to; index++) {
+        const line = lines[index];
         if (!isCodeLine(line)) continue;
         const sides: readonly DiffLineSide[] = line.type === 'unified' ? [line.side] : ['old', 'new'];
         const side = sides.find((candidate) => cellCommentAt(line, candidate) !== null);

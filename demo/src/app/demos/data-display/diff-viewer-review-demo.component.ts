@@ -413,10 +413,14 @@ export class ReviewPage {
     this.threads.update((all) => all.map((t) => (t.id === thread.id ? { ...t, ...change } : t)));
   }
 
-  accept(event: DiffSuggestionAcceptEvent) {
-    this.after.set(event.text);
-    // The patch moves the lines below it: re-anchor, or threads point at the wrong lines.
-    this.threads.update((all) => anchorThreads(all, { newText: event.text }));
+  accept({ thread, message, text }: DiffSuggestionAcceptEvent) {
+    this.after.set(text);
+    const accepted = (m: DiffMessage): DiffMessage =>
+      m.id === message.id && m.suggestion ? { ...m, suggestion: { ...m.suggestion, state: 'accepted' } } : m;
+    // Mark it accepted, then re-anchor: the patch moves the lines below it.
+    this.threads.update((all) => anchorThreads(
+      all.map((t) => (t.id === thread.id ? { ...t, messages: t.messages.map(accepted) } : t)),
+      { newText: text }));
   }
 
   /** Call your agent; post its answer with status 'streaming' while it arrives, then 'sent'. */

@@ -185,111 +185,123 @@ describe('DiffViewerComponent new threads', () => {
         await scroll('end');
         expect(composer(root)?.querySelector('textarea')?.value).toBe('These three could be one table.');
     });
+});
 
-    /** UC-14: the keyboard starts a thread on any line, through one roving tab stop in the gutter. */
-    it('moves the gutter\'s one tab stop with the arrow keys, in its column, into lines a virtual body has not rendered', async () => {
-        const focused = (): string | null | undefined => document.activeElement?.getAttribute('aria-label');
-        const stops = (root: HTMLElement): (string | null)[] =>
-            Array.from(root.querySelectorAll('[data-slot="diff-viewer-add-comment"][tabindex="0"]'), (button) => button.getAttribute('aria-label'));
-        const key = async (fixture: ComponentFixture<unknown>, keys: string, label: string): Promise<void> => {
-            await userEvent.keyboard(keys);
-            await vi.waitFor(async () => {
-                await settled(fixture);
-                expect(focused()).toBe(label);
-            });
-        };
-        const oldText = ['import a', 'const b = 1;', 'const c = 2;', 'const d = 3;', 'const e = 4;', 'export { b };'].join('\n');
-        const newText = ['import a', 'const b = 1;', 'const c = 20;', 'const d = 3;', 'const x = 9;', 'const e = 4;', 'export { b };', 'export { c };'].join('\n');
-        const fixture = create({ oldText, newText, collapseUnchanged: false, commentable: true, currentUser: GIL });
+/** UC-14: the keyboard starts a thread on any line, through one roving tab stop in the gutter. */
+describe('DiffViewerComponent gutter tab stop', () => {
+    const OLD = ['import a', 'const b = 1;', 'const c = 2;', 'const d = 3;', 'const e = 4;', 'export { b };'].join('\n');
+    // Line 3 modified, line 5 added, and a last line with no old side.
+    const NEW = ['import a', 'const b = 1;', 'const c = 20;', 'const d = 3;', 'const x = 9;', 'const e = 4;', 'export { b };', 'export { c };'].join('\n');
+    const focused = (): string | null | undefined => document.activeElement?.getAttribute('aria-label');
+    const focusedSide = (): string | undefined => document.activeElement?.closest<HTMLElement>('[data-slot="diff-viewer-cell"]')?.dataset['side'];
+    const stops = (root: HTMLElement): (string | null)[] =>
+        Array.from(root.querySelectorAll('[data-slot="diff-viewer-add-comment"][tabindex="0"]'), (button) => button.getAttribute('aria-label'));
+    const painted = (button: Element | null): boolean => {
+        const box = (button as HTMLElement).getBoundingClientRect();
+        return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === button;
+    };
+    const key = async (fixture: ComponentFixture<unknown>, keys: string, expected: () => unknown, value: unknown): Promise<void> => {
+        await userEvent.keyboard(keys);
+        await vi.waitFor(async () => {
+            await settled(fixture);
+            expect(expected()).toBe(value);
+        });
+    };
+    /** The small diff, in `mode`, with Next pressed once and Tab into its first change's "+". */
+    async function atFirstChange(mode: 'split' | 'unified'): Promise<{ fixture: ComponentFixture<unknown>; root: HTMLElement }> {
+        const fixture = create({ oldText: OLD, newText: NEW, mode, collapseUnchanged: false, commentable: true, currentUser: GIL });
         await settled(fixture);
         const root = fixture.nativeElement as HTMLElement;
-        const painted = (button: Element | null): boolean => {
-            const box = (button as HTMLElement).getBoundingClientRect();
-            return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === button;
-        };
-        // Before any navigation the diff's first "+" is the stop, and it is the only one; resting,
-        // it is not drawn over its line.
-        expect(stops(root)).toEqual(['Comment on line 1 of the original']);
+        // Before any navigation the diff's first "+" is the stop, the only one, and resting it is
+        // not drawn over its line. Split starts on the old side; unified's unchanged line on the new.
+        expect(stops(root)).toEqual([mode === 'split' ? 'Comment on line 1 of the original' : 'Comment on line 1']);
         expect(painted(root.querySelector('[data-slot="diff-viewer-add-comment"][tabindex="0"]'))).toBe(false);
         press(fixture, root, 'diff-viewer-next');
         await settled(fixture);
         await userEvent.tab();
         expect(focused()).toBe('Comment on line 3 of the original');
-        // ←/→ cross to the other side of the line, the way each one is on screen: right to left,
-        // the old side is on the right.
-        await key(fixture, '{ArrowRight}', 'Comment on line 3');
-        await key(fixture, '{ArrowLeft}', 'Comment on line 3 of the original');
-        const side = (): string | undefined => (document.activeElement as HTMLElement | null)?.dataset['side'];
+        return { fixture, root };
+    }
+
+    it('moves the split stop down its column with ↑/↓/Home/End, across with ←/→ in screen order, painted once focused', async () => {
+        const { fixture, root } = await atFirstChange('split');
+        await key(fixture, '{ArrowRight}', focused, 'Comment on line 3');
+        await key(fixture, '{ArrowLeft}', focused, 'Comment on line 3 of the original');
+        // Right to left, the old side is on the right.
         fixture.componentRef.setInput('locale', 'he');
         await settled(fixture);
-        await userEvent.keyboard('{ArrowLeft}');
-        await vi.waitFor(async () => {
-            await settled(fixture);
-            expect(side()).toBe('new');
-        });
-        await userEvent.keyboard('{ArrowRight}');
-        await vi.waitFor(async () => {
-            await settled(fixture);
-            expect(side()).toBe('old');
-        });
+        await key(fixture, '{ArrowLeft}', focusedSide, 'new');
+        await key(fixture, '{ArrowRight}', focusedSide, 'old');
         fixture.componentRef.setInput('locale', 'en');
         await settled(fixture);
-        // Split keeps to the old column: an added line has no old "+" and is passed over, the
-        // last line too.
-        await key(fixture, '{ArrowDown}', 'Comment on line 4 of the original');
-        await key(fixture, '{ArrowDown}', 'Comment on line 5 of the original');
-        await key(fixture, '{ArrowUp}', 'Comment on line 4 of the original');
-        await key(fixture, '{End}', 'Comment on line 6 of the original');
-        await key(fixture, '{Home}', 'Comment on line 1 of the original');
-        // Painted once it has focus, and the one stop the Tab key comes back to.
+        // The old column: an added line has no old "+" and is passed over, the last line too.
+        await key(fixture, '{ArrowDown}', focused, 'Comment on line 4 of the original');
+        await key(fixture, '{ArrowDown}', focused, 'Comment on line 5 of the original');
+        await key(fixture, '{ArrowUp}', focused, 'Comment on line 4 of the original');
+        await key(fixture, '{End}', focused, 'Comment on line 6 of the original');
+        await key(fixture, '{Home}', focused, 'Comment on line 1 of the original');
         const button = document.activeElement as HTMLElement;
         expect([button.matches(':focus-visible'), painted(button)]).toEqual([true, true]);
         expect(stops(root)).toEqual(['Comment on line 1 of the original']);
-        // Change navigation takes the stop to the change it goes to: the added line's only "+".
+    });
+
+    it('moves the stop to the change navigation goes to, and to a "+" the pointer presses', async () => {
+        const { fixture, root } = await atFirstChange('split');
+        await key(fixture, '{Home}', focused, 'Comment on line 1 of the original');
+        // The added line's only "+".
         press(fixture, root, 'diff-viewer-next');
         await settled(fixture);
         await userEvent.tab();
         expect(focused()).toBe('Comment on line 5');
-        // A "+" the pointer pressed is the stop from then on.
         const pressed = root.querySelector<HTMLElement>('[data-slot="diff-viewer-cell"][data-old-line="4"] [data-slot="diff-viewer-add-comment"]');
         if (!pressed) throw new Error('no "+" on line 4');
         await userEvent.hover(pressed.closest('[data-slot="diff-viewer-row"]') as HTMLElement);
         await userEvent.click(pressed);
         await settled(fixture);
         expect(stops(root)).toEqual(['Comment on line 4 of the original']);
-        press(fixture, root, 'diff-viewer-composer-cancel');
-        await settled(fixture);
+    });
 
-        // Unified has one column, whatever each line's side; Enter starts the thread there.
-        fixture.componentRef.setInput('mode', 'unified');
-        await settled(fixture);
-        // The first change again: navigation keeps its place across the switch.
-        press(fixture, root, 'diff-viewer-previous');
-        await settled(fixture);
-        await userEvent.tab();
-        expect(focused()).toBe('Comment on line 3 of the original');
-        await key(fixture, '{ArrowDown}', 'Comment on line 3');
-        await key(fixture, '{ArrowDown}', 'Comment on line 4');
-        await key(fixture, '{ArrowDown}', 'Comment on line 5');
+    it('moves the unified stop down its one column, whatever each line\'s side, and Enter starts the thread there', async () => {
+        const { fixture, root } = await atFirstChange('unified');
+        await key(fixture, '{ArrowDown}', focused, 'Comment on line 3');
+        await key(fixture, '{ArrowDown}', focused, 'Comment on line 4');
+        await key(fixture, '{ArrowDown}', focused, 'Comment on line 5');
         expect(stops(root)).toEqual(['Comment on line 5']);
         await userEvent.keyboard('{Enter}');
         await settled(fixture);
-        expect(composer(root)?.getAttribute('aria-label')).toBe('New comment on new line 5');
-        fixture.destroy();
+        expect(root.querySelector('[data-slot="diff-viewer-new-thread"]')?.getAttribute('aria-label')).toBe('New comment on new line 5');
+    });
 
-        // A virtual body scrolls to a line it has not rendered, then focuses its "+".
-        const virtual = await virtualReview();
-        press(virtual.fixture, virtual.root, 'diff-viewer-next');
-        await settled(virtual.fixture);
+    it('scrolls a virtual body to a "+" it has not rendered, and keeps a stop on screen when scrolled away from it', async () => {
+        const { fixture, root, scroll } = await virtualReview();
+        press(fixture, root, 'diff-viewer-next');
+        await settled(fixture);
         await userEvent.tab();
         expect(focused()).toBe('Comment on line 3 of the original');
-        await key(virtual.fixture, '{End}', 'Comment on line 1200 of the original');
-        await key(virtual.fixture, '{ArrowUp}', 'Comment on line 1199 of the original');
-        await key(virtual.fixture, '{Home}', 'Comment on line 1 of the original');
-        // Scrolled away from the stop, the gutter keeps one: the first "+" on screen.
-        await virtual.scroll('end');
-        const [resting] = stops(virtual.root);
+        await key(fixture, '{End}', focused, 'Comment on line 1200 of the original');
+        await key(fixture, '{ArrowUp}', focused, 'Comment on line 1199 of the original');
+        await key(fixture, '{Home}', focused, 'Comment on line 1 of the original');
+        await scroll('end');
+        const [resting] = stops(root);
         expect(Number(/line (\d+) of/.exec(resting ?? '')?.[1])).toBeGreaterThan(1100);
+        fixture.destroy();
+
+        // A window of threads, a run longer than the virtual body renders past the screen: the stop
+        // is a "+" rendered above them, not one past the window.
+        const long = Array.from({ length: 1200 }, (...[, i]) => `export const setting${i} = ${i};`);
+        const changed = long.map((line, i) => (i === 599 ? 'export const setting599 = 0;' : line));
+        const run = Array.from({ length: 100 }, (...[, i]): DiffThread => ({ ...PEOPLE, id: `run-${i}`, anchor: { side: 'new', startLine: 600, endLine: 600, text: changed[599] } }));
+        const threads = create({ oldText: long.join('\n'), newText: changed.join('\n'), collapseUnchanged: false, threads: run, commentable: true, currentUser: GIL });
+        await settled(threads);
+        const threadsRoot = threads.nativeElement as HTMLElement;
+        for (let step = 0; step < 3; step++) press(threads, threadsRoot, 'diff-viewer-next-thread');
+        await vi.waitFor(async () => {
+            await settled(threads);
+            expect(document.activeElement).toBe(threadEl(threadsRoot, 'run-2')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
+        });
+        expect(threadsRoot.querySelector('[data-slot="diff-viewer-row"][data-line] [data-slot="diff-viewer-cell"][data-new-line="601"]')).toBeNull();
+        const [above] = stops(threadsRoot);
+        expect(Number(/line (\d+)/.exec(above ?? '')?.[1])).toBeLessThanOrEqual(600);
     });
 });
 

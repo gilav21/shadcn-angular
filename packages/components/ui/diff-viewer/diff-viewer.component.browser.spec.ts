@@ -45,6 +45,9 @@ const NOTES_NEW = 'גרסה 2.5 כוללת שיפורי ביצועים ותיק�
                 [diff]="diff()"
                 [language]="language()"
                 [collapseUnchanged]="collapseUnchanged()"
+                [lineNumbers]="lineNumbers()"
+                [commentable]="commentable()"
+                [currentUser]="reader"
                 [(mode)]="mode"
                 (changeFocus)="focusEvents.push($event)"
             />
@@ -53,6 +56,9 @@ const NOTES_NEW = 'גרסה 2.5 כוללת שיפורי ביצועים ותיק�
 })
 class Host {
     readonly dir = signal<'ltr' | 'rtl'>('ltr');
+    readonly lineNumbers = signal(true);
+    readonly commentable = signal(false);
+    readonly reader: DiffAuthor = { id: 'dana', name: 'Dana Levi', kind: 'person' };
     readonly width = signal<number | null>(null);
     readonly oldText = signal(LONG_OLD.join('\n'));
     readonly newText = signal(LONG_NEW.join('\n'));
@@ -297,6 +303,22 @@ describe('DiffViewerComponent (browser)', () => {
         const oldCell = row(1).querySelector('[data-slot="diff-viewer-cell"][data-side="old"]')!.getBoundingClientRect();
         bar.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: oldCell.left + 10, clientY: bar.getBoundingClientRect().top + 2 }));
         expect([userSelect('old'), userSelect('new')]).toEqual(['auto', 'none']);
+        // Right to left, without line numbers and with each line's "+" (hidden, with no box, once
+        // navigation took the tab stop away from the first line): still the column under the pointer.
+        host.dir.set('rtl');
+        host.lineNumbers.set(false);
+        host.commentable.set(true);
+        await settle(fixture);
+        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next"] button')!.click();
+        await settle(fixture);
+        const rtlBar = root.querySelector<HTMLElement>('[data-slot="diff-viewer-change-actions"]')!;
+        const newCell = row(1).querySelector('[data-slot="diff-viewer-cell"][data-side="new"]')!.getBoundingClientRect();
+        rtlBar.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: newCell.left + 10, clientY: rtlBar.getBoundingClientRect().top + 2 }));
+        expect([userSelect('old'), userSelect('new')]).toEqual(['none', 'auto']);
+        host.dir.set('ltr');
+        host.lineNumbers.set(true);
+        host.commentable.set(false);
+        await settle(fixture);
 
         // Firefox hands over one range per row where a selection crosses the unselectable column:
         // each line is clipped against the range that covers it.
@@ -849,10 +871,12 @@ describe('DiffViewerComponent new threads (browser)', () => {
         expect(rectOf(await select(line('new', 2), 0, line('new', 2), LONG_NEW[1].length)).right).toBeLessThanOrEqual(innerWidth);
         document.getSelection()?.removeAllRanges();
 
-        plusOf(4)?.click();
+        await userEvent.click(plusOf(4) as HTMLElement);
         await settle(fixture);
-        // The tap's row is done with once its thread starts.
-        expect(shows(4)).toBe('hidden');
+        // The tap's row is done with once its thread starts: its "+" is the tab stop now, but not
+        // drawn over the line the tap left hovered.
+        const tapped = rectOf(plusOf(4));
+        expect(document.elementFromPoint(tapped.left + tapped.width / 2, tapped.top + tapped.height / 2)).not.toBe(plusOf(4));
         const viewer = rectOf(root.querySelector('[data-slot="diff-viewer"]'));
         const section = root.querySelector<HTMLElement>('[data-slot="diff-viewer-new-thread"]');
         if (!section) throw new Error('no composer');
