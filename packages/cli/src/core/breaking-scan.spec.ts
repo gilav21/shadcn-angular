@@ -83,7 +83,7 @@ describe('scanFilesForTokens', () => {
     });
 
     it('counts a plain attribute as a use only on the element the change names', () => {
-        const content = '<ui-data-table enableColumnMenu />\n<x enableColumnMenu />';
+        const content = '<ui-data-table enableColumnMenu/>\n<x enableColumnMenu />';
 
         const usages = scanFilesForTokens([{ path: 'a.html', content }], [{ token: 'enableColumnMenu', on: 'ui-data-table' }]);
         const unscoped = scanFilesForTokens([{ path: 'a.html', content }], tokens);
