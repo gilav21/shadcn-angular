@@ -101,6 +101,7 @@ export class DockComponent implements OnInit, OnDestroy, AfterViewInit {
     private readonly projectedItems = contentChildren(DockItemComponent);
     @ViewChildren(DockItemComponent) private readonly viewItems!: QueryList<DockItemComponent>;
 
+    /** See `lib/custom-mode.ts`: content that first arrives after the first render does not hold custom mode once gone. */
     readonly hasCustomContent = customMode(() => this.projectedItems().length > 0);
 
     /** True once a vertical dock's items are taller than the bar can grow, which is when it must scroll. */

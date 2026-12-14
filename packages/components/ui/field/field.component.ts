@@ -7,6 +7,8 @@ import {
   inject,
   signal,
   ContentChild,
+  ContentChildren,
+  QueryList,
   AfterContentChecked,
   type WritableSignal,
 } from '@angular/core';
@@ -90,17 +92,29 @@ export class FieldComponent implements AfterContentChecked {
 
   private readonly context = inject(FIELD_CONTEXT);
 
+  @ContentChildren(NgControl, { descendants: true }) private readonly controls?: QueryList<NgControl>;
+
+  private publishedDirective: NgControl | null = null;
   private publishedControl: AbstractControl | null = null;
 
   // Every check, so a control behind an `@if` registers. The form control under the directive is no signal
   // and changes without the directive doing so (not set up yet, or `[formControl]` swapped), so it is what
   // is compared, and readers are made to look again.
   ngAfterContentChecked(): void {
-    const control = this.ngControl?.control ?? null;
-    if (control === this.publishedControl) return;
+    const directive = this.reportedDirective();
+    const control = directive?.control ?? null;
+    if (directive === this.publishedDirective && control === this.publishedControl) return;
+    this.publishedDirective = directive;
     this.publishedControl = control;
     this.context.control?.set(null);
-    if (control) this.context.control?.set(this.ngControl ?? null);
+    if (control) this.context.control?.set(directive);
+  }
+
+  /** The one already reported stays while it is there: a control appearing above it is not the field's. */
+  private reportedDirective(): NgControl | null {
+    const published = this.publishedDirective;
+    if (published && this.controls?.some(control => control === published)) return published;
+    return this.ngControl ?? null;
   }
 
   /**

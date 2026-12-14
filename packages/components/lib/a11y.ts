@@ -246,3 +246,20 @@ export function ownSlotId(panel: HTMLElement, slot: string): string | null {
     own.id ||= `${slot}-${++slotIdSeq}`;
     return own.id;
 }
+
+/**
+ * Keeps `report` told of the ids of `panel`'s own `{prefix}-title` and `{prefix}-description`, now and whenever
+ * the panel's content changes: a title can appear late inside the consumer's own component, where no content
+ * query sees it. Returns the function that stops watching.
+ */
+export function watchPanelNames(
+    panel: HTMLElement,
+    prefix: string,
+    report: (titleId: string | null, descriptionId: string | null) => void,
+): () => void {
+    const read = (): void => report(ownSlotId(panel, `${prefix}-title`), ownSlotId(panel, `${prefix}-description`));
+    read();
+    const observer = typeof globalThis.MutationObserver === 'function' ? new MutationObserver(read) : null;
+    observer?.observe(panel, { childList: true, subtree: true });
+    return () => observer?.disconnect();
+}

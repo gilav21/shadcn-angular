@@ -169,6 +169,7 @@ class ExplicitControlHostComponent {
 @Component({
     template: `
         <ui-field>
+            @if (extra()) { <input [formControl]="other" /> }
             @if (loaded()) { <input [formControl]="control()" /> }
             <ui-field-auto-errors />
         </ui-field>
@@ -179,6 +180,8 @@ class LateControlHostComponent {
     readonly loaded = signal(false);
     readonly email = new FormControl('', [Validators.required]);
     readonly control = signal(this.email);
+    readonly extra = signal(false);
+    readonly other = new FormControl('');
 }
 
 function errorText(fixture: ComponentFixture<unknown>): string | null {
@@ -204,6 +207,17 @@ describe('FieldAutoErrorsComponent', () => {
         await late.whenStable();
         late.componentInstance.loaded.set(true);
         late.componentInstance.email.markAsTouched();
+        await late.whenStable();
+
+        expect(errorText(late)).toBe('This field is required');
+    });
+
+    it('keeps reporting its control when another appears above it', async () => {
+        const late = TestBed.createComponent(LateControlHostComponent);
+        late.componentInstance.loaded.set(true);
+        late.componentInstance.email.markAsTouched();
+        await late.whenStable();
+        late.componentInstance.extra.set(true);
         await late.whenStable();
 
         expect(errorText(late)).toBe('This field is required');

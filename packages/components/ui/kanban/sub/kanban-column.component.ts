@@ -190,6 +190,7 @@ export class KanbanColumnComponent {
     private readonly customCards = contentChildren(forwardRef(() => KanbanCardComponent));
 
     readonly hasCustomHeader = customMode(() => this.customHeaders().length > 0);
+    /** See `lib/custom-mode.ts`: content that first arrives after the first render does not hold custom mode once gone. */
     readonly hasCustomCards = customMode(() => this.customCards().length > 0);
 
     visibleCards = computed(() => {

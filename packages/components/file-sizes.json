@@ -102,8 +102,8 @@
       "lines": 15
     },
     "alert-dialog/sub/alert-dialog-content.component.ts": {
-      "bytes": 7721,
-      "lines": 188
+      "bytes": 7693,
+      "lines": 190
     },
     "alert-dialog/sub/alert-dialog-description.component.ts": {
       "bytes": 671,
@@ -1950,8 +1950,8 @@
       "lines": 46
     },
     "dialog/sub/dialog-content.component.ts": {
-      "bytes": 5249,
-      "lines": 139
+      "bytes": 5227,
+      "lines": 141
     },
     "dialog/sub/dialog-description.component.ts": {
       "bytes": 673,
@@ -2054,8 +2054,8 @@
       "lines": 337
     },
     "dock/dock.component.ts": {
-      "bytes": 10642,
-      "lines": 240
+      "bytes": 10766,
+      "lines": 241
     },
     "dock/dock.stories.ts": {
       "bytes": 6815,
@@ -2142,8 +2142,8 @@
       "lines": 42
     },
     "drawer/sub/drawer-content.component.ts": {
-      "bytes": 4692,
-      "lines": 122
+      "bytes": 4670,
+      "lines": 124
     },
     "drawer/sub/drawer-description.component.ts": {
       "bytes": 654,
@@ -2462,12 +2462,12 @@
       "lines": 16
     },
     "field/field.component.spec.ts": {
-      "bytes": 13113,
-      "lines": 353
+      "bytes": 13698,
+      "lines": 367
     },
     "field/field.component.ts": {
-      "bytes": 3758,
-      "lines": 120
+      "bytes": 4400,
+      "lines": 134
     },
     "field/field.locales.ts": {
       "bytes": 5677,
@@ -3686,8 +3686,8 @@
       "lines": 23
     },
     "kanban/sub/kanban-column.component.ts": {
-      "bytes": 15635,
-      "lines": 333
+      "bytes": 15759,
+      "lines": 334
     },
     "kanban/sub/kanban-delete-column-dialog.component.ts": {
       "bytes": 7113,
@@ -5842,8 +5842,8 @@
       "lines": 13
     },
     "sheet/sub/sheet-content.component.ts": {
-      "bytes": 6953,
-      "lines": 186
+      "bytes": 6932,
+      "lines": 188
     },
     "sheet/sub/sheet-description.component.ts": {
       "bytes": 651,
@@ -7260,8 +7260,8 @@
       "lines": 118
     },
     "a11y.ts": {
-      "bytes": 9678,
-      "lines": 248
+      "bytes": 10485,
+      "lines": 265
     },
     "addon-slots.spec.ts": {
       "bytes": 926,

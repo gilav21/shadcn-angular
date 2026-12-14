@@ -7,12 +7,12 @@ import {
     effect,
     ElementRef,
     AfterViewInit,
-    afterEveryRender,
+    afterRenderEffect,
     signal,
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { cn } from '../../../lib/utils';
-import { focusFirstTabbable, ownSlotId, trapTabKey } from '../../../lib/a11y';
+import { focusFirstTabbable, trapTabKey, watchPanelNames } from '../../../lib/a11y';
 import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
 import { COMMON_LOCALES, type CommonLocale } from '../../../lib/i18n/common.locales';
 import { DRAWER, drawerVariants } from '../drawer.component';
@@ -73,12 +73,14 @@ export class DrawerContentComponent implements AfterViewInit {
             }
         });
 
-        // Every render, not a query: a title may arrive late inside the consumer's own component.
-        afterEveryRender(() => {
+        afterRenderEffect(onCleanup => {
             if (!this.drawer?.open()) return;
             const panel = this.el.nativeElement.querySelector('[data-slot="drawer-content"]') as HTMLElement | null;
-            this.titleId.set(panel ? ownSlotId(panel, 'drawer-title') : null);
-            this.descriptionId.set(panel ? ownSlotId(panel, 'drawer-description') : null);
+            if (!panel) return;
+            onCleanup(watchPanelNames(panel, 'drawer', (titleId, descriptionId) => {
+                this.titleId.set(titleId);
+                this.descriptionId.set(descriptionId);
+            }));
         });
     }
 
