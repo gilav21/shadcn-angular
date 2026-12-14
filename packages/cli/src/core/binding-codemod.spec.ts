@@ -319,40 +319,46 @@ describe('rewriteBreakingBindings', () => {
         expect((await rewriteBreakingBindings(components, root, [], { write: true })).edits).toEqual([]);
     });
 
-    const OLD_USE = '<ui-rich-text-editor [showCount]="true" (remoteResource)="log($event)" />';
-    const NEW_USE = '<ui-rich-text-editor counter="characters" (imageBlocked)="log($event)" />';
-    const file = (name: string, ...lines: string[]) => fs.writeFile(path.join(root, name), lines.join('\n'));
-    const read = (name: string) => fs.readFile(path.join(root, name), 'utf-8');
-
     it('rewrites an inline template inside the .ts file itself', async () => {
-        // A single-file app: no `.component` suffix, and a doc comment above the decorator.
-        await file('app.ts', '/** The shell. */', '@Component({', `  template: \`${OLD_USE}\`,`, '})', 'export class App {}');
+        await fs.writeFile(path.join(root, 'inline.component.ts'), [
+            `import { Component } from '@angular/core';`,
+            '@Component({',
+            `  selector: 'app-inline',`,
+            '  template: `<ui-rich-text-editor [showCount]="true" (remoteResource)="log($event)" />`,',
+            '})',
+            'export class InlineComponent {}',
+        ].join('\n'));
         const report = await rewriteBreakingBindings(['rich-text-editor'] as ComponentName[], root, [], { write: true });
         expect(report.filesWritten).toBe(1);
-        expect(await read('app.ts')).toContain(NEW_USE);
+        const ts = await fs.readFile(path.join(root, 'inline.component.ts'), 'utf-8');
+        expect(ts).toContain('<ui-rich-text-editor counter="characters" (imageBlocked)="log($event)" />');
     });
 
-    it('lists, and never writes, what may be a code sample in a .ts file', async () => {
-        // Beside a template file, a `template:` in the .ts may be a sample.
+    it('writes into a .ts file only if it is a *.component.ts, and into every template file named', async () => {
+        const old = '<ui-rich-text-view [allowedResourceHosts]="hosts" />';
+        const file = (name: string, ...lines: string[]) => fs.writeFile(path.join(root, name), lines.join('\n'));
+        const read = (name: string) => fs.readFile(path.join(root, name), 'utf-8');
+        // Angular 20 names: the template file is written, the .ts only listed.
+        await file('side.html', old);
+        await file('side.ts', `@Component({ templateUrl: './side.html' })`, 'class Side {}');
+        await file('app.ts',
+            '@Component({ template: `<ui-rich-text-view', '  [inheritResourcePolicy]="false" />` })', 'class Grid {}',
+            'const policy = RichTextResourcePolicyDirective;');
+        // Beside a template file, a `template:` may be a sample.
         await file('demo.html', '<p></p>');
-        await file('demo.ts', `@Component({ templateUrl: './demo.html' })`,
-            `class Demo { readonly samples = [{ template: '${OLD_USE}' }]; }`);
-        // A sample in a string or a comment reads like a component.
-        const sample = `@Component({ template: '${OLD_USE}' })\nclass Sample {}`;
-        await file('schematic.ts', 'export const stub = `', sample, '`;');
-        await file('retired.ts', '/*', sample, '*/');
-        // A backtick above the decorator puts the .ts in doubt, not the template file it names.
-        await file('side.html', OLD_USE);
-        await file('gallery.ts', '// `usage`', `@Component({ templateUrl: './side.html' })`, 'class Gallery {}');
+        await file('demo.component.ts', `@Component({ templateUrl: './demo.html' })`,
+            `class Demo { readonly samples = [{ template: '${old}' }]; }`);
 
-        const report = await rewriteBreakingBindings(['rich-text-editor'] as ComponentName[], root, [], { write: true });
+        const components = ['rich-text-editor', 'rich-text-view'] as ComponentName[];
+        const report = await rewriteBreakingBindings(components, root, [], { write: true });
 
-        const byHand = [...new Set(report.manual.map((m) => path.basename(m.file)))];
-        byHand.sort((a, b) => a.localeCompare(b));
-        expect(byHand).toEqual(['demo.ts', 'retired.ts', 'schematic.ts']);
-        for (const name of byHand) expect(await read(name)).toContain('[showCount]');
-        expect(await read('side.html')).toBe(NEW_USE);
+        expect(await read('side.html')).toBe('<ui-rich-text-view [allowedImageHosts]="hosts" />');
         expect(report.filesWritten).toBe(1);
+        const byHand = report.manual.map((m) => `${path.basename(m.file)}:${m.line}`);
+        byHand.sort((a, b) => a.localeCompare(b));
+        expect(byHand).toEqual(['app.ts:2', 'app.ts:4', 'demo.component.ts:2']);
+        expect(await read('app.ts')).toContain('[inheritResourcePolicy]');
+        expect(await read('demo.component.ts')).toContain('[allowedResourceHosts]');
     });
 
     it('prints the hint without --fix, the rewrites with it, and the dry-run wording', () => {
@@ -364,9 +370,12 @@ describe('rewriteBreakingBindings', () => {
         printBindingCodemodReport(report, root, { fix: false, dryRun: false });
         expect(logged.join('\n')).toContain('update --fix');
 
-        logged = [];
-        printBindingCodemodReport({ ...report, edits: [] }, root, { fix: false, dryRun: false });
-        expect(logged).toEqual([]);
+        // With nothing to rewrite, neither mode offers or claims a rewrite; the hand edits are listed.
+        for (const fix of [false, true]) {
+            logged = [];
+            printBindingCodemodReport({ ...report, edits: [] }, root, { fix, dryRun: false });
+            expect(logged).toEqual([expect.stringContaining('Needs a hand: b.html:9')]);
+        }
 
         logged = [];
         printBindingCodemodReport(report, root, { fix: true, dryRun: true });

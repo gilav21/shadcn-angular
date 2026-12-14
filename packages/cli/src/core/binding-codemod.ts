@@ -491,7 +491,8 @@ async function rewriteComponent(
     const tsEdits = writable ? edits : unsure;
     const bodyEdits = bodyIsTemplate ? tsEdits : unsure;
     const body = inline ? rewriteTags(tsPath, tsSource, bodyEdits) : tsSource;
-    const ts = rewriteIdentifiers(bodyIsTemplate ? body : tsSource, rules);
+    // Lines are counted in the text that will be saved, or else in the one on disk.
+    const ts = rewriteIdentifiers(writable && bodyIsTemplate ? body : tsSource, rules);
     tsEdits.push(...ts.edits.map((e) => ({ file: tsPath, ...e })));
     filesWritten += await saveIfChanged(tsPath, tsSource, ts.content, write && writable);
 
@@ -501,6 +502,14 @@ async function rewriteComponent(
 
 const MAX_LISTED = 12;
 
+/** The entries the rewrite will not make itself, capped like the ones it will. */
+function printByHand(manual: readonly BindingEdit[], root: string): void {
+    for (const m of manual.slice(0, MAX_LISTED)) {
+        console.log(chalk.yellow(`  Needs a hand: ${path.relative(root, m.file)}:${m.line}  ${m.from} — ${m.to}`));
+    }
+    if (manual.length > MAX_LISTED) console.log(chalk.dim(`    +${manual.length - MAX_LISTED} more`));
+}
+
 /** Lists what a rewrite would change, for components whose templates must be edited by hand. */
 export function printHandEdits(report: BindingCodemodReport, root: string): void {
     const rel = (f: string): string => path.relative(root, f);
@@ -508,33 +517,30 @@ export function printHandEdits(report: BindingCodemodReport, root: string): void
         console.log(chalk.yellow(`  Needs a hand: ${rel(e.file)}:${e.line}  ${e.from} → ${e.to}`));
     }
     if (report.edits.length > MAX_LISTED) console.log(chalk.dim(`    +${report.edits.length - MAX_LISTED} more`));
-    for (const m of report.manual) {
-        console.log(chalk.yellow(`  Needs a hand: ${rel(m.file)}:${m.line}  ${m.from} — ${m.to}`));
+    printByHand(report.manual, root);
+}
+
+/** What `--fix` wrote, or with a dry run would write. */
+function printRewrites(edits: readonly BindingEdit[], root: string, dryRun: boolean): void {
+    const verb = dryRun ? '[Dry Run] Would rewrite' : 'Rewrote';
+    console.log(chalk.green(`\n✎ ${verb} ${edits.length} binding(s) in your templates:`));
+    for (const e of edits.slice(0, MAX_LISTED)) {
+        console.log(chalk.dim(`    ${path.relative(root, e.file)}:${e.line}  ${e.from} → ${e.to}`));
     }
+    if (edits.length > MAX_LISTED) console.log(chalk.dim(`    +${edits.length - MAX_LISTED} more`));
 }
 
 /** Prints the report after `update`, in the mode the flags asked for. */
 export function printBindingCodemodReport(
     report: BindingCodemodReport, root: string, mode: { fix: boolean; dryRun: boolean },
 ): void {
-    if (report.edits.length === 0 && report.manual.length === 0) return;
-    const rel = (f: string): string => path.relative(root, f);
-    if (!mode.fix) {
-        if (report.edits.length > 0) {
-            console.log(chalk.cyan(
-                `\n  ${report.edits.length} of these can be rewritten for you — run \`update --fix\` to apply them.`,
-            ));
-        }
-        return;
+    const { edits, manual } = report;
+    if (edits.length > 0) {
+        if (mode.fix) printRewrites(edits, root, mode.dryRun);
+        else console.log(chalk.cyan(`\n  ${edits.length} of these can be rewritten for you — run \`update --fix\` to apply them.`));
     }
-    const verb = mode.dryRun ? '[Dry Run] Would rewrite' : 'Rewrote';
-    console.log(chalk.green(`\n✎ ${verb} ${report.edits.length} binding(s) in your templates:`));
-    for (const e of report.edits.slice(0, MAX_LISTED)) {
-        console.log(chalk.dim(`    ${rel(e.file)}:${e.line}  ${e.from} → ${e.to}`));
+    printByHand(manual, root);
+    if (mode.fix && !mode.dryRun && edits.length > 0) {
+        console.log(chalk.dim('  Review with `git diff`, then `ng build` to confirm.'));
     }
-    if (report.edits.length > MAX_LISTED) console.log(chalk.dim(`    +${report.edits.length - MAX_LISTED} more`));
-    for (const m of report.manual) {
-        console.log(chalk.yellow(`  Needs a hand: ${rel(m.file)}:${m.line}  ${m.from} — ${m.to}`));
-    }
-    if (!mode.dryRun) console.log(chalk.dim('  Review with `git diff`, then `ng build` to confirm.'));
 }

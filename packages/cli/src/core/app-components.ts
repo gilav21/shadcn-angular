@@ -18,22 +18,16 @@ export interface AppComponent {
     readonly inline: boolean;
     /** The template files it names, without those listed for another file. */
     readonly templatePaths: readonly string[];
-    /** Whether `--fix` may write the `.ts` file; otherwise its changes are only listed. */
+    /**
+     * Whether `--fix` may write the `.ts` file, which it does for a `*.component.ts`
+     * only. In any other file the decorator may be part of a code sample.
+     */
     readonly writable: boolean;
     /** Whether it names no template file. Beside one, a `template:` may as well be a sample. */
     readonly bodyIsTemplate: boolean;
 }
 
 const isFile = (file: string): boolean => fs.statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
-
-/**
- * Whether the decorator at `at` is certainly code: a sample needs a backtick or a
- * block comment opened before it.
- */
-function isCode(source: string, at: number): boolean {
-    const before = source.slice(0, at);
-    return !before.includes('`') && before.lastIndexOf('/*') <= before.lastIndexOf('*/');
-}
 
 /**
  * Every app `.ts` file that declares a component, whatever it is named (Angular 20
@@ -48,8 +42,7 @@ export async function collectAppComponents(root: string, managed: string[]): Pro
         if (!isFile(tsPath)) continue;
         const source = await fs.readFile(tsPath, 'utf-8');
         const suffixed = tsPath.endsWith('.component.ts');
-        const decorator = DECORATOR.exec(source);
-        if (!suffixed && !decorator) continue;
+        if (!suffixed && !DECORATOR.test(source)) continue;
         const named = [...source.matchAll(TEMPLATE_URL)]
             .map(([, url]) => path.resolve(path.dirname(tsPath), url))
             .filter(isFile);
@@ -57,8 +50,7 @@ export async function collectAppComponents(root: string, managed: string[]): Pro
         if (!inline && named.length === 0) continue;
         const templatePaths = [...new Set(named)].filter((file) => !listed.has(file));
         for (const file of templatePaths) listed.add(file);
-        const writable = suffixed || (decorator !== null && isCode(source, decorator.index));
-        components.push({ tsPath, inline, templatePaths, writable, bodyIsTemplate: named.length === 0 });
+        components.push({ tsPath, inline, templatePaths, writable: suffixed, bodyIsTemplate: named.length === 0 });
     }
     return components;
 }
