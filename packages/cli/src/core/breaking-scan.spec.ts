@@ -127,6 +127,45 @@ describe('scanFilesForTokens', () => {
         expect(usages.map(u => u.line)).toEqual([2]);
     });
 
+    it('reads a binding whose = sits on a line of its own', () => {
+        const content = '<ui-data-table\n  [rowActions]\n  =\n  "actions" />';
+
+        const usages = scanFilesForTokens([{ path: 'a.html', content }], tokens);
+
+        expect(usages.map(u => u.line)).toEqual([2]);
+    });
+
+    it('counts a directive written as a plain or structural attribute', () => {
+        const content = [
+            '<ng-template virtualItem let-item />',
+            '<li *virtualItem="let item" />',
+            '<div uiRichTextResourcePolicy="example.com" />',
+        ].join('\n');
+        const targets = [
+            ...scanTargets({ kind: 'selector', from: 'virtualItem', note: '', codemod: 'selector' }),
+            ...scanTargets({ kind: 'input', from: '[uiRichTextResourcePolicy]="hosts"', note: '' }),
+        ];
+
+        const usages = scanFilesForTokens([{ path: 'a.html', content }], targets);
+
+        expect(usages.map(u => u.line)).toEqual([1, 2, 3]);
+    });
+
+    it('leaves alone an input that lives on in the directive already on the element', () => {
+        const content = [
+            '<ui-data-table uiDtContextMenu [rowActions]="a" [enableColumnMenu]="true" />',
+            '<ui-data-table uiDtExport [exportDataProvider]="p" />',
+            '<ui-data-table [rowActions]="a" />',
+            '<ui-data-table uiDtContextMenu [showRowActionsColumn]="true" />',
+        ].join('\n');
+
+        const usages = scanFilesForTokens(
+            [{ path: 'a.html', content }], (registry['data-table'].breaking ?? []).flatMap(scanTargets),
+        );
+
+        expect(usages.map(u => `${u.line} ${u.token}`)).toEqual(['3 rowActions', '4 showRowActionsColumn']);
+    });
+
     it('returns nothing when no token is bound', () => {
         expect(scanFilesForTokens([{ path: 'a.html', content: '<ui-data-table [data]="x" />' }], tokens)).toEqual([]);
     });

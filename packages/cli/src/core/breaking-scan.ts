@@ -23,14 +23,21 @@ export interface TokenUsage {
     readonly binding: string;
 }
 
-/** A removed or renamed name, and the element it counts on (`BreakingChange.on`; none means any). */
+/** A removed or renamed name, and where a use of it counts. */
 export interface ScanTarget {
     readonly token: string;
+    /** The element it is confined to (`BreakingChange.on`); none means any. */
     readonly on?: string;
+    /** The name is a directive's selector, so it is used by being written at all. */
+    readonly directive?: boolean;
+    /** A directive that, on the same element, keeps this name working (`BreakingChange.keptWith`). */
+    readonly keptWith?: string;
 }
 
 const BRACKETED = /\[([a-zA-Z_$][\w$]*)\]/g;
 const IDENTIFIER = /^[a-zA-Z_$][\w$-]*$/;
+/** The library's own directive selectors (`uiRichTextResourcePolicy`); no component input is spelled this way. */
+const DIRECTIVE_NAME = /^ui[A-Z]/;
 
 /**
  * The public-API tokens a breaking change concerns, for scanning consumer code.
@@ -53,16 +60,22 @@ export function extractBreakingTokens(change: BreakingChange): string[] {
 }
 
 export function scanTargets(change: BreakingChange): ScanTarget[] {
-    return extractBreakingTokens(change).map(token => ({ token, on: change.on }));
+    return extractBreakingTokens(change).map(token => ({
+        token,
+        on: change.on,
+        directive: change.kind === 'selector' || DIRECTIVE_NAME.test(token),
+        keptWith: change.keptWith?.[token],
+    }));
 }
 
 /**
- * On the element a change names, a plain attribute sets the input too. With no element to go by, only
- * a bracketed binding is a safe enough sign.
+ * A directive is used however it is written, `*name` included. An input or output is bound with
+ * brackets; a plain attribute sets an input too, but is only a safe sign on the element a change names.
  */
-function isUse(attr: Attr, target: ScanTarget): boolean {
-    if (attr.name !== target.token) return false;
-    return target.on !== undefined || attr.form === 'prop' || attr.form === 'event' || attr.form === 'banana';
+function isUse(attr: Attr, { token, on, directive }: ScanTarget): boolean {
+    if (directive && attr.name === `*${token}`) return true;
+    if (attr.name !== token) return false;
+    return directive || on !== undefined || attr.form === 'prop' || attr.form === 'event' || attr.form === 'banana';
 }
 
 function scanFile(
@@ -70,7 +83,7 @@ function scanFile(
 ): TokenUsage[] {
     const found = new Map<string, TokenUsage>();
     for (const tag of startTags(file.content)) {
-        const here = targets.filter(t => isElement(t.on, tag.open, prefix));
+        const here = targets.filter(t => isElement(t.on, tag.open, prefix) && !tag.attrs.some(a => a.name === t.keptWith));
         for (const attr of tag.attrs.filter(a => here.some(t => isUse(a, t)))) {
             const line = lineAt(file.content, attr.at);
             found.set(`${line}:${attr.name}`, { path: file.path, line, token: attr.name, binding: bindingOf(attr) });

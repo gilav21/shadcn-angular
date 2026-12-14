@@ -56,6 +56,23 @@ describe('rewriteTemplate — renames', () => {
         expect(out.edits[0].line).toBe(3);
     });
 
+    it('keeps the value of a binding whose = sits on a line of its own', () => {
+        const out = rewriteTemplate('<x (remoteResource)\n=\n"seen($event)" />', rules(rename({ remoteResource: 'imageBlocked' })));
+        expect(out.content).toBe('<x (imageBlocked)="seen($event)" />');
+    });
+
+    it.each(['const t = ', '@Component({ template: '])('reaches a tag after a stray < in TypeScript, past `%s`', (opening) => {
+        const src = `for (let i = 0; i<n; i++) {}\n${opening}\`<ui-file-viewer (error)="a()" />\``;
+        // A rule confined to its element: reached only if the tag itself is read, not a longer "tag" around it.
+        const out = rewriteTemplate(src, rulesFor(['file-viewer'] as ComponentName[]));
+        expect(out.content).toBe(src.replace('(error)', '(loadError)'));
+    });
+
+    it('does not reformat a tag it makes no edit to', () => {
+        const src = '<x [file] = "f" />';
+        expect(rewriteTemplate(src, rules(rename({ allowedResourceHosts: 'allowedImageHosts' }), drop(['gone']))).content).toBe(src);
+    });
+
     it('is a no-op on a template with nothing to rewrite, byte for byte', () => {
         const src = `<div [x]="1 > 0" title='a "b"'>{{ a < b }}</div>\n<!-- <ui-rich-text-editor> -->`;
         expect(rewriteTemplate(src, rules(rename({ allowedResourceHosts: 'allowedImageHosts' }))).content).toBe(src);

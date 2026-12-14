@@ -123,7 +123,7 @@ export interface Attr {
     readonly quote: string;
 }
 
-interface Tag {
+export interface Tag {
     readonly start: number;
     readonly end: number;
     readonly open: string;
@@ -152,8 +152,9 @@ function readAttrValue(src: string, at: number): { value: string; quote: string;
     return { value: src.slice(at, i), quote: '', next: i };
 }
 
-function skipInline(src: string, i: number): number {
-    while (i < src.length && /[ \t]/.test(src[i])) i++;
+/** Past any whitespace, line breaks included: Angular allows them on both sides of an attribute's `=`. */
+function skipSpace(src: string, i: number): number {
+    while (i < src.length && /\s/.test(src[i])) i++;
     return i;
 }
 
@@ -162,13 +163,17 @@ function parseAttrAt(src: string, gap: string, i: number): { attr: Attr; next: n
     let j = i;
     while (j < src.length && !NAME_END.has(src[j])) j++;
     if (j === i) return null;
-    const { name, form } = parseAttrName(src.slice(i, j));
-    const k = skipInline(src, j);
+    // No attribute name or unquoted value holds a `<`: a "tag" with one never was a tag (`i<n` in the
+    // TypeScript of an inline template) and has run into a real one.
+    const raw = src.slice(i, j);
+    if (raw.includes('<')) return null;
+    const { name, form } = parseAttrName(raw);
+    const k = skipSpace(src, j);
     if (src[k] !== '=') {
         return { attr: { gap, at: i, name, form: form === 'static' ? 'bare' : form, value: null, quote: '' }, next: j };
     }
-    const read = readAttrValue(src, skipInline(src, k + 1));
-    if (!read) return null;
+    const read = readAttrValue(src, skipSpace(src, k + 1));
+    if (!read || (!read.quote && read.value.includes('<'))) return null;
     return { attr: { gap, at: i, name, form, value: read.value, quote: read.quote }, next: read.next };
 }
 
@@ -193,14 +198,13 @@ function parseTag(src: string, at: number): Tag | null {
     return null;
 }
 
-/**
- * Every start tag in `template`, one for each `<` that opens one: a stray `<` earlier in the
- * TypeScript of an inline template parses as a long "tag", and jumping past it would hide the real ones.
- */
-export function* startTags(template: string): Generator<{ readonly open: string; readonly attrs: readonly Attr[] }> {
-    for (let i = template.indexOf('<'); i >= 0; i = template.indexOf('<', i + 1)) {
+/** Every start tag in `template`, in order; the rewrite and the usage report walk the same ones. */
+export function* startTags(template: string): Generator<Tag> {
+    let i = template.indexOf('<');
+    while (i >= 0) {
         const tag = parseTag(template, i);
         if (tag) yield tag;
+        i = template.indexOf('<', tag?.end ?? i + 1);
     }
 }
 
@@ -377,24 +381,18 @@ export function rewriteTemplate(template: string, rules: readonly Rule[], prefix
     const manual: TemplateRewrite['manual'] = [];
     let out = '';
     let cursor = 0;
-    let i = template.indexOf('<');
-    while (i >= 0) {
-        const tag = parseTag(template, i);
-        if (!tag) {
-            i = template.indexOf('<', i + 1);
-            continue;
-        }
+    for (const tag of startTags(template)) {
         let attrs = tag.attrs;
         for (const rule of rules.filter(r => isElement(r.on, tag.open, prefix))) {
             const result = applyRule(attrs, rule);
-            attrs = result.attrs;
+            // Re-rendering a tag reformats it, so only a rule that edited something may change it.
+            if (result.edits.length > 0) attrs = result.attrs;
             for (const e of result.edits) edits.push({ line: lineAt(template, e.at), from: e.from, to: e.to });
             for (const m of result.manual) manual.push({ line: lineAt(template, m.at), from: m.from, to: m.to });
         }
-        const rendered = attrs === tag.attrs ? template.slice(tag.start, tag.end) : renderTag({ ...tag, attrs });
-        out += template.slice(cursor, tag.start) + rendered;
+        if (attrs === tag.attrs) continue;
+        out += template.slice(cursor, tag.start) + renderTag({ ...tag, attrs });
         cursor = tag.end;
-        i = template.indexOf('<', tag.end);
     }
     return { content: out + template.slice(cursor), edits, manual };
 }
