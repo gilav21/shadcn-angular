@@ -469,7 +469,6 @@ async function rewriteComponent(
     { tsPath, inline, templatePaths, writable, bodyIsTemplate }: AppComponent, rules: readonly Rule[],
     { write, prefix }: { write: boolean; prefix?: string },
 ): Promise<BindingCodemodReport> {
-    const save = write && writable;
     const edits: BindingEdit[] = [];
     const manual: BindingEdit[] = [];
     // What may be a code sample: listed to be rewritten by hand, never written.
@@ -484,18 +483,18 @@ async function rewriteComponent(
     let filesWritten = 0;
     for (const file of templatePaths) {
         const template = await fs.readFile(file, 'utf-8');
-        filesWritten += await saveIfChanged(file, template, rewriteTags(file, template, edits), save);
+        filesWritten += await saveIfChanged(file, template, rewriteTags(file, template, edits), write);
     }
 
     // An inline template lives in the .ts file, so one write carries both passes.
     const tsSource = await fs.readFile(tsPath, 'utf-8');
-    const bodyEdits = bodyIsTemplate ? edits : unsure;
+    const tsEdits = writable ? edits : unsure;
+    const bodyEdits = bodyIsTemplate ? tsEdits : unsure;
     const body = inline ? rewriteTags(tsPath, tsSource, bodyEdits) : tsSource;
     const ts = rewriteIdentifiers(bodyIsTemplate ? body : tsSource, rules);
-    edits.push(...ts.edits.map((e) => ({ file: tsPath, ...e })));
-    filesWritten += await saveIfChanged(tsPath, tsSource, ts.content, save);
+    tsEdits.push(...ts.edits.map((e) => ({ file: tsPath, ...e })));
+    filesWritten += await saveIfChanged(tsPath, tsSource, ts.content, write && writable);
 
-    if (!writable) unsure.push(...edits.splice(0));
     const byHand = unsure.map((e) => ({ ...e, to: `rewrite by hand: ${e.to}` }));
     return { edits, manual: [...byHand, ...manual], filesWritten };
 }

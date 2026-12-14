@@ -373,7 +373,8 @@ describe('printBreakingUsages', () => {
             `  readonly options = { template: '<ui-data-table [rowActions]="a" />' };`,
             '}',
         ].join('\n'));
-        // A template that is not there, or is a folder, stops nothing.
+        // A template that is not there, or is a folder, stops nothing; nor does an editor's dead lock link.
+        await fs.symlink(path.join(root, 'gone'), path.join(root, '.#app.ts'), 'junction');
         await fs.writeFile(path.join(root, 'broken.ts'), [
             `@Component({ templateUrl: './missing.html' })`,
             `// templateUrl: './' + name`,

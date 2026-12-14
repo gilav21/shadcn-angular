@@ -319,35 +319,40 @@ describe('rewriteBreakingBindings', () => {
         expect((await rewriteBreakingBindings(components, root, [], { write: true })).edits).toEqual([]);
     });
 
+    const OLD_USE = '<ui-rich-text-editor [showCount]="true" (remoteResource)="log($event)" />';
+    const NEW_USE = '<ui-rich-text-editor counter="characters" (imageBlocked)="log($event)" />';
+    const file = (name: string, ...lines: string[]) => fs.writeFile(path.join(root, name), lines.join('\n'));
+    const read = (name: string) => fs.readFile(path.join(root, name), 'utf-8');
+
     it('rewrites an inline template inside the .ts file itself', async () => {
-        const use = '<ui-rich-text-editor [showCount]="true" (remoteResource)="log($event)" />';
-        const file = (name: string, ...lines: string[]) => fs.writeFile(path.join(root, name), lines.join('\n'));
-        const read = (name: string) => fs.readFile(path.join(root, name), 'utf-8');
         // A single-file app: no `.component` suffix, and a doc comment above the decorator.
-        await file('app.ts', '/** The shell. */', '@Component({', `  template: \`${use}\`,`, '})', 'export class App {}');
-        // Two files name one template; the first has a backtick above its decorator.
-        await file('side.html', use);
-        await file('gallery.ts', '// `usage`', `@Component({ templateUrl: './side.html' })`, 'class Gallery {}');
-        await file('side.ts', `@Component({ templateUrl: './side.html' })`, 'class Side {}');
+        await file('app.ts', '/** The shell. */', '@Component({', `  template: \`${OLD_USE}\`,`, '})', 'export class App {}');
+        const report = await rewriteBreakingBindings(['rich-text-editor'] as ComponentName[], root, [], { write: true });
+        expect(report.filesWritten).toBe(1);
+        expect(await read('app.ts')).toContain(NEW_USE);
+    });
+
+    it('lists, and never writes, what may be a code sample in a .ts file', async () => {
         // Beside a template file, a `template:` in the .ts may be a sample.
         await file('demo.html', '<p></p>');
         await file('demo.ts', `@Component({ templateUrl: './demo.html' })`,
-            `class Demo { readonly samples = [{ template: '${use}' }]; }`);
+            `class Demo { readonly samples = [{ template: '${OLD_USE}' }]; }`);
         // A sample in a string or a comment reads like a component.
-        const sample = `@Component({ template: '${use}' })\nclass Sample {}`;
+        const sample = `@Component({ template: '${OLD_USE}' })\nclass Sample {}`;
         await file('schematic.ts', 'export const stub = `', sample, '`;');
         await file('retired.ts', '/*', sample, '*/');
+        // A backtick above the decorator puts the .ts in doubt, not the template file it names.
+        await file('side.html', OLD_USE);
+        await file('gallery.ts', '// `usage`', `@Component({ templateUrl: './side.html' })`, 'class Gallery {}');
 
         const report = await rewriteBreakingBindings(['rich-text-editor'] as ComponentName[], root, [], { write: true });
 
-        const rewritten = '<ui-rich-text-editor counter="characters" (imageBlocked)="log($event)" />';
-        expect(await read('app.ts')).toContain(rewritten);
-        expect(await read('side.html')).toBe(rewritten);
-        expect(report.filesWritten).toBe(2);
         const byHand = [...new Set(report.manual.map((m) => path.basename(m.file)))];
         byHand.sort((a, b) => a.localeCompare(b));
         expect(byHand).toEqual(['demo.ts', 'retired.ts', 'schematic.ts']);
         for (const name of byHand) expect(await read(name)).toContain('[showCount]');
+        expect(await read('side.html')).toBe(NEW_USE);
+        expect(report.filesWritten).toBe(1);
     });
 
     it('prints the hint without --fix, the rewrites with it, and the dry-run wording', () => {
