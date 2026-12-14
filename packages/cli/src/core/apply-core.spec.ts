@@ -62,7 +62,6 @@ export class ${className} {}
   it('wires the addon attribute + import into a target chosen by class name', async () => {
     const file = path.join(dir, 'foo.component.ts');
     await fs.writeFile(file, COMPONENT('<ui-data-table></ui-data-table>'));
-    await fs.writeFile(path.join(dir, 'foo.stories.ts'), COMPONENT('<ui-data-table></ui-data-table>'));
 
     const addon = resolveAddonInfo('data-table/context-menu', 'src/app/ui');
     const result = await wireAddonCore(addon, ['FooComponent'], { branch: 'master' }, dir, []);
@@ -75,12 +74,8 @@ export class ${className} {}
   });
 
   it('finds the usage by project scan when no component is named', async () => {
-    const file = path.join(dir, 'bar.ts');
-    // A single-file app exports its helpers, not its component.
-    await fs.writeFile(file, 'export class Helper {}\n'
-      + COMPONENT('<ui-data-table />', 'BarComponent').replace('export class', 'class'));
-    const testHost = path.join(dir, 'bar.spec.ts');
-    await fs.writeFile(testHost, COMPONENT('<ui-data-table />', 'HostComponent'));
+    const file = path.join(dir, 'bar.component.ts');
+    await fs.writeFile(file, COMPONENT('<ui-data-table />', 'BarComponent'));
 
     const addon = resolveAddonInfo('data-table/context-menu', 'src/app/ui');
     const result = await wireAddonCore(addon, [], { branch: 'master' }, dir, []);
@@ -88,19 +83,6 @@ export class ${className} {}
     expect(result.totalWired).toBe(1);
     expect(result.targets[0].className).toBe('BarComponent');
     expect(await fs.readFile(file, 'utf-8')).toContain('uiDtContextMenu');
-    expect(await fs.readFile(testHost, 'utf-8')).not.toContain('uiDtContextMenu');
-  });
-
-  it('leaves a file that declares several components to be wired by hand', async () => {
-    const file = path.join(dir, 'main.ts');
-    const original = COMPONENT('<p></p>', 'ShellComponent') + COMPONENT('<ui-data-table />', 'GridComponent');
-    await fs.writeFile(file, original);
-
-    const addon = resolveAddonInfo('data-table/context-menu', 'src/app/ui');
-    const result = await wireAddonCore(addon, [], { branch: 'master' }, dir, []);
-
-    expect(result.targets).toMatchObject([{ wired: 0, snippet: true }]);
-    expect(await fs.readFile(file, 'utf-8')).toBe(original);
   });
 
   it('dry-run reports the wiring count without touching the file', async () => {

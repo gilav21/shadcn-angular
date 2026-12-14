@@ -2,7 +2,7 @@ import fs from 'fs-extra';
 import path from 'node:path';
 import chalk from 'chalk';
 import { registry, type BreakingChange, type ComponentName } from '../registry/index.js';
-import { collectAppSources, toTarget, readTemplate, type Target } from './apply-core.js';
+import { collectAppComponents, type AppComponent } from './app-components.js';
 import { DEFAULT_PREFIX } from '../utils/prefix.js';
 
 /**
@@ -449,10 +449,8 @@ export async function rewriteBreakingBindings(
     let filesWritten = 0;
     if (rules.length === 0) return { edits, manual, filesWritten };
 
-    for (const file of await collectAppSources(root, managed)) {
-        const target = await toTarget(file);
-        if (!target) continue;
-        const result = await rewriteTarget(target, rules, options);
+    for (const component of await collectAppComponents(root, managed)) {
+        const result = await rewriteComponent(component, rules, options);
         edits.push(...result.edits);
         manual.push(...result.manual);
         filesWritten += result.filesWritten;
@@ -467,23 +465,31 @@ async function saveIfChanged(file: string, before: string, content: string, writ
     return 1;
 }
 
-async function rewriteTarget(
-    target: Target, rules: readonly Rule[], { write, prefix }: { write: boolean; prefix?: string },
+async function rewriteComponent(
+    { tsPath, inline, templatePaths }: AppComponent, rules: readonly Rule[],
+    { write, prefix }: { write: boolean; prefix?: string },
 ): Promise<BindingCodemodReport> {
-    const tsSource = await fs.readFile(target.tsPath, 'utf-8');
-    const template = await readTemplate(target, tsSource);
-    const tags = rewriteTemplate(template, rules, prefix);
-    const ts = rewriteIdentifiers(target.inline ? tags.content : tsSource, rules);
+    const edits: BindingEdit[] = [];
+    const manual: BindingEdit[] = [];
+    const rewriteTags = (file: string, content: string): string => {
+        const tags = rewriteTemplate(content, rules, prefix);
+        edits.push(...tags.edits.map((e) => ({ file, ...e })));
+        manual.push(...tags.manual.map((m) => ({ file, ...m })));
+        return tags.content;
+    };
 
-    const edits: BindingEdit[] = [
-        ...tags.edits.map((e) => ({ file: target.templatePath, ...e })),
-        ...ts.edits.map((e) => ({ file: target.tsPath, ...e })),
-    ];
-    const manual = tags.manual.map((m) => ({ file: target.templatePath, ...m }));
+    let filesWritten = 0;
+    for (const file of templatePaths) {
+        const template = await fs.readFile(file, 'utf-8');
+        filesWritten += await saveIfChanged(file, template, rewriteTags(file, template), write);
+    }
 
     // An inline template lives in the .ts file, so one write carries both passes.
-    let filesWritten = await saveIfChanged(target.tsPath, tsSource, ts.content, write);
-    if (!target.inline) filesWritten += await saveIfChanged(target.templatePath, template, tags.content, write);
+    const tsSource = await fs.readFile(tsPath, 'utf-8');
+    const ts = rewriteIdentifiers(inline ? rewriteTags(tsPath, tsSource) : tsSource, rules);
+    edits.push(...ts.edits.map((e) => ({ file: tsPath, ...e })));
+    filesWritten += await saveIfChanged(tsPath, tsSource, ts.content, write);
+
     return { edits, manual, filesWritten };
 }
 

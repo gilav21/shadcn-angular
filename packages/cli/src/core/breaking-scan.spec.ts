@@ -280,8 +280,8 @@ describe('printBreakingUsages', () => {
 
     it('resolves an inline template to the .ts file itself', async () => {
         await fs.writeFile(path.join(root, 'main.ts'), [
-            // A stray backtick before the decorator must hide nothing.
-            'const MARKS = /`/g;',
+            // Quotes in a regex must not hide the component below it.
+            'const MARKS = /[`"\']/g;',
             '@Component({',
             '  selector: "app-inline",',
             '  template: `<ui-data-table [enableColumnMenu]="true" />`,',
@@ -292,6 +292,31 @@ describe('printBreakingUsages', () => {
         await printBreakingUsages(['data-table'] as ComponentName[], root, []);
 
         expect(logged.join('\n')).toContain('main.ts:4 [enableColumnMenu]');
+    });
+
+    it('reads each template a file names beside the ones it holds, and a shared one once', async () => {
+        const use = '<ui-data-table [rowActions]="a" />';
+        await fs.writeFile(path.join(root, 'main.ts'), [
+            `@Component({ templateUrl: './shell.html' })`,
+            'class Shell {}',
+            `@Component({ template: '${use}' })`,
+            'class Grid {}',
+            `@Component({ templateUrl: './shell.html' })`,
+            'class Aside {}',
+        ].join('\n'));
+        // A `.component.ts` is read however it spells its decorator.
+        await fs.writeFile(path.join(root, 'old.component.ts'), `@NgComponent({ template: '${use}' })`);
+        await fs.writeFile(path.join(root, 'shell.html'), use);
+        await fs.writeFile(path.join(root, 'shell.spec.ts'), [
+            `@Component({ templateUrl: './shell.html' })`,
+            'class Host {}',
+        ].join('\n'));
+
+        await printBreakingUsages(['data-table'] as ComponentName[], root, []);
+
+        const listed = logged.join('\n').split('\n').filter((line) => line.includes('[rowActions]')).map((line) => line.trim());
+        expect([...listed].sort((a, b) => a.localeCompare(b)))
+            .toEqual(['main.ts:3 [rowActions]', 'old.component.ts:1 [rowActions]', 'shell.html:1 [rowActions]']);
     });
 
     it('reports a renamed output only where the changed component is used, under its prefix', async () => {
@@ -348,14 +373,7 @@ describe('printBreakingUsages', () => {
             `  readonly options = { template: '<ui-data-table [rowActions]="a" />' };`,
             '}',
         ].join('\n'));
-        // A code sample is text, not a component; a template that is not there stops nothing.
-        await fs.writeFile(path.join(root, 'usage.ts'), [
-            'export class Usage {',
-            '  readonly code = `',
-            '@Component({ template: \'<ui-data-table [rowActions]="a" />\' })',
-            'class Demo {}`;',
-            '}',
-        ].join('\n'));
+        // A template that is not there stops nothing.
         await fs.writeFile(path.join(root, 'broken.ts'), [
             `@Component({ templateUrl: './missing.html' })`,
             'export class Broken {}',

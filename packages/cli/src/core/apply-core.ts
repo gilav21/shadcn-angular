@@ -23,7 +23,6 @@ import {
     findTemplateInstances,
     insertSelectorAtInstances,
     wireDirectiveImport,
-    componentDecorators,
     resolveTemplateLocation,
     decideInstances,
 } from './apply-wire.js';
@@ -31,11 +30,8 @@ import {
 /** Hard failure in the apply pipeline (bad addon, incompatible base). */
 export class ApplyError extends Error {}
 
-/** Dot directories hold tool state and backups (\`.history\`), never app source; they are skipped too. */
-const SKIP_DIRS = new Set(['node_modules', 'dist', 'coverage']);
-
-/** Hosts written for tests and stories: read and rewritten for breaking changes, never wired by `apply`. */
-const TEST_OR_STORY = /\.(?:spec|test|cy|stories)\.ts$/;
+// `.history` is where an editor keeps old copies of the app's files.
+const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', '.angular', 'coverage', '.vscode', '.history']);
 
 export interface AddonInfo {
     readonly name: ComponentName;
@@ -101,8 +97,8 @@ export function missingBaseFilesFor(addon: AddonInfo, uiDir: string): string[] {
     return missingBaseFiles(addon.requiresBaseFiles, f => fs.existsSync(path.join(uiDir, f)));
 }
 
-/** Every `.ts` file of the app, whatever it is named: Angular 20 writes `app.ts`, not `app.component.ts`. */
-export async function collectAppSources(root: string, managed: string[]): Promise<string[]> {
+/** The app's files ending in `suffix`, outside the managed directories and {@link SKIP_DIRS}. */
+export async function collectAppFiles(root: string, managed: string[], suffix: string): Promise<string[]> {
     const out: string[] = [];
     const walk = async (dir: string): Promise<void> => {
         let entries: fs.Dirent[];
@@ -114,9 +110,9 @@ export async function collectAppSources(root: string, managed: string[]): Promis
         for (const entry of entries) {
             const full = path.join(dir, entry.name);
             if (entry.isDirectory()) {
-                if (SKIP_DIRS.has(entry.name) || entry.name.startsWith('.') || managed.includes(full)) continue;
+                if (SKIP_DIRS.has(entry.name) || managed.includes(full)) continue;
                 await walk(full);
-            } else if (entry.name.endsWith('.ts')) {
+            } else if (entry.name.endsWith(suffix)) {
                 out.push(full);
             }
         }
@@ -125,33 +121,24 @@ export async function collectAppSources(root: string, managed: string[]): Promis
     return out;
 }
 
-const DECLARED_CLASS = /(?:^|\)|\bexport|\bdefault|\babstract)[ \t]*class\s+([A-Za-z_$][\w$]*)/m;
+export const collectComponentFiles = (root: string, managed: string[]): Promise<string[]> =>
+    collectAppFiles(root, managed, '.component.ts');
 
-/** The class under the decorator, exported or not; without one in sight, the exported class. */
-function classNameOf(source: string, decorator: number | undefined): string | null {
-    const declared = (decorator === undefined ? null : DECLARED_CLASS.exec(source.slice(decorator)))
-        ?? /export\s+class\s+([A-Za-z_$][\w$]*)/.exec(source);
-    return declared?.[1] ?? null;
+function classNameOf(source: string): string | null {
+    return /export\s+class\s+([A-Za-z_$][\w$]*)/.exec(source)?.[1] ?? null;
 }
 
 function templatePathFor(tsPath: string, source: string): { templatePath: string; inline: boolean } | null {
-    // A commented-out `templateUrl` must not stand in for the real one.
-    const loc = resolveTemplateLocation(source.replace(/^[ \t]*\/\/.*$/gm, ''));
+    const loc = resolveTemplateLocation(source);
     if (!loc) return null;
     if (loc.inline) return { templatePath: tsPath, inline: true };
-    const external = path.resolve(path.dirname(tsPath), loc.templateUrl);
-    // Generators and code samples name templates that are not there; the file itself still reads.
-    if (!fs.existsSync(external)) return { templatePath: tsPath, inline: true };
-    return { templatePath: external, inline: false };
+    return { templatePath: path.resolve(path.dirname(tsPath), loc.templateUrl), inline: false };
 }
 
-/** Build a Target from a `.ts` path, or null if it declares no component with a template. */
+/** Build a Target from a component .ts path, or null if it has no template. */
 export async function toTarget(tsPath: string): Promise<Target | null> {
     const source = await fs.readFile(tsPath, 'utf-8');
-    const decorator = componentDecorators(source).at(0);
-    // A `.component.ts` is read however it spells its decorator.
-    if (decorator === undefined && !tsPath.endsWith('.component.ts')) return null;
-    const className = classNameOf(source, decorator);
+    const className = classNameOf(source);
     const tpl = templatePathFor(tsPath, source);
     if (!className || !tpl) return null;
     return { className, tsPath, templatePath: tpl.templatePath, inline: tpl.inline };
@@ -159,11 +146,6 @@ export async function toTarget(tsPath: string): Promise<Target | null> {
 
 export async function readTemplate(target: Target, tsSource: string): Promise<string> {
     return target.inline ? tsSource : fs.readFile(target.templatePath, 'utf-8');
-}
-
-/** The files `apply` may wire an addon into: the app's own, not its test or story hosts. */
-export async function collectWirableSources(root: string, managed: string[]): Promise<string[]> {
-    return (await collectAppSources(root, managed)).filter((file) => !TEST_OR_STORY.test(file));
 }
 
 export async function componentsUsingTag(files: string[], tag: string): Promise<{ target: Target; count: number }[]> {
@@ -195,7 +177,7 @@ async function matchByClassName(files: string[], components: string[]): Promise<
  * every app-code component that uses the base tag (the `--yes`/scan-all path).
  */
 async function selectTargetsSilent(addon: AddonInfo, components: string[], root: string, managed: string[]): Promise<Target[]> {
-    const files = await collectWirableSources(root, managed);
+    const files = await collectComponentFiles(root, managed);
     if (components.length > 0) return matchByClassName(files, components);
     return (await componentsUsingTag(files, addon.tag)).map(u => u.target);
 }

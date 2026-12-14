@@ -320,8 +320,12 @@ describe('rewriteBreakingBindings', () => {
     });
 
     it('rewrites an inline template inside the .ts file itself', async () => {
-        await fs.writeFile(path.join(root, 'inline.component.ts'), [
+        // A single-file app: no `.component` suffix, and a second component with its own file.
+        await fs.writeFile(path.join(root, 'side.html'), '<ui-rich-text-editor [showCount]="true" />');
+        await fs.writeFile(path.join(root, 'main.ts'), [
             `import { Component } from '@angular/core';`,
+            `@Component({ templateUrl: './side.html' })`,
+            'class Side {}',
             '@Component({',
             `  selector: 'app-inline',`,
             '  template: `<ui-rich-text-editor [showCount]="true" (remoteResource)="log($event)" />`,',
@@ -329,9 +333,11 @@ describe('rewriteBreakingBindings', () => {
             'export class InlineComponent {}',
         ].join('\n'));
         const report = await rewriteBreakingBindings(['rich-text-editor'] as ComponentName[], root, [], { write: true });
-        expect(report.filesWritten).toBe(1);
-        const ts = await fs.readFile(path.join(root, 'inline.component.ts'), 'utf-8');
+        expect(report.filesWritten).toBe(2);
+        const ts = await fs.readFile(path.join(root, 'main.ts'), 'utf-8');
         expect(ts).toContain('<ui-rich-text-editor counter="characters" (imageBlocked)="log($event)" />');
+        expect(await fs.readFile(path.join(root, 'side.html'), 'utf-8'))
+            .toBe('<ui-rich-text-editor counter="characters" />');
     });
 
     it('prints the hint without --fix, the rewrites with it, and the dry-run wording', () => {

@@ -212,22 +212,6 @@ export function resolveTemplateLocation(tsSource: string): TemplateLocation | nu
 
 // ── Component TypeScript wiring ─────────────────────────────────────────
 
-const DECORATOR = /^[ \t]*@(?:[\w$]+\.)?Component\s*\(/gm;
-const BACKTICK = /(?<!\\)`/g;
-const backticks = (text: string): number => text.match(BACKTICK)?.length ?? 0;
-
-/**
- * Where `source` declares its components. A decorator inside a template literal is a
- * code sample. The count of backticks only says so in a file that pairs them all, so a
- * stray one in a regex or a comment hides no component.
- */
-export function componentDecorators(source: string): number[] {
-    const paired = backticks(source) % 2 === 0;
-    return [...source.matchAll(DECORATOR)]
-        .map((match) => match.index)
-        .filter((at) => !paired || backticks(source.slice(0, at)) % 2 === 0);
-}
-
 /**
  * Add the directive `import` and register `symbol` in the standalone
  * `@Component({ imports: [...] })` array. Idempotent. Returns null when there
@@ -250,8 +234,7 @@ export function wireDirectiveImport(
     symbol: string,
     module: string,
 ): { content: string; changed: boolean } | null {
-    // With several components there is no telling whose `imports` the template belongs to.
-    if (componentDecorators(source).length > 1 || !/imports\s*:\s*\[[^\]]*\]/.test(source)) return null;
+    if (!/imports\s*:\s*\[[^\]]*\]/.test(source)) return null;
 
     let content = source;
     let changed = false;
