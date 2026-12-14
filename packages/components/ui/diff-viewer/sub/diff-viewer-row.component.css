@@ -65,7 +65,8 @@
 /*
  * A line's "+" sits over the gutter just before its text, never over the text: a selection
  * started at a line's first character must not land on it. Hidden (and so not focusable) until
- * the pointer is over the row, the row is the current change, or a tap chose it.
+ * the pointer is over the row, the row is the current change, or a tap chose it. The gutter's
+ * one tab stop (`data-stop`) is never hidden, so the keyboard can reach it.
  */
 .diff-add-comment {
     position: absolute;
@@ -88,8 +89,18 @@
 
 :host(:hover) .diff-add-comment,
 :host([data-current]) .diff-add-comment,
-:host([data-armed]) .diff-add-comment {
+:host([data-armed]) .diff-add-comment,
+.diff-add-comment[data-stop] {
     visibility: visible;
+}
+
+/*
+ * The tab stop on a row the reader has not pointed at or gone to is clipped away until it has
+ * focus: in the tab order, but not drawn over every line it rests on.
+ */
+:host(:not(:hover):not([data-current]):not([data-armed])) .diff-add-comment[data-stop]:not(:focus-visible),
+:host(.diff-row-bare:not([data-current]):not([data-armed])) .diff-add-comment[data-stop]:not(:focus-visible) {
+    clip-path: inset(50%);
 }
 
 .diff-add-comment:focus-visible {
@@ -99,14 +110,15 @@
 
 /* A touch screen has no hover: a tap chooses the row, and its "+" takes a finger. */
 @media (hover: none) {
-    :host(:hover:not([data-armed]):not([data-current])) .diff-add-comment {
+    :host(:hover:not([data-armed]):not([data-current])) .diff-add-comment:not([data-stop]) {
         visibility: hidden;
     }
 }
 
 /*
  * Without line numbers there is no gutter to sit over: the "+" shows only on the current change
- * (for the keyboard) or a tapped row, over the start of the line. Pointer readers select text.
+ * or the tab stop (for the keyboard) or a tapped row, over the start of the line. Pointer readers
+ * select text.
  */
 :host(.diff-row-bare) .diff-add-comment {
     display: none;
@@ -115,7 +127,8 @@
 }
 
 :host(.diff-row-bare[data-current]) .diff-add-comment,
-:host(.diff-row-bare[data-armed]) .diff-add-comment {
+:host(.diff-row-bare[data-armed]) .diff-add-comment,
+:host(.diff-row-bare) .diff-add-comment[data-stop] {
     display: grid;
 }
 

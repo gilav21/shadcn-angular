@@ -88,6 +88,11 @@ export class DiffViewerRowComponent {
     readonly commentable = input(false);
     /** A tap on a touch screen chose this row: its "+" shows, sized for a finger. */
     readonly armed = input(false);
+    /**
+     * The side whose "+" is the gutter's one tab stop, or `null` when it is on another row. The
+     * arrow keys move the stop between lines; see `DiffViewerComponent`.
+     */
+    readonly plusStop = input<DiffLineSide | null>(null);
     /** The resolved locale dictionary of the viewer. */
     readonly t = input.required<DiffViewerLocale>();
     /** Extra classes merged onto the row. */
@@ -124,7 +129,8 @@ export class DiffViewerRowComponent {
     protected readonly direction = computed(() => (this.prose() ? 'auto' : 'ltr'));
 
     private cell(side: DiffLineSide): RowCell {
-        const row = this.line().row;
+        const line = this.line();
+        const row = line.row;
         const kind = cellKind(row.kind, side);
         // A unified unchanged line shows the new text: under ignoreWhitespace/ignoreCase the
         // two sides may be spelled differently, and the current version is the one being read.
@@ -142,7 +148,7 @@ export class DiffViewerRowComponent {
             sign: SIGNS[side],
             oldLine,
             newLine,
-            commentAt: text === undefined ? null : commentAt(oldLine, newLine),
+            commentAt: cellCommentAt(line, side),
         };
     }
 
@@ -178,9 +184,17 @@ export class DiffViewerRowComponent {
     }
 }
 
-/** Where a cell's "+" starts a thread: an unchanged line on the current version's side, as hosts do. */
-function commentAt(oldLine: number | undefined, newLine: number | undefined): DiffLineAt | null {
+/**
+ * Where the "+" of a line's `side` cell starts a thread, or `null` when that cell has none (the
+ * empty half of a one-sided split row). An unchanged line starts it on the current version's
+ * side, as hosts do.
+ */
+export function cellCommentAt(line: DiffCodeLine, side: DiffLineSide): DiffLineAt | null {
+    const row = line.row;
+    if ((side === 'old' ? row.oldLine : row.newLine) === undefined) return null;
+    const newLine = side === 'old' ? undefined : row.newNo;
     if (newLine !== undefined) return { side: 'new', line: newLine };
+    const oldLine = side === 'new' ? undefined : row.oldNo;
     return oldLine === undefined ? null : { side: 'old', line: oldLine };
 }
 

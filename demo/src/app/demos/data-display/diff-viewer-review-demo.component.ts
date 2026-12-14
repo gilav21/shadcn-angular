@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
 import {
+  anchorThreads,
   BadgeComponent,
   ButtonComponent,
   CodeBlockComponent,
@@ -317,6 +318,8 @@ export class DiffViewerReviewDemoComponent {
   protected accept(event: DiffSuggestionAcceptEvent): void {
     this.patched.set(event.text);
     this.decide(event.thread, event.message, 'accepted');
+    // The patch moves the lines below it: re-anchor, or threads point at the wrong lines.
+    this.threads.update((threads) => anchorThreads(threads, { newText: event.text }));
   }
 
   protected decide(thread: DiffThread, message: DiffMessage, state: 'accepted' | 'declined'): void {
@@ -381,7 +384,7 @@ export class DiffViewerReviewDemoComponent {
       (threadCreate)="create($event)"
       (messageCreate)="reply($event.thread, $event.message)"
       (threadResolve)="update($event.thread, { state: $event.state })"
-      (suggestionAccept)="after.set($event.text)"
+      (suggestionAccept)="accept($event)"
       (agentReplyRequest)="runAgent($event)" />
   \`,
 })
@@ -410,6 +413,12 @@ export class ReviewPage {
     this.threads.update((all) => all.map((t) => (t.id === thread.id ? { ...t, ...change } : t)));
   }
 
+  accept(event: DiffSuggestionAcceptEvent) {
+    this.after.set(event.text);
+    // The patch moves the lines below it: re-anchor, or threads point at the wrong lines.
+    this.threads.update((all) => anchorThreads(all, { newText: event.text }));
+  }
+
   /** Call your agent; post its answer with status 'streaming' while it arrives, then 'sent'. */
   runAgent(request: DiffAgentReplyRequest) { /* … */ }
 }`,
@@ -424,7 +433,7 @@ export class ReviewPage {
   (threadCreate)="create($event)"
   (messageCreate)="reply($event.thread, $event.message)"
   (threadResolve)="update($event.thread, { state: $event.state })"
-  (suggestionAccept)="after.set($event.text)">
+  (suggestionAccept)="accept($event)">
   <ng-template uiDiffThread let-thread let-canWrite="canWrite" let-suggestion="suggestion"
     let-acceptBlock="acceptBlock" let-reply="reply" let-resolve="resolve" let-accept="accept">
     <!-- The viewer frames each thread (border, severity edge, resolved tint): draw inside it. -->

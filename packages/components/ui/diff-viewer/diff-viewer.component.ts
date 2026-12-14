@@ -71,6 +71,7 @@ import {
     type DiffThreadLayout,
     type DiffThreadLine,
     type DiffViewerMode,
+    type DiffCodeLine,
     type DiffViewLine,
 } from './diff-viewer.types';
 import {
@@ -90,7 +91,7 @@ import { DiffViewerChangeActionsComponent } from './sub/diff-viewer-change-actio
 import { DiffViewerComposerComponent, type DiffComposerSubmit } from './sub/diff-viewer-composer.component';
 import { DiffViewerFindComponent } from './sub/diff-viewer-find.component';
 import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
-import { DiffViewerRowComponent, type DiffLineAt } from './sub/diff-viewer-row.component';
+import { cellCommentAt, DiffViewerRowComponent, type DiffLineAt } from './sub/diff-viewer-row.component';
 import { DiffAvatarTemplateDirective } from './sub/diff-viewer-avatar.directive';
 import { DiffThreadTemplateDirective } from './sub/diff-viewer-thread.directive';
 import { anchorLabel, DiffViewerThreadComponent, severityName, type DiffThreadDraft } from './sub/diff-viewer-thread.component';
@@ -268,7 +269,8 @@ export class DiffViewerComponent implements DiffViewerHost {
     readonly threadResolve = output<DiffThreadResolveEvent>();
     /**
      * Accept was pressed on the actionable suggestion; carries the whole new text with it applied.
-     * Needs the texts: with only a precomputed {@link diff} there is no exact text to patch, so
+     * Set it as `newText` and re-anchor `[threads]` against it, `anchorThreads(threads, { newText:
+     * event.text })`: the patch moves the lines below it. Needs the texts: with only a precomputed {@link diff} there is no exact text to patch, so
      * Accept is not offered.
      */
     readonly suggestionAccept = output<DiffSuggestionAcceptEvent>();
@@ -986,6 +988,81 @@ export class DiffViewerComponent implements DiffViewerHost {
         });
     }
 
+    /**
+     * The gutter "+" the reader focused last, by line and cell side, so the tab order comes back to
+     * it. Forgotten with a new diff, and when change navigation moves the reader on.
+     */
+    private readonly gutterFocus = linkedSignal<readonly DiffRow[], GutterStop | null>({ source: this.rows, computation: () => null });
+    /**
+     * The gutter's one tab stop (a roving tabindex): the "+" focused last while its line still
+     * shows, else the current change's first "+", else the diff's first. The arrow keys move it.
+     */
+    protected readonly gutterStop = computed<GutterStop | null>(() => {
+        if (!this.canWrite()) return null;
+        const lines = this.lines();
+        const held = this.gutterFocus();
+        if (held && lines.some((line) => line.id === held.lineId && isCodeLine(line) && cellCommentAt(line, held.side))) return held;
+        const change = this.changeIndex();
+        const current = change === -1 ? undefined : lines.find((line) => isCodeLine(line) && line.change === change);
+        for (const line of current ? [current] : lines) {
+            const side = isCodeLine(line) ? plusSides(line)[0] : undefined;
+            if (side) return { lineId: line.id, side };
+        }
+        return null;
+    });
+
+    /** The side of `line` whose "+" is the gutter's tab stop, or `null`. */
+    protected plusStopOf(line: DiffCodeLine): DiffLineSide | null {
+        const stop = this.gutterStop();
+        return stop?.lineId === line.id ? stop.side : null;
+    }
+
+    /**
+     * ↑/↓ on a line's "+" move focus to the "+" of the previous/next line in the same column
+     * (split: the same side), Home/End to the first/last; a line not rendered yet is scrolled to.
+     * `false` when the key is not one of those on a "+".
+     */
+    private onGutterKey(event: KeyboardEvent): boolean {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !(event.target instanceof HTMLElement)) return false;
+        const button = event.target.closest<HTMLElement>('[data-slot="diff-viewer-add-comment"]');
+        const lineId = button?.closest<HTMLElement>('[data-slot="diff-viewer-row"]')?.dataset['line'];
+        const side = button?.dataset['side'];
+        if (!lineId || !isLineSide(side) || !GUTTER_KEYS.has(event.key)) return false;
+        const lines = this.lines();
+        const target = gutterTarget(lines, lines.findIndex((line) => line.id === lineId), side, event.key);
+        if (target) this.moveGutterFocus(target, lines.findIndex((line) => line.id === target.lineId));
+        return true;
+    }
+
+    /** Make `stop` the gutter's tab stop and focus it once rendered, scrolling a virtual body to it first. */
+    private moveGutterFocus(stop: GutterStop, lineIndex: number): void {
+        this.gutterFocus.set(stop);
+        const ticket = ++this.navigation;
+        const wanted = (): boolean => this.gutterFocus() === stop;
+        // After the render: until then the "+" is not the tab stop, and so hidden and not focusable.
+        afterNextRender(
+            () => {
+                if (ticket !== this.navigation || !wanted() || this.focusPlus(stop)) return;
+                this.landWhenRendered(ticket, lineIndex, FOCUS_ATTEMPTS, () => this.focusPlus(stop), wanted);
+            },
+            { injector: this.injector },
+        );
+    }
+
+    /** Focus the "+" of `stop` and bring it into view; `false` when it is not rendered yet. */
+    private focusPlus(stop: GutterStop): boolean {
+        // Matched by dataset, not a selector built from the id: jsdom, where a consumer's tests run, has no CSS.escape.
+        const row = Array.from(this.element.nativeElement.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-row"]')).find(
+            (element) => element.dataset['line'] === stop.lineId,
+        );
+        const button = row?.querySelector<HTMLElement>(`[data-slot="diff-viewer-add-comment"][data-side="${stop.side}"]`);
+        if (!button) return false;
+        button.focus({ preventScroll: true });
+        // Optional call: jsdom, where a consumer's tests run, has no scrollIntoView.
+        button.scrollIntoView?.({ block: 'nearest' });
+        return true;
+    }
+
     /** The "+" of a line: a new thread on that whole line. */
     protected commentOnLine(at: DiffLineAt): void {
         this.startThread({ side: at.side, startLine: at.line, endLine: at.line });
@@ -1193,9 +1270,19 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     /** Record which shown thread holds focus, for {@link keepThreadFocus}. */
     protected onBodyFocusIn(event: FocusEvent): void {
+        this.holdGutterFocus(event.target);
         const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-slot="diff-viewer-thread"]') : null;
         const thread = this.threadOrder().find((shown) => shown.id === target?.dataset['thread']);
         this.focusedThread = thread ? { ...this.hold(thread), rows: this.rows() } : null;
+    }
+
+    /** A "+" took focus (a click, Tab, an arrow key): it is the gutter's tab stop from now on. */
+    private holdGutterFocus(target: EventTarget | null): void {
+        if (!(target instanceof HTMLElement) || target.dataset['slot'] !== 'diff-viewer-add-comment') return;
+        const lineId = target.closest<HTMLElement>('[data-slot="diff-viewer-row"]')?.dataset['line'];
+        const side = target.dataset['side'];
+        const held = this.gutterFocus();
+        if (lineId && isLineSide(side) && (held?.lineId !== lineId || held.side !== side)) this.gutterFocus.set({ lineId, side });
     }
 
     /**
@@ -1349,6 +1436,10 @@ export class DiffViewerComponent implements DiffViewerHost {
         if (isFindShortcut(event) && !foreignField(event.target)) {
             event.preventDefault();
             this.openFind();
+            return;
+        }
+        if (this.onGutterKey(event)) {
+            event.preventDefault();
             return;
         }
         // Alt+↑/↓ belongs to a form control in a projected header (a native select opens on it).
@@ -1837,6 +1928,8 @@ export class DiffViewerComponent implements DiffViewerHost {
         const total = this.changeTotal();
         if (!this.navigable()) return;
         this.changeIndex.set(index);
+        // The reader moved on: the tab stop follows to the change's "+".
+        this.gutterFocus.set(null);
         this.status.set(interpolate(this.t().changePosition, { index: index + 1, total }));
         this.changeFocus.emit({ index, total });
         const lineIndex = this.lines().findIndex((line) => (line.type === 'split' || line.type === 'unified') && line.change === index);
@@ -2193,4 +2286,53 @@ const OWNS_ARROW_KEYS = 'input, select, textarea, [role="combobox"], [role="list
 
 function ownsArrowKeys(target: EventTarget | null): boolean {
     return target instanceof HTMLElement && (target.isContentEditable || target.matches(OWNS_ARROW_KEYS));
+}
+
+/** One gutter "+": its line and the side of the cell it sits in. */
+interface GutterStop {
+    readonly lineId: string;
+    readonly side: DiffLineSide;
+}
+
+/** The keys that move focus between the gutter's "+" buttons. */
+const GUTTER_KEYS: ReadonlySet<string> = new Set(['ArrowUp', 'ArrowDown', 'Home', 'End']);
+
+function isCodeLine(line: DiffViewLine): line is DiffCodeLine {
+    return line.type === 'split' || line.type === 'unified';
+}
+
+function isLineSide(side: string | undefined): side is DiffLineSide {
+    return side === 'old' || side === 'new' || side === 'both';
+}
+
+/** The sides of a line that have a "+", in reading order. */
+function plusSides(line: DiffCodeLine): DiffLineSide[] {
+    const sides: readonly DiffLineSide[] = line.type === 'unified' ? [line.side] : ['old', 'new'];
+    return sides.filter((side) => cellCommentAt(line, side) !== null);
+}
+
+/**
+ * The "+" that `key` moves to from the one on line `from`'s `side`: the previous or next line's
+ * (or the first or last) in the same column, or `null` at the end. Unified has one column, so its
+ * lines' own sides; split keeps to `side`.
+ */
+function gutterTarget(lines: readonly DiffViewLine[], from: number, side: DiffLineSide, key: string): GutterStop | null {
+    const backward = key === 'ArrowUp' || key === 'End';
+    const step = backward ? -1 : 1;
+    let index: number;
+    if (key === 'Home') index = 0;
+    else if (key === 'End') index = lines.length - 1;
+    else index = from + step;
+    for (; index >= 0 && index < lines.length && index !== from; index += step) {
+        const line = lines[index];
+        const at = isCodeLine(line) ? plusInColumn(line, side) : null;
+        if (at) return { lineId: line.id, side: at };
+    }
+    return null;
+}
+
+/** The side of `line` whose "+" sits in `side`'s column, or `null` when that column has none on it. */
+function plusInColumn(line: DiffCodeLine, side: DiffLineSide): DiffLineSide | null {
+    const column = line.type === 'unified' ? line.side : side;
+    return cellCommentAt(line, column) ? column : null;
 }

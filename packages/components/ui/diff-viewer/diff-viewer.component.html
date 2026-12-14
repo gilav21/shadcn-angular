@@ -326,6 +326,7 @@
       [threadMarks]="lineThreadMarks().get(line.id) ?? null"
       [commentable]="canWrite()"
       [armed]="armedLine() === line.id"
+      [plusStop]="plusStopOf(line)"
       [t]="t()"
       (commentLine)="commentOnLine($event)"
     />

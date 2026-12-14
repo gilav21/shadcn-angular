@@ -31,7 +31,9 @@
  * Not held, so listed in `dropped` on write: severity, outdated, mentions,
  * a suggestion's accepted or declined state, a time that does not parse
  * (written as the Unix epoch), a thread id that is not its
- * first message's id, an account id that is not a number, a message after
+ * first message's id, a message id another thread in the file already uses
+ * (Gerrit's comment ids are unique per file, a review's only per thread: the
+ * later one is written as `<id>-<n>`), an account id that is not a number, a message after
  * the first answering nothing (Gerrit chains every reply), one-sided or
  * whole-line columns, and an agent `agentOf` would not recognise again.
  */
@@ -315,20 +317,42 @@ function writeAccount(message: DiffMessage): GerritAccount {
     return { _account_id: id, display_name: author.name, ...(author.kind === 'agent' ? { tags: ['SERVICE_USER'] } : {}), ...(author.avatarUrl ? { avatars: [{ url: author.avatarUrl }] } : {}) };
 }
 
-function writeComment(thread: DiffThread, message: DiffMessage, i: number, path: string): GerritComment {
+/**
+ * The comment id each thread's messages are written with. A message keeps its id unless an
+ * earlier thread in the file has it: then it is `<id>-<n>`, the first `n` no message uses.
+ */
+function commentIds(threads: readonly DiffThread[]): Map<string, string>[] {
+    const used = new Set(threads.flatMap((thread) => thread.messages.map((message) => message.id)));
+    const taken = new Set<string>();
+    return threads.map((thread) => {
+        const ids = new Map<string, string>();
+        for (const { id } of thread.messages) {
+            if (ids.has(id)) continue;
+            let written = id;
+            let n = 1;
+            while (taken.has(written) || (written !== id && used.has(written))) written = `${id}-${++n}`;
+            taken.add(written);
+            ids.set(id, written);
+        }
+        return ids;
+    });
+}
+
+function writeComment(thread: DiffThread, ids: ReadonlyMap<string, string>, i: number, path: string): GerritComment {
     const { anchor } = thread;
+    const message = thread.messages[i];
     const range = hasColumns(anchor) || anchor.startLine !== anchor.endLine ? commentRange(anchor) : undefined;
     // Gerrit chains every reply; a message answering nothing follows the one before it.
     const replyTo = i === 0 ? undefined : message.replyTo ?? thread.messages[i - 1].id;
     const { suggestion } = message;
     return {
-        id: message.id,
+        id: ids.get(message.id) ?? message.id,
         path,
         ...(anchor.side === 'old' ? { side: 'PARENT' as const } : {}),
         // CommentInput: with a range, `line` is the range's end line.
         line: range?.end_line ?? anchor.endLine,
         ...(range ? { range } : {}),
-        ...(replyTo ? { in_reply_to: replyTo } : {}),
+        ...(replyTo ? { in_reply_to: ids.get(replyTo) ?? replyTo } : {}),
         message: message.body,
         updated: gerritTime(message.createdAt),
         author: writeAccount(message),
@@ -345,15 +369,18 @@ function authorKept(message: DiffMessage, account: GerritAccount, agentOf: NonNu
     return account._account_id > 0 && String(account._account_id) === author.id && author.kind === kind && author.agent?.product === agent?.product && author.agent?.model === agent?.model;
 }
 
-function drops(thread: DiffThread, options: GerritFormatOptions): DiffReviewDrop[] {
+function drops(thread: DiffThread, ids: ReadonlyMap<string, string>, options: GerritFormatOptions): DiffReviewDrop[] {
     const { anchor, messages } = thread;
+    const renamed = (id: string): boolean => (ids.get(id) ?? id) !== id;
     const agentOf = options.agentOf ?? gerritServiceUserAgent;
     const lastLength = anchorLastLine(anchor).length;
     const oneSided = (anchor.startColumn === undefined) !== (anchor.endColumn === undefined);
     const whole = anchor.startColumn === 0 && anchor.endColumn === lastLength;
     const moved = endsAtLineStart(anchor);
     const lost = [
-        ['id', thread.id !== messages[0]?.id],
+        // The thread reads back with its first comment's id, as written.
+        ['id', thread.id !== messages[0]?.id || (messages[0] !== undefined && renamed(messages[0].id))],
+        ['messages.id', messages.some((message) => renamed(message.id))],
         ['anchor.lines', moved],
         ['anchor.columns', oneSided || whole || moved],
         ['anchor.text', moved],
@@ -370,9 +397,10 @@ function drops(thread: DiffThread, options: GerritFormatOptions): DiffReviewDrop
 
 function write(threads: readonly DiffThread[], ctx: DiffReviewContext, options: GerritFormatOptions): DiffReviewWrite<GerritComments> {
     const dropped: DiffReviewDrop[] = [];
-    const comments = threads.flatMap((thread) => {
-        dropped.push(...drops(thread, options));
-        return thread.messages.map((message, i) => writeComment(thread, message, i, ctx.path));
+    const ids = commentIds(threads);
+    const comments = threads.flatMap((thread, t) => {
+        dropped.push(...drops(thread, ids[t], options));
+        return thread.messages.map((...[, i]) => writeComment(thread, ids[t], i, ctx.path));
     });
     return { data: { [ctx.path]: comments }, dropped };
 }

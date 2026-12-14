@@ -1659,3 +1659,33 @@ Round 3 found 4 important issues and 3 nits.
 - The CLI's unknown-kind message prints the raw `kind`. This belongs to the CLI-only PR.
 
 **Mutation check:** all 6 mutants killed.
+
+### 2026-12-14 — integration review round 4 (implementation agent)
+
+Three findings from the lead's review, each fixed as a class.
+
+1. **Keyboard reach of the "+" (UC-14).** Invariant: the keyboard can start a thread on every
+   line that has a "+", through one tab stop. The gutter is now a roving tabindex: one "+" is
+   tabbable (the one focused last while its line shows, else the current change's first, else the
+   diff's first). ↑/↓ move to the previous/next line's "+" in the same column (split: the same
+   side; unified: one column), Home/End to the first/last; a line the virtual body has not rendered
+   is scrolled to and focused once it renders, the way change navigation lands. Change navigation
+   takes the stop with it. The resting stop is focusable but clipped until it has focus, so no
+   "+" is painted over a line nobody pointed at. Touch is unchanged.
+2. **Gerrit `write` comment ids.** Invariant: every comment `write` emits has an id no other
+   comment in the file has, and its `in_reply_to` names its parent's written id. A message id
+   another thread in the file already uses is written as `<id>-<n>` (the first `n` no message
+   uses); `dropped` lists `messages.id` for that thread, and `id` when its root was renamed. The
+   other writers were checked: GitHub, GitLab, Gitea and both Bitbuckets number comments through
+   `hostNumbers` (file-unique already); Azure DevOps comment ids are per thread on the host;
+   SARIF and rdjson only read.
+3. **Accept re-anchors.** The demo's `accept()`, both copy-paste snippets that handle
+   `(suggestionAccept)`, the review story and the output's JSDoc now set the new text and then
+   `anchorThreads(threads, { newText: event.text })`. The e2e harness and the review fixture only
+   record the event.
+
+**Tests:** the T-12/UC-14 browser test is new (split, unified and a virtualized body, real key
+events); the Gerrit write test gained a three-thread input sharing message ids, read back and
+passed through `checkReviewFormat`. **Mutation:** 13 mutants, all killed (two survivors on the
+first pass led to stronger inputs: a split diff whose last line has no old "+", and a renamed
+thread whose id was its root's). The demo and story changes have no test leg.

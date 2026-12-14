@@ -7030,7 +7030,7 @@
             {
               "name": "suggestionAccept",
               "type": "DiffSuggestionAcceptEvent",
-              "description": "Accept was pressed on the actionable suggestion; carries the whole new text with it applied. Needs the texts: with only a precomputed {@link diff} there is no exact text to patch, so Accept is not offered."
+              "description": "Accept was pressed on the actionable suggestion; carries the whole new text with it applied. Set it as `newText` and re-anchor `[threads]` against it, `anchorThreads(threads, { newText: event.text })`: the patch moves the lines below it. Needs the texts: with only a precomputed {@link diff} there is no exact text to patch, so Accept is not offered."
             },
             {
               "name": "suggestionDecline",
@@ -7512,6 +7512,12 @@
               "name": "patterns",
               "type": "LanguagePattern | null",
               "description": "Highlighting rules, or `null` to render plain text.",
+              "default": "null"
+            },
+            {
+              "name": "plusStop",
+              "type": "DiffLineSide | null",
+              "description": "The side whose \"+\" is the gutter's one tab stop, or `null` when it is on another row. The arrow keys move the stop between lines; see `DiffViewerComponent`.",
               "default": "null"
             },
             {

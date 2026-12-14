@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { cdp, page } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
+import type { ComponentFixture } from '@angular/core/testing';
 import { anchorThreads, type DiffThread } from '../../lib/diff-review';
 import {
     app,
@@ -183,6 +184,89 @@ describe('DiffViewerComponent new threads', () => {
         expect(composer(root)).toBeNull();
         await scroll('end');
         expect(composer(root)?.querySelector('textarea')?.value).toBe('These three could be one table.');
+    });
+
+    /** UC-14: the keyboard starts a thread on any line, through one roving tab stop in the gutter. */
+    it('moves the gutter\'s one tab stop with the arrow keys, in its column, into lines a virtual body has not rendered', async () => {
+        const focused = (): string | null | undefined => document.activeElement?.getAttribute('aria-label');
+        const stops = (root: HTMLElement): (string | null)[] =>
+            Array.from(root.querySelectorAll('[data-slot="diff-viewer-add-comment"][tabindex="0"]'), (button) => button.getAttribute('aria-label'));
+        const key = async (fixture: ComponentFixture<unknown>, keys: string, label: string): Promise<void> => {
+            await userEvent.keyboard(keys);
+            await vi.waitFor(async () => {
+                await settled(fixture);
+                expect(focused()).toBe(label);
+            });
+        };
+        const oldText = ['import a', 'const b = 1;', 'const c = 2;', 'const d = 3;', 'const e = 4;', 'export { b };'].join('\n');
+        const newText = ['import a', 'const b = 1;', 'const c = 20;', 'const d = 3;', 'const x = 9;', 'const e = 4;', 'export { b };', 'export { c };'].join('\n');
+        const fixture = create({ oldText, newText, collapseUnchanged: false, commentable: true, currentUser: GIL });
+        await settled(fixture);
+        const root = fixture.nativeElement as HTMLElement;
+        const painted = (button: Element | null): boolean => {
+            const box = (button as HTMLElement).getBoundingClientRect();
+            return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === button;
+        };
+        // Before any navigation the diff's first "+" is the stop, and it is the only one; resting,
+        // it is not drawn over its line.
+        expect(stops(root)).toEqual(['Comment on line 1 of the original']);
+        expect(painted(root.querySelector('[data-slot="diff-viewer-add-comment"][tabindex="0"]'))).toBe(false);
+        press(fixture, root, 'diff-viewer-next');
+        await settled(fixture);
+        await userEvent.tab();
+        expect(focused()).toBe('Comment on line 3 of the original');
+        // Split keeps to the old column: an added line has no old "+" and is passed over, the
+        // last line too.
+        await key(fixture, '{ArrowDown}', 'Comment on line 4 of the original');
+        await key(fixture, '{ArrowDown}', 'Comment on line 5 of the original');
+        await key(fixture, '{ArrowUp}', 'Comment on line 4 of the original');
+        await key(fixture, '{End}', 'Comment on line 6 of the original');
+        await key(fixture, '{Home}', 'Comment on line 1 of the original');
+        // Painted once it has focus, and the one stop the Tab key comes back to.
+        const button = document.activeElement as HTMLElement;
+        expect([button.matches(':focus-visible'), painted(button)]).toEqual([true, true]);
+        expect(stops(root)).toEqual(['Comment on line 1 of the original']);
+        // Change navigation takes the stop to the change it goes to: the added line's only "+".
+        press(fixture, root, 'diff-viewer-next');
+        await settled(fixture);
+        await userEvent.tab();
+        expect(focused()).toBe('Comment on line 5');
+        // A "+" the pointer pressed is the stop from then on.
+        const pressed = root.querySelector<HTMLElement>('[data-slot="diff-viewer-cell"][data-old-line="4"] [data-slot="diff-viewer-add-comment"]');
+        if (!pressed) throw new Error('no "+" on line 4');
+        await userEvent.hover(pressed.closest('[data-slot="diff-viewer-row"]') as HTMLElement);
+        await userEvent.click(pressed);
+        await settled(fixture);
+        expect(stops(root)).toEqual(['Comment on line 4 of the original']);
+        press(fixture, root, 'diff-viewer-composer-cancel');
+        await settled(fixture);
+
+        // Unified has one column, whatever each line's side; Enter starts the thread there.
+        fixture.componentRef.setInput('mode', 'unified');
+        await settled(fixture);
+        // The first change again: navigation keeps its place across the switch.
+        press(fixture, root, 'diff-viewer-previous');
+        await settled(fixture);
+        await userEvent.tab();
+        expect(focused()).toBe('Comment on line 3 of the original');
+        await key(fixture, '{ArrowDown}', 'Comment on line 3');
+        await key(fixture, '{ArrowDown}', 'Comment on line 4');
+        await key(fixture, '{ArrowDown}', 'Comment on line 5');
+        expect(stops(root)).toEqual(['Comment on line 5']);
+        await userEvent.keyboard('{Enter}');
+        await settled(fixture);
+        expect(composer(root)?.getAttribute('aria-label')).toBe('New comment on new line 5');
+        fixture.destroy();
+
+        // A virtual body scrolls to a line it has not rendered, then focuses its "+".
+        const virtual = await virtualReview();
+        press(virtual.fixture, virtual.root, 'diff-viewer-next');
+        await settled(virtual.fixture);
+        await userEvent.tab();
+        expect(focused()).toBe('Comment on line 3 of the original');
+        await key(virtual.fixture, '{End}', 'Comment on line 1200 of the original');
+        await key(virtual.fixture, '{ArrowUp}', 'Comment on line 1199 of the original');
+        await key(virtual.fixture, '{Home}', 'Comment on line 1 of the original');
     });
 });
 

@@ -176,5 +176,41 @@ describe('gerritFormat', () => {
         expect(FORMAT.write?.([toLineStart], CART_CTX).dropped.map((drop) => drop.field)).toEqual(
             expect.arrayContaining(['anchor.lines', 'anchor.columns', 'anchor.text']),
         );
+
+        // A review's message ids are unique per thread, Gerrit's comment ids per file: a second
+        // thread's `m2`/`m1` are written under ids no other comment has (a third thread holds
+        // `m1-2`), its reply follows the new id, and nothing is lost on reading it back. Its id
+        // was its first message's, so it reads back as another thread id.
+        const conversation = (id: string, line: number, ids: readonly string[]): DiffThread => ({
+            id,
+            anchor: { side: 'new', startLine: line, endLine: line, text: CART_LINES[line - 1] },
+            state: 'open',
+            messages: ids.map((messageId, i) => ({
+                id: messageId,
+                author: buildAuthor({ id: '1000096', name: 'Dana Levi' }),
+                body: `Note ${i + 1} on line ${line}.`,
+                createdAt: reviewTime(line + i),
+                ...(i > 0 ? { replyTo: ids[i - 1] } : {}),
+            })),
+        });
+        const shared = [conversation('m1', 16, ['m1', 'm2']), conversation('m2', 19, ['m2', 'm1']), conversation('m1-2', 11, ['m1-2'])];
+        const written = FORMAT.write?.(shared, CART_CTX) ?? { data: {}, dropped: [] };
+        expect(written.data[PATH].map((note) => [note.id, note.in_reply_to])).toEqual([
+            ['m1', undefined],
+            ['m2', 'm1'],
+            ['m2-2', undefined],
+            ['m1-3', 'm2-2'],
+            ['m1-2', undefined],
+        ]);
+        expect(FORMAT.read(written.data, CART_CTX).threads.map((back) => [back.anchor.startLine, back.messages.map((note) => note.body)])).toEqual([
+            [16, ['Note 1 on line 16.', 'Note 2 on line 16.']],
+            [19, ['Note 1 on line 19.', 'Note 2 on line 19.']],
+            [11, ['Note 1 on line 11.']],
+        ]);
+        expect(written.dropped).toEqual([
+            { threadId: 'm2', field: 'id' },
+            { threadId: 'm2', field: 'messages.id' },
+        ]);
+        expect(checkReviewFormat(FORMAT, [{ name: 'shared message ids', data: written.data, ctx: CART_CTX, threads: 3, skipped: 0 }])).toEqual([]);
     });
 });

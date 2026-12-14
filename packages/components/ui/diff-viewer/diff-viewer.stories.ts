@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, signal } from '@angular/core';
 import { Meta, StoryObj, moduleMetadata } from '@storybook/angular';
-import type { DiffAuthor, DiffMessage, DiffThread } from '../../lib/diff-review';
+import { anchorThreads, type DiffAuthor, type DiffMessage, type DiffThread } from '../../lib/diff-review';
 import { GITHUB_REVIEW_FORMAT, type GitHubReview } from '../../lib/diff-review-github';
 import { computeTextDiff, DEFAULT_MAX_COST } from '../../lib/text-diff';
 import { BadgeComponent } from '../badge';
@@ -397,6 +397,8 @@ class DiffViewerReviewStoryComponent {
     protected accept(event: DiffSuggestionAcceptEvent): void {
         this.newText.set(event.text);
         this.decide(event.thread, event.message, 'accepted');
+        // The patch moves the lines below it: re-anchor, or threads point at the wrong lines.
+        this.threads.update((threads) => anchorThreads(threads, { newText: event.text }));
     }
 
     protected decide(thread: DiffThread, message: DiffMessage, state: 'accepted' | 'declined'): void {
