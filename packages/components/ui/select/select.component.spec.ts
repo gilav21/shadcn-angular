@@ -1340,3 +1340,22 @@ describe('Select with items that arrive late or have no text', () => {
         expect(fixture.nativeElement.querySelector('[data-slot="select-value"]').textContent.trim()).toBe('Flag of Nepal');
     });
 });
+
+describe('SelectComponent - a pick the form had since written over', () => {
+    it('is still emitted', async () => {
+        await TestBed.configureTestingModule({ imports: [SelectComponent] }).compileComponents();
+        const fixture = TestBed.createComponent(SelectComponent);
+        fixture.detectChanges();
+        const control = fixture.componentInstance;
+        const heard: unknown[] = [];
+        control.value.subscribe((value: unknown) => heard.push(value));
+
+        control.select('a');
+        fixture.detectChanges();
+        control.writeValue(null as never);
+        fixture.detectChanges();
+        control.select('a');
+
+        expect(heard).toEqual(['a', undefined, 'a']);
+    });
+});

@@ -17,6 +17,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR, FormsModule } from '@angular/forms';
 import { Subject, debounce, timer } from 'rxjs';
 import { cn, getClippingRect } from '../../lib/utils';
+import { publishPick } from '../../lib/publish-pick';
 import { anchorToTopLayer, type TopLayerHandle } from '../../lib/top-layer';
 import { createLocaleBindings, type LocaleInput } from '../../lib/i18n';
 import { COMMON_LOCALES, type CommonLocale } from '../../lib/i18n/common.locales';
@@ -600,6 +601,7 @@ export class AutocompleteComponent<T = unknown> implements ControlValueAccessor 
      * unlike the {@link value} input, this *does* emit.
      */
     updateValue(newValues: T[]): void {
+        const shown = this.multiple() ? this.internalValue() : this.internalValue()[0] ?? null;
         this.internalValue.set(newValues);
 
         let emitValue: AutocompleteValue<T>;
@@ -610,7 +612,7 @@ export class AutocompleteComponent<T = unknown> implements ControlValueAccessor 
         }
 
         this.onChange(emitValue);
-        this.value.set(emitValue);
+        publishPick(this.value, emitValue, shown);
         this.onTouched();
     }
 

@@ -19,6 +19,7 @@ import { DOCUMENT } from '@angular/common';
 import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn, isRtl } from '../../lib/utils';
+import { publishPick } from '../../lib/publish-pick';
 import { isOutsideClick, listenForDocumentClicks } from '../../lib/outside-click';
 import { createLocaleBindings, localeForChild, type LocaleInput } from '../../lib/i18n';
 import { SPINNER_LOCALES } from '../spinner';
@@ -507,8 +508,9 @@ export class SelectComponent<T = string> implements ControlValueAccessor {
      * only when focus leaves it.
      */
     private pick(val: T): void {
+        const shown = this.internalValue();
         this.internalValue.set(val);
-        this.value.set(val);
+        publishPick(this.value, val, shown);
         this._onChange(val);
     }
 

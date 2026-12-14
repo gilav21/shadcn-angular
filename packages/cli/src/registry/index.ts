@@ -219,7 +219,7 @@ export const registry = defineRegistry({
     description: 'Text input with a filtered suggestion dropdown and highlighted matches as you type.',
     tags: ['autocomplete', 'typeahead', 'suggestions', 'combobox', 'search'],
     files: ['autocomplete/autocomplete.component.css', 'autocomplete/autocomplete.component.html', 'autocomplete/autocomplete.component.ts', 'autocomplete/highlight.pipe.ts', 'autocomplete/index.ts'],
-    libFiles: ['i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'top-layer.ts'],
+    libFiles: ['i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'publish-pick.ts', 'top-layer.ts'],
     dependencies: ['badge', 'command', 'popover'],
     testFiles: ['autocomplete/autocomplete.component.spec.ts', 'autocomplete/autocomplete.coverage.spec.ts'],
   },
@@ -822,6 +822,7 @@ export const registry = defineRegistry({
     description: 'Set of radio buttons for selecting exactly one option from a list.',
     tags: ['radio-group', 'radio', 'options', 'choice', 'form'],
     files: ['radio-group/index.ts', 'radio-group/radio-group.component.html', 'radio-group/radio-group.component.ts', 'radio-group/sub/radio-group-item.component.css', 'radio-group/sub/radio-group-item.component.html', 'radio-group/sub/radio-group-item.component.ts'],
+    libFiles: ['publish-pick.ts'],
     testFiles: ['radio-group/radio-group.component.spec.ts', 'radio-group/radio-group.coverage.spec.ts'],
   },
   rating: {
@@ -857,7 +858,7 @@ export const registry = defineRegistry({
     description: 'Custom dropdown select with grouped, searchable, keyboard-navigable options.',
     tags: ['select', 'dropdown', 'combobox', 'picker', 'options'],
     files: ['select/index.ts', 'select/select.component.css', 'select/select.component.ts', 'select/sub/select-content.component.ts', 'select/sub/select-group.component.ts', 'select/sub/select-item.component.css', 'select/sub/select-item.component.ts', 'select/sub/select-label.component.ts', 'select/sub/select-separator.component.ts', 'select/sub/select-trigger.component.css', 'select/sub/select-trigger.component.ts', 'select/sub/select-value.component.ts'],
-    libFiles: ['i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'typeahead.ts'],
+    libFiles: ['i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'publish-pick.ts', 'typeahead.ts'],
     dependencies: ['skeleton', 'spinner'],
     testFiles: ['select/select.component.spec.ts', 'select/select.coverage.spec.ts'],
   },
@@ -990,6 +991,7 @@ export const registry = defineRegistry({
     description: 'Group of toggle buttons supporting single or multiple selection.',
     tags: ['toggle-group', 'toggle', 'segmented', 'buttons', 'selection'],
     files: ['toggle-group/index.ts', 'toggle-group/sub/toggle-group-item.component.css', 'toggle-group/sub/toggle-group-item.component.html', 'toggle-group/sub/toggle-group-item.component.ts', 'toggle-group/toggle-group.component.html', 'toggle-group/toggle-group.component.ts'],
+    libFiles: ['publish-pick.ts'],
     testFiles: ['toggle-group/toggle-group.component.spec.ts']
   },
   tooltip: {

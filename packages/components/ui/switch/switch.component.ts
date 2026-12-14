@@ -47,6 +47,10 @@ export class SwitchComponent implements ControlValueAccessor {
     ariaLabel = input<string | undefined>(undefined);
     /** `aria-labelledby` for the track button. Only applied when {@link label} is unset. */
     ariaLabelledby = input<string | undefined>(undefined);
+    /** `aria-describedby` for the track button, e.g. a hint or an error message under the switch. */
+    readonly ariaDescribedby = input<string | undefined>(undefined);
+    /** `aria-invalid` for the track button. */
+    readonly ariaInvalid = input<boolean | undefined>(undefined);
     /** Two-way on/off state, mirrored to `aria-checked` and driving the thumb position. Also written by {@link writeValue}. */
     checked = model(false);
 
@@ -75,7 +79,7 @@ export class SwitchComponent implements ControlValueAccessor {
         cn('pointer-events-none block rounded-full bg-background shadow-lg ring-0 transition-transform')
     );
 
-    /** Flips {@link checked} and notifies the form (change + touched). No-op while disabled; this is also the only place touched is raised. */
+    /** Flips {@link checked} and notifies the form (change + touched). No-op while disabled. */
     toggle(): void {
         if (this.isDisabled()) return;
         const newValue = !this.checked();
@@ -94,9 +98,14 @@ export class SwitchComponent implements ControlValueAccessor {
         this.onChange = fn;
     }
 
-    /** Stores the form's touched callback; the switch raises it on toggle rather than on blur. */
+    /** Stores the form's touched callback, invoked on blur and on every toggle. */
     registerOnTouched(fn: () => void): void {
         this.onTouched = fn;
+    }
+
+    /** Focus left the switch: the form may now show its error. */
+    markTouched(): void {
+        this.onTouched();
     }
 
     /** Records the form's disabled state separately from the {@link disabled} input; either one disables the control. */

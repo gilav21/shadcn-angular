@@ -55,6 +55,7 @@
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
       "ime.ts",
+      "publish-pick.ts",
       "top-layer.ts"
     ],
     "dependencies": [
@@ -2149,6 +2150,9 @@
       "radio-group/sub/radio-group-item.component.html",
       "radio-group/sub/radio-group-item.component.ts"
     ],
+    "libFiles": [
+      "publish-pick.ts"
+    ],
     "testFiles": [
       "radio-group/radio-group.component.spec.ts",
       "radio-group/radio-group.coverage.spec.ts"
@@ -2271,6 +2275,7 @@
       "ime.ts",
       "outside-click.ts",
       "overlay-stack.service.ts",
+      "publish-pick.ts",
       "typeahead.ts"
     ],
     "dependencies": [
@@ -2708,6 +2713,9 @@
       "toggle-group/sub/toggle-group-item.component.ts",
       "toggle-group/toggle-group.component.html",
       "toggle-group/toggle-group.component.ts"
+    ],
+    "libFiles": [
+      "publish-pick.ts"
     ],
     "testFiles": [
       "toggle-group/toggle-group.component.spec.ts"

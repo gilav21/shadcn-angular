@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn } from '../../lib/utils';
+import { publishPick } from '../../lib/publish-pick';
 import { RadioGroupItemComponent } from './sub/radio-group-item.component';
 
 export const RADIO_GROUP = new InjectionToken<RadioGroupComponent>('RADIO_GROUP');
@@ -51,6 +52,10 @@ export class RadioGroupComponent<T = unknown> implements ControlValueAccessor {
   disabled = input(false);
   /** Extra classes merged onto the `role="radiogroup"` wrapper. */
   class = input('');
+  /** `aria-label` of the `role="radiogroup"` element: the group's name for assistive tech. */
+  readonly ariaLabel = input<string | undefined>(undefined);
+  /** `aria-labelledby` of the `role="radiogroup"` element, when a visible heading names the group. */
+  readonly ariaLabelledby = input<string | undefined>(undefined);
 
   /** Data-driven mode: supplying a non-empty array renders one item per option and makes projected content be ignored. */
   readonly options = input<T[]>([]);
@@ -122,9 +127,18 @@ export class RadioGroupComponent<T = unknown> implements ControlValueAccessor {
   /** Selects a value on behalf of an item: updates {@link internalValue}, notifies the form and emits {@link valueChange}. No-op while the group is disabled. */
   selectValue(val: string): void {
     if (this.isDisabled()) return;
+    const shown = this.internalValue();
     this.internalValue.set(val);
     this.onChange(val);
-    this.value.set(val);
+    publishPick(this.value, val, shown);
+    this.onTouched();
+  }
+
+  /** Marks the control touched when focus leaves the group, not when it moves between two of its radios. */
+  onFocusOut(event: FocusEvent): void {
+    const group = event.currentTarget;
+    const next = event.relatedTarget;
+    if (group instanceof Node && next instanceof Node && group.contains(next)) return;
     this.onTouched();
   }
 
@@ -138,7 +152,7 @@ export class RadioGroupComponent<T = unknown> implements ControlValueAccessor {
     this.onChange = fn;
   }
 
-  /** Stores the form's touched callback; the group raises it on selection rather than on blur. */
+  /** Stores the form's touched callback, raised on a selection and when focus leaves the group. */
   registerOnTouched(fn: () => void): void {
     this.onTouched = fn;
   }

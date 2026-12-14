@@ -338,3 +338,22 @@ describe('ToggleGroupComponent forms', () => {
         expect(buttons(fixture).map(b => b.disabled)).toEqual([false, false, false]);
     });
 });
+
+describe('ToggleGroupComponent - a pick the form had since written over', () => {
+    it('is still emitted', async () => {
+        await TestBed.configureTestingModule({ imports: [ToggleGroupComponent] }).compileComponents();
+        const fixture = TestBed.createComponent(ToggleGroupComponent);
+        fixture.detectChanges();
+        const control = fixture.componentInstance;
+        const heard: unknown[] = [];
+        control.value.subscribe((value: unknown) => heard.push(value));
+
+        control.toggle('a');
+        fixture.detectChanges();
+        control.writeValue(null as never);
+        fixture.detectChanges();
+        control.toggle('a');
+
+        expect(heard).toEqual(['a', undefined, 'a']);
+    });
+});
