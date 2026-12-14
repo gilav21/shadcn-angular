@@ -1700,6 +1700,10 @@
       "hover-card/sub/hover-card-trigger.component.ts"
     ],
     "libFiles": [
+      "a11y.ts",
+      "ime.ts",
+      "outside-click.ts",
+      "overlay-stack.service.ts",
       "touch.ts"
     ],
     "testFiles": [
@@ -2744,6 +2748,9 @@
       "tooltip/tooltip.component.ts"
     ],
     "libFiles": [
+      "a11y.ts",
+      "ime.ts",
+      "overlay-stack.service.ts",
       "theme-presets.ts",
       "touch.ts"
     ],

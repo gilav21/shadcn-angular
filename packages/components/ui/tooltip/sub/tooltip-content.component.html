@@ -1,5 +1,5 @@
 @if (tooltip?.open()) {
-  <div [class]="classes()" [attr.data-slot]="'tooltip-content'">
+  <div [class]="classes()" [attr.data-slot]="'tooltip-content'" role="tooltip" [attr.id]="tooltip.contentId">
     <ng-content />
   </div>
 }

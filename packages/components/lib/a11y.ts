@@ -142,6 +142,37 @@ export function hasInteractiveContent(host: Element | null | undefined): boolean
 }
 
 /**
+ * Whether focus arrived in a way the browser marks as the keyboard's (`:focus-visible`): a pointer
+ * click on a button is not, so a hint that opens on focus does not stick to what was just clicked.
+ */
+export function isKeyboardFocus(event: Event): boolean {
+    try {
+        return (event.target as Element).matches(':focus-visible');
+    } catch {
+        // An engine without the selector (an older jsdom) cannot tell: take focus to be the keyboard's.
+        return true;
+    }
+}
+
+/**
+ * Names the element with id `id` as a description of the control inside `host` (or of `host` itself,
+ * when it is the control), keeping any description it already has.
+ *
+ * @returns removes it again
+ */
+export function describeBy(host: HTMLElement, id: string): () => void {
+    const target = host.tabIndex >= 0 ? host : tabbableElements(host)[0] ?? (host.firstElementChild as HTMLElement | null) ?? host;
+    const others = (): string[] =>
+        (target.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((token) => token && token !== id);
+    target.setAttribute('aria-describedby', [...others(), id].join(' '));
+    return () => {
+        const rest = others();
+        if (rest.length > 0) target.setAttribute('aria-describedby', rest.join(' '));
+        else target.removeAttribute('aria-describedby');
+    };
+}
+
+/**
  * Elements Tab can land on, before filtering. `[tabindex]` is here for the
  * explicit stops; the negative ones are dropped by {@link tabbableElements}.
  */

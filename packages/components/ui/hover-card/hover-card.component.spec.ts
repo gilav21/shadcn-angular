@@ -345,16 +345,43 @@ describe('HoverCard integration', () => {
         expect(contentEl(fixture)).toBeTruthy();
     });
 
-    it('opens on focus and hides on blur', () => {
-        triggerEl(fixture).dispatchEvent(new FocusEvent('focus'));
-        vi.advanceTimersByTime(OPEN_DELAY + 10);
+    const settle = (ms: number) => {
+        vi.advanceTimersByTime(ms);
         fixture.detectChanges();
+    };
+    const pressEscape = () => {
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        fixture.detectChanges();
+    };
+
+    it('opens on keyboard focus, stays through a passing pointer, and hides on blur', () => {
+        triggerEl(fixture).focus();
+        settle(OPEN_DELAY + 10);
+        expect(triggerEl(fixture).getAttribute('aria-describedby')).toBe(contentEl(fixture)!.id);
+
+        triggerEl(fixture).dispatchEvent(new MouseEvent('mouseenter'));
+        triggerEl(fixture).dispatchEvent(new MouseEvent('mouseleave'));
+        settle(CLOSE_DELAY + 10);
         expect(contentEl(fixture)).toBeTruthy();
 
-        triggerEl(fixture).dispatchEvent(new FocusEvent('blur'));
-        vi.advanceTimersByTime(CLOSE_DELAY + 10);
-        fixture.detectChanges();
+        triggerEl(fixture).blur();
+        settle(CLOSE_DELAY + 10);
         expect(contentEl(fixture)).toBeNull();
+        expect(triggerEl(fixture).hasAttribute('aria-describedby')).toBe(false);
+    });
+
+    it('closes on Escape, handing focus from inside the card back to the trigger without reopening it', () => {
+        triggerEl(fixture).focus();
+        settle(OPEN_DELAY + 10);
+        const body = contentEl(fixture)!.querySelector<HTMLElement>('.body')!;
+        body.tabIndex = -1;
+        body.focus();
+
+        pressEscape();
+        settle(OPEN_DELAY + 10);
+
+        expect(contentEl(fixture)).toBeNull();
+        expect(document.activeElement).toBe(triggerEl(fixture));
     });
 
     it('hides content after mouse leave and the close delay', () => {

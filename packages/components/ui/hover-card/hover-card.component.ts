@@ -5,11 +5,17 @@ import {
     inject,
     ElementRef,
     DestroyRef,
-    NgZone,
     computed,
     input,
 } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
 import { cn } from '../../lib/utils';
+import { isKeyboardFocus } from '../../lib/a11y';
+import { bindOverlayLayer } from '../../lib/overlay-stack.service';
+import { listenForDocumentClicks, isOutsideClick } from '../../lib/outside-click';
+import { isTouchDevice } from '../../lib/touch';
+
+let hoverCardCount = 0;
 
 @Component({
     selector: 'ui-hover-card',
@@ -18,6 +24,8 @@ import { cn } from '../../lib/utils';
     host: {
         '[class]': 'classes()',
         '[attr.data-slot]': '"hover-card"',
+        '(focusin)': 'onFocusIn($event)',
+        '(focusout)': 'onFocusOut($event)',
     },
 })
 export class HoverCardComponent {
@@ -32,16 +40,60 @@ export class HoverCardComponent {
     private openTimeout?: ReturnType<typeof setTimeout>;
     private closeTimeout?: ReturnType<typeof setTimeout>;
     private readonly el = inject(ElementRef<HTMLElement>);
-    private readonly zone = inject(NgZone);
     private readonly destroyRef = inject(DestroyRef);
-    private clickOutsideCleanup?: () => void;
+    private readonly document = inject(DOCUMENT);
+    private touchCleanup?: () => void;
+    private hovered = false;
+    private focused = false;
+
+    /** Id of the card, which the trigger names as its description while the card is open. */
+    readonly contentId = `ui-hover-card-${++hoverCardCount}`;
 
     constructor() {
         this.destroyRef.onDestroy(() => {
             clearTimeout(this.openTimeout);
             clearTimeout(this.closeTimeout);
-            this.removeClickOutsideListener();
+            this.touchCleanup?.();
         });
+        listenForDocumentClicks(this.document, (event) => this.touchOpen() && isOutsideClick(event, this.el.nativeElement), () => this.close());
+        // The stack gives Escape to the innermost open layer, wherever focus is.
+        bindOverlayLayer(() => this.open(), { modal: false, dismiss: () => this.dismiss() });
+    }
+
+    /** The pointer is on the trigger or the card. */
+    pointerEntered(): void {
+        this.hovered = true;
+    }
+
+    /** The pointer left the trigger or the card: a keyboard user still on it keeps the card. */
+    pointerLeft(): void {
+        this.hovered = false;
+        if (!this.focused) this.hide();
+    }
+
+    protected onFocusIn(event: FocusEvent): void {
+        if (isTouchDevice()) return;
+        this.focused = isKeyboardFocus(event);
+        this.show();
+    }
+
+    protected onFocusOut(event: FocusEvent): void {
+        if (isTouchDevice() || (this.el.nativeElement as HTMLElement).contains(event.relatedTarget as Node | null)) return;
+        this.focused = false;
+        if (!this.hovered) this.hide();
+    }
+
+    private dismiss(): void {
+        const host = this.el.nativeElement as HTMLElement;
+        const card = host.querySelector('[data-slot="hover-card-content"]');
+        // Focus inside the card goes back to the trigger before the card is removed; the open
+        // that focus schedules is cancelled by the close below.
+        if (card?.contains(this.document.activeElement)) {
+            host.querySelector<HTMLElement>('[data-slot="hover-card-trigger"]')?.focus();
+        }
+        this.focused = false;
+        this.cancelClose();
+        this.close();
     }
 
     /**
@@ -84,9 +136,8 @@ export class HoverCardComponent {
 
     /**
      * Touch path: opens or closes immediately, with no delay. Opening also sets
-     * `touchOpen` and registers a capture-phase click/touchend listener that
-     * closes the card on the first interaction outside the host. The card never
-     * traps focus and Escape is not handled.
+     * `touchOpen`, and the card then closes on the first click or touch outside
+     * the host, or on Escape. It never traps focus.
      */
     toggle(): void {
         if (this.open()) {
@@ -115,7 +166,17 @@ export class HoverCardComponent {
         }
         this.open.set(true);
         this.touchOpen.set(true);
-        this.addClickOutsideListener();
+        this.listenForOutsideTouch();
+    }
+
+    /** A tap on something that handles no click raises none on iOS, so the end of the touch counts too. */
+    private listenForOutsideTouch(): void {
+        this.touchCleanup?.();
+        const onTouchEnd = (event: TouchEvent): void => {
+            if (!(this.el.nativeElement as HTMLElement).contains(event.target as Node)) this.close();
+        };
+        this.document.addEventListener('touchend', onTouchEnd, true);
+        this.touchCleanup = () => this.document.removeEventListener('touchend', onTouchEnd, true);
     }
 
     private close(): void {
@@ -125,27 +186,6 @@ export class HoverCardComponent {
         }
         this.open.set(false);
         this.touchOpen.set(false);
-        this.removeClickOutsideListener();
-    }
-
-    private addClickOutsideListener(): void {
-        this.removeClickOutsideListener();
-        const handler = (event: MouseEvent | TouchEvent): void => {
-            const target = event.target as Node;
-            if (!this.el.nativeElement.contains(target)) {
-                this.zone.run(() => this.close());
-            }
-        };
-        globalThis.document?.addEventListener('click', handler, true);
-        globalThis.document?.addEventListener('touchend', handler, true);
-        this.clickOutsideCleanup = () => {
-            globalThis.document?.removeEventListener('click', handler, true);
-            globalThis.document?.removeEventListener('touchend', handler, true);
-        };
-    }
-
-    private removeClickOutsideListener(): void {
-        this.clickOutsideCleanup?.();
-        this.clickOutsideCleanup = undefined;
+        this.touchCleanup?.();
     }
 }

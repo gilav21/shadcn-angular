@@ -686,7 +686,7 @@ export const registry = defineRegistry({
     description: 'Floating card that reveals rich preview content on hover or tap.',
     tags: ['hover-card', 'hover', 'preview', 'popover', 'tooltip'],
     files: ['hover-card/hover-card.component.ts', 'hover-card/index.ts', 'hover-card/sub/hover-card-content.component.css', 'hover-card/sub/hover-card-content.component.ts', 'hover-card/sub/hover-card-trigger.component.ts'],
-    libFiles: ['touch.ts'],
+    libFiles: ['a11y.ts', 'ime.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'touch.ts'],
     testFiles: ['hover-card/hover-card.component.spec.ts'],
   },
   input: {
@@ -1000,7 +1000,7 @@ export const registry = defineRegistry({
     description: 'Small floating label that explains an element on hover or focus.',
     tags: ['tooltip', 'hint', 'popup', 'hover', 'label'],
     files: ['tooltip/index.ts', 'tooltip/sub/tooltip-content.component.html', 'tooltip/sub/tooltip-content.component.ts', 'tooltip/sub/tooltip-trigger.component.ts', 'tooltip/sub/tooltip.directive.ts', 'tooltip/tooltip.component.ts'],
-    libFiles: ['theme-presets.ts', 'touch.ts'],
+    libFiles: ['a11y.ts', 'ime.ts', 'overlay-stack.service.ts', 'theme-presets.ts', 'touch.ts'],
     testFiles: ['tooltip/sub/tooltip-trigger.component.spec.ts', 'tooltip/sub/tooltip.directive.spec.ts', 'tooltip/tooltip.component.spec.ts'],
   },
   tree: {

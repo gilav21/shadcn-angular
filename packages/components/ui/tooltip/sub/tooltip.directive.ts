@@ -6,16 +6,22 @@ import {
     NgZone,
     OnDestroy,
     Renderer2,
+    signal,
 } from '@angular/core';
 import { dismissOnOutsideTouch, isTouchDevice } from '../../../lib/touch';
 import { inheritThemeTokens } from '../../../lib/theme-presets';
-import { TOUCH_AUTO_DISMISS_MS } from '../tooltip.component';
+import { describeBy, isKeyboardFocus } from '../../../lib/a11y';
+import { bindOverlayLayer } from '../../../lib/overlay-stack.service';
+import { getClippingRect } from '../../../lib/utils';
+import { nextTooltipId, TOUCH_AUTO_DISMISS_MS } from '../tooltip.component';
 
 @Directive({
     selector: '[uiTooltip]',
     host: {
         '(mouseenter)': 'onMouseEnter()',
         '(mouseleave)': 'onMouseLeave()',
+        '(focusin)': 'onFocusIn($event)',
+        '(focusout)': 'onFocusOut($event)',
         '(touchstart)': 'onTouchStart()',
     },
 })
@@ -47,6 +53,16 @@ export class TooltipDirective implements OnDestroy {
     private delayTimeoutId: ReturnType<typeof setTimeout> | null = null;
     private dismissTimeoutId: ReturnType<typeof setTimeout> | null = null;
     private removeDismissListener: (() => void) | null = null;
+    private readonly tooltipId = nextTooltipId();
+    private readonly shown = signal(false);
+    private undescribe?: () => void;
+    private hovered = false;
+    private focused = false;
+
+    constructor() {
+        // The stack gives Escape to the innermost open layer, wherever focus is.
+        bindOverlayLayer(() => this.shown(), { modal: false, dismiss: () => this.dismissTouch() });
+    }
 
     /**
      * Opens the bubble after a fixed 200ms hover dwell. Ignored when
@@ -55,6 +71,8 @@ export class TooltipDirective implements OnDestroy {
      */
     onMouseEnter(): void {
         if (this.tooltipDisabled() || isTouchDevice()) return;
+        this.hovered = true;
+        this.clearDelayTimeout();
 
         this.delayTimeoutId = setTimeout(() => {
             this.showTooltip();
@@ -62,13 +80,30 @@ export class TooltipDirective implements OnDestroy {
     }
 
     /**
-     * Cancels a pending open and removes the bubble from the body. Ignored on
-     * touch devices.
+     * Cancels a pending open and removes the bubble from the body, unless the
+     * keyboard is still on the host. Ignored on touch devices.
      */
     onMouseLeave(): void {
         if (isTouchDevice()) return;
+        this.hovered = false;
+        if (this.focused) return;
         this.clearDelayTimeout();
         this.hideTooltip();
+    }
+
+    /** Keyboard path: keyboard focus on the host, or on a control inside it, opens the bubble with no delay. */
+    onFocusIn(event: FocusEvent): void {
+        if (this.tooltipDisabled() || !isKeyboardFocus(event)) return;
+        this.focused = true;
+        this.clearDelayTimeout();
+        this.showTooltip();
+    }
+
+    /** Removes the bubble when focus leaves the host and the pointer is not on it. */
+    onFocusOut(event: FocusEvent): void {
+        if ((this.el.nativeElement as HTMLElement).contains(event.relatedTarget as Node | null)) return;
+        this.focused = false;
+        if (!this.hovered) this.hideTooltip();
     }
 
     /**
@@ -134,19 +169,38 @@ export class TooltipDirective implements OnDestroy {
 
         const tooltipEl = this.createTooltipElement();
         this.tooltipElement = tooltipEl;
+        this.undescribe = describeBy(this.el.nativeElement, this.tooltipId);
+        this.shown.set(true);
+        this.place();
+        this.zone.runOutsideAngular(() => {
+            globalThis.addEventListener('scroll', this.place, { capture: true, passive: true });
+            globalThis.addEventListener('resize', this.place);
+        });
+    }
 
-        const hostRect = this.resolveTargetElement().getBoundingClientRect();
+    /** The bubble is `fixed`: it follows the host through scrolls and resizes, and hides with it. */
+    private readonly place = (): void => {
+        const tooltipEl = this.tooltipElement;
+        if (!tooltipEl) return;
+        const target = this.resolveTargetElement();
+        const hostRect = target.getBoundingClientRect();
         const tooltipRect = tooltipEl.getBoundingClientRect();
         const pos = this.computePosition(hostRect, tooltipRect);
 
         this.renderer.setStyle(tooltipEl, 'top', `${pos.top}px`);
         this.renderer.setStyle(tooltipEl, 'left', `${pos.left}px`);
-    }
+        const clip = getClippingRect(target);
+        const inView = hostRect.bottom > clip.top && hostRect.top < clip.bottom
+            && hostRect.right > clip.left && hostRect.left < clip.right;
+        this.renderer.setStyle(tooltipEl, 'visibility', inView ? 'visible' : 'hidden');
+    };
 
     private createTooltipElement(): HTMLElement {
         const tooltipEl: HTMLElement = this.renderer.createElement('div');
         const text = this.renderer.createText(this.uiTooltip());
         this.renderer.appendChild(tooltipEl, text);
+        this.renderer.setAttribute(tooltipEl, 'role', 'tooltip');
+        this.renderer.setAttribute(tooltipEl, 'id', this.tooltipId);
 
         this.renderer.setAttribute(
             tooltipEl,
@@ -223,10 +277,13 @@ export class TooltipDirective implements OnDestroy {
     }
 
     private hideTooltip(): void {
-        if (this.tooltipElement) {
-            this.tooltipElement.remove();
-            this.tooltipElement = null;
-        }
+        if (!this.tooltipElement) return;
+        this.tooltipElement.remove();
+        this.tooltipElement = null;
+        this.undescribe?.();
+        this.shown.set(false);
+        globalThis.removeEventListener('scroll', this.place, { capture: true });
+        globalThis.removeEventListener('resize', this.place);
     }
 
     ngOnDestroy(): void {
