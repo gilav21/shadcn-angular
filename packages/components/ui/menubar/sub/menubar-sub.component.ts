@@ -7,10 +7,13 @@ import {
   OnDestroy,
   computed,
   input,
+  effect,
+  inject,
 } from '@angular/core';
 import type { MenubarSubTriggerComponent } from './menubar-sub-trigger.component';
 import type { MenubarSubContentComponent } from './menubar-sub-content.component';
 import { cn } from '../../../lib/utils';
+import { MENUBAR_MENU } from './menubar-menu.component';
 
 export const MENUBAR_SUB = new InjectionToken<MenubarSubComponent>('MENUBAR_SUB');
 
@@ -36,6 +39,20 @@ export class MenubarSubComponent implements OnDestroy {
 
   private trigger: MenubarSubTriggerComponent | null = null;
   private content: MenubarSubContentComponent | null = null;
+  private readonly menu = inject(MENUBAR_MENU, { optional: true });
+
+  private readonly parent = inject<MenubarSubComponent>(MENUBAR_SUB, { optional: true, skipSelf: true });
+
+  constructor() {
+    // The sub outlives the panel it is shown in, so it has to close with the menu, or the submenu holding it,
+    // or it reappears already open.
+    effect(() => {
+      if (this.menu?.isOpen() === false || this.parent?.isOpen() === false) {
+        clearTimeout(this.timeoutId);
+        this.isOpen.set(false);
+      }
+    });
+  }
 
   /** Wires up the child `ui-menubar-sub-trigger` so {@link focusTrigger} can reach it. Called from that component's constructor. */
   registerTrigger(t: MenubarSubTriggerComponent): void { this.trigger = t; }

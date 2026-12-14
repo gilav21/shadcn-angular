@@ -8,6 +8,7 @@ import {
   ElementRef,
   inject,
   effect,
+  OnInit,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
 
@@ -22,7 +23,7 @@ import { cn } from '../../../lib/utils';
     '[attr.data-slot]': '"resizable-panel"',
   },
 })
-export class ResizablePanelComponent {
+export class ResizablePanelComponent implements OnInit {
   private static readonly instances = new WeakMap<Element, ResizablePanelComponent>();
 
   /**
@@ -38,7 +39,7 @@ export class ResizablePanelComponent {
   readonly el = inject(ElementRef);
   /** Extra classes merged onto the host. The panel is `overflow-hidden min-w-0 min-h-0` so its content can never stop it shrinking; put your own scroll container inside. */
   class = input('');
-  /** Starting size as a percentage of the group. Applied in a `setTimeout` after construction, so the panel renders at 50% for one frame first. Read once — changing it later does not resize the panel. */
+  /** Starting size as a percentage of the group. Read once, when the panel is created — changing it later does not resize the panel. */
   defaultSize = input(50);
   /**
    * Lower bound in percent. Enforced everywhere a size is written: handle drags,
@@ -62,10 +63,10 @@ export class ResizablePanelComponent {
     effect(() => {
       this.el.nativeElement.style.flexBasis = `${this.size()}%`;
     });
+  }
 
-    setTimeout(() => {
-      this.size.set(this.defaultSize());
-    }, 0);
+  ngOnInit(): void {
+    this.size.set(this.defaultSize());
   }
 
   /** `size` clamped into the {@link minSize}–{@link maxSize} range. */

@@ -134,6 +134,12 @@ class LooseItemHostComponent { }
                         <ui-menubar-sub-content>
                             <ui-menubar-item>Email</ui-menubar-item>
                             <ui-menubar-item>Link</ui-menubar-item>
+                            <ui-menubar-sub>
+                                <ui-menubar-sub-trigger>More</ui-menubar-sub-trigger>
+                                <ui-menubar-sub-content>
+                                    <ui-menubar-item>Embed</ui-menubar-item>
+                                </ui-menubar-sub-content>
+                            </ui-menubar-sub>
                         </ui-menubar-sub-content>
                     </ui-menubar-sub>
                 </ui-menubar-content>
@@ -517,6 +523,36 @@ describe('Menubar content keyboard navigation', () => {
         expect(document.activeElement).toBe(items.at(-1)!.nativeElement);
     });
 
+    it('answers type-to-find, End and Home, and closes on Tab with focus on the trigger', () => {
+        const menu = menuInstance(fixture);
+        const items = fixture.debugElement.queryAll(By.css('[data-slot="menubar-item"]:not([data-disabled])'));
+        items[0].nativeElement.focus();
+        keydown(items[0].nativeElement, 'o');
+        expect(document.activeElement).toBe(items[1].nativeElement);
+        keydown(items[1].nativeElement, 'Home');
+        expect(document.activeElement).toBe(items[0].nativeElement);
+        keydown(items[0].nativeElement, 'End');
+        expect(document.activeElement).toBe(items[1].nativeElement);
+
+        keydown(items[1].nativeElement, 'Tab');
+        fixture.detectChanges();
+        expect(menu.isOpen()).toBe(false);
+        const trigger = fixture.debugElement.query(By.css('[data-slot="menubar-trigger"]')).nativeElement as HTMLElement;
+        expect(document.activeElement).toBe(trigger);
+
+        // A click or Space leaves focus on the trigger, and hovering then switches menus without moving it:
+        // Tab from there closes whichever menu is open.
+        openFirstMenu(fixture);
+        (fixture.debugElement.queryAll(By.directive(MenubarMenuComponent))[1].componentInstance as MenubarMenuComponent).open();
+        fixture.detectChanges();
+        const panel = fixture.debugElement.query(By.css('[data-slot="menubar-content"]')).nativeElement as HTMLElement;
+        trigger.focus();
+        keydown(trigger, 'Tab');
+        expect(panel.hasAttribute('inert')).toBe(true);
+        fixture.detectChanges();
+        expect(serviceInstance(fixture).activeMenuId()).toBeNull();
+    });
+
     it('closes the menu and refocuses the trigger on Escape', () => {
         const menu = menuInstance(fixture);
         const contentEl = fixture.debugElement.query(By.css('[data-slot="menubar-content"]')).nativeElement as HTMLElement;
@@ -608,6 +644,29 @@ describe('Menubar submenu', () => {
         expect(sub.isOpen()).toBe(false);
     });
 
+    it('closes a submenu along with what holds it, so it does not come back already open', () => {
+        sub.enter();
+        fixture.detectChanges();
+        const nested = fixture.debugElement.queryAll(By.directive(MenubarSubComponent))[1]
+            .componentInstance as MenubarSubComponent;
+        nested.enter();
+        fixture.detectChanges();
+
+        sub.leave();
+        vi.advanceTimersByTime(100);
+        fixture.detectChanges();
+        expect(nested.isOpen()).toBe(false);
+        sub.enter();
+        fixture.detectChanges();
+
+        menuInstance(fixture).close();
+        fixture.detectChanges();
+        openFirstMenu(fixture);
+
+        expect(sub.isOpen()).toBe(false);
+        expect(fixture.nativeElement.querySelector('[data-slot="menubar-sub-content"]')).toBeNull();
+    });
+
     it('ignores tap clicks on non-touch devices', () => {
         subTrigger.onClick();
         expect(sub.isOpen()).toBe(false);
@@ -636,6 +695,9 @@ describe('Menubar submenu', () => {
         const triggerEl = fixture.debugElement.query(By.directive(MenubarSubTriggerComponent)).nativeElement.querySelector('[role="menuitem"]') as HTMLElement;
         keydown(triggerEl, 'ArrowRight');
         expect(sub.isOpen()).toBe(false);
+        // ArrowRight moved on to the neighbouring menu, so come back to this one.
+        expect(menuInstance(fixture).isOpen()).toBe(false);
+        openFirstMenu(fixture);
         keydown(triggerEl, 'ArrowLeft');
         fixture.detectChanges();
         expect(sub.isOpen()).toBe(true);
@@ -662,6 +724,23 @@ describe('Menubar submenu', () => {
         menuEl.focus();
         keydown(menuEl, 'ArrowUp');
         expect(document.activeElement).toBe(items.at(-1));
+
+        // An open submenu keeps its items to itself, at both levels.
+        const nested = fixture.debugElement.queryAll(By.directive(MenubarSubComponent))[1]
+            .componentInstance as MenubarSubComponent;
+        nested.enter();
+        fixture.detectChanges();
+        const step = (key: string): string | undefined => {
+            keydown(document.activeElement as HTMLElement, key);
+            return document.activeElement?.textContent?.trim();
+        };
+        (items.at(-1) as HTMLElement).focus();
+        expect(step('ArrowDown')).toBe('Email');
+        expect(step('ArrowUp')).toBe('More');
+        items[0].closest<HTMLElement>('[data-slot="menubar-content"]')!
+            .querySelector<HTMLElement>('[data-slot="menubar-sub-trigger"]')!.focus();
+        expect(step('ArrowDown')).toBe('New File');
+        expect(step('ArrowUp')).toBe('Share');
     });
 
     it('closes the submenu and refocuses the trigger with ArrowLeft from content (LTR)', () => {

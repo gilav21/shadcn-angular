@@ -376,7 +376,7 @@ export const registry = defineRegistry({
     description: 'Right-click (or long-press) menu with items, submenus, and keyboard shortcuts.',
     tags: ['context-menu', 'right-click', 'menu', 'dropdown', 'actions'],
     files: ['context-menu/context-menu-panel.utils.ts', 'context-menu/context-menu.component.ts', 'context-menu/index.ts', 'context-menu/sub/context-menu-content.component.ts', 'context-menu/sub/context-menu-item.component.ts', 'context-menu/sub/context-menu-label.component.ts', 'context-menu/sub/context-menu-separator.component.ts', 'context-menu/sub/context-menu-shortcut.component.ts', 'context-menu/sub/context-menu-sub-content.component.ts', 'context-menu/sub/context-menu-sub-trigger.component.ts', 'context-menu/sub/context-menu-sub.component.ts', 'context-menu/sub/context-menu-trigger.component.ts', 'context-menu/sub/context-menu-trigger.directive.ts'],
-    libFiles: ['ime.ts', 'menu-activation.ts', 'observers.ts', 'overlay-stack.service.ts', 'theme-presets.ts', 'touch.ts'],
+    libFiles: ['ime.ts', 'menu-activation.ts', 'menu-keys.ts', 'observers.ts', 'overlay-stack.service.ts', 'theme-presets.ts', 'touch.ts', 'typeahead.ts'],
     testFiles: ['context-menu/context-menu.component.spec.ts', 'context-menu/context-menu.coverage.spec.ts', 'context-menu/sub/context-menu-sub-content.component.spec.ts'],
     breaking: [
       { kind: 'type', from: 'data: signal<StoredSuggestion>', to: 'data: signal<unknown>', note: 'The context-menu `data` signal is now typed `unknown`; cast or narrow it at the read site (e.g. `$any(contextMenu.data())` or a type guard).', codemod: 'none' },
@@ -621,7 +621,7 @@ export const registry = defineRegistry({
     description: 'Button-triggered menu of actions with labels, separators, and submenus.',
     tags: ['dropdown-menu', 'dropdown', 'menu', 'actions', 'overflow'],
     files: ['dropdown-menu/dropdown-menu.component.ts', 'dropdown-menu/index.ts', 'dropdown-menu/sub/dropdown-menu-content.component.ts', 'dropdown-menu/sub/dropdown-menu-item.component.css', 'dropdown-menu/sub/dropdown-menu-item.component.ts', 'dropdown-menu/sub/dropdown-menu-label.component.ts', 'dropdown-menu/sub/dropdown-menu-separator.component.ts', 'dropdown-menu/sub/dropdown-menu-sub-content.component.ts', 'dropdown-menu/sub/dropdown-menu-sub-trigger.component.ts', 'dropdown-menu/sub/dropdown-menu-sub.component.ts', 'dropdown-menu/sub/dropdown-menu-trigger.component.ts'],
-    libFiles: ['a11y.ts', 'ime.ts', 'menu-activation.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'touch.ts'],
+    libFiles: ['a11y.ts', 'ime.ts', 'menu-activation.ts', 'menu-keys.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'touch.ts', 'typeahead.ts'],
     testFiles: ['dropdown-menu/dropdown-menu.component.spec.ts'],
   },
   empty: {
@@ -733,7 +733,7 @@ export const registry = defineRegistry({
     description: 'Desktop-style horizontal menu bar with dropdown menus and submenus.',
     tags: ['menubar', 'menu', 'toolbar', 'app-menu', 'navigation'],
     files: ['menubar/index.ts', 'menubar/menubar.component.css', 'menubar/menubar.component.ts', 'menubar/sub/menubar-content.component.ts', 'menubar/sub/menubar-item.component.css', 'menubar/sub/menubar-item.component.ts', 'menubar/sub/menubar-menu.component.ts', 'menubar/sub/menubar-separator.component.ts', 'menubar/sub/menubar-shortcut.component.ts', 'menubar/sub/menubar-sub-content.component.ts', 'menubar/sub/menubar-sub-trigger.component.css', 'menubar/sub/menubar-sub-trigger.component.ts', 'menubar/sub/menubar-sub.component.ts', 'menubar/sub/menubar-trigger.component.css', 'menubar/sub/menubar-trigger.component.ts'],
-    libFiles: ['ime.ts', 'menu-activation.ts', 'overlay-stack.service.ts', 'touch.ts'],
+    libFiles: ['ime.ts', 'menu-activation.ts', 'menu-keys.ts', 'overlay-stack.service.ts', 'touch.ts', 'typeahead.ts'],
     testFiles: ['menubar/menubar.component.spec.ts'],
   },
   'native-select': {
@@ -833,7 +833,7 @@ export const registry = defineRegistry({
     description: 'Split panes the user can resize by dragging handles, with touch support.',
     tags: ['resizable', 'split', 'panes', 'panels', 'drag'],
     files: ['resizable/index.ts', 'resizable/resizable.component.html', 'resizable/resizable.component.ts', 'resizable/resizable.locales.ts', 'resizable/sub/resizable-handle.component.ts', 'resizable/sub/resizable-panel.component.ts'],
-    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'touch.ts'],
+    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts', 'touch.ts'],
     testFiles: ['resizable/resizable.component.spec.ts'],
   },
   'scroll-area': {

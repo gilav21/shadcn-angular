@@ -119,12 +119,13 @@ export const DROPDOWN_MENU = new InjectionToken<DropdownMenuComponent>('DROPDOWN
           } @else if (item.type === 'label') {
               <ui-dropdown-menu-label>{{ item.label }}</ui-dropdown-menu-label>
           } @else if (item.type === 'sub') {
-               <ui-dropdown-menu-sub>
+               <ui-dropdown-menu-sub #sub>
                   <ui-dropdown-menu-sub-trigger [inset]="item.inset" [disabled]="item.disabled">
                       {{ item.label }}
                   </ui-dropdown-menu-sub-trigger>
                   <ui-dropdown-menu-sub-content>
-                      <ng-container *ngTemplateOutlet="menuItemsTpl; context: { $implicit: item.children }"></ng-container>
+                      <!-- The injector keeps a nested sub nested: an outlet otherwise injects from where the template is declared. -->
+                      <ng-container *ngTemplateOutlet="menuItemsTpl; context: { $implicit: item.children }; injector: sub.injector"></ng-container>
                   </ui-dropdown-menu-sub-content>
                </ui-dropdown-menu-sub>
           } @else {

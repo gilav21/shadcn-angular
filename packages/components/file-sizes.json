@@ -494,8 +494,8 @@
       "lines": 164
     },
     "boxplot/boxplot.component.spec.ts": {
-      "bytes": 15182,
-      "lines": 371
+      "bytes": 15717,
+      "lines": 383
     },
     "boxplot/boxplot.component.ts": {
       "bytes": 16882,
@@ -1430,8 +1430,8 @@
       "lines": 339
     },
     "context-menu/context-menu.component.spec.ts": {
-      "bytes": 29200,
-      "lines": 674
+      "bytes": 30121,
+      "lines": 690
     },
     "context-menu/context-menu.component.ts": {
       "bytes": 8693,
@@ -1462,7 +1462,7 @@
       "lines": 11
     },
     "context-menu/sub/context-menu-content.component.ts": {
-      "bytes": 10820,
+      "bytes": 11068,
       "lines": 272
     },
     "context-menu/sub/context-menu-item.component.ts": {
@@ -1482,12 +1482,12 @@
       "lines": 22
     },
     "context-menu/sub/context-menu-sub-content.component.spec.ts": {
-      "bytes": 12259,
+      "bytes": 12260,
       "lines": 306
     },
     "context-menu/sub/context-menu-sub-content.component.ts": {
-      "bytes": 13761,
-      "lines": 324
+      "bytes": 13439,
+      "lines": 320
     },
     "context-menu/sub/context-menu-sub-trigger.component.ts": {
       "bytes": 5485,
@@ -2166,16 +2166,16 @@
       "lines": 63
     },
     "dropdown-menu/dropdown-menu.component.browser.spec.ts": {
-      "bytes": 3527,
-      "lines": 74
+      "bytes": 5235,
+      "lines": 111
     },
     "dropdown-menu/dropdown-menu.component.spec.ts": {
-      "bytes": 36470,
-      "lines": 868
+      "bytes": 38720,
+      "lines": 928
     },
     "dropdown-menu/dropdown-menu.component.ts": {
-      "bytes": 7782,
-      "lines": 204
+      "bytes": 7947,
+      "lines": 205
     },
     "dropdown-menu/dropdown-menu.separator.browser.spec.ts": {
       "bytes": 1390,
@@ -2190,8 +2190,8 @@
       "lines": 9
     },
     "dropdown-menu/sub/dropdown-menu-content.component.ts": {
-      "bytes": 5426,
-      "lines": 149
+      "bytes": 4826,
+      "lines": 137
     },
     "dropdown-menu/sub/dropdown-menu-item.component.css": {
       "bytes": 230,
@@ -2210,20 +2210,20 @@
       "lines": 22
     },
     "dropdown-menu/sub/dropdown-menu-sub-content.component.ts": {
-      "bytes": 5550,
-      "lines": 149
+      "bytes": 5408,
+      "lines": 146
     },
     "dropdown-menu/sub/dropdown-menu-sub-trigger.component.ts": {
       "bytes": 5062,
       "lines": 143
     },
     "dropdown-menu/sub/dropdown-menu-sub.component.ts": {
-      "bytes": 2672,
-      "lines": 80
+      "bytes": 3498,
+      "lines": 101
     },
     "dropdown-menu/sub/dropdown-menu-trigger.component.ts": {
-      "bytes": 2734,
-      "lines": 84
+      "bytes": 3404,
+      "lines": 98
     },
     "duration-input/duration-input.component.browser.spec.ts": {
       "bytes": 5234,
@@ -3770,7 +3770,7 @@
       "lines": 124
     },
     "locale-labels.spec.ts": {
-      "bytes": 47012,
+      "bytes": 47041,
       "lines": 990
     },
     "magnetic.directive.spec.ts": {
@@ -3846,8 +3846,8 @@
       "lines": 10
     },
     "menubar/menubar.component.spec.ts": {
-      "bytes": 38839,
-      "lines": 938
+      "bytes": 42712,
+      "lines": 1017
     },
     "menubar/menubar.component.ts": {
       "bytes": 3738,
@@ -3858,8 +3858,8 @@
       "lines": 154
     },
     "menubar/sub/menubar-content.component.ts": {
-      "bytes": 4868,
-      "lines": 130
+      "bytes": 5239,
+      "lines": 136
     },
     "menubar/sub/menubar-item.component.css": {
       "bytes": 222,
@@ -3882,8 +3882,8 @@
       "lines": 23
     },
     "menubar/sub/menubar-sub-content.component.ts": {
-      "bytes": 5386,
-      "lines": 148
+      "bytes": 5544,
+      "lines": 155
     },
     "menubar/sub/menubar-sub-trigger.component.css": {
       "bytes": 229,
@@ -3894,16 +3894,16 @@
       "lines": 153
     },
     "menubar/sub/menubar-sub.component.ts": {
-      "bytes": 3078,
-      "lines": 88
+      "bytes": 3684,
+      "lines": 105
     },
     "menubar/sub/menubar-trigger.component.css": {
       "bytes": 226,
       "lines": 9
     },
     "menubar/sub/menubar-trigger.component.ts": {
-      "bytes": 5726,
-      "lines": 171
+      "bytes": 6216,
+      "lines": 177
     },
     "meteors/index.ts": {
       "bytes": 37,
@@ -4250,7 +4250,7 @@
       "lines": 15
     },
     "pagination/pagination.component.spec.ts": {
-      "bytes": 20721,
+      "bytes": 20720,
       "lines": 457
     },
     "pagination/pagination.component.ts": {
@@ -4674,8 +4674,8 @@
       "lines": 8
     },
     "resizable/resizable.component.spec.ts": {
-      "bytes": 29643,
-      "lines": 644
+      "bytes": 32182,
+      "lines": 700
     },
     "resizable/resizable.component.ts": {
       "bytes": 1190,
@@ -4690,12 +4690,12 @@
       "lines": 156
     },
     "resizable/sub/resizable-handle.component.ts": {
-      "bytes": 15566,
-      "lines": 391
+      "bytes": 16728,
+      "lines": 409
     },
     "resizable/sub/resizable-panel.component.ts": {
-      "bytes": 4843,
-      "lines": 130
+      "bytes": 4792,
+      "lines": 131
     },
     "result/index.ts": {
       "bytes": 83,
@@ -6422,16 +6422,16 @@
       "lines": 187
     },
     "stepper/stepper.component.html": {
-      "bytes": 2097,
-      "lines": 51
+      "bytes": 2187,
+      "lines": 52
     },
     "stepper/stepper.component.spec.ts": {
-      "bytes": 10947,
-      "lines": 278
+      "bytes": 11373,
+      "lines": 284
     },
     "stepper/stepper.component.ts": {
-      "bytes": 11402,
-      "lines": 270
+      "bytes": 11513,
+      "lines": 271
     },
     "stepper/stepper.coverage.spec.ts": {
       "bytes": 8230,
@@ -6470,8 +6470,8 @@
       "lines": 29
     },
     "stepper/sub/stepper-trigger.component.ts": {
-      "bytes": 3998,
-      "lines": 111
+      "bytes": 4071,
+      "lines": 112
     },
     "streaming-text/index.ts": {
       "bytes": 44,
@@ -7459,6 +7459,14 @@
       "bytes": 2081,
       "lines": 47
     },
+    "menu-keys.spec.ts": {
+      "bytes": 4561,
+      "lines": 113
+    },
+    "menu-keys.ts": {
+      "bytes": 3652,
+      "lines": 77
+    },
     "numeric-step.spec.ts": {
       "bytes": 3328,
       "lines": 72
@@ -7960,12 +7968,16 @@
       "lines": 987
     },
     "scheduler/rule-changes.spec.ts": {
-      "bytes": 24697,
-      "lines": 225
+      "bytes": 24342,
+      "lines": 221
     },
     "scheduler/rule-changes.ts": {
       "bytes": 5450,
       "lines": 112
+    },
+    "scheduler/rule-changes.workload.spec.ts": {
+      "bytes": 1870,
+      "lines": 24
     },
     "scheduler/rule-config.spec.ts": {
       "bytes": 24569,

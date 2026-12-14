@@ -18,6 +18,8 @@ import { DOCUMENT } from '@angular/common';
 import { cn } from '../../../lib/utils';
 import { watchPanel } from '../context-menu-panel.utils';
 import { inheritThemeTokens } from '../../../lib/theme-presets';
+import { isImeKey } from '../../../lib/ime';
+import { bindMenuKeys } from '../../../lib/menu-keys';
 import { CONTEXT_MENU } from '../context-menu.component';
 import { CONTEXT_MENU_SUB, type ContextMenuSubComponent } from './context-menu-sub.component';
 
@@ -104,6 +106,8 @@ export class ContextMenuSubContentComponent implements OnDestroy {
         this.portalHost = this.document.createElement('div');
         this.portalHost.dataset['contextMenuSubPortal'] = 'true';
         this.document.body.appendChild(this.portalHost);
+        // The listener goes with the portal it is on.
+        bindMenuKeys(this.portalHost);
         const origin: HTMLElement = this.viewContainerRef.element.nativeElement;
         inheritThemeTokens(origin, this.portalHost);
         // Portalled to <body>, the panel would take the page's direction; it must lay out in the one its host resolves to.
@@ -249,7 +253,8 @@ export class ContextMenuSubContentComponent implements OnDestroy {
     /**
      * Keyboard handling for the open flyout. ArrowDown/ArrowUp walk the
      * enabled entries with wrap-around ({@link focusNextItem} /
-     * {@link focusPrevItem}); Home and End jump to the ends; Tab closes the
+     * {@link focusPrevItem}); Home, End and type-to-find come from
+     * `lib/menu-keys`; Tab closes the
      * whole menu, returning focus to where it was before it opened; the
      * closing key is direction-aware — ArrowLeft in
      * LTR, ArrowRight in RTL — and Escape always closes; all three close the
@@ -261,7 +266,7 @@ export class ContextMenuSubContentComponent implements OnDestroy {
      */
     onKeydown(event: KeyboardEvent): void {
         event.stopPropagation();
-        if (event.ctrlKey || event.altKey || event.metaKey) return;
+        if (event.ctrlKey || event.altKey || event.metaKey || isImeKey(event)) return;
         const closeKey = this.contextMenu?.isRtl() ? 'ArrowRight' : 'ArrowLeft';
         const item = event.target as HTMLElement;
         const actions: Record<string, () => void> = {
@@ -269,8 +274,6 @@ export class ContextMenuSubContentComponent implements OnDestroy {
             Escape: () => this.closeToTrigger(),
             ArrowDown: () => this.focusNextItem(item),
             ArrowUp: () => this.focusPrevItem(item),
-            Home: () => this.focusEdgeItem(item, 'first'),
-            End: () => this.focusEdgeItem(item, 'last'),
             Tab: () => this.contextMenu?.close(),
         };
 
@@ -313,12 +316,5 @@ export class ContextMenuSubContentComponent implements OnDestroy {
         // An element outside the ring (the panel itself) has index -1: step back from it to the last item, as the context-menu root does.
         const prevIndex = index <= 0 ? items.length - 1 : index - 1;
         items[prevIndex]?.focus();
-    }
-
-    /** Home / End: focuses the first or last enabled entry of the flyout `currentItem` is in. */
-    private focusEdgeItem(currentItem: HTMLElement, edge: 'first' | 'last'): void {
-        const div = currentItem.closest<HTMLElement>('[role="menu"]') ?? currentItem;
-        const items = Array.from(div.querySelectorAll<HTMLElement>('[role="menuitem"]:not([data-disabled])'));
-        (edge === 'first' ? items[0] : items.at(-1))?.focus();
     }
 }

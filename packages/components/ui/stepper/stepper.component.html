@@ -20,6 +20,7 @@
             [attr.data-status]="getStepStatusByIndex(idx)"
             [disabled]="!canNavigateToIndex(idx) || guardPending()"
             [attr.aria-busy]="guardPending() || null"
+            [attr.aria-current]="getStepStatusByIndex(idx) === 'current' ? 'step' : null"
             (click)="goToStep(idx)"
           >
             <div [class]="indicatorClasses(getStepStatusByIndex(idx))">
