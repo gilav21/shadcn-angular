@@ -131,7 +131,6 @@ export interface Tag {
     readonly close: string;
 }
 
-const NAME_END = new Set([' ', '\t', '\n', '\r', '=', '>', '/']);
 
 function parseAttrName(raw: string): { name: string; form: AttrForm } {
     if (raw.startsWith('[(') && raw.endsWith(')]')) return { name: raw.slice(2, -2), form: 'banana' };
@@ -158,10 +157,26 @@ function skipSpace(src: string, i: number): number {
     return i;
 }
 
+const BRACKET_DEPTH: Readonly<Record<string, number>> = { '[': 1, ']': -1 };
+
+/**
+ * Where the attribute name starting at `i` ends. A Tailwind class binding puts `/` in a name, and
+ * `>` or `=` inside brackets of its own (`[class.[&>a]:underline]`); only whitespace always ends one.
+ */
+function nameEnd(src: string, i: number): number {
+    let depth = 0;
+    let j = i;
+    while (j < src.length && !/\s/.test(src[j])) {
+        if (depth <= 0 && (src[j] === '=' || src[j] === '>' || src.startsWith('/>', j))) break;
+        depth += BRACKET_DEPTH[src[j]] ?? 0;
+        j++;
+    }
+    return j;
+}
+
 /** One attribute whose name starts at `src[i]`, or null when malformed. */
 function parseAttrAt(src: string, gap: string, i: number): { attr: Attr; next: number } | null {
-    let j = i;
-    while (j < src.length && !NAME_END.has(src[j])) j++;
+    const j = nameEnd(src, i);
     if (j === i) return null;
     // No attribute name or unquoted value holds a `<`: a "tag" with one never was a tag (`i<n` in the
     // TypeScript of an inline template) and has run into a real one.

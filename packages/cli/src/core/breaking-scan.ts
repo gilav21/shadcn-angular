@@ -46,8 +46,9 @@ const DIRECTIVE_NAME = /^ui[A-Z]/;
  * (so `[rowActions] / [showRowActionsColumn] on <ui-data-table>` yields both). A
  * `kind: 'selector'` change carries a bare attribute-directive selector (e.g.
  * `virtualItem`) as its raw `from`, so that raw token is used when it has no
- * brackets. Kinds without bracketed tokens (a renamed output, a type change) yield
- * nothing — there is no reliable single token to grep for.
+ * brackets. A change with no rewrite rule, no bracketed name and no bare selector
+ * (a type change, a prose `from`) yields nothing — there is no reliable single name
+ * to look for.
  */
 export function extractBreakingTokens(change: BreakingChange): string[] {
     const tokens = new Set<string>(ruleTokens(change));
@@ -78,16 +79,25 @@ function isUse(attr: Attr, { token, on, directive }: ScanTarget): boolean {
     return directive || on !== undefined || attr.form === 'prop' || attr.form === 'event' || attr.form === 'banana';
 }
 
+/** A removed element (`ui-data-table-filter-builder`) is used by its tag, not by an attribute. */
+function isRemovedElement(open: string, { token, directive }: ScanTarget, prefix: string): boolean {
+    return directive === true && token.startsWith('ui-') && isElement(token, open, prefix);
+}
+
 function scanFile(
     file: { path: string; content: string }, targets: readonly ScanTarget[], prefix: string,
 ): TokenUsage[] {
     const found = new Map<string, TokenUsage>();
+    const report = (at: number, token: string, binding: string): void => {
+        const line = lineAt(file.content, at);
+        found.set(`${line}:${token}`, { path: file.path, line, token, binding });
+    };
     for (const tag of startTags(file.content)) {
-        const here = targets.filter(t => isElement(t.on, tag.open, prefix) && !tag.attrs.some(a => a.name === t.keptWith));
-        for (const attr of tag.attrs.filter(a => here.some(t => isUse(a, t)))) {
-            const line = lineAt(file.content, attr.at);
-            found.set(`${line}:${attr.name}`, { path: file.path, line, token: attr.name, binding: bindingOf(attr) });
+        for (const { token } of targets.filter(t => isRemovedElement(tag.open, t, prefix))) {
+            report(tag.start, token, `${tag.open}>`);
         }
+        const here = targets.filter(t => isElement(t.on, tag.open, prefix) && !tag.attrs.some(a => a.name === t.keptWith));
+        for (const attr of tag.attrs.filter(a => here.some(t => isUse(a, t)))) report(attr.at, attr.name, bindingOf(attr));
     }
     return [...found.values()];
 }

@@ -166,6 +166,29 @@ describe('scanFilesForTokens', () => {
         expect(usages.map(u => `${u.line} ${u.token}`)).toEqual(['3 rowActions', '4 showRowActionsColumn']);
     });
 
+    it('reads a tag whose class bindings hold a slash or a bracketed >', () => {
+        const content = [
+            '<ui-data-table [class.border-primary/50]="on" [rowActions]="a" />',
+            '<ui-data-table [class.[&>td]:p-0]="on" [rowActions]="a"/>',
+            '<ui-data-table disabled/><ui-data-table [rowActions]="a"></ui-data-table>',
+        ].join('\n');
+
+        const usages = scanFilesForTokens([{ path: 'a.html', content }], tokens);
+
+        expect(usages.map(u => u.line)).toEqual([1, 2, 3]);
+    });
+
+    it('reports a removed element by its tag, under the consumer prefix', () => {
+        const change = (registry['data-table'].breaking ?? []).find(c => c.from === 'ui-data-table-filter-builder');
+        const content = '<div></div>\n<acme-data-table-filter-builder [columns]="c" />';
+
+        const usages = scanFilesForTokens([{ path: 'a.html', content }], scanTargets(change as BreakingChange), 'acme');
+
+        expect(usages).toEqual([
+            { path: 'a.html', line: 2, token: 'ui-data-table-filter-builder', binding: '<acme-data-table-filter-builder>' },
+        ]);
+    });
+
     it('returns nothing when no token is bound', () => {
         expect(scanFilesForTokens([{ path: 'a.html', content: '<ui-data-table [data]="x" />' }], tokens)).toEqual([]);
     });

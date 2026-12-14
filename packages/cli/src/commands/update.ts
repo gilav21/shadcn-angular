@@ -272,7 +272,7 @@ const PREVIEW_LABELS: Readonly<Partial<Record<MergePreview['outcome'], string>>>
     created: 'would add',
 };
 
-/** Print `update --dry-run`'s per-file merge prediction for edited components. */
+/** Print `update --dry-run`'s per-file merge prediction for the components it would write. */
 function printMergePreview(previews: MergePreview[]): void {
     if (previews.length === 0) return;
     console.log(chalk.bold('\nDry-run merge preview (files):'));
