@@ -108,21 +108,66 @@ describe('MasonryComponent (browser)', () => {
         }
     });
 
-    it('observes the container once, not once per item, and reports that count until teardown', async () => {
-        const observe = vi.spyOn(ResizeObserver.prototype, 'observe');
-        const second = TestBed.createComponent(MasonryHostComponent);
-        document.body.appendChild(second.nativeElement);
-        second.detectChanges();
-        await settle(second);
+    /** No two cards share any area, and the host is tall enough to hold them all. */
+    function expectTidy(root: HTMLElement): void {
+        const boxes = itemsOf(root).map((el) => el.getBoundingClientRect());
+        const overlapping = boxes.flatMap((a, i) =>
+            boxes.slice(i + 1).filter((b) => a.left < b.right && b.left < a.right && a.top < b.bottom - 1 && b.top < a.bottom - 1),
+        );
+        expect(overlapping).toEqual([]);
+        const bottom = root.getBoundingClientRect().bottom;
+        expect(Math.max(...boxes.map((box) => box.bottom))).toBeLessThanOrEqual(bottom + 1);
+    }
 
-        const masonryDebug = second.debugElement.query(By.directive(MasonryComponent));
-        const component = masonryDebug.componentInstance as MasonryComponent;
-        expect(observe.mock.calls.map((call) => call[0])).toEqual([masonryDebug.nativeElement]);
-        expect(component.observedElementCount).toBe(1);
+    const cardById = (id: number): HTMLElement => masonry.querySelector<HTMLElement>(`[data-card-id="${id}"]`)!;
 
-        observe.mockRestore();
-        second.destroy();
-        second.nativeElement.remove();
+    it('makes room when an item grows, as when its image arrives', async () => {
+        const card = cardById(2);
+        card.style.height = 'auto';
+        await settle(fixture);
+        const picture = document.createElement('div');
+        picture.style.height = '320px';
+        card.appendChild(picture);
+        await settle(fixture);
+
+        expectTidy(masonry);
+    });
+
+    it('makes room when an item added later grows by its padding alone', async () => {
+        fixture.componentInstance.cards.update((cards) => [{ id: 9, height: 50 }, ...cards]);
+        fixture.detectChanges();
+        await settle(fixture);
+
+        // Content-box sizing, so the padding grows the border box and leaves the content box alone.
+        cardById(9).style.boxSizing = 'content-box';
+        await settle(fixture);
+        cardById(9).style.paddingBlock = '150px';
+        await settle(fixture);
+
+        expectTidy(masonry);
+    });
+
+    it('watches the host and each item, lets go of removed ones, and of all on teardown', async () => {
+        const component = fixture.debugElement.query(By.directive(MasonryComponent)).componentInstance as MasonryComponent;
+        const unobserve = vi.spyOn(ResizeObserver.prototype, 'unobserve');
+        const removed = cardById(3);
+        expect(component.observedElementCount).toBe(1 + UNEVEN.length);
+
+        fixture.componentInstance.cards.update((cards) => cards.filter((card) => card.id !== 3));
+        fixture.detectChanges();
+        await settle(fixture);
+
+        expect(unobserve.mock.calls.map((call) => call[0])).toEqual([removed]);
+        expect(component.observedElementCount).toBe(UNEVEN.length);
+
+        // A reorder reports each moved item as removed and then added.
+        fixture.componentInstance.cards.update((cards) => [...cards].reverse());
+        fixture.detectChanges();
+        await settle(fixture);
+        expect(component.observedElementCount).toBe(UNEVEN.length);
+
+        unobserve.mockRestore();
+        fixture.destroy();
         expect(component.observedElementCount).toBe(0);
     });
 });
