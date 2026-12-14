@@ -259,6 +259,12 @@ describe('DiffViewerComponent gutter tab stop', () => {
         await userEvent.click(pressed);
         await settled(fixture);
         expect(stops(root)).toEqual(['Comment on line 4 of the original']);
+        // Safari focuses no pressed button: the press alone moves the stop.
+        root.querySelector('[data-slot="diff-viewer-cell"][data-old-line="5"] [data-slot="diff-viewer-add-comment"]')?.dispatchEvent(
+            new PointerEvent('pointerup', { bubbles: true, pointerType: 'mouse' }),
+        );
+        await settled(fixture);
+        expect(stops(root)).toEqual(['Comment on line 5 of the original']);
     });
 
     it('moves the unified stop down its one column, whatever each line\'s side, and Enter starts the thread there', async () => {
@@ -274,6 +280,16 @@ describe('DiffViewerComponent gutter tab stop', () => {
 
     it('scrolls a virtual body to a "+" it has not rendered, and keeps a stop on screen when scrolled away from it', async () => {
         const { fixture, root, scroll } = await virtualReview();
+        // Tab onto the resting stop, then scroll two lines: the focused "+" stays the stop.
+        const port = root.querySelector<HTMLElement>('[data-slot="virtual-scroll"]');
+        port?.focus();
+        await userEvent.tab();
+        expect(focused()).toBe('Comment on line 1 of the original');
+        port?.scrollTo({ top: 40 });
+        port?.dispatchEvent(new Event('scroll'));
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        await settled(fixture);
+        expect([focused(), stops(root)]).toEqual(['Comment on line 1 of the original', ['Comment on line 1 of the original']]);
         press(fixture, root, 'diff-viewer-next');
         await settled(fixture);
         await userEvent.tab();

@@ -271,8 +271,8 @@ export class DiffViewerComponent implements DiffViewerHost {
      * Accept was pressed on the actionable suggestion; carries the whole new text with it applied.
      * Set it as `newText` and re-anchor `[threads]` against it, `anchorThreads(threads, { newText:
      * event.text })`: the patch moves the lines below it. The accepted thread itself then reads as
-     * outdated, as on a host: the text it was written against is gone. Needs the texts: with only a precomputed {@link diff} there is no exact text to patch, so
-     * Accept is not offered.
+     * outdated, as on a host: the text it was written against is gone. Needs the texts: with only
+     * a precomputed {@link diff} there is no exact text to patch, so Accept is not offered.
      */
     readonly suggestionAccept = output<DiffSuggestionAcceptEvent>();
     /** Decline was pressed on the actionable suggestion. */
@@ -1303,14 +1303,16 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     /** Record which shown thread holds focus, for {@link keepThreadFocus}. */
     protected onBodyFocusIn(event: FocusEvent): void {
+        this.holdGutterFocus(event.target);
         const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-slot="diff-viewer-thread"]') : null;
         const thread = this.threadOrder().find((shown) => shown.id === target?.dataset['thread']);
         this.focusedThread = thread ? { ...this.hold(thread), rows: this.rows() } : null;
     }
 
     /**
-     * A pointer pressed a "+": it is the gutter's tab stop from now on. Only a pointer reaches a
-     * "+" that is not the stop; the others are hidden, from assistive technology too.
+     * A "+" took focus or a press: it is the gutter's tab stop from now on, so a scroll that
+     * changes the fallback stop never takes the stop off the "+" that has focus. Both, since
+     * Safari does not focus a pressed button.
      */
     private holdGutterFocus(target: EventTarget | null): void {
         if (!(target instanceof HTMLElement) || target.dataset['slot'] !== 'diff-viewer-add-comment') return;

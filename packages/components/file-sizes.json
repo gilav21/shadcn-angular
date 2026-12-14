@@ -2042,8 +2042,8 @@
       "lines": 946
     },
     "diff-viewer/diff-viewer.component.ts": {
-      "bytes": 123515,
-      "lines": 2386
+      "bytes": 123609,
+      "lines": 2388
     },
     "diff-viewer/diff-viewer.copy.spec.ts": {
       "bytes": 6487,
@@ -2078,8 +2078,8 @@
       "lines": 270
     },
     "diff-viewer/diff-viewer.review.browser.spec.ts": {
-      "bytes": 31567,
-      "lines": 533
+      "bytes": 32602,
+      "lines": 549
     },
     "diff-viewer/diff-viewer.review.spec.ts": {
       "bytes": 73866,

@@ -1722,3 +1722,20 @@ thread whose id was its root's). The demo and story changes have no test leg.
 - Documented: Gerrit comment ids are unique across a change, not per file. `write` sees one file,
   so an app merging several files into one review must give messages ids unique across them.
 - Mutation: 5 more mutants (22 in all), all killed.
+
+**Review round 3:** 1 important issue, 3 nits, 1 pre-existing.
+- Fixed: a "+" reached with Tab was not held. In a virtual body a scroll then moved the fallback
+  stop off the focused "+", which lost its tab stop and was hidden while it still had focus.
+  Focus holds the stop again, and so does a press (Safari focuses no pressed button). The
+  virtual test scrolls under a focused stop; the pointer test presses without focus.
+- Fixed (nit): the `suggestionAccept` JSDoc wrapping.
+- ⚠️ Left (nit): Alt+↓ past the last change takes the stop back to the change's first "+". It
+  also focuses the change row again, so the stop follows where focus went.
+- ⚠️ Left for the owner (nit): screen readers in browse mode keep ↑/↓ for their own cursor, so
+  the roving keys work in focus mode only, and nothing tells a screen reader user they exist.
+  The brief said to announce nothing beyond the button's name. A hint (`aria-keyshortcuts` or a
+  description) is the owner's call.
+- ⚠️ Left (pre-existing): Gerrit writes a message id repeated inside one thread twice, and a
+  `replyTo` naming another thread's message as is.
+- Mutation: 23 mutants in all, all killed. This was the third and last review round; its fixes
+  have had no review of their own.
