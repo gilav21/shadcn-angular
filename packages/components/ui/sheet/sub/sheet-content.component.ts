@@ -7,10 +7,8 @@ import {
     ElementRef,
     inject,
     input,
-    afterRenderEffect,
-    contentChild,
+    afterEveryRender,
     signal,
-    viewChild,
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { cn } from '../../../lib/utils';
@@ -123,13 +121,6 @@ export class SheetContentComponent implements AfterViewInit {
     private contentEl?: HTMLElement;
     private previousActiveElement?: Element | null;
 
-    // The two places a title or description can come from: this template, for the inputs, and the author's
-    // content. Read by the naming effect so it runs again when one appears after the sheet opened.
-    private readonly ownTitle = viewChild(SheetTitleComponent);
-    private readonly projectedTitle = contentChild(SheetTitleComponent);
-    private readonly ownDescription = viewChild(SheetDescriptionComponent);
-    private readonly projectedDescription = contentChild(SheetDescriptionComponent);
-
     constructor() {
         effect(() => {
             if (this.sheet?.open()) {
@@ -140,11 +131,8 @@ export class SheetContentComponent implements AfterViewInit {
             }
         });
 
-        afterRenderEffect(() => {
-            this.ownTitle();
-            this.projectedTitle();
-            this.ownDescription();
-            this.projectedDescription();
+        // Every render, not a query: a title may arrive late inside the consumer's own component.
+        afterEveryRender(() => {
             if (!this.sheet?.open()) return;
             const panel = this.el.nativeElement.querySelector('[data-slot="sheet-content"]') as HTMLElement | null;
             this.titleId.set(panel ? ownSlotId(panel, 'sheet-title') : null);

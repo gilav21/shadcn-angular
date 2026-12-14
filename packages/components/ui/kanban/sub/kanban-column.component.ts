@@ -13,6 +13,7 @@ import {
     viewChild,
     contentChildren,
 } from '@angular/core';
+import { latched } from '../../../lib/latch';
 import { cn } from '../../../lib/utils';
 import { onContextGesture, type ContextGesture } from '../../../lib/touch';
 import { BadgeComponent } from '../../badge';
@@ -188,8 +189,8 @@ export class KanbanColumnComponent {
     private readonly customHeaders = contentChildren(forwardRef(() => KanbanColumnHeaderComponent));
     private readonly customCards = contentChildren(forwardRef(() => KanbanCardComponent));
 
-    readonly hasCustomHeader = computed(() => this.customHeaders().length > 0);
-    readonly hasCustomCards = computed(() => this.customCards().length > 0);
+    readonly hasCustomHeader = latched(() => this.customHeaders().length > 0);
+    readonly hasCustomCards = latched(() => this.customCards().length > 0);
 
     visibleCards = computed(() => {
         if (!this.kanban) return [];

@@ -7,10 +7,8 @@ import {
     effect,
     ElementRef,
     AfterViewInit,
-    afterRenderEffect,
-    contentChild,
+    afterEveryRender,
     signal,
-    viewChild,
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { cn } from '../../../lib/utils';
@@ -65,13 +63,6 @@ export class DrawerContentComponent implements AfterViewInit {
     private contentEl?: HTMLElement;
     private previousActiveElement?: Element | null;
 
-    // The two places a title or description can come from: this template, for the inputs, and the author's
-    // content. Read by the naming effect so it runs again when one appears after the drawer opened.
-    private readonly ownTitle = viewChild(DrawerTitleComponent);
-    private readonly projectedTitle = contentChild(DrawerTitleComponent);
-    private readonly ownDescription = viewChild(DrawerDescriptionComponent);
-    private readonly projectedDescription = contentChild(DrawerDescriptionComponent);
-
     constructor() {
         effect(() => {
             if (this.drawer?.open()) {
@@ -82,11 +73,8 @@ export class DrawerContentComponent implements AfterViewInit {
             }
         });
 
-        afterRenderEffect(() => {
-            this.ownTitle();
-            this.projectedTitle();
-            this.ownDescription();
-            this.projectedDescription();
+        // Every render, not a query: a title may arrive late inside the consumer's own component.
+        afterEveryRender(() => {
             if (!this.drawer?.open()) return;
             const panel = this.el.nativeElement.querySelector('[data-slot="drawer-content"]') as HTMLElement | null;
             this.titleId.set(panel ? ownSlotId(panel, 'drawer-title') : null);

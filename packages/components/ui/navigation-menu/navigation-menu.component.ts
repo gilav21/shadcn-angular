@@ -9,6 +9,7 @@ import {
   afterNextRender,
   contentChild,
 } from '@angular/core';
+import { latched } from '../../lib/latch';
 import { cn } from '../../lib/utils';
 import { NavigationMenuService } from './navigation-menu.service';
 import { NavigationMenuListComponent } from './sub/navigation-menu-list.component';
@@ -69,7 +70,9 @@ export class NavigationMenuComponent {
 
   private readonly customList = contentChild(NavigationMenuListComponent);
 
-  readonly hasCustomContent = computed(() => !!this.customList() || this.items().length === 0);
+  private readonly hasCustomList = latched(() => !!this.customList());
+  // `items` is not latched: it starts empty while it loads.
+  readonly hasCustomContent = computed(() => this.hasCustomList() || this.items().length === 0);
 
   classes = computed(() => cn(
     'relative z-10 flex max-w-full sm:max-w-max flex-1 items-center justify-center',

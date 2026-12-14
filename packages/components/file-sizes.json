@@ -102,8 +102,8 @@
       "lines": 15
     },
     "alert-dialog/sub/alert-dialog-content.component.ts": {
-      "bytes": 8329,
-      "lines": 200
+      "bytes": 7721,
+      "lines": 188
     },
     "alert-dialog/sub/alert-dialog-description.component.ts": {
       "bytes": 671,
@@ -1950,8 +1950,8 @@
       "lines": 46
     },
     "dialog/sub/dialog-content.component.ts": {
-      "bytes": 5837,
-      "lines": 151
+      "bytes": 5249,
+      "lines": 139
     },
     "dialog/sub/dialog-description.component.ts": {
       "bytes": 673,
@@ -2054,8 +2054,8 @@
       "lines": 337
     },
     "dock/dock.component.ts": {
-      "bytes": 10588,
-      "lines": 239
+      "bytes": 10630,
+      "lines": 240
     },
     "dock/dock.stories.ts": {
       "bytes": 6815,
@@ -2142,8 +2142,8 @@
       "lines": 42
     },
     "drawer/sub/drawer-content.component.ts": {
-      "bytes": 5280,
-      "lines": 134
+      "bytes": 4692,
+      "lines": 122
     },
     "drawer/sub/drawer-description.component.ts": {
       "bytes": 654,
@@ -2582,8 +2582,8 @@
       "lines": 1552
     },
     "file-viewer/file-viewer.component.ts": {
-      "bytes": 72418,
-      "lines": 1707
+      "bytes": 72460,
+      "lines": 1708
     },
     "file-viewer/file-viewer.locales.spec.ts": {
       "bytes": 1511,
@@ -3650,8 +3650,8 @@
       "lines": 1248
     },
     "kanban/kanban.component.ts": {
-      "bytes": 51543,
-      "lines": 1055
+      "bytes": 51585,
+      "lines": 1056
     },
     "kanban/kanban.locales.ts": {
       "bytes": 27759,
@@ -3674,8 +3674,8 @@
       "lines": 271
     },
     "kanban/sub/kanban-card.component.ts": {
-      "bytes": 7042,
-      "lines": 169
+      "bytes": 7087,
+      "lines": 170
     },
     "kanban/sub/kanban-column-dialog.component.ts": {
       "bytes": 6906,
@@ -3686,8 +3686,8 @@
       "lines": 23
     },
     "kanban/sub/kanban-column.component.ts": {
-      "bytes": 15576,
-      "lines": 332
+      "bytes": 15620,
+      "lines": 333
     },
     "kanban/sub/kanban-delete-column-dialog.component.ts": {
       "bytes": 7113,
@@ -3742,8 +3742,8 @@
       "lines": 47
     },
     "late-content.spec.ts": {
-      "bytes": 6116,
-      "lines": 171
+      "bytes": 6867,
+      "lines": 188
     },
     "line-chart/index.ts": {
       "bytes": 78,
@@ -3994,8 +3994,8 @@
       "lines": 582
     },
     "navigation-menu/navigation-menu.component.ts": {
-      "bytes": 7914,
-      "lines": 198
+      "bytes": 8090,
+      "lines": 201
     },
     "navigation-menu/navigation-menu.service.ts": {
       "bytes": 1798,
@@ -4146,8 +4146,8 @@
       "lines": 95
     },
     "overlay-naming.spec.ts": {
-      "bytes": 5434,
-      "lines": 125
+      "bytes": 6314,
+      "lines": 156
     },
     "page-builder/index.ts": {
       "bytes": 502,
@@ -5842,8 +5842,8 @@
       "lines": 13
     },
     "sheet/sub/sheet-content.component.ts": {
-      "bytes": 7536,
-      "lines": 198
+      "bytes": 6953,
+      "lines": 186
     },
     "sheet/sub/sheet-description.component.ts": {
       "bytes": 651,
@@ -6766,8 +6766,8 @@
       "lines": 10
     },
     "timeline/sub/timeline-item.component.ts": {
-      "bytes": 4888,
-      "lines": 93
+      "bytes": 4903,
+      "lines": 94
     },
     "timeline/sub/timeline-time.component.ts": {
       "bytes": 841,
@@ -7454,6 +7454,10 @@
     "input-group.token.ts": {
       "bytes": 811,
       "lines": 18
+    },
+    "latch.ts": {
+      "bytes": 598,
+      "lines": 12
     },
     "media.ts": {
       "bytes": 2241,

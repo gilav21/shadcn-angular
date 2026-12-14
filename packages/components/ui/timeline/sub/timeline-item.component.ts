@@ -5,6 +5,7 @@ import {
     computed,
     contentChild,
 } from '@angular/core';
+import { latched } from '../../../lib/latch';
 import { cn } from '../../../lib/utils';
 import { TimelineHeaderComponent } from './timeline-header.component';
 import { TimelineContentComponent } from './timeline-content.component';
@@ -67,8 +68,8 @@ export class TimelineItemComponent {
     private readonly customHeader = contentChild(TimelineHeaderComponent);
     private readonly customContent = contentChild(TimelineContentComponent);
 
-    /** Whether a header or content part is projected right now, including one that appeared after the first render. */
-    readonly hasCustomContent = computed(() => !!this.customHeader() || !!this.customContent());
+    /** Whether a header or content part has been projected, at first render or later. */
+    readonly hasCustomContent = latched(() => !!this.customHeader() || !!this.customContent());
 
     classes = computed(() =>
         cn(

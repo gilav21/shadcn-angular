@@ -17,8 +17,9 @@ import { TimelineContentComponent, TimelineItemComponent } from './timeline';
 
 /**
  * A component that renders projected content when there is some, and a default
- * otherwise, chooses between the two on every change: content that arrives after
- * the first render (a streamed reply, an `@if` or `@for` over loaded data) shows.
+ * otherwise, switches when content arrives after the first render (a streamed
+ * reply, an `@if` or `@for` over loaded data) and does not switch back when it
+ * empties again, so the consumer's own placeholder shows.
  */
 abstract class LateHost {
     readonly items = signal<readonly string[]>([]);
@@ -40,6 +41,7 @@ class ChatElement extends LateHost {}
     template: `
         <ui-timeline-item title="Waiting">
             @if (items().length) { <ui-timeline-content>{{ items().join(' ') }}</ui-timeline-content> }
+            @else { <p>Gone</p> }
         </ui-timeline-item>
     `,
     imports: [TimelineItemComponent, TimelineContentComponent],
@@ -47,7 +49,7 @@ class ChatElement extends LateHost {}
 class Timeline extends LateHost {}
 
 @Component({
-    template: `<ui-dock>@for (item of items(); track item) { <ui-dock-item>{{ item }}</ui-dock-item> }</ui-dock>`,
+    template: `<ui-dock>@for (item of items(); track item) { <ui-dock-item>{{ item }}</ui-dock-item> } @empty { <p>Gone</p> }</ui-dock>`,
     imports: [DockComponent, DockItemComponent],
 })
 class Dock extends LateHost {}
@@ -65,7 +67,7 @@ class NavigationItems extends LateHost {
 @Component({
     template: `
         <ui-kanban>
-            @for (item of items(); track item) { <ui-kanban-column [columnId]="item" [title]="item" /> }
+            @for (item of items(); track item) { <ui-kanban-column [columnId]="item" [title]="item" /> } @empty { <p>Gone</p> }
         </ui-kanban>
     `,
     imports: [KanbanComponent, KanbanColumnComponent],
@@ -76,7 +78,7 @@ class KanbanColumns extends LateHost {}
     template: `
         <ui-kanban>
             <ui-kanban-column columnId="a" title="Todo">
-                @for (item of items(); track item) { <ui-kanban-card [cardId]="item" [card]="{ id: item, title: item, columnId: 'a', order: 0 }" /> }
+                @for (item of items(); track item) { <ui-kanban-card [cardId]="item" [card]="{ id: item, title: item, columnId: 'a', order: 0 }" /> } @empty { <p>Gone</p> }
             </ui-kanban-column>
         </ui-kanban>
     `,
@@ -145,6 +147,21 @@ describe('content that arrives after the first render', () => {
         // innerText, not textContent: content left in a `hidden` wrapper must not pass.
         expect(element.innerText).toContain('Alpha');
         expect(element.innerText).not.toContain('Waiting');
+    });
+
+    it.each<[string, Type<LateHost>]>([
+        ['timeline item', Timeline],
+        ['dock', Dock],
+        ['kanban board', KanbanColumns],
+        ['kanban column', KanbanCards],
+    ])('leaves the placeholder in place once it empties: %s', async (...[, host]) => {
+        const fixture = TestBed.createComponent(host);
+        fixture.componentInstance.items.set(['Alpha']);
+        await fixture.whenStable();
+        fixture.componentInstance.items.set([]);
+        await fixture.whenStable();
+
+        expect((fixture.nativeElement as HTMLElement).innerText).toContain('Gone');
     });
 
     it('replaces the built-in file viewer chrome', async () => {

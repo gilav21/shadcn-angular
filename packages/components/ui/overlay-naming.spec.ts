@@ -1,4 +1,4 @@
-import { Component, signal, Type } from '@angular/core';
+import { Component, input, signal, Type } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 
@@ -12,40 +12,71 @@ import { DialogComponent, DialogContentComponent, DialogDescriptionComponent, Di
 import { DrawerComponent, DrawerContentComponent, DrawerDescriptionComponent, DrawerTitleComponent } from './drawer';
 import { SheetComponent, SheetContentComponent, SheetDescriptionComponent, SheetTitleComponent } from './sheet';
 
-/** Every modal overlay names and describes itself from its own title and description. */
+/**
+ * Every modal overlay names and describes itself from its own title and description. The late ones sit inside
+ * the consumer's own component, where no content query can see them.
+ */
 abstract class NamedHost {
     readonly loaded = signal(false);
 }
 
 @Component({
-    template: `<ui-dialog [open]="true"><ui-dialog-content>
-        @if (loaded()) { <ui-dialog-title>Name</ui-dialog-title><ui-dialog-description>About</ui-dialog-description> }
-    </ui-dialog-content></ui-dialog>`,
-    imports: [DialogComponent, DialogContentComponent, DialogTitleComponent, DialogDescriptionComponent],
+    selector: 'app-dialog-heading',
+    template: `@if (loaded()) { <ui-dialog-title>Name</ui-dialog-title><ui-dialog-description>About</ui-dialog-description> }`,
+    imports: [DialogTitleComponent, DialogDescriptionComponent],
+})
+class DialogHeading {
+    readonly loaded = input(false);
+}
+
+@Component({
+    template: `<ui-dialog [open]="true"><ui-dialog-content><app-dialog-heading [loaded]="loaded()" /></ui-dialog-content></ui-dialog>`,
+    imports: [DialogComponent, DialogContentComponent, DialogHeading],
 })
 class LateDialog extends NamedHost {}
 
 @Component({
-    template: `<ui-alert-dialog [open]="true"><ui-alert-dialog-content>
-        @if (loaded()) { <ui-alert-dialog-title>Name</ui-alert-dialog-title><ui-alert-dialog-description>About</ui-alert-dialog-description> }
-    </ui-alert-dialog-content></ui-alert-dialog>`,
-    imports: [AlertDialogComponent, AlertDialogContentComponent, AlertDialogTitleComponent, AlertDialogDescriptionComponent],
+    selector: 'app-alert-dialog-heading',
+    template: `@if (loaded()) { <ui-alert-dialog-title>Name</ui-alert-dialog-title><ui-alert-dialog-description>About</ui-alert-dialog-description> }`,
+    imports: [AlertDialogTitleComponent, AlertDialogDescriptionComponent],
+})
+class AlertDialogHeading {
+    readonly loaded = input(false);
+}
+
+@Component({
+    template: `<ui-alert-dialog [open]="true"><ui-alert-dialog-content><app-alert-dialog-heading [loaded]="loaded()" /></ui-alert-dialog-content></ui-alert-dialog>`,
+    imports: [AlertDialogComponent, AlertDialogContentComponent, AlertDialogHeading],
 })
 class LateAlertDialog extends NamedHost {}
 
 @Component({
-    template: `<ui-sheet><ui-sheet-content>
-        @if (loaded()) { <ui-sheet-title>Name</ui-sheet-title><ui-sheet-description>About</ui-sheet-description> }
-    </ui-sheet-content></ui-sheet>`,
-    imports: [SheetComponent, SheetContentComponent, SheetTitleComponent, SheetDescriptionComponent],
+    selector: 'app-sheet-heading',
+    template: `@if (loaded()) { <ui-sheet-title>Name</ui-sheet-title><ui-sheet-description>About</ui-sheet-description> }`,
+    imports: [SheetTitleComponent, SheetDescriptionComponent],
+})
+class SheetHeading {
+    readonly loaded = input(false);
+}
+
+@Component({
+    template: `<ui-sheet><ui-sheet-content><app-sheet-heading [loaded]="loaded()" /></ui-sheet-content></ui-sheet>`,
+    imports: [SheetComponent, SheetContentComponent, SheetHeading],
 })
 class LateSheet extends NamedHost {}
 
 @Component({
-    template: `<ui-drawer [open]="true"><ui-drawer-content>
-        @if (loaded()) { <ui-drawer-title>Name</ui-drawer-title><ui-drawer-description>About</ui-drawer-description> }
-    </ui-drawer-content></ui-drawer>`,
-    imports: [DrawerComponent, DrawerContentComponent, DrawerTitleComponent, DrawerDescriptionComponent],
+    selector: 'app-drawer-heading',
+    template: `@if (loaded()) { <ui-drawer-title>Name</ui-drawer-title><ui-drawer-description>About</ui-drawer-description> }`,
+    imports: [DrawerTitleComponent, DrawerDescriptionComponent],
+})
+class DrawerHeading {
+    readonly loaded = input(false);
+}
+
+@Component({
+    template: `<ui-drawer [open]="true"><ui-drawer-content><app-drawer-heading [loaded]="loaded()" /></ui-drawer-content></ui-drawer>`,
+    imports: [DrawerComponent, DrawerContentComponent, DrawerHeading],
 })
 class LateDrawer extends NamedHost {}
 

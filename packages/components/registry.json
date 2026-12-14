@@ -1264,6 +1264,7 @@
       "dock/sub/dock-label.component.ts"
     ],
     "libFiles": [
+      "latch.ts",
       "media.ts",
       "observers.ts"
     ],
@@ -1629,6 +1630,7 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
+      "latch.ts",
       "parsers/byte-sink.ts",
       "parsers/doc-enhanced-parser.ts",
       "parsers/docx-parser.ts",
@@ -1906,6 +1908,7 @@
       "navigation-menu/sub/navigation-menu-trigger.component.ts"
     ],
     "libFiles": [
+      "latch.ts",
       "touch.ts"
     ],
     "testFiles": [
@@ -2609,6 +2612,9 @@
       "timeline/sub/timeline-time.component.ts",
       "timeline/sub/timeline-title.component.ts",
       "timeline/timeline.component.ts"
+    ],
+    "libFiles": [
+      "latch.ts"
     ],
     "testFiles": [
       "timeline/timeline.component.spec.ts"
@@ -4052,6 +4058,7 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
+      "latch.ts",
       "shortcut-binding.service.ts",
       "touch.ts"
     ],

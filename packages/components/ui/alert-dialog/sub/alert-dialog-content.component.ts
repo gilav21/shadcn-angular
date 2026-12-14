@@ -8,10 +8,8 @@ import {
     AfterViewInit,
     ElementRef,
     effect,
-    afterRenderEffect,
+    afterEveryRender,
     signal,
-    viewChild,
-    contentChild,
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { cn } from '../../../lib/utils';
@@ -145,13 +143,6 @@ export class AlertDialogContentComponent implements AfterViewInit {
     private contentEl?: HTMLElement;
     private previousActiveElement?: Element | null;
 
-    // The two places a title or description can come from: this template, for the inputs, and the author's
-    // content. Read by the naming effect so it runs again when one appears after the dialog opened.
-    private readonly ownTitle = viewChild(AlertDialogTitleComponent);
-    private readonly projectedTitle = contentChild(AlertDialogTitleComponent);
-    private readonly ownDescription = viewChild(AlertDialogDescriptionComponent);
-    private readonly projectedDescription = contentChild(AlertDialogDescriptionComponent);
-
     constructor() {
         effect(() => {
             if (this.alertDialog?.open()) {
@@ -162,11 +153,8 @@ export class AlertDialogContentComponent implements AfterViewInit {
             }
         });
 
-        afterRenderEffect(() => {
-            this.ownTitle();
-            this.projectedTitle();
-            this.ownDescription();
-            this.projectedDescription();
+        // Every render, not a query: a title may arrive late inside the consumer's own component.
+        afterEveryRender(() => {
             if (!this.alertDialog?.open()) return;
             const panel = this.el.nativeElement.querySelector('[data-slot="alert-dialog-content"]') as HTMLElement | null;
             this.titleId.set(panel ? ownSlotId(panel, 'alert-dialog-title') : null);
