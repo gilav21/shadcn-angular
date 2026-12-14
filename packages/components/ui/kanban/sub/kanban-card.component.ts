@@ -42,7 +42,7 @@ import { type KanbanCard } from '../kanban.component';
                 <div class="p-3 space-y-2">
                     @if (card()?.labels?.length) {
                         <div class="flex flex-wrap gap-1">
-                            @for (label of card()!.labels!; track label.text) {
+                            @for (label of card()!.labels!; track $index) {
                                 <ui-badge
                                     class="text-[10px] px-1.5 py-0"
                                     [label]="label.text"
@@ -60,7 +60,7 @@ import { type KanbanCard } from '../kanban.component';
                     }
                     @if (card()?.assignees?.length) {
                         <div class="flex items-center -space-x-1 pt-1">
-                            @for (assignee of card()!.assignees!; track assignee.name) {
+                            @for (assignee of card()!.assignees!; track $index) {
                                 <ui-avatar
                                     class="h-6 w-6 border-2 border-background"
                                     [src]="assignee.avatar ?? ''"
