@@ -87,6 +87,7 @@ describe('MasonryComponent (browser)', () => {
     afterEach(() => {
         fixture.destroy();
         fixture.nativeElement.remove();
+        vi.restoreAllMocks();
     });
 
     it('re-balances after a removal and keeps the survivors', async () => {
@@ -186,11 +187,9 @@ describe('MasonryComponent (browser)', () => {
         await settle(fixture);
         expect(component.observedElementCount).toBe(UNEVEN.length);
 
-        unobserve.mockRestore();
         const disconnect = vi.spyOn(ResizeObserver.prototype, 'disconnect');
         fixture.destroy();
         expect(disconnect).toHaveBeenCalled();
         expect(component.observedElementCount).toBe(0);
-        disconnect.mockRestore();
     });
 });

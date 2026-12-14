@@ -61,6 +61,12 @@ const DEFAULT_COLUMNS: MasonryColumns = { base: 1, sm: 2, lg: 3 };
  * item expanding re-balances by itself) plus a `MutationObserver` for items
  * being added or removed. Items are never re-created, so adding one does not
  * flash.
+ *
+ * ## What an item must be
+ *
+ * Each direct child needs a box of its own (not `display: contents`) and takes
+ * its height from its content. A percentage height (`h-full`) on a direct child
+ * is measured against the masonry it is itself sizing, so both grow every frame.
  */
 @Component({
     selector: 'ui-masonry',
