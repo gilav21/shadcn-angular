@@ -62,6 +62,7 @@ export class ${className} {}
   it('wires the addon attribute + import into a target chosen by class name', async () => {
     const file = path.join(dir, 'foo.component.ts');
     await fs.writeFile(file, COMPONENT('<ui-data-table></ui-data-table>'));
+    await fs.writeFile(path.join(dir, 'foo.stories.ts'), COMPONENT('<ui-data-table></ui-data-table>'));
 
     const addon = resolveAddonInfo('data-table/context-menu', 'src/app/ui');
     const result = await wireAddonCore(addon, ['FooComponent'], { branch: 'master' }, dir, []);
@@ -75,7 +76,9 @@ export class ${className} {}
 
   it('finds the usage by project scan when no component is named', async () => {
     const file = path.join(dir, 'bar.ts');
-    await fs.writeFile(file, COMPONENT('<ui-data-table />', 'BarComponent'));
+    // A single-file app exports its helpers, not its component.
+    await fs.writeFile(file, 'export class Helper {}\n'
+      + COMPONENT('<ui-data-table />', 'BarComponent').replace('export class', 'class'));
     const testHost = path.join(dir, 'bar.spec.ts');
     await fs.writeFile(testHost, COMPONENT('<ui-data-table />', 'HostComponent'));
 

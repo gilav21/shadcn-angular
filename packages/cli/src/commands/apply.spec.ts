@@ -177,12 +177,15 @@ describe('apply', () => {
         const bar = appFile('bar.component.ts');
         await fs.outputFile(foo, inlineComponent(`<${addonInfo.tag}></${addonInfo.tag}>`, 'FooComponent'));
         await fs.outputFile(bar, inlineComponent(`<${addonInfo.tag}></${addonInfo.tag}>`, 'BarComponent'));
+        const story = appFile('foo.stories.ts');
+        await fs.outputFile(story, inlineComponent(`<${addonInfo.tag}></${addonInfo.tag}>`, 'FooComponent'));
 
         await apply(ADDON, ['FooComponent', 'GhostComponent'], { ...OPTS, yes: true });
 
         expect(out()).toContain('No component class found for: GhostComponent');
         expect(await read(foo)).toContain(addonInfo.selector);
         expect(await read(bar)).not.toContain(addonInfo.selector);
+        expect(await read(story)).not.toContain(addonInfo.selector);
     });
 
     it('warns that --scan ignores the named component(s) and scans instead', async () => {

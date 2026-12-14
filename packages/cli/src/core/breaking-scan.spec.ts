@@ -345,10 +345,17 @@ describe('printBreakingUsages', () => {
             `  readonly options = { template: '<ui-data-table [rowActions]="a" />' };`,
             '}',
         ].join('\n'));
-        // A generator or code sample can name a template that is not there.
-        await fs.writeFile(path.join(root, 'generator.ts'), [
-            `export const stub = "@Component({ templateUrl: './missing.html' })";`,
-            'export class Generator {}',
+        // A code sample is text, not a component; a template that is not there stops nothing.
+        await fs.writeFile(path.join(root, 'usage.ts'), [
+            'export class Usage {',
+            '  readonly code = `',
+            '@Component({ template: \'<ui-data-table [rowActions]="a" />\' })',
+            'class Demo {}`;',
+            '}',
+        ].join('\n'));
+        await fs.writeFile(path.join(root, 'broken.ts'), [
+            `@Component({ templateUrl: './missing.html' })`,
+            'export class Broken {}',
         ].join('\n'));
 
         await printBreakingUsages(['data-table'] as ComponentName[], root, []);

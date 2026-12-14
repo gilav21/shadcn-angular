@@ -32,6 +32,20 @@ export class ApplyError extends Error {}
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', '.angular', 'coverage', '.vscode']);
 
+/** Hosts written for tests and stories: read for breaking changes, never wired by `apply`. */
+const TEST_OR_STORY = /\.(?:spec|test|cy|stories)\.ts$/;
+
+// Comments and string literals, matched left to right so a quote inside one never opens another.
+const NOT_CODE = new RegExp([
+    String.raw`\/\*[\s\S]*?\*\/`,
+    String.raw`\/\/[^\n]*`,
+    '`[^`\\\\]*(?:\\\\[\\s\\S][^`\\\\]*)*`',
+    String.raw`'[^'\\\n]*(?:\\.[^'\\\n]*)*'`,
+    String.raw`"[^"\\\n]*(?:\\.[^"\\\n]*)*"`,
+].join('|'), 'g');
+
+const DECORATOR = /@(?:[\w$]+\.)?Component\s*\(/;
+
 export interface AddonInfo {
     readonly name: ComponentName;
     readonly parent: string;
@@ -120,10 +134,9 @@ export async function collectAppSources(root: string, managed: string[]): Promis
     return out;
 }
 
-/** The exported class, else the first one declared: a single-file app need not export its component. */
-function classNameOf(source: string): string | null {
-    const declared = /export\s+(?:default\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)/.exec(source)
-        ?? /^[ \t]*(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)/m.exec(source);
+/** The class under the decorator, exported or not; without one in sight, the exported class. */
+function classNameOf(decorated: string, source: string): string | null {
+    const declared = /\bclass\s+([A-Za-z_$][\w$]*)/.exec(decorated) ?? /export\s+class\s+([A-Za-z_$][\w$]*)/.exec(source);
     return declared?.[1] ?? null;
 }
 
@@ -140,8 +153,11 @@ function templatePathFor(tsPath: string, source: string): { templatePath: string
 /** Build a Target from a `.ts` path, or null if it declares no component with a template. */
 export async function toTarget(tsPath: string): Promise<Target | null> {
     const source = await fs.readFile(tsPath, 'utf-8');
-    if (!/@Component\s*\(/.test(source)) return null;
-    const className = classNameOf(source);
+    const code = source.replace(NOT_CODE, '');
+    const decorator = DECORATOR.exec(code);
+    // A sample or a generator names `@Component` only inside a string. A `.component.ts` is always read.
+    if (!decorator && !tsPath.endsWith('.component.ts')) return null;
+    const className = classNameOf(decorator ? code.slice(decorator.index) : '', source);
     const tpl = templatePathFor(tsPath, source);
     if (!className || !tpl) return null;
     return { className, tsPath, templatePath: tpl.templatePath, inline: tpl.inline };
@@ -151,11 +167,14 @@ export async function readTemplate(target: Target, tsSource: string): Promise<st
     return target.inline ? tsSource : fs.readFile(target.templatePath, 'utf-8');
 }
 
-/** The app's components that use `tag`. Test hosts are left alone: wiring an addon is for the app. */
+/** The files `apply` may wire an addon into: the app's own, not its test or story hosts. */
+export async function collectWirableSources(root: string, managed: string[]): Promise<string[]> {
+    return (await collectAppSources(root, managed)).filter((file) => !TEST_OR_STORY.test(file));
+}
+
 export async function componentsUsingTag(files: string[], tag: string): Promise<{ target: Target; count: number }[]> {
     const result: { target: Target; count: number }[] = [];
     for (const file of files) {
-        if (file.endsWith('.spec.ts')) continue;
         const target = await toTarget(file);
         if (!target) continue;
         const source = await fs.readFile(target.tsPath, 'utf-8');
@@ -182,7 +201,7 @@ async function matchByClassName(files: string[], components: string[]): Promise<
  * every app-code component that uses the base tag (the `--yes`/scan-all path).
  */
 async function selectTargetsSilent(addon: AddonInfo, components: string[], root: string, managed: string[]): Promise<Target[]> {
-    const files = await collectAppSources(root, managed);
+    const files = await collectWirableSources(root, managed);
     if (components.length > 0) return matchByClassName(files, components);
     return (await componentsUsingTag(files, addon.tag)).map(u => u.target);
 }
