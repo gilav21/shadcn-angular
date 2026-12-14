@@ -101,6 +101,14 @@ export class InputComponent implements ControlValueAccessor {
     readonly elementId = input<string | undefined>(undefined);
     /** Forwarded to the inner <input>'s name (for form submission). */
     readonly name = input<string | undefined>(undefined);
+    /**
+     * Forwarded to the inner <input>'s `min`: a number for a number field, a string such as `'2024-01-01'` or
+     * `'09:00'` for a date or time one. The property is not called `min` because Signal Forms reserves that
+     * name for a numeric input.
+     */
+    readonly lowerBound = input<string | number | undefined>(undefined, { alias: 'min' });
+    /** Forwarded to the inner <input>'s `max`, like {@link lowerBound}. */
+    readonly upperBound = input<string | number | undefined>(undefined, { alias: 'max' });
 
     private readonly autoId = `ui-input-${++nextInputId}`;
 

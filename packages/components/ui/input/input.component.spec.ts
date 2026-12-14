@@ -326,3 +326,29 @@ describe('InputComponent - within an input group', () => {
         expect(component.isDisabled()).toBe(true);
     });
 });
+
+describe('InputComponent - native bounds', () => {
+    @Component({
+        imports: [InputComponent],
+        template: `
+            <ui-input type="number" min="0" max="100" />
+            <ui-input type="date" [min]="from()" clearable />
+        `,
+    })
+    class BoundsHost {
+        readonly from = signal<string | undefined>('2026-01-01');
+    }
+
+    it('reach the native control, written as attributes or bound as strings', () => {
+        const fixture = TestBed.createComponent(BoundsHost);
+        fixture.detectChanges();
+        const [amount, day] = fixture.nativeElement.querySelectorAll('input') as NodeListOf<HTMLInputElement>;
+
+        expect([amount.min, amount.max]).toEqual(['0', '100']);
+        expect([day.min, day.max]).toEqual(['2026-01-01', '']);
+
+        fixture.componentInstance.from.set(undefined);
+        fixture.detectChanges();
+        expect(day.hasAttribute('min')).toBe(false);
+    });
+});

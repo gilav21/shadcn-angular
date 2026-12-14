@@ -162,6 +162,14 @@ export default tseslint.config(
     },
   },
 
+  // --- ui-input's `min` / `max` ---
+  // The public names have to be the native ones, and the properties behind them cannot be called `min` / `max`:
+  // Signal Forms reserves those for numeric inputs, and a date or time field takes a string bound.
+  {
+    files: ['packages/components/ui/input/input.component.ts'],
+    rules: { '@angular-eslint/no-input-rename': 'off' },
+  },
+
   // --- Component library (shipped): enforce the "ui" selector prefix ---
   {
     files: ['packages/components/**/*.ts'],

@@ -571,8 +571,8 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     }
 
     /**
-     * Holds a number field to 0..max: `ui-input` forwards no `min`/`max`, so the arrow keys run past them, and a
-     * clamped value equal to the one already bound is never written back.
+     * Holds a typed number to 0..max: the native `min`/`max` bound the arrow keys, not typing, and a clamped value
+     * equal to the one already bound is never written back.
      */
     protected keepInRange(event: Event, max: number): void {
         const field = event.target as HTMLInputElement;
