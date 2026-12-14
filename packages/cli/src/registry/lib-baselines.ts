@@ -116,6 +116,9 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
   "component-pool.service.ts": [
     "b8dd9ef9769471bb4cbbb369b0d849cda896864a2dc201d67716844d956d51e8"
   ],
+  "custom-mode.ts": [
+    "06a9a43a3580cb41de7127efbf8e3b3282ef3c12ff78dc42074bd7f5fcce6c24"
+  ],
   "doc-enhanced-parser.ts": [
     "2ebc96cfbd3f4c5cbaefb8c7bf921c86d8ba558cfd9e422685d473710a4da30f"
   ],
@@ -239,6 +242,7 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "ee4ae640264458990edc3273669500db701b58caa519a487a7582c6685a10bf4"
   ],
   "observers.ts": [
+    "745519fb7b5d5d3e41412c0f48f86d5a8777793727ca95ec0a9445d4dbff26f7",
     "93d5654db2804e852f7a317e9a158041a5e8883d22a159e1726c5d05efea5176",
     "d72b9cc1557026e47c609b7538043033bacade55249e86e55c8efe4cb384278a"
   ],
