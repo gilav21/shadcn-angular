@@ -215,6 +215,25 @@ describe('DiffViewerComponent new threads', () => {
         await settled(fixture);
         await userEvent.tab();
         expect(focused()).toBe('Comment on line 3 of the original');
+        // ←/→ cross to the other side of the line, the way each one is on screen: right to left,
+        // the old side is on the right.
+        await key(fixture, '{ArrowRight}', 'Comment on line 3');
+        await key(fixture, '{ArrowLeft}', 'Comment on line 3 of the original');
+        const side = (): string | undefined => (document.activeElement as HTMLElement | null)?.dataset['side'];
+        fixture.componentRef.setInput('locale', 'he');
+        await settled(fixture);
+        await userEvent.keyboard('{ArrowLeft}');
+        await vi.waitFor(async () => {
+            await settled(fixture);
+            expect(side()).toBe('new');
+        });
+        await userEvent.keyboard('{ArrowRight}');
+        await vi.waitFor(async () => {
+            await settled(fixture);
+            expect(side()).toBe('old');
+        });
+        fixture.componentRef.setInput('locale', 'en');
+        await settled(fixture);
         // Split keeps to the old column: an added line has no old "+" and is passed over, the
         // last line too.
         await key(fixture, '{ArrowDown}', 'Comment on line 4 of the original');
@@ -267,6 +286,10 @@ describe('DiffViewerComponent new threads', () => {
         await key(virtual.fixture, '{End}', 'Comment on line 1200 of the original');
         await key(virtual.fixture, '{ArrowUp}', 'Comment on line 1199 of the original');
         await key(virtual.fixture, '{Home}', 'Comment on line 1 of the original');
+        // Scrolled away from the stop, the gutter keeps one: the first "+" on screen.
+        await virtual.scroll('end');
+        const [resting] = stops(virtual.root);
+        expect(Number(/line (\d+) of/.exec(resting ?? '')?.[1])).toBeGreaterThan(1100);
     });
 });
 

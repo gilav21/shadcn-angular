@@ -1689,3 +1689,19 @@ events); the Gerrit write test gained a three-thread input sharing message ids, 
 passed through `checkReviewFormat`. **Mutation:** 13 mutants, all killed (two survivors on the
 first pass led to stronger inputs: a split diff whose last line has no old "+", and a renamed
 thread whose id was its root's). The demo and story changes have no test leg.
+
+**Review (`/code-review high`), round 1:** 3 important issues, 2 nits, 1 pre-existing.
+- Fixed: in split the new side's "+" was out of keyboard reach (the stop starts on the old side and
+  ↑/↓ keep the column). ←/→ now cross to the other side of the line, the way it is on screen
+  (right to left, the old side is on the right).
+- Fixed: a virtual body scrolled away from the stop left the gutter with no tab stop. The stop
+  is now kept only while its line is rendered; otherwise it is the first "+" on screen.
+- Fixed (nit): Safari focuses no pressed button, so the stop now follows the press (pointerup),
+  not focus. Only a pointer reaches a "+" that is not the stop: the others are hidden, from
+  assistive technology too.
+- Documented, not changed: after Accept the accepted thread reads as outdated, since the text it
+  was written against is gone (UC-11, as on a host). The `suggestionAccept` JSDoc says so.
+- Left: a message id repeated inside one thread is written twice by Gerrit (ids are unique per
+  thread in the model; `hostNumbers` assumes the same), and a `replyTo` naming another thread's
+  message is written as is (pre-existing).
+- Mutation: 5 more mutants (17 in all), all killed.
