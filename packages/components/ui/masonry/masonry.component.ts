@@ -64,9 +64,12 @@ const DEFAULT_COLUMNS: MasonryColumns = { base: 1, sm: 2, lg: 3 };
  *
  * ## What an item must be
  *
- * Each direct child needs a box of its own (not `display: contents`) and takes
- * its height from its content. A percentage height (`h-full`) on a direct child
- * is measured against the masonry it is itself sizing, so both grow every frame.
+ * Each direct child needs a box of its own (not `display: contents`), and its
+ * height must not depend on the masonry's: fixed and content heights are both
+ * fine. A child sized as a share of the masonry (`h-full`) would grow with what
+ * it sizes, so it is given `height: auto` instead. Margins on a direct child are
+ * cleared, the space between items being {@link MasonryComponent.gap}. Padding on
+ * the masonry itself insets the columns.
  */
 @Component({
     selector: 'ui-masonry',
@@ -178,9 +181,24 @@ export class MasonryComponent {
             return;
         }
 
+        const followers = this.arrange(container, items);
+        if (followers.length === 0) return;
+        for (const item of followers) {
+            item.style.height = 'auto';
+            item.style.minHeight = '0';
+        }
+        this.arrange(container, items);
+    }
+
+    /**
+     * One pass: sizes the columns, stacks the items and sets the masonry's height. Returns the items whose
+     * height changed with that last write, which are sized from the masonry and would grow with it for ever.
+     */
+    private arrange(container: HTMLElement, items: HTMLElement[]): HTMLElement[] {
+        const box = contentBoxOf(container);
         const gap = this.gap();
-        const columnCount = this.resolveColumnCount(container.clientWidth);
-        const columnWidth = columnWidthFor(container.clientWidth, columnCount, gap);
+        const columnCount = this.resolveColumnCount(box.width);
+        const columnWidth = columnWidthFor(box.width, columnCount, gap);
 
         for (const item of items) applyItemFrame(item, columnWidth);
 
@@ -190,13 +208,16 @@ export class MasonryComponent {
         items.forEach((item, index) => {
             const column = shortestColumn(columnBottoms);
             const top = columnBottoms[column];
-            item.style.top = `${top}px`;
-            item.style.insetInlineStart = `${column * (columnWidth + gap)}px`;
+            item.style.top = `${box.top + top}px`;
+            item.style.insetInlineStart = `${box.start + column * (columnWidth + gap)}px`;
             // A hidden item, or one with nothing in it yet, takes no room and so no gap either.
             if (heights[index] > 0) columnBottoms[column] = top + heights[index] + gap;
         });
 
-        container.style.height = `${Math.max(0, Math.max(...columnBottoms) - gap)}px`;
+        const content = Math.max(0, Math.max(...columnBottoms) - gap);
+        container.style.height = `${content + box.outerHeight}px`;
+
+        return items.filter((item, index) => item.offsetHeight !== heights[index]);
     }
 
     private resolveColumnCount(width: number): number {
@@ -224,6 +245,22 @@ function elementChildren(container: HTMLElement): HTMLElement[] {
     );
 }
 
+/** Where the columns go inside the masonry's own padding, and what its `height` has to add to theirs. */
+function contentBoxOf(container: HTMLElement): { width: number; top: number; start: number; outerHeight: number } {
+    const style = getComputedStyle(container);
+    const px = (value: string): number => Number.parseFloat(value) || 0;
+    const top = px(style.paddingTop);
+    const start = px(style.paddingInlineStart);
+    const vertical = top + px(style.paddingBottom);
+    const borders = px(style.borderTopWidth) + px(style.borderBottomWidth);
+    return {
+        width: Math.max(0, container.clientWidth - start - px(style.paddingInlineEnd)),
+        top,
+        start,
+        outerHeight: style.boxSizing === 'border-box' ? vertical + borders : 0,
+    };
+}
+
 /** Width of one column once the gutters between them are taken out. */
 function columnWidthFor(containerWidth: number, columnCount: number, gap: number): number {
     return (containerWidth - gap * (columnCount - 1)) / columnCount;
@@ -244,5 +281,7 @@ function shortestColumn(bottoms: readonly number[]): number {
  */
 function applyItemFrame(item: HTMLElement, columnWidth: number): void {
     item.style.position = 'absolute';
+    // `offsetHeight` leaves a margin out while the margin still shifts the item over its neighbour.
+    item.style.margin = '0';
     item.style.width = `${columnWidth}px`;
 }

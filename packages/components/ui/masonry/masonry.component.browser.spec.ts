@@ -193,3 +193,58 @@ describe('MasonryComponent (browser)', () => {
         expect(component.observedElementCount).toBe(0);
     });
 });
+
+describe('MasonryComponent - items and host that fight the layout (browser)', () => {
+    @Component({
+        template: `
+            <div style="width:600px;">
+                <ui-masonry [columns]="3" [gap]="10" style="padding:20px;">
+                    @for (id of ids; track id) {
+                        <div class="card" [style]="itemStyle()">{{ id }}</div>
+                    }
+                </ui-masonry>
+            </div>
+        `,
+        imports: [MasonryComponent],
+    })
+    class FightingHost {
+        readonly ids = [1, 2, 3, 4, 5, 6];
+        readonly itemStyle = signal('');
+    }
+
+    async function mount(itemStyle: string) {
+        await TestBed.configureTestingModule({ imports: [FightingHost] }).compileComponents();
+        const fixture = TestBed.createComponent(FightingHost);
+        fixture.componentInstance.itemStyle.set(itemStyle);
+        document.body.appendChild(fixture.nativeElement);
+        fixture.detectChanges();
+        await settle(fixture);
+        const masonry: HTMLElement = fixture.nativeElement.querySelector('ui-masonry');
+        const rects = () => itemsOf(masonry).map(item => item.getBoundingClientRect());
+        return { fixture, masonry, rects };
+    }
+
+    it('does not grow with an item whose height is a share of its own', async () => {
+        const { fixture, masonry } = await mount('height:100%; min-height:100%; padding:16px;');
+        const first = masonry.getBoundingClientRect().height;
+
+        await settle(fixture);
+        await settle(fixture);
+
+        expect(masonry.getBoundingClientRect().height).toBe(first);
+        expect(first).toBeLessThan(200);
+        fixture.nativeElement.remove();
+    });
+
+    it('keeps margins from overlapping items and padding around them', async () => {
+        const { fixture, masonry, rects } = await mount('height:50px; margin-top:30px;');
+        const outer = masonry.getBoundingClientRect();
+        const [first, , third, fourth] = rects();
+
+        expect([first.left - outer.left, first.top - outer.top]).toEqual([20, 20]);
+        expect(outer.right - third.right).toBeCloseTo(20, 0);
+        expect(fourth.top - first.bottom).toBeCloseTo(10, 0);
+        expect(outer.height).toBe(20 + 50 + 10 + 50 + 20);
+        fixture.nativeElement.remove();
+    });
+});
