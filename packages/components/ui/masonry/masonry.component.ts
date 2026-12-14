@@ -186,10 +186,11 @@ export class MasonryComponent {
             const top = columnBottoms[column];
             item.style.top = `${top}px`;
             item.style.insetInlineStart = `${column * (columnWidth + gap)}px`;
-            columnBottoms[column] = top + heights[index] + gap;
+            // A hidden item, or one with nothing in it yet, takes no room and so no gap either.
+            if (heights[index] > 0) columnBottoms[column] = top + heights[index] + gap;
         });
 
-        container.style.height = `${Math.max(...columnBottoms) - gap}px`;
+        container.style.height = `${Math.max(0, Math.max(...columnBottoms) - gap)}px`;
     }
 
     private resolveColumnCount(width: number): number {

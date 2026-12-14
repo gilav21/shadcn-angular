@@ -147,6 +147,26 @@ describe('MasonryComponent (browser)', () => {
         expectTidy(masonry);
     });
 
+    it('gives a hidden item no room and no gap', async () => {
+        const placed = (): string[] =>
+            itemsOf(masonry)
+                .filter((el) => el.offsetHeight > 0)
+                .map((el) => `${el.dataset['cardId']} ${el.style.top} ${el.style.insetInlineStart}`);
+
+        cardById(2).style.display = 'none';
+        await settle(fixture);
+        const whileHidden = placed();
+
+        fixture.componentInstance.cards.update((cards) => cards.filter((card) => card.id !== 2));
+        fixture.detectChanges();
+        await settle(fixture);
+        expect(whileHidden).toEqual(placed());
+
+        for (const card of itemsOf(masonry)) card.style.display = 'none';
+        await settle(fixture);
+        expect(masonry.offsetHeight).toBe(0);
+    });
+
     it('watches the host and each item, lets go of removed ones, and of all on teardown', async () => {
         const component = fixture.debugElement.query(By.directive(MasonryComponent)).componentInstance as MasonryComponent;
         const unobserve = vi.spyOn(ResizeObserver.prototype, 'unobserve');
@@ -167,7 +187,10 @@ describe('MasonryComponent (browser)', () => {
         expect(component.observedElementCount).toBe(UNEVEN.length);
 
         unobserve.mockRestore();
+        const disconnect = vi.spyOn(ResizeObserver.prototype, 'disconnect');
         fixture.destroy();
+        expect(disconnect).toHaveBeenCalled();
         expect(component.observedElementCount).toBe(0);
+        disconnect.mockRestore();
     });
 });
