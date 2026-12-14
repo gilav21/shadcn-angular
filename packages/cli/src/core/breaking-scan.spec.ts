@@ -403,7 +403,7 @@ describe('printBreakingUsages', () => {
 
     it('does not scan the managed UI directory (only the consumer\'s own code)', async () => {
         const managedDir = path.join(root, 'src', 'components', 'ui');
-        await writeExternalTemplateComponent(managedDir, 'data-table', '<x [rowActions]="a" />');
+        await writeExternalTemplateComponent(managedDir, 'data-table', '<ui-data-table [rowActions]="a" />');
         await fs.writeFile(path.join(root, 'wrapper.ts'),
             `@Component({ templateUrl: './src/components/ui/data-table.component.html' })`);
         // Editor history keeps copies of real components.
