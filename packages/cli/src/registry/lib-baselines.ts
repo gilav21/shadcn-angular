@@ -4,6 +4,7 @@
 // consumer customized (left untouched).
 export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
   "a11y.ts": [
+    "0a2452bc4b791d981452d2f535ef6fd658005f0836817ba190813e5f7e875add",
     "0ac4c7f99fc36b77def6eccac5675ffaf3185cd975c331e7ef3a62b382abe619",
     "1f49607fc4684a653e113b15012a6639ab88e8ea606c5a983a1301ccc1ad2407",
     "cdc206580265fb54ca7b4232367133bcc905512818e7c21f79066a7cb8c72eb5",
