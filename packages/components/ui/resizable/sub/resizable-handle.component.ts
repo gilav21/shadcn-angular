@@ -34,6 +34,17 @@ interface AdjacentPanels {
   afterEl: HTMLElement;
   before?: ResizablePanelComponent;
   after?: ResizablePanelComponent;
+  /** How many panels the group holds, to tell a panel swapped for another from one added or removed. */
+  panelCount: number;
+  /** Whether a further panel follows `afterEl`. */
+  moreFollow: boolean;
+}
+
+/** Gives `rest` what `swapped` leaves of `total`; where a limit stops it, `swapped` gives way instead. */
+function shareOut(total: number, swapped: ResizablePanelComponent, rest: ResizablePanelComponent): void {
+  const size = rest.clampSize(total - swapped.clampSize(swapped.size()));
+  rest.setSize(size);
+  swapped.setSize(total - size);
 }
 
 @Component({
@@ -141,12 +152,38 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
     this.watchNeighbours();
   }
 
-  /** An `@if` or `@for` around a panel replaces a neighbour: the separator's values must follow the new one. */
+  /**
+   * An `@if` or `@for` around a panel replaces a neighbour: the separator's values must follow the new one, and
+   * the pair has to keep the room it had.
+   */
   private watchNeighbours(): void {
     const groupEl = (this.el.nativeElement as HTMLElement).closest('[data-slot="resizable-panel-group"]');
     if (!groupEl) return;
-    this.neighbourWatch = createMutationObserver(() => this.adjacent.set(this.resolveAdjacentPanels()));
+    this.neighbourWatch = createMutationObserver(() => {
+      const previous = this.adjacent();
+      const next = this.resolveAdjacentPanels();
+      this.adjacent.set(next);
+      if (previous && next) this.takeUpSwap(previous, next);
+    });
     this.neighbourWatch?.observe(groupEl, { childList: true });
+  }
+
+  /**
+   * A panel swapped in starts at its own `defaultSize` while its neighbour keeps what it had, and the two need not
+   * fill the room the old pair did. The new panel keeps its size and the neighbour takes up the difference. A panel
+   * with a neighbour on each side is settled by the handle after it alone, or both sides would move.
+   */
+  private takeUpSwap(previous: AdjacentPanels, next: AdjacentPanels): void {
+    const { before, after } = next;
+    if (!previous.before || !previous.after || !before || !after) return;
+    if (previous.panelCount !== next.panelCount) return;
+
+    const total = previous.before.size() + previous.after.size();
+    if (before !== previous.before && !previous.beforeEl.isConnected) {
+      shareOut(total, before, after);
+    } else if (after !== previous.after && !previous.afterEl.isConnected && !next.moreFollow) {
+      shareOut(total, after, before);
+    }
   }
 
   handleStyles = computed(() => {
@@ -314,11 +351,14 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
     const { before, after } = this.findAdjacentPanels(children, handleIndex);
     if (!before || !after) return null;
 
+    const panelElements = children.filter(el => (el as HTMLElement).dataset['slot'] === 'resizable-panel');
     return {
       beforeEl: before,
       afterEl: after,
       before: ResizablePanelComponent.forElement(before),
       after: ResizablePanelComponent.forElement(after),
+      panelCount: panelElements.length,
+      moreFollow: panelElements.at(-1) !== after,
     };
   }
 

@@ -603,6 +603,25 @@ describe('Resizable panel limits and state', () => {
         expect(values()).toEqual(['20', '15', '35']);
     });
 
+    it('keeps the group full when a panel is swapped, the new one at its own size', async () => {
+        const fixture = TestBed.createComponent(SwappedPanelHostComponent);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const sizes = () => fixture.debugElement
+            .queryAll(By.directive(ResizablePanelComponent))
+            .map(panel => (panel.componentInstance as ResizablePanelComponent).size());
+
+        fixture.componentInstance.compact.set(true);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(sizes()).toEqual([20, 80]);
+
+        fixture.componentInstance.compact.set(false);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(sizes()).toEqual([40, 60]);
+    });
+
     it('ignores keys that are not on the group axis', async () => {
         const fixture = await setupLimitsFixture();
         const panels = fixture.debugElement.queryAll(By.directive(ResizablePanelComponent));
