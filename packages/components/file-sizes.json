@@ -3814,16 +3814,16 @@
       "lines": 1
     },
     "masonry/masonry.component.browser.spec.ts": {
-      "bytes": 7620,
-      "lines": 196
+      "bytes": 7583,
+      "lines": 195
     },
     "masonry/masonry.component.spec.ts": {
       "bytes": 8687,
       "lines": 211
     },
     "masonry/masonry.component.ts": {
-      "bytes": 9113,
-      "lines": 242
+      "bytes": 9389,
+      "lines": 248
     },
     "masonry/masonry.stories.ts": {
       "bytes": 3495,
