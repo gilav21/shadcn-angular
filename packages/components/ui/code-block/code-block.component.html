@@ -32,7 +32,7 @@
             [class]="line.foldStart !== undefined ? foldTargetClasses : ''"
             (click)="onChevronClick(line.foldStart)"
             (keydown.enter)="onChevronClick(line.foldStart)"
-            (keydown.space)="onChevronClick(line.foldStart)"
+            (keydown.space)="$event.preventDefault(); onChevronClick(line.foldStart)"
             [attr.role]="line.foldStart !== undefined ? 'button' : null"
             [attr.tabindex]="line.foldStart !== undefined ? 0 : null"
             [attr.aria-expanded]="line.foldStart !== undefined ? line.isOpen : null"

@@ -104,3 +104,19 @@ describe('SpeedDialComponent', () => {
         expect(trigger.nativeElement.className).toContain('rotate-45');
     });
 });
+
+describe('SpeedDial - Space on the mask', () => {
+    it('closes the dial without scrolling the page', () => {
+        const fixture = TestBed.createComponent(TestHostComponent);
+        fixture.detectChanges();
+        const root: HTMLElement = fixture.nativeElement;
+        root.querySelector<HTMLElement>('[data-slot="speed-dial-trigger"]')!.click();
+        fixture.detectChanges();
+        const press = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+        root.querySelector('[data-slot="speed-dial-mask"]')!.dispatchEvent(press);
+        fixture.detectChanges();
+
+        expect(press.defaultPrevented).toBe(true);
+        expect(root.querySelector<HTMLElement>('[data-slot="speed-dial-menu"]')!.dataset['state']).toBe('closed');
+    });
+});
