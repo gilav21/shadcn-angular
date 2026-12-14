@@ -334,6 +334,40 @@ describe('rewriteBreakingBindings', () => {
         expect(ts).toContain('<ui-rich-text-editor counter="characters" (imageBlocked)="log($event)" />');
     });
 
+    it('writes into a .ts file only if it is a *.component.ts, and into every template file named', async () => {
+        const old = '<ui-rich-text-view [allowedResourceHosts]="hosts" />';
+        const file = (name: string, ...lines: string[]) => fs.writeFile(path.join(root, name), lines.join('\n'));
+        const read = (name: string) => fs.readFile(path.join(root, name), 'utf-8');
+        // Angular 20 names: the template file is written, the .ts only listed.
+        await file('side.html', old);
+        await file('side.ts', `@Component({ templateUrl: './side.html' })`, 'class Side {}');
+        await file('app.ts',
+            '@Component({ template: `<ui-rich-text-view', '  [inheritResourcePolicy]="false" />` })', 'class Grid {}',
+            'const policy = RichTextResourcePolicyDirective;');
+        // Beside a template file, a `template:` may be a sample.
+        await file('demo.html', '<p></p>');
+        await file('demo.component.ts', `@Component({ templateUrl: './demo.html' })`,
+            `class Demo { readonly samples = [{ template: '${old}' }]; }`);
+
+        // A preview counts lines in the file as it is, not as it would be saved.
+        await file('page.component.ts', '@Component({ template: `<ui-rich-text-view', '  [inheritResourcePolicy]="false" />` })',
+            'class Page { policy = RichTextResourcePolicyDirective; }');
+
+        const components = ['rich-text-editor', 'rich-text-view'] as ComponentName[];
+        const preview = await rewriteBreakingBindings(components, root, [], { write: false });
+        expect(preview.edits.filter((e) => e.to === 'RichTextAllowDirective').map((e) => e.line)).toEqual([3]);
+        await fs.remove(path.join(root, 'page.component.ts'));
+        const report = await rewriteBreakingBindings(components, root, [], { write: true });
+
+        expect(await read('side.html')).toBe('<ui-rich-text-view [allowedImageHosts]="hosts" />');
+        expect(report.filesWritten).toBe(1);
+        const byHand = report.manual.map((m) => `${path.basename(m.file)}:${m.line}`);
+        byHand.sort((a, b) => a.localeCompare(b));
+        expect(byHand).toEqual(['app.ts:2', 'app.ts:4', 'demo.component.ts:2']);
+        expect(await read('app.ts')).toContain('[inheritResourcePolicy]');
+        expect(await read('demo.component.ts')).toContain('[allowedResourceHosts]');
+    });
+
     it('prints the hint without --fix, the rewrites with it, and the dry-run wording', () => {
         const report = {
             edits: [{ file: path.join(root, 'a.html'), line: 3, from: '[x]="1"', to: '[y]="1"' }],
@@ -342,6 +376,13 @@ describe('rewriteBreakingBindings', () => {
         };
         printBindingCodemodReport(report, root, { fix: false, dryRun: false });
         expect(logged.join('\n')).toContain('update --fix');
+
+        // With nothing to rewrite, neither mode offers or claims a rewrite; the hand edits are listed.
+        for (const fix of [false, true]) {
+            logged = [];
+            printBindingCodemodReport({ ...report, edits: [] }, root, { fix, dryRun: false });
+            expect(logged).toEqual([expect.stringContaining('Needs a hand: b.html:9')]);
+        }
 
         logged = [];
         printBindingCodemodReport(report, root, { fix: true, dryRun: true });

@@ -11,7 +11,7 @@ import chalk from 'chalk';
 import { type BreakingChange, type ComponentName } from '../registry/index.js';
 import { collectBreakingChanges } from './plan.js';
 import { bindingOf, isElement, lineAt, ruleTokens, startTags, type Attr } from './binding-codemod.js';
-import { collectComponentFiles, toTarget, readTemplate } from './apply-core.js';
+import { collectAppComponents } from './app-components.js';
 import { DEFAULT_PREFIX } from '../utils/prefix.js';
 
 /** A single template-binding use of a removed/renamed token in the consumer's code. */
@@ -156,20 +156,15 @@ export function scanFilesForTokens(
 }
 
 /**
- * Read every app-code component's resolved template (inline template → the `.ts`
- * body, external → the sibling `.html`), reusing {@link toTarget}/
- * {@link readTemplate} so a match's `path`+`line` point at the exact file the user
- * edits. {@link collectComponentFiles} already skips `node_modules` and the managed
- * UI/blocks dirs, so this only ever scans the consumer's own code.
+ * Every template of the app's own components (an inline one → the `.ts` body), so a
+ * match's `path`+`line` point at the exact file the user edits.
  */
 async function collectAppTemplates(root: string, managed: string[]): Promise<{ path: string; content: string }[]> {
-    const files = await collectComponentFiles(root, managed);
     const out: { path: string; content: string }[] = [];
-    for (const file of files) {
-        const target = await toTarget(file);
-        if (!target) continue;
-        const tsSource = await fs.readFile(target.tsPath, 'utf-8');
-        out.push({ path: target.templatePath, content: await readTemplate(target, tsSource) });
+    for (const { tsPath, inline, templatePaths } of await collectAppComponents(root, managed)) {
+        for (const file of inline ? [tsPath, ...templatePaths] : templatePaths) {
+            out.push({ path: file, content: await fs.readFile(file, 'utf-8') });
+        }
     }
     return out;
 }

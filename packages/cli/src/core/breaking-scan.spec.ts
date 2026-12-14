@@ -258,7 +258,14 @@ describe('printBreakingUsages', () => {
     });
 
     it('reports the consumer file and 1-based line that binds a removed input', async () => {
-        await writeExternalTemplateComponent(root, 'page', [
+        // Angular 20 writes `app.ts`, not `app.component.ts`.
+        await fs.writeFile(path.join(root, 'app.ts'), [
+            `@Component({ selector: 'app-root',`,
+            `  // templateUrl: './old.html',`,
+            '  templateUrl: `./app.html` })',
+            'export default class App {}',
+        ].join('\n'));
+        await fs.writeFile(path.join(root, 'app.html'), [
             '<h1>Report</h1>',
             '<ui-data-table',
             '  [rowActions]="actions" />',
@@ -268,22 +275,62 @@ describe('printBreakingUsages', () => {
 
         const output = logged.join('\n');
         expect(output).toContain('data-table');
-        expect(output).toContain(`page.component.html:3 [rowActions]`);
+        expect(output).toContain('app.html:3 [rowActions]');
     });
 
     it('resolves an inline template to the .ts file itself', async () => {
-        await fs.writeFile(path.join(root, 'inline.component.ts'), [
-            `import { Component } from '@angular/core';`,
+        await fs.writeFile(path.join(root, 'main.ts'), [
+            // Quotes in a regex must not hide the component below it.
+            'const MARKS = /[`"\']/g;',
             '@Component({',
             '  selector: "app-inline",',
             '  template: `<ui-data-table [enableColumnMenu]="true" />`,',
             '})',
-            'export class InlineComponent {}',
+            'class App {}',
         ].join('\n'));
 
         await printBreakingUsages(['data-table'] as ComponentName[], root, []);
 
-        expect(logged.join('\n')).toContain('inline.component.ts:4 [enableColumnMenu]');
+        expect(logged.join('\n')).toContain('main.ts:4 [enableColumnMenu]');
+    });
+
+    it('reads each template a file names beside the ones it holds, and a shared one once', async () => {
+        const use = '<ui-data-table [rowActions]="a" />';
+        await fs.writeFile(path.join(root, 'main.ts'), [
+            `@Component({ templateUrl: './shell.html' })`,
+            'class Shell {}',
+            `@Component({ template: '${use}' })`,
+            'class Grid {}',
+            `@Component({ templateUrl: './shell.html' })`,
+            'class Aside {}',
+        ].join('\n'));
+        // A `.component.ts` is read however it spells its decorator.
+        await fs.writeFile(path.join(root, 'old.component.ts'), `@NgComponent({ template: '${use}' })`);
+        await fs.writeFile(path.join(root, 'shell.html'), use);
+        await fs.writeFile(path.join(root, 'shell.spec.ts'), [
+            `@Component({ templateUrl: './shell.html' })`,
+            'class Host {}',
+        ].join('\n'));
+
+        await printBreakingUsages(['data-table'] as ComponentName[], root, []);
+
+        const listed = logged.join('\n').split('\n').filter((line) => line.includes('[rowActions]')).map((line) => line.trim());
+        expect([...listed].sort((a, b) => a.localeCompare(b)))
+            .toEqual(['main.ts:3 [rowActions]', 'old.component.ts:1 [rowActions]', 'shell.html:1 [rowActions]']);
+    });
+
+    it('names a file it cannot read and checks the rest', async () => {
+        await writeExternalTemplateComponent(root, 'page', '<ui-data-table [rowActions]="a" />');
+        await fs.writeFile(path.join(root, 'locked.ts'), 'export const x = 1;');
+        const read = fs.readFile.bind(fs);
+        vi.spyOn(fs, 'readFile').mockImplementation(((file: string, encoding: BufferEncoding) =>
+            file.endsWith('locked.ts') ? Promise.reject(new Error('EACCES')) : read(file, encoding)) as typeof fs.readFile);
+        const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+        await printBreakingUsages(['data-table'] as ComponentName[], root, []);
+
+        expect(logged.join('\n')).toContain('page.component.html:1 [rowActions]');
+        expect(warned).toHaveBeenCalledWith(expect.stringContaining('locked.ts'));
     });
 
     it('reports a renamed output only where the changed component is used, under its prefix', async () => {
@@ -335,6 +382,19 @@ describe('printBreakingUsages', () => {
             `@Component({ selector: 'app-none' })`,
             'export class NoneComponent { readonly rowActions = []; }',
         ].join('\n'));
+        await fs.writeFile(path.join(root, 'samples.ts'), [
+            'export class Samples {',
+            `  readonly options = { template: '<ui-data-table [rowActions]="a" />' };`,
+            '}',
+        ].join('\n'));
+        // A template that is not there, or is a folder, stops nothing; nor does an editor's dead lock link.
+        await fs.symlink(path.join(root, 'gone'), path.join(root, '.#app.ts'), 'junction');
+        await fs.writeFile(path.join(root, 'broken.ts'), [
+            `@Component({ templateUrl: './missing.html' })`,
+            `// templateUrl: './' + name`,
+            `// templateUrl: './\u0000'`,
+            'export class Broken {}',
+        ].join('\n'));
 
         await printBreakingUsages(['data-table'] as ComponentName[], root, []);
 
@@ -343,7 +403,11 @@ describe('printBreakingUsages', () => {
 
     it('does not scan the managed UI directory (only the consumer\'s own code)', async () => {
         const managedDir = path.join(root, 'src', 'components', 'ui');
-        await writeExternalTemplateComponent(managedDir, 'data-table', '<x [rowActions]="a" />');
+        await writeExternalTemplateComponent(managedDir, 'data-table', '<ui-data-table [rowActions]="a" />');
+        await fs.writeFile(path.join(root, 'wrapper.ts'),
+            `@Component({ templateUrl: './src/components/ui/data-table.component.html' })`);
+        // Editor history keeps copies of real components.
+        await writeExternalTemplateComponent(path.join(root, '.history'), 'old', '<ui-data-table [rowActions]="a" />');
 
         await printBreakingUsages(['data-table'] as ComponentName[], root, [managedDir]);
 

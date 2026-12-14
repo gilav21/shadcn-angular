@@ -2,7 +2,7 @@ import fs from 'fs-extra';
 import path from 'node:path';
 import chalk from 'chalk';
 import { registry, type BreakingChange, type ComponentName } from '../registry/index.js';
-import { collectComponentFiles, toTarget, readTemplate, type Target } from './apply-core.js';
+import { collectAppComponents, type AppComponent } from './app-components.js';
 import { DEFAULT_PREFIX } from '../utils/prefix.js';
 
 /**
@@ -449,10 +449,8 @@ export async function rewriteBreakingBindings(
     let filesWritten = 0;
     if (rules.length === 0) return { edits, manual, filesWritten };
 
-    for (const file of await collectComponentFiles(root, managed)) {
-        const target = await toTarget(file);
-        if (!target) continue;
-        const result = await rewriteTarget(target, rules, options);
+    for (const component of await collectAppComponents(root, managed)) {
+        const result = await rewriteComponent(component, rules, options);
         edits.push(...result.edits);
         manual.push(...result.manual);
         filesWritten += result.filesWritten;
@@ -467,27 +465,49 @@ async function saveIfChanged(file: string, before: string, content: string, writ
     return 1;
 }
 
-async function rewriteTarget(
-    target: Target, rules: readonly Rule[], { write, prefix }: { write: boolean; prefix?: string },
+async function rewriteComponent(
+    { tsPath, inline, templatePaths, writable, bodyIsTemplate }: AppComponent, rules: readonly Rule[],
+    { write, prefix }: { write: boolean; prefix?: string },
 ): Promise<BindingCodemodReport> {
-    const tsSource = await fs.readFile(target.tsPath, 'utf-8');
-    const template = await readTemplate(target, tsSource);
-    const tags = rewriteTemplate(template, rules, prefix);
-    const ts = rewriteIdentifiers(target.inline ? tags.content : tsSource, rules);
+    const edits: BindingEdit[] = [];
+    const manual: BindingEdit[] = [];
+    // What may be a code sample: listed to be rewritten by hand, never written.
+    const unsure: BindingEdit[] = [];
+    const rewriteTags = (file: string, content: string, found: BindingEdit[]): string => {
+        const tags = rewriteTemplate(content, rules, prefix);
+        found.push(...tags.edits.map((e) => ({ file, ...e })));
+        manual.push(...tags.manual.map((m) => ({ file, ...m })));
+        return tags.content;
+    };
 
-    const edits: BindingEdit[] = [
-        ...tags.edits.map((e) => ({ file: target.templatePath, ...e })),
-        ...ts.edits.map((e) => ({ file: target.tsPath, ...e })),
-    ];
-    const manual = tags.manual.map((m) => ({ file: target.templatePath, ...m }));
+    let filesWritten = 0;
+    for (const file of templatePaths) {
+        const template = await fs.readFile(file, 'utf-8');
+        filesWritten += await saveIfChanged(file, template, rewriteTags(file, template, edits), write);
+    }
 
     // An inline template lives in the .ts file, so one write carries both passes.
-    let filesWritten = await saveIfChanged(target.tsPath, tsSource, ts.content, write);
-    if (!target.inline) filesWritten += await saveIfChanged(target.templatePath, template, tags.content, write);
-    return { edits, manual, filesWritten };
+    const tsSource = await fs.readFile(tsPath, 'utf-8');
+    const tsEdits = writable ? edits : unsure;
+    const bodyEdits = bodyIsTemplate ? tsEdits : unsure;
+    const body = inline ? rewriteTags(tsPath, tsSource, bodyEdits) : tsSource;
+    // Lines are counted in the text that will be saved, or else in the one on disk.
+    const ts = rewriteIdentifiers(write && writable && bodyIsTemplate ? body : tsSource, rules);
+    tsEdits.push(...ts.edits.map((e) => ({ file: tsPath, ...e })));
+    filesWritten += await saveIfChanged(tsPath, tsSource, ts.content, write && writable);
+
+    const byHand = unsure.map((e) => ({ ...e, to: `may be a code sample, rewrite by hand: ${e.to}` }));
+    return { edits, manual: [...byHand, ...manual], filesWritten };
 }
 
 const MAX_LISTED = 12;
+
+/** The entries the rewrite will not make itself: all of them, as nothing else lists them. */
+function printByHand(manual: readonly BindingEdit[], root: string): void {
+    for (const m of manual) {
+        console.log(chalk.yellow(`  Needs a hand: ${path.relative(root, m.file)}:${m.line}  ${m.from} — ${m.to}`));
+    }
+}
 
 /** Lists what a rewrite would change, for components whose templates must be edited by hand. */
 export function printHandEdits(report: BindingCodemodReport, root: string): void {
@@ -496,31 +516,30 @@ export function printHandEdits(report: BindingCodemodReport, root: string): void
         console.log(chalk.yellow(`  Needs a hand: ${rel(e.file)}:${e.line}  ${e.from} → ${e.to}`));
     }
     if (report.edits.length > MAX_LISTED) console.log(chalk.dim(`    +${report.edits.length - MAX_LISTED} more`));
-    for (const m of report.manual) {
-        console.log(chalk.yellow(`  Needs a hand: ${rel(m.file)}:${m.line}  ${m.from} — ${m.to}`));
+    printByHand(report.manual, root);
+}
+
+/** What `--fix` wrote, or with a dry run would write. */
+function printRewrites(edits: readonly BindingEdit[], root: string, dryRun: boolean): void {
+    const verb = dryRun ? '[Dry Run] Would rewrite' : 'Rewrote';
+    console.log(chalk.green(`\n✎ ${verb} ${edits.length} binding(s) in your templates:`));
+    for (const e of edits.slice(0, MAX_LISTED)) {
+        console.log(chalk.dim(`    ${path.relative(root, e.file)}:${e.line}  ${e.from} → ${e.to}`));
     }
+    if (edits.length > MAX_LISTED) console.log(chalk.dim(`    +${edits.length - MAX_LISTED} more`));
 }
 
 /** Prints the report after `update`, in the mode the flags asked for. */
 export function printBindingCodemodReport(
     report: BindingCodemodReport, root: string, mode: { fix: boolean; dryRun: boolean },
 ): void {
-    if (report.edits.length === 0 && report.manual.length === 0) return;
-    const rel = (f: string): string => path.relative(root, f);
-    if (!mode.fix) {
-        console.log(chalk.cyan(
-            `\n  ${report.edits.length} of these can be rewritten for you — run \`update --fix\` to apply them.`,
-        ));
-        return;
+    const { edits, manual } = report;
+    if (edits.length > 0) {
+        if (mode.fix) printRewrites(edits, root, mode.dryRun);
+        else console.log(chalk.cyan(`\n  ${edits.length} of these can be rewritten for you — run \`update --fix\` to apply them.`));
     }
-    const verb = mode.dryRun ? '[Dry Run] Would rewrite' : 'Rewrote';
-    console.log(chalk.green(`\n✎ ${verb} ${report.edits.length} binding(s) in your templates:`));
-    for (const e of report.edits.slice(0, MAX_LISTED)) {
-        console.log(chalk.dim(`    ${rel(e.file)}:${e.line}  ${e.from} → ${e.to}`));
+    printByHand(manual, root);
+    if (mode.fix && !mode.dryRun && edits.length > 0) {
+        console.log(chalk.dim('  Review with `git diff`, then `ng build` to confirm.'));
     }
-    if (report.edits.length > MAX_LISTED) console.log(chalk.dim(`    +${report.edits.length - MAX_LISTED} more`));
-    for (const m of report.manual) {
-        console.log(chalk.yellow(`  Needs a hand: ${rel(m.file)}:${m.line}  ${m.from} — ${m.to}`));
-    }
-    if (!mode.dryRun) console.log(chalk.dim('  Review with `git diff`, then `ng build` to confirm.'));
 }

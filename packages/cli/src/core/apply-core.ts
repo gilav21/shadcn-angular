@@ -30,7 +30,8 @@ import {
 /** Hard failure in the apply pipeline (bad addon, incompatible base). */
 export class ApplyError extends Error {}
 
-const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', '.angular', 'coverage', '.vscode']);
+// `.history` is where an editor keeps old copies of the app's files.
+const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', '.angular', 'coverage', '.vscode', '.history']);
 
 export interface AddonInfo {
     readonly name: ComponentName;
@@ -96,7 +97,8 @@ export function missingBaseFilesFor(addon: AddonInfo, uiDir: string): string[] {
     return missingBaseFiles(addon.requiresBaseFiles, f => fs.existsSync(path.join(uiDir, f)));
 }
 
-export async function collectComponentFiles(root: string, managed: string[]): Promise<string[]> {
+/** The app's files ending in `suffix`, outside the managed directories and {@link SKIP_DIRS}. */
+export async function collectAppFiles(root: string, managed: string[], suffix: string): Promise<string[]> {
     const out: string[] = [];
     const walk = async (dir: string): Promise<void> => {
         let entries: fs.Dirent[];
@@ -110,7 +112,7 @@ export async function collectComponentFiles(root: string, managed: string[]): Pr
             if (entry.isDirectory()) {
                 if (SKIP_DIRS.has(entry.name) || managed.includes(full)) continue;
                 await walk(full);
-            } else if (entry.name.endsWith('.component.ts')) {
+            } else if (entry.name.endsWith(suffix)) {
                 out.push(full);
             }
         }
@@ -118,6 +120,9 @@ export async function collectComponentFiles(root: string, managed: string[]): Pr
     await walk(root);
     return out;
 }
+
+export const collectComponentFiles = (root: string, managed: string[]): Promise<string[]> =>
+    collectAppFiles(root, managed, '.component.ts');
 
 function classNameOf(source: string): string | null {
     return /export\s+class\s+([A-Za-z_$][\w$]*)/.exec(source)?.[1] ?? null;

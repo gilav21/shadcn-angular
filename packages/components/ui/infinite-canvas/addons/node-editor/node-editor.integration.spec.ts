@@ -456,6 +456,10 @@ describe('the drain lets the browser breathe', () => {
          * invariant is that the yield is still pending after the microtask
          * queue drains, and resolves once the timer layer runs.
          */
+        // The yield has one frame and timer slot: a drain still running from start-up
+        // clears it when its own frame arrives, cancelling the yield asked for here.
+        await ctx.editor.run();
+
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
         try {
             const yieldTo = ctx.editor.runtime.yieldTo;
