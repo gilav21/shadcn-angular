@@ -149,11 +149,11 @@ describe('scanFilesForTokens', () => {
         const usages = scanFilesForTokens([{ path: 'a.html', content }], targets);
 
         expect(usages.map(u => u.line)).toEqual([1, 2, 3]);
-        // `*name` is the same name as `name`: one usage a line, whichever way it is written.
-        expect(usages.map(u => u.token)).toEqual(usages.map(u => u.token.replace('*', '')));
+        // `*name` is listed as `name`, so both spellings on one line are one usage.
+        expect(usages.map(u => u.token)).toEqual(['virtualItem', 'virtualItem', 'uiRichTextResourcePolicy']);
     });
 
-    it('lists a binding in a tag it cannot read, and no look-alike in the TypeScript around it', () => {
+    it('lists a binding the parser did not read as an attribute, but no comparison or arrow like one', () => {
         const content = [
             'const [error] = take(); try { go(); } catch (error) { log(error); }',
             'const report = (error) => (error) == null;',
@@ -161,12 +161,15 @@ describe('scanFilesForTokens', () => {
             String.raw`template: "<ui-data-table [rowActions]=\"a\" [(sort)]=\"s\" [x]=\"i == 3\" />",`,
             '<ui-data-table [rowActions]="a" />',
             `template: '<ui-data-table ' + '[rowActions]="a"></ui-data-table>',`,
+            // The unclosed quote makes one bogus `<img>` of this line and the next.
+            '<!-- <img src=" -->',
+            '<ui-file-viewer (error)="f()" />',
         ].join('\n');
         const targets = [{ token: 'sort' }, { token: 'rowActions' }, { token: 'error', on: 'ui-file-viewer', event: true }];
 
         const usages = scanFilesForTokens([{ path: 'a.ts', content }], targets);
 
-        expect(usages.map(u => `${u.line} ${u.binding}`)).toEqual(['3 (error)', '4 [(sort)]', '4 [rowActions]', '5 [rowActions]', '6 [rowActions]']);
+        expect(usages.map(u => `${u.line} ${u.binding}`)).toEqual(['3 (error)', '4 [(sort)]', '4 [rowActions]', '5 [rowActions]', '6 [rowActions]', '8 (error)']);
     });
 
     it('takes only the event binding as a use of an output', () => {

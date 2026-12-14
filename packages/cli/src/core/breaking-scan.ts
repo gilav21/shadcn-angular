@@ -10,7 +10,7 @@ import fs from 'fs-extra';
 import chalk from 'chalk';
 import { type BreakingChange, type ComponentName } from '../registry/index.js';
 import { collectBreakingChanges } from './plan.js';
-import { bindingOf, isElement, lineAt, ruleTokens, startTags, type Attr, type Tag } from './binding-codemod.js';
+import { bindingOf, isElement, lineAt, ruleTokens, startTags, type Attr } from './binding-codemod.js';
 import { collectComponentFiles, toTarget, readTemplate } from './apply-core.js';
 import { DEFAULT_PREFIX } from '../utils/prefix.js';
 
@@ -98,21 +98,17 @@ function bindingForms({ token, event }: ScanTarget): string[] {
     return event ? [`(${token})`] : [`[${token}]`, `(${token})`, `[(${token})]`];
 }
 
-/** Whether the target's name can be used on this tag: its element, with nothing on it keeping the name. */
-function mayHold(tag: Tag, { on, keptWith }: ScanTarget, prefix: string): boolean {
-    return isElement(on, tag.open, prefix) && !tag.attrs.some(a => a.name === keptWith);
-}
-
 /**
- * Bindings written anywhere but in a tag that rules them out. Reading tags may only rule a use out,
- * so a binding the parser reads wrongly or not at all (an escaped or concatenated string) is listed.
+ * Bindings in the text that no tag read as an attribute; those it did read are judged by element. So
+ * one the parser misses or swallows (a template in an escaped or concatenated string, an unclosed
+ * quote in a comment) is still listed.
  */
-function textBindings(content: string, ruledOut: readonly Tag[], target: ScanTarget): { at: number; binding: string }[] {
+function textBindings(content: string, read: ReadonlySet<number>, target: ScanTarget): { at: number; binding: string }[] {
     const found: { at: number; binding: string }[] = [];
     for (const binding of bindingForms(target)) {
         for (let at = content.indexOf(binding); at >= 0; at = content.indexOf(binding, at + 1)) {
             ASSIGNED.lastIndex = at + binding.length;
-            if (ASSIGNED.test(content) && !ruledOut.some(t => at >= t.start && at < t.end)) found.push({ at, binding });
+            if (ASSIGNED.test(content) && !read.has(at)) found.push({ at, binding });
         }
     }
     return found;
@@ -131,15 +127,15 @@ function scanFile(
         for (const { token } of targets.filter(t => isRemovedElement(tag.open, t, prefix))) {
             report(tag.start, token, `${tag.open}>`);
         }
-        const here = targets.filter(t => mayHold(tag, t, prefix));
+        const here = targets.filter(t => isElement(t.on, tag.open, prefix) && !tag.attrs.some(a => a.name === t.keptWith));
         for (const attr of tag.attrs) {
             const target = here.find(t => isUse(attr, t));
             if (target) report(attr.at, target.token, bindingOf(attr));
         }
     }
+    const read = new Set(tags.flatMap(tag => tag.attrs.map(a => a.at)));
     for (const target of targets) {
-        const ruledOut = tags.filter(tag => !mayHold(tag, target, prefix));
-        for (const { at, binding } of textBindings(file.content, ruledOut, target)) report(at, target.token, binding);
+        for (const { at, binding } of textBindings(file.content, read, target)) report(at, target.token, binding);
     }
     return [...found.values()].sort((a, b) => a.line - b.line);
 }
