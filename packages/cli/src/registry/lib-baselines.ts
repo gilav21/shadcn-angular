@@ -220,6 +220,9 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "b4e4a5e33ec5e0c784f6680dc3212fb4298f3eeecb387cd625dce98c2a7f03fb",
     "d28fbb391c1864919f357b23cea8508d8ea3266460a421f5c262412b737ca9f0"
   ],
+  "latch.ts": [
+    "a2d484f2a13c27b8e9c28d06d72647cad8f4be48de93b57197c739ea3a7024f7"
+  ],
   "media.ts": [
     "1ed12252a32cb40bd0186eb07f11efb6c566703aeda63a0bfe9b748db19bef7b",
     "7c0f62eba03581f7d026daffa3ef368e8d5fced0df1c6fb46d2b3ab35120bb0d",
