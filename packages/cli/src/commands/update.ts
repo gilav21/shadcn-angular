@@ -333,7 +333,7 @@ async function reportBreaking(
         .map(a => resolveProjectPath(cwd, aliasToProjectPath(a)));
     const prefix = getPrefix(config);
     printBreakingChanges(outcome.current);
-    await printBreakingUsages(outcome.current, cwd, managed);
+    await printBreakingUsages(outcome.current, cwd, managed, prefix);
     const codemods = await rewriteBreakingBindings(outcome.current, cwd, managed, {
         write: Boolean(options.fix) && !options.dryRun, prefix,
     });
@@ -346,7 +346,7 @@ async function reportBreaking(
         'so the new API may already be partly in place. Check their templates by hand (--fix leaves them alone):',
     ));
     printBreakingChanges(outcome.behind);
-    await printBreakingUsages(outcome.behind, cwd, managed);
+    await printBreakingUsages(outcome.behind, cwd, managed, prefix);
     printHandEdits(await rewriteBreakingBindings(outcome.behind, cwd, managed, { write: false, prefix }), cwd);
 }
 
@@ -356,7 +356,7 @@ async function reportDryRun(
     run: { cwd: string; config: Config; options: AddOptions },
 ): Promise<void> {
     const { previews, behind } = await previewComponentMerges(
-        conflicts.conflicting, conflicts, { components: [...universe], ...run },
+        [...conflicts.conflicting, ...conflicts.toInstall], conflicts, { components: [...universe], ...run },
     );
     printMergePreview(previews);
     await reportBreaking({

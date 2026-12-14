@@ -43,11 +43,26 @@ type RuleBody =
 /** A rule, with the element it is confined to (`BreakingChange.on`); none means every start tag. */
 type Rule = RuleBody & { readonly on?: string };
 
+const PLAIN_NAME = /^[a-zA-Z_$][\w$]*$/;
+
+/**
+ * The names a rename changes: its `rename` map, or, for a change confined to one element, plain
+ * `from`/`to` names. The second spelling is for a name as common as `error`: a published CLI that
+ * predates `on` applies a map to every element, and reads an entry without one as a note.
+ */
+function renameOf(change: BreakingChange): Readonly<Record<string, string>> | undefined {
+    const { rename, on, from, to } = change;
+    if (rename) return rename;
+    return on && to && PLAIN_NAME.test(from) && PLAIN_NAME.test(to) ? { [from]: to } : undefined;
+}
+
 function bodyOf(change: BreakingChange): RuleBody | null {
     switch (change.codemod) {
         case 'input-rename':
-        case 'output-rename':
-            return change.rename ? { kind: 'rename', map: change.rename } : null;
+        case 'output-rename': {
+            const map = renameOf(change);
+            return map ? { kind: 'rename', map } : null;
+        }
         case 'input-merge':
             return change.merge ? { kind: 'merge', into: change.merge.into, keys: change.merge.keys } : null;
         case 'input-drop':
@@ -96,7 +111,7 @@ export function rulesFor(components: Iterable<ComponentName>): Rule[] {
 
 type AttrForm = 'prop' | 'event' | 'banana' | 'static' | 'bare';
 
-interface Attr {
+export interface Attr {
     /** Whitespace that preceded the attribute in the source. */
     readonly gap: string;
     /** Offset of the attribute name in the source, for line numbers. */
@@ -178,6 +193,17 @@ function parseTag(src: string, at: number): Tag | null {
     return null;
 }
 
+/**
+ * Every start tag in `template`, one for each `<` that opens one: a stray `<` earlier in the
+ * TypeScript of an inline template parses as a long "tag", and jumping past it would hide the real ones.
+ */
+export function* startTags(template: string): Generator<{ readonly open: string; readonly attrs: readonly Attr[] }> {
+    for (let i = template.indexOf('<'); i >= 0; i = template.indexOf('<', i + 1)) {
+        const tag = parseTag(template, i);
+        if (tag) yield tag;
+    }
+}
+
 const WRAP: Record<AttrForm, (name: string) => string> = {
     prop: (n) => `[${n}]`,
     event: (n) => `(${n})`,
@@ -186,8 +212,13 @@ const WRAP: Record<AttrForm, (name: string) => string> = {
     bare: (n) => n,
 };
 
+/** The attribute's name as written: `[x]`, `(x)`, `[(x)]` or `x`. */
+export function bindingOf(a: Attr): string {
+    return WRAP[a.form](a.name);
+}
+
 function renderAttr(a: Attr): string {
-    const wrapped = WRAP[a.form](a.name);
+    const wrapped = bindingOf(a);
     if (a.value === null) return `${a.gap}${wrapped}`;
     const q = a.quote || '"';
     return `${a.gap}${wrapped}=${q}${a.value}${q}`;
@@ -320,10 +351,9 @@ function applyRule(attrs: Attr[], rule: Rule): TagOutcome {
 
 // ── Whole-template rewrite ───────────────────────────────────────────────────
 
-/** Whether `rule` may touch the start tag `<open`: an unscoped rule may touch any, a scoped one only its element. */
-function appliesTo(rule: Rule, open: string, prefix: string): boolean {
-    if (!rule.on) return true;
-    return open === `<${prefix}-${rule.on.replace(/^ui-/, '')}`;
+/** Whether the start tag `<open` is the element `on` names under `prefix`; with no `on`, any element is. */
+export function isElement(on: string | undefined, open: string, prefix: string): boolean {
+    return !on || open === `<${prefix}-${on.replace(/^ui-/, '')}`;
 }
 
 export interface TemplateRewrite {
@@ -332,7 +362,7 @@ export interface TemplateRewrite {
     readonly manual: { line: number; from: string; to: string }[];
 }
 
-function lineAt(src: string, offset: number): number {
+export function lineAt(src: string, offset: number): number {
     let line = 1;
     for (let i = 0; i < offset; i++) if (src[i] === '\n') line++;
     return line;
@@ -355,7 +385,7 @@ export function rewriteTemplate(template: string, rules: readonly Rule[], prefix
             continue;
         }
         let attrs = tag.attrs;
-        for (const rule of rules.filter(r => appliesTo(r, tag.open, prefix))) {
+        for (const rule of rules.filter(r => isElement(r.on, tag.open, prefix))) {
             const result = applyRule(attrs, rule);
             attrs = result.attrs;
             for (const e of result.edits) edits.push({ line: lineAt(template, e.at), from: e.from, to: e.to });

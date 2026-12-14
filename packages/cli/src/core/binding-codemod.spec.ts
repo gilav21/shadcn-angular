@@ -182,6 +182,17 @@ describe('the registry declares the RTE rename rules', () => {
         }
     });
 
+    it('renames the file-viewer output on its own element only, from a change that carries no map', () => {
+        const src = '<ui-file-viewer (error)="fail($event)" />\n<img (error)="fallback()" />';
+
+        const out = rewriteTemplate(src, rulesFor(['file-viewer'] as ComponentName[]));
+
+        expect(out.content).toBe('<ui-file-viewer (loadError)="fail($event)" />\n<img (error)="fallback()" />');
+        // A published CLI that predates `on` applies a `rename` map to every element, so this entry must carry none.
+        expect(registry['file-viewer'].breaking?.[0].rename).toBeUndefined();
+        expect(ruleOf({ kind: 'output', from: 'error', to: 'loadError', note: '', codemod: 'output-rename' })).toBeNull();
+    });
+
     it('rewrites each element by its own component\'s rules, under the consumer\'s prefix', () => {
         // Rules confined to the editor must not touch the same inputs on its siblings.
         const src = [

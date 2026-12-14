@@ -10,14 +10,23 @@ import fs from 'fs-extra';
 import chalk from 'chalk';
 import { type BreakingChange, type ComponentName } from '../registry/index.js';
 import { collectBreakingChanges } from './plan.js';
-import { ruleTokens } from './binding-codemod.js';
+import { bindingOf, isElement, lineAt, ruleTokens, startTags, type Attr } from './binding-codemod.js';
 import { collectComponentFiles, toTarget, readTemplate } from './apply-core.js';
+import { DEFAULT_PREFIX } from '../utils/prefix.js';
 
 /** A single template-binding use of a removed/renamed token in the consumer's code. */
 export interface TokenUsage {
     readonly path: string;
     readonly line: number;
     readonly token: string;
+    /** The attribute as the consumer wrote it, e.g. `(error)`. */
+    readonly binding: string;
+}
+
+/** A removed or renamed name, and the element it counts on (`BreakingChange.on`; none means any). */
+export interface ScanTarget {
+    readonly token: string;
+    readonly on?: string;
 }
 
 const BRACKETED = /\[([a-zA-Z_$][\w$]*)\]/g;
@@ -43,40 +52,42 @@ export function extractBreakingTokens(change: BreakingChange): string[] {
     return [...tokens];
 }
 
-/**
- * Whether a line uses `token` as an Angular template binding. Matches the three
- * binding forms via plain substring test: `[token]` (property), `(token)` (event),
- * and `[(token)]` (banana box — which contains `(token)`). The enclosing brackets
- * bound the match, so `[row]` never matches inside `[rowActions]`. Tokens are
- * always safe identifiers (see {@link extractBreakingTokens}), so no escaping is
- * needed.
- */
-function lineBindsToken(line: string, token: string): boolean {
-    return line.includes(`[${token}]`) || line.includes(`(${token})`);
+export function scanTargets(change: BreakingChange): ScanTarget[] {
+    return extractBreakingTokens(change).map(token => ({ token, on: change.on }));
 }
 
 /**
- * Line-accurate scan for template-binding uses of any token across the given
- * files. Line numbers are 1-based; at most one usage is reported per
- * (file, line, token).
+ * On the element a change names, a plain attribute sets the input too. With no element to go by, only
+ * a bracketed binding is a safe enough sign.
  */
-function scanLine(file: string, line: string, lineNo: number, tokens: readonly string[], out: TokenUsage[]): void {
-    for (const token of tokens) {
-        if (lineBindsToken(line, token)) out.push({ path: file, line: lineNo, token });
-    }
+function isUse(attr: Attr, target: ScanTarget): boolean {
+    if (attr.name !== target.token) return false;
+    return target.on !== undefined || attr.form === 'prop' || attr.form === 'event' || attr.form === 'banana';
 }
 
-export function scanFilesForTokens(
-    files: readonly { path: string; content: string }[], tokens: readonly string[],
+function scanFile(
+    file: { path: string; content: string }, targets: readonly ScanTarget[], prefix: string,
 ): TokenUsage[] {
-    const usages: TokenUsage[] = [];
-    for (const file of files) {
-        const lines = file.content.split('\n');
-        for (let i = 0; i < lines.length; i++) {
-            scanLine(file.path, lines[i], i + 1, tokens, usages);
+    const found = new Map<string, TokenUsage>();
+    for (const tag of startTags(file.content)) {
+        const here = targets.filter(t => isElement(t.on, tag.open, prefix));
+        for (const attr of tag.attrs.filter(a => here.some(t => isUse(a, t)))) {
+            const line = lineAt(file.content, attr.at);
+            found.set(`${line}:${attr.name}`, { path: file.path, line, token: attr.name, binding: bindingOf(attr) });
         }
     }
-    return usages;
+    return [...found.values()];
+}
+
+/**
+ * Uses of the targeted names across the given files, each counted only on the element
+ * its change names, under the consumer's `prefix`. Lines are 1-based; at most one usage is reported
+ * per (file, line, name).
+ */
+export function scanFilesForTokens(
+    files: readonly { path: string; content: string }[], targets: readonly ScanTarget[], prefix = DEFAULT_PREFIX,
+): TokenUsage[] {
+    return files.flatMap(file => scanFile(file, targets, prefix));
 }
 
 /**
@@ -107,7 +118,7 @@ function printComponentUsages(component: string, usages: TokenUsage[], root: str
     }
     console.log(chalk.yellow(`  ${component} — your code uses these:`));
     for (const u of usages.slice(0, MAX_USAGE_LINES)) {
-        console.log(chalk.yellow(`    ${path.relative(root, u.path)}:${u.line} ([${u.token}])`));
+        console.log(chalk.yellow(`    ${path.relative(root, u.path)}:${u.line} ${u.binding}`));
     }
     if (usages.length > MAX_USAGE_LINES) {
         console.log(chalk.yellow(`    +${usages.length - MAX_USAGE_LINES} more`));
@@ -121,7 +132,7 @@ function printComponentUsages(component: string, usages: TokenUsage[], root: str
  * components carry no scannable breaking tokens.
  */
 export async function printBreakingUsages(
-    components: Iterable<ComponentName>, root: string, managed: string[],
+    components: Iterable<ComponentName>, root: string, managed: string[], prefix = DEFAULT_PREFIX,
 ): Promise<void> {
     const breaking = collectBreakingChanges(components).filter(cb =>
         cb.changes.some(c => extractBreakingTokens(c).length > 0),
@@ -129,7 +140,7 @@ export async function printBreakingUsages(
     if (breaking.length === 0) return;
     const templates = await collectAppTemplates(root, managed);
     for (const cb of breaking) {
-        const tokens = [...new Set(cb.changes.flatMap(extractBreakingTokens))];
-        printComponentUsages(cb.component, scanFilesForTokens(templates, tokens), root);
+        const targets = cb.changes.flatMap(scanTargets);
+        printComponentUsages(cb.component, scanFilesForTokens(templates, targets, prefix), root);
     }
 }

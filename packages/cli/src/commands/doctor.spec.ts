@@ -14,6 +14,7 @@ import { scanLayouts } from '../core/layout.js';
 import { collectLibDrift, refreshLibFiles, classifyLibFile } from '../core/lib-reconcile.js';
 import { collectStaleReport, isStillImported, rewriteMovedImports } from '../core/clean-reinstall.js';
 import { hashContent, type Manifest } from '../core/manifest.js';
+import { printBreakingUsages } from '../core/breaking-scan.js';
 
 vi.mock('fs-extra', () => ({
   default: {
@@ -789,6 +790,15 @@ describe('doctor (command)', () => {
     // Listing it as "your edits" too would promise a merge `update` will not do.
     expect(output()).not.toContain('Protected (your edits');
     expect(output()).not.toContain('Nothing to repair');
+  });
+
+  it('looks for breaking usages under the configured prefix', async () => {
+    asMock(getConfig).mockResolvedValue({ ...cfg, prefix: 'acme' });
+    asMock(fs.pathExists).mockImplementation(buttonOnDisk);
+
+    await expect(doctor({ branch: 'master' })).rejects.toThrow(ProcessExitError);
+
+    expect(asMock(printBreakingUsages).mock.calls[0][3]).toBe('acme');
   });
 
   it('--dry-run prints the fix plan and writes nothing', async () => {

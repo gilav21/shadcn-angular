@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'fs-extra';
-import { extractBreakingTokens, scanFilesForTokens, printBreakingUsages } from './breaking-scan.js';
+import { extractBreakingTokens, scanTargets, scanFilesForTokens, printBreakingUsages } from './breaking-scan.js';
 import { registry, type ComponentName } from '../registry/index.js';
 import type { BreakingChange } from '../registry/index.js';
 
@@ -51,7 +51,7 @@ describe('extractBreakingTokens', () => {
 });
 
 describe('scanFilesForTokens', () => {
-    const tokens = ['rowActions', 'showRowActionsColumn', 'enableColumnMenu'];
+    const tokens = ['rowActions', 'showRowActionsColumn', 'enableColumnMenu'].map(token => ({ token }));
 
     it('finds a property binding form [token] with a 1-based line number', () => {
         const content = [
@@ -60,37 +60,71 @@ describe('scanFilesForTokens', () => {
             '  [rowActions]="actions" />',
         ].join('\n');
         const usages = scanFilesForTokens([{ path: 'a.html', content }], tokens);
-        expect(usages).toEqual([{ path: 'a.html', line: 3, token: 'rowActions' }]);
+        expect(usages).toEqual([{ path: 'a.html', line: 3, token: 'rowActions', binding: '[rowActions]' }]);
     });
 
     it('finds banana-box [(token)] and event (token) forms without double-counting', () => {
         const banana = scanFilesForTokens(
             [{ path: 'a.html', content: '<x [(enableColumnMenu)]="v" />' }], tokens,
         );
-        expect(banana).toEqual([{ path: 'a.html', line: 1, token: 'enableColumnMenu' }]);
+        expect(banana).toEqual([{ path: 'a.html', line: 1, token: 'enableColumnMenu', binding: '[(enableColumnMenu)]' }]);
         const event = scanFilesForTokens(
             [{ path: 'b.html', content: '<x (rowActions)="onit()" />' }], tokens,
         );
-        expect(event).toEqual([{ path: 'b.html', line: 1, token: 'rowActions' }]);
+        expect(event).toEqual([{ path: 'b.html', line: 1, token: 'rowActions', binding: '(rowActions)' }]);
     });
 
     it('does not match a longer token that merely contains a shorter one', () => {
         // scanning only for [rowActions] must NOT report [showRowActionsColumn]
         const usages = scanFilesForTokens(
-            [{ path: 'a.html', content: '<x [showRowActionsColumn]="true" />' }], ['rowActions'],
+            [{ path: 'a.html', content: '<x [showRowActionsColumn]="true" />' }], [{ token: 'rowActions' }],
         );
         expect(usages).toEqual([]);
     });
 
+    it('counts a plain attribute as a use only on the element the change names', () => {
+        const content = '<ui-data-table enableColumnMenu />\n<x enableColumnMenu />';
+
+        const usages = scanFilesForTokens([{ path: 'a.html', content }], [{ token: 'enableColumnMenu', on: 'ui-data-table' }]);
+        const unscoped = scanFilesForTokens([{ path: 'a.html', content }], tokens);
+
+        expect(usages).toEqual([{ path: 'a.html', line: 1, token: 'enableColumnMenu', binding: 'enableColumnMenu' }]);
+        expect(unscoped).toEqual([]);
+    });
+
     it('reports one usage per line per token across multiple files', () => {
         const usages = scanFilesForTokens([
-            { path: 'a.html', content: '<x [rowActions]="a" />\n<y [enableColumnMenu]="b" />' },
+            { path: 'a.html', content: '<x [rowActions]="a" /><x [rowActions]="c" />\n<y [enableColumnMenu]="b" />' },
             { path: 'b.html', content: 'nothing here' },
         ], tokens);
         expect(usages).toEqual([
-            { path: 'a.html', line: 1, token: 'rowActions' },
-            { path: 'a.html', line: 2, token: 'enableColumnMenu' },
+            { path: 'a.html', line: 1, token: 'rowActions', binding: '[rowActions]' },
+            { path: 'a.html', line: 2, token: 'enableColumnMenu', binding: '[enableColumnMenu]' },
         ]);
+    });
+
+    it('counts a binding only on the element its change names, under the consumer prefix', () => {
+        const content = [
+            '<img (error)="fallback()" />',
+            '<ui-file-viewer (error)="a()" />',
+            '<acme-file-viewer [file]="f"',
+            '  (error)="b()" />',
+        ].join('\n');
+
+        const usages = scanFilesForTokens([{ path: 'a.html', content }], [{ token: 'error', on: 'ui-file-viewer' }], 'acme');
+
+        expect(usages).toEqual([{ path: 'a.html', line: 4, token: 'error', binding: '(error)' }]);
+    });
+
+    it('still sees a tag after a stray < earlier in an inline template\'s TypeScript', () => {
+        const content = [
+            'for (let i = 0; i<n; i++) {}',
+            'const template = `<ui-data-table [rowActions]="a" />`;',
+        ].join('\n');
+
+        const usages = scanFilesForTokens([{ path: 'a.ts', content }], [{ token: 'rowActions', on: 'ui-data-table' }]);
+
+        expect(usages.map(u => u.line)).toEqual([2]);
     });
 
     it('returns nothing when no token is bound', () => {
@@ -141,7 +175,7 @@ describe('printBreakingUsages', () => {
 
         const output = logged.join('\n');
         expect(output).toContain('data-table');
-        expect(output).toContain(`page.component.html:3 ([rowActions])`);
+        expect(output).toContain(`page.component.html:3 [rowActions]`);
     });
 
     it('resolves an inline template to the .ts file itself', async () => {
@@ -156,7 +190,20 @@ describe('printBreakingUsages', () => {
 
         await printBreakingUsages(['data-table'] as ComponentName[], root, []);
 
-        expect(logged.join('\n')).toContain('inline.component.ts:4 ([enableColumnMenu])');
+        expect(logged.join('\n')).toContain('inline.component.ts:4 [enableColumnMenu]');
+    });
+
+    it('reports a renamed output only where the changed component is used, under its prefix', async () => {
+        await writeExternalTemplateComponent(root, 'gallery', [
+            '<img (error)="fallback()" />',
+            '<acme-file-viewer (error)="failed($event)" />',
+        ].join('\n'));
+
+        await printBreakingUsages(['file-viewer'] as ComponentName[], root, [], 'acme');
+
+        const output = logged.join('\n');
+        expect(output).toContain('gallery.component.html:2 (error)');
+        expect(output).not.toContain('gallery.component.html:1');
     });
 
     it('reassures a consumer whose code binds none of the removed inputs', async () => {
@@ -184,8 +231,8 @@ describe('printBreakingUsages', () => {
         await printBreakingUsages(['data-table'] as ComponentName[], root, []);
 
         const output = logged.join('\n');
-        expect(output).toContain('many.component.html:10 ([rowActions])');
-        expect(output).not.toContain('many.component.html:11 ([rowActions])');
+        expect(output).toContain('many.component.html:10 [rowActions]');
+        expect(output).not.toContain('many.component.html:11 [rowActions]');
         expect(output).toContain('+3 more');
     });
 
@@ -211,6 +258,18 @@ describe('printBreakingUsages', () => {
     });
 });
 
+describe('the registry breaking entries', () => {
+    it('name the element of every scannable change that says which one it is on', () => {
+        for (const name of Object.keys(registry) as ComponentName[]) {
+            for (const change of registry[name].breaking ?? []) {
+                const element = /on <(ui-[\w-]+)/.exec(change.from)?.[1];
+                if (!element || extractBreakingTokens(change).length === 0) continue;
+                expect(change.on, `${name}: ${change.from}`).toBe(element);
+            }
+        }
+    });
+});
+
 describe('the merged data-table context menu', () => {
     const change = (registry['data-table'].breaking ?? []).find(c => c.from === 'uiDataTableContextMenu');
 
@@ -223,8 +282,10 @@ describe('the merged data-table context menu', () => {
         const usages = scanFilesForTokens([
             { path: 'old.html', content: '<ui-data-table [uiDataTableContextMenu]="menu" (rowContextMenu)="row($event)" />' },
             { path: 'new.html', content: '<ui-data-table uiDtContextMenu [contextMenu]="menu" (rowContextMenu)="row($event)" />' },
-        ], extractBreakingTokens(change as BreakingChange));
+        ], scanTargets(change as BreakingChange));
 
-        expect(usages).toEqual([{ path: 'old.html', line: 1, token: 'uiDataTableContextMenu' }]);
+        expect(usages).toEqual([
+            { path: 'old.html', line: 1, token: 'uiDataTableContextMenu', binding: '[uiDataTableContextMenu]' },
+        ]);
     });
 });
