@@ -7,10 +7,14 @@ import {
     ElementRef,
     inject,
     input,
+    afterRenderEffect,
+    contentChild,
+    signal,
+    viewChild,
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { cn } from '../../../lib/utils';
-import { focusFirstTabbable, trapTabKey } from '../../../lib/a11y';
+import { focusFirstTabbable, ownSlotId, trapTabKey } from '../../../lib/a11y';
 import { createLocaleBindings, type LocaleInput } from '../../../lib/i18n';
 import { COMMON_LOCALES, type CommonLocale } from '../../../lib/i18n/common.locales';
 import { SHEET, sheetVariants, SheetSide } from '../sheet.component';
@@ -32,6 +36,8 @@ import { SheetDescriptionComponent } from './sheet-description.component';
         class="fixed inset-0 z-50"
         role="dialog"
         aria-modal="true"
+        [attr.aria-labelledby]="titleId()"
+        [attr.aria-describedby]="descriptionId()"
         [attr.dir]="dir()"
         (keydown)="onKeydown($event)"
       >
@@ -109,8 +115,20 @@ export class SheetContentComponent implements AfterViewInit {
     protected readonly t = this.i18n.t;
     protected readonly dir = this.i18n.dir;
 
+    /** `id` of this panel's own title, for `aria-labelledby`; null while it has none. */
+    protected readonly titleId = signal<string | null>(null);
+    /** `id` of this panel's own description, for `aria-describedby`; null while it has none. */
+    protected readonly descriptionId = signal<string | null>(null);
+
     private contentEl?: HTMLElement;
     private previousActiveElement?: Element | null;
+
+    // The two places a title or description can come from: this template, for the inputs, and the author's
+    // content. Read by the naming effect so it runs again when one appears after the sheet opened.
+    private readonly ownTitle = viewChild(SheetTitleComponent);
+    private readonly projectedTitle = contentChild(SheetTitleComponent);
+    private readonly ownDescription = viewChild(SheetDescriptionComponent);
+    private readonly projectedDescription = contentChild(SheetDescriptionComponent);
 
     constructor() {
         effect(() => {
@@ -120,6 +138,17 @@ export class SheetContentComponent implements AfterViewInit {
             } else if (this.previousActiveElement instanceof HTMLElement) {
                 this.previousActiveElement.focus();
             }
+        });
+
+        afterRenderEffect(() => {
+            this.ownTitle();
+            this.projectedTitle();
+            this.ownDescription();
+            this.projectedDescription();
+            if (!this.sheet?.open()) return;
+            const panel = this.el.nativeElement.querySelector('[data-slot="sheet-content"]') as HTMLElement | null;
+            this.titleId.set(panel ? ownSlotId(panel, 'sheet-title') : null);
+            this.descriptionId.set(panel ? ownSlotId(panel, 'sheet-description') : null);
         });
     }
 

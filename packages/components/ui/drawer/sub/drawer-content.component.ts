@@ -7,10 +7,14 @@ import {
     effect,
     ElementRef,
     AfterViewInit,
+    afterRenderEffect,
+    contentChild,
+    signal,
+    viewChild,
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { cn } from '../../../lib/utils';
-import { focusFirstTabbable, trapTabKey } from '../../../lib/a11y';
+import { focusFirstTabbable, ownSlotId, trapTabKey } from '../../../lib/a11y';
 import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
 import { COMMON_LOCALES, type CommonLocale } from '../../../lib/i18n/common.locales';
 import { DRAWER, drawerVariants } from '../drawer.component';
@@ -53,8 +57,20 @@ export class DrawerContentComponent implements AfterViewInit {
     readonly locale = input<LocaleInput<CommonLocale>>();
     protected readonly t = createLocaleSelector(this.locale, COMMON_LOCALES);
 
+    /** `id` of this panel's own title, for `aria-labelledby`; null while it has none. */
+    protected readonly titleId = signal<string | null>(null);
+    /** `id` of this panel's own description, for `aria-describedby`; null while it has none. */
+    protected readonly descriptionId = signal<string | null>(null);
+
     private contentEl?: HTMLElement;
     private previousActiveElement?: Element | null;
+
+    // The two places a title or description can come from: this template, for the inputs, and the author's
+    // content. Read by the naming effect so it runs again when one appears after the drawer opened.
+    private readonly ownTitle = viewChild(DrawerTitleComponent);
+    private readonly projectedTitle = contentChild(DrawerTitleComponent);
+    private readonly ownDescription = viewChild(DrawerDescriptionComponent);
+    private readonly projectedDescription = contentChild(DrawerDescriptionComponent);
 
     constructor() {
         effect(() => {
@@ -64,6 +80,17 @@ export class DrawerContentComponent implements AfterViewInit {
             } else if (this.previousActiveElement instanceof HTMLElement) {
                 this.previousActiveElement.focus();
             }
+        });
+
+        afterRenderEffect(() => {
+            this.ownTitle();
+            this.projectedTitle();
+            this.ownDescription();
+            this.projectedDescription();
+            if (!this.drawer?.open()) return;
+            const panel = this.el.nativeElement.querySelector('[data-slot="drawer-content"]') as HTMLElement | null;
+            this.titleId.set(panel ? ownSlotId(panel, 'drawer-title') : null);
+            this.descriptionId.set(panel ? ownSlotId(panel, 'drawer-description') : null);
         });
     }
 

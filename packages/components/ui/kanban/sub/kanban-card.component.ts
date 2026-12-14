@@ -3,14 +3,11 @@ import {
     ChangeDetectionStrategy,
     input,
     computed,
-    signal,
-    ContentChildren,
-    QueryList,
-    AfterContentInit,
     inject,
     effect,
     viewChild,
     ElementRef,
+    contentChildren,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
 import { onContextGesture, type ContextGesture } from '../../../lib/touch';
@@ -76,7 +73,7 @@ import { type KanbanCard } from '../kanban.component';
     `,
     host: { class: 'contents' },
 })
-export class KanbanCardComponent implements AfterContentInit {
+export class KanbanCardComponent {
     private readonly kanban = inject(KANBAN, { optional: true });
     private readonly column = inject(KANBAN_COLUMN, { optional: true });
     private readonly surface = viewChild.required<ElementRef<HTMLElement>>('surface');
@@ -100,14 +97,9 @@ export class KanbanCardComponent implements AfterContentInit {
     /** Overrides the drag/menu identity that otherwise comes from `card().id` — set it only in custom mode when no {@link card} is bound. With neither, the card renders but cannot be dragged. */
     cardId = input('');
 
-    @ContentChildren(KanbanCardContentComponent) customContentChildren!: QueryList<KanbanCardContentComponent>;
+    private readonly customContentChildren = contentChildren(KanbanCardContentComponent);
 
-    private readonly _hasCustomContent = signal(false);
-    hasCustomContent = this._hasCustomContent.asReadonly();
-
-    ngAfterContentInit(): void {
-        this._hasCustomContent.set(this.customContentChildren.length > 0);
-    }
+    readonly hasCustomContent = computed(() => this.customContentChildren().length > 0);
 
     private readonly priorityBorder = computed(() => {
         const p = this.card()?.priority;

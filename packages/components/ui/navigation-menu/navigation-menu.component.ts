@@ -3,13 +3,11 @@ import {
   ChangeDetectionStrategy,
   input,
   computed,
-  signal,
   inject,
   ElementRef,
-  ContentChild,
-  AfterContentInit,
   Injector,
   afterNextRender,
+  contentChild,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { NavigationMenuService } from './navigation-menu.service';
@@ -52,7 +50,7 @@ export interface NavigationMenuItem {
     '(focusout)': 'onFocusOut($event)',
   },
 })
-export class NavigationMenuComponent implements AfterContentInit {
+export class NavigationMenuComponent {
   /**
    * Extra classes merged onto the `<nav>` element. The base classes already make it a
    * `relative z-10 flex` row that centers its content and is capped at `max-w-full` below
@@ -69,14 +67,9 @@ export class NavigationMenuComponent implements AfterContentInit {
   readonly el = inject(ElementRef);
   private readonly injector = inject(Injector);
 
-  @ContentChild(NavigationMenuListComponent) customList?: NavigationMenuListComponent;
+  private readonly customList = contentChild(NavigationMenuListComponent);
 
-  private readonly _hasCustomContent = signal(true);
-  hasCustomContent = this._hasCustomContent.asReadonly();
-
-  ngAfterContentInit(): void {
-    this._hasCustomContent.set(!!this.customList || this.items().length === 0);
-  }
+  readonly hasCustomContent = computed(() => !!this.customList() || this.items().length === 0);
 
   classes = computed(() => cn(
     'relative z-10 flex max-w-full sm:max-w-max flex-1 items-center justify-center',

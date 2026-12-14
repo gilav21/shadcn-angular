@@ -7,9 +7,6 @@ import {
     output,
     effect,
     model,
-    ContentChildren,
-    QueryList,
-    AfterContentInit,
     forwardRef,
     InjectionToken,
     inject,
@@ -17,6 +14,7 @@ import {
     OnDestroy,
     untracked,
     ElementRef,
+    contentChildren,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { ButtonComponent } from '../button';
@@ -338,7 +336,7 @@ export const KANBAN = new InjectionToken<KanbanComponent>('KANBAN');
     `,
     host: { class: 'block' },
 })
-export class KanbanComponent implements AfterContentInit, OnDestroy {
+export class KanbanComponent implements OnDestroy {
     private readonly shortcuts = inject(ShortcutBindingService);
 
     /** Extra classes merged onto the horizontally scrolling board strip (which already carries `flex gap-3 sm:gap-4 overflow-x-auto p-2 sm:p-4`). */
@@ -409,7 +407,7 @@ export class KanbanComponent implements AfterContentInit, OnDestroy {
     /** Fires whenever the undo/redo stacks change — bind it to enable/disable your own toolbar buttons for {@link undo}/{@link redo}. */
     historyChange = output<KanbanHistoryState>();
 
-    @ContentChildren(KanbanColumnComponent) customColumnChildren!: QueryList<KanbanColumnComponent>;
+    private readonly customColumnChildren = contentChildren(KanbanColumnComponent);
 
     private readonly cardMenuRef = viewChild<ContextMenuComponent>('cardMenu');
     private readonly columnMenuRef = viewChild<ContextMenuComponent>('columnMenu');
@@ -424,8 +422,7 @@ export class KanbanComponent implements AfterContentInit, OnDestroy {
     private readonly columnDialogRef = viewChild(KanbanColumnDialogComponent);
     private readonly deleteColumnDialogRef = viewChild(KanbanDeleteColumnDialogComponent);
 
-    private readonly _hasCustomColumns = signal(false);
-    hasCustomColumns = this._hasCustomColumns.asReadonly();
+    readonly hasCustomColumns = computed(() => this.customColumnChildren().length > 0);
 
     private readonly i18n = createLocaleBindings(this.locale, KANBAN_LOCALES);
     /** Resolved KanbanLocale. */
@@ -506,10 +503,6 @@ export class KanbanComponent implements AfterContentInit, OnDestroy {
                 this._collapsedSwimlanes.set(new Set(initial));
             });
         });
-    }
-
-    ngAfterContentInit(): void {
-        this._hasCustomColumns.set(this.customColumnChildren.length > 0);
     }
 
     ngOnDestroy(): void {

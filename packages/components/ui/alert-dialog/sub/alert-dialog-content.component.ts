@@ -15,7 +15,7 @@ import {
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { cn } from '../../../lib/utils';
-import { focusFirstTabbable, trapTabKey } from '../../../lib/a11y';
+import { focusFirstTabbable, ownSlotId, trapTabKey } from '../../../lib/a11y';
 import { createLocaleBindings, type LocaleInput } from '../../../lib/i18n';
 import { COMMON_LOCALES, type CommonLocale } from '../../../lib/i18n/common.locales';
 import { ALERT_DIALOG } from '../alert-dialog.component';
@@ -52,8 +52,10 @@ import { AlertDialogCancelComponent } from './alert-dialog-cancel.component';
           #contentEl
           [class]="classes()"
           role="alertdialog"
+          aria-modal="true"
           [attr.data-slot]="'alert-dialog-content'"
           [attr.aria-labelledby]="titleId()"
+          [attr.aria-describedby]="descriptionId()"
           tabindex="-1"
         >
           @if (title()) {
@@ -108,6 +110,8 @@ export class AlertDialogContentComponent implements AfterViewInit {
      * given an id to point `aria-labelledby` at — which covers both modes.
      */
     readonly titleId = signal<string | null>(null);
+    /** `id` of this panel's own description, for `aria-describedby`; null while it has none. */
+    protected readonly descriptionId = signal<string | null>(null);
 
     /** Override for the action button text. When unset, falls back to the locale's `continue` string. */
     readonly actionText = input<string>();
@@ -141,13 +145,12 @@ export class AlertDialogContentComponent implements AfterViewInit {
     private contentEl?: HTMLElement;
     private previousActiveElement?: Element | null;
 
-    /**
-     * The two places a title can come from: the one this component renders for the `title` input, and one the
-     * author projects. Read by the naming effect so it runs again when either appears, which a title rendered
-     * after the dialog opened (behind an `@if`, say) otherwise never triggers.
-     */
+    // The two places a title or description can come from: this template, for the inputs, and the author's
+    // content. Read by the naming effect so it runs again when one appears after the dialog opened.
     private readonly ownTitle = viewChild(AlertDialogTitleComponent);
     private readonly projectedTitle = contentChild(AlertDialogTitleComponent);
+    private readonly ownDescription = viewChild(AlertDialogDescriptionComponent);
+    private readonly projectedDescription = contentChild(AlertDialogDescriptionComponent);
 
     constructor() {
         effect(() => {
@@ -160,18 +163,16 @@ export class AlertDialogContentComponent implements AfterViewInit {
         });
 
         afterRenderEffect(() => {
-            if (!this.alertDialog?.open()) return;
             this.ownTitle();
             this.projectedTitle();
-            const host = this.el.nativeElement as HTMLElement;
-            const titleEl = host.querySelector<HTMLElement>('[data-slot="alert-dialog-title"]');
-            if (!titleEl) return;
-            titleEl.id ||= `alert-dialog-title-${++AlertDialogContentComponent.titleSeq}`;
-            this.titleId.set(titleEl.id);
+            this.ownDescription();
+            this.projectedDescription();
+            if (!this.alertDialog?.open()) return;
+            const panel = this.el.nativeElement.querySelector('[data-slot="alert-dialog-content"]') as HTMLElement | null;
+            this.titleId.set(panel ? ownSlotId(panel, 'alert-dialog-title') : null);
+            this.descriptionId.set(panel ? ownSlotId(panel, 'alert-dialog-description') : null);
         });
     }
-
-    private static titleSeq = 0;
 
     ngAfterViewInit(): void {
         if (this.alertDialog?.open()) {

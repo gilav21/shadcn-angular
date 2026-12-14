@@ -3,9 +3,7 @@ import {
     ChangeDetectionStrategy,
     input,
     computed,
-    signal,
-    ContentChild,
-    AfterContentInit,
+    contentChild,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
 import { TimelineHeaderComponent } from './timeline-header.component';
@@ -44,7 +42,7 @@ import { TimelineContentComponent } from './timeline-content.component';
     styleUrl: './timeline-item.component.css',
     host: { class: 'contents' },
 })
-export class TimelineItemComponent implements AfterContentInit {
+export class TimelineItemComponent {
     /** Extra utilities for the item's row wrapper, merged through `cn()` so they override the built-in `relative flex gap-4` — this is where you change the gap between dot and content. The 2rem spacing to the next item comes from the component stylesheet (every item but the last), so a `pb-*` utility passed here overrides it. */
     class = input('');
 
@@ -66,16 +64,11 @@ export class TimelineItemComponent implements AfterContentInit {
     /** Whether the simple-mode vertical line to the next item is drawn (default `true`). Set it to `false` on the last item, since the line is absolutely positioned from the dot to the bottom of this item and does not stop itself. Ignored in custom mode (see {@link title}). */
     showConnector = input(true);
 
-    // Content detection - use forwardRef since components are declared after
-    @ContentChild(TimelineHeaderComponent) customHeader?: TimelineHeaderComponent;
-    @ContentChild(TimelineContentComponent) customContent?: TimelineContentComponent;
+    private readonly customHeader = contentChild(TimelineHeaderComponent);
+    private readonly customContent = contentChild(TimelineContentComponent);
 
-    private readonly _hasCustomContent = signal(false);
-    hasCustomContent = this._hasCustomContent.asReadonly();
-
-    ngAfterContentInit(): void {
-        this._hasCustomContent.set(!!this.customHeader || !!this.customContent);
-    }
+    /** Whether a header or content part is projected right now, including one that appeared after the first render. */
+    readonly hasCustomContent = computed(() => !!this.customHeader() || !!this.customContent());
 
     classes = computed(() =>
         cn(

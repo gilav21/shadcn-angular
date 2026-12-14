@@ -7,6 +7,7 @@ import {
   ElementRef,
   signal,
   AfterContentInit,
+  OnDestroy,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { AvatarComponent, AvatarFallbackComponent, AvatarImageComponent } from '../avatar';
@@ -24,7 +25,7 @@ import { AvatarComponent, AvatarFallbackComponent, AvatarImageComponent } from '
     '[attr.role]': 'null',
   },
 })
-export class ChatMessageComponent implements AfterContentInit {
+export class ChatMessageComponent implements AfterContentInit, OnDestroy {
   /**
    * Who sent the message. Drives the whole layout: `'user'` aligns to the end
    * with a primary-coloured bubble and the avatar last, `'assistant'` aligns to
@@ -49,15 +50,29 @@ export class ChatMessageComponent implements AfterContentInit {
 
   showAvatar = computed(() => this.role() !== 'system');
 
+  private contentObserver?: MutationObserver;
+
   ngAfterContentInit(): void {
     const el = this.projectedRef?.nativeElement;
-    if (el) {
-      const hasContent = Array.from(el.childNodes).some(
-        node => node.nodeType === Node.ELEMENT_NODE ||
-          (node.nodeType === Node.TEXT_NODE && !!node.textContent?.trim())
-      );
-      this._hasProjectedContent.set(hasContent);
-    }
+    if (!el) return;
+    this.detectProjectedContent(el);
+    // Watched because a streamed reply or an `@if` fills the bubble after this runs, and bare text is no
+    // content query. No MutationObserver on the server, which renders once.
+    if (typeof MutationObserver === 'undefined') return;
+    this.contentObserver = new MutationObserver(() => this.detectProjectedContent(el));
+    this.contentObserver.observe(el, { childList: true, characterData: true, subtree: true });
+  }
+
+  ngOnDestroy(): void {
+    this.contentObserver?.disconnect();
+  }
+
+  private detectProjectedContent(el: HTMLElement): void {
+    const hasContent = Array.from(el.childNodes).some(
+      node => node.nodeType === Node.ELEMENT_NODE ||
+        (node.nodeType === Node.TEXT_NODE && !!node.textContent?.trim())
+    );
+    this._hasProjectedContent.set(hasContent);
   }
 
   rootClasses = computed(() => cn(

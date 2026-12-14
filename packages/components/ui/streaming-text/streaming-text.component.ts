@@ -7,6 +7,7 @@ import {
     effect,
     output,
     OnDestroy,
+    untracked,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { prefersReducedMotion } from '../../lib/media';
@@ -62,7 +63,8 @@ export class StreamingTextComponent implements OnDestroy {
             }
 
             this.lastInput = current;
-            this.startTyping();
+            // Untracked: `speed` is read per run, and a re-run on its change would emit `complete` again.
+            untracked(() => this.startTyping());
         });
     }
 
@@ -82,7 +84,9 @@ export class StreamingTextComponent implements OnDestroy {
             const currentLength = this.displayedText().length;
 
             if (currentLength < fullText.length) {
-                this.displayedText.update(t => t + fullText.charAt(currentLength));
+                // By code point, so an emoji never shows as half a surrogate pair.
+                const next = String.fromCodePoint(fullText.codePointAt(currentLength) ?? 0);
+                this.displayedText.update(t => t + next);
             } else {
                 this.stopTyping();
                 this.complete.emit();

@@ -9,11 +9,10 @@ import {
     NgZone,
     OnInit,
     OnDestroy,
-    ContentChildren,
     QueryList,
-    AfterContentInit,
     AfterViewInit,
-    ViewChildren
+    ViewChildren,
+    contentChildren,
 } from '@angular/core';
 import { cva } from 'class-variance-authority';
 import { cn } from '../../lib/utils';
@@ -67,7 +66,7 @@ export interface DockItemData {
     templateUrl: './dock.component.html',
     host: { class: 'contents' },
 })
-export class DockComponent implements OnInit, OnDestroy, AfterContentInit, AfterViewInit {
+export class DockComponent implements OnInit, OnDestroy, AfterViewInit {
     /** Extra classes merged onto the dock bar, after the position variant. The bar is already `max-w-[calc(100vw-2rem)]` with horizontal scroll, so it survives narrow phones. */
     class = input('');
     /** Peak icon width in px directly under the cursor; items rest at 40px. Values below 40 shrink icons on hover instead of growing them. */
@@ -98,15 +97,10 @@ export class DockComponent implements OnInit, OnDestroy, AfterContentInit, After
         item.onClick?.();
     }
 
-    @ContentChildren(DockItemComponent) private readonly projectedItems!: QueryList<DockItemComponent>;
+    private readonly projectedItems = contentChildren(DockItemComponent);
     @ViewChildren(DockItemComponent) private readonly viewItems!: QueryList<DockItemComponent>;
 
-    private readonly _hasCustomContent = signal(false);
-    hasCustomContent = this._hasCustomContent.asReadonly();
-
-    ngAfterContentInit(): void {
-        this._hasCustomContent.set(this.projectedItems.length > 0);
-    }
+    readonly hasCustomContent = computed(() => this.projectedItems().length > 0);
 
     /** True once a vertical dock's items are taller than the bar can grow, which is when it must scroll. */
     private readonly scrolls = signal(false);
@@ -134,7 +128,7 @@ export class DockComponent implements OnInit, OnDestroy, AfterContentInit, After
     private readonly onMouseEnterBound = this.onMouseEnter.bind(this);
 
     private get allItems(): DockItemComponent[] {
-        return [...(this.projectedItems?.toArray() || []), ...(this.viewItems?.toArray() || [])];
+        return [...this.projectedItems(), ...(this.viewItems?.toArray() || [])];
     }
 
     ngAfterViewInit(): void {

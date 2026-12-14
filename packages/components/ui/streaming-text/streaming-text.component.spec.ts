@@ -148,6 +148,32 @@ describe('StreamingTextComponent', () => {
         expect(done).toHaveBeenCalledTimes(1);
     });
 
+    it('types a character outside the Basic Multilingual Plane in one step', () => {
+        create();
+        fixture.componentRef.setInput('text', '👍!');
+        fixture.componentRef.setInput('speed', 5);
+        fixture.detectChanges();
+
+        vi.advanceTimersByTime(5);
+        expect(component.displayedText()).toBe('👍');
+    });
+
+    it('does not emit complete again when only speed changes after a run', () => {
+        const done = vi.fn();
+        create();
+        component.complete.subscribe(() => done());
+        fixture.componentRef.setInput('text', 'Hi');
+        fixture.componentRef.setInput('speed', 5);
+        fixture.detectChanges();
+        vi.advanceTimersByTime(5 * 3);
+
+        fixture.componentRef.setInput('speed', 8);
+        fixture.detectChanges();
+        vi.advanceTimersByTime(8 * 3);
+
+        expect(done).toHaveBeenCalledTimes(1);
+    });
+
     it('applies a custom class alongside the base classes', () => {
         create();
         fixture.componentRef.setInput('class', 'text-red-500');

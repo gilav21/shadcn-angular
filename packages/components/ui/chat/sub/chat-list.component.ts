@@ -57,7 +57,8 @@ export class ChatListComponent implements AfterViewInit, OnDestroy {
   private updateObserver(): void {
     this.observer?.disconnect();
 
-    if (this.autoScroll() && this.contentRef?.nativeElement) {
+    // No MutationObserver on the server, which also has nothing to scroll.
+    if (this.autoScroll() && this.contentRef?.nativeElement && typeof MutationObserver !== 'undefined') {
       this.observer = new MutationObserver(() => {
         this.scrollToBottom();
       });
