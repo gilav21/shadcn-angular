@@ -102,8 +102,8 @@
       "lines": 15
     },
     "alert-dialog/sub/alert-dialog-content.component.ts": {
-      "bytes": 7989,
-      "lines": 199
+      "bytes": 8329,
+      "lines": 200
     },
     "alert-dialog/sub/alert-dialog-description.component.ts": {
       "bytes": 671,
@@ -494,8 +494,8 @@
       "lines": 164
     },
     "boxplot/boxplot.component.spec.ts": {
-      "bytes": 15182,
-      "lines": 371
+      "bytes": 15717,
+      "lines": 383
     },
     "boxplot/boxplot.component.ts": {
       "bytes": 16882,
@@ -1050,8 +1050,8 @@
       "lines": 386
     },
     "chat/chat.component.ts": {
-      "bytes": 3237,
-      "lines": 77
+      "bytes": 3891,
+      "lines": 92
     },
     "chat/chat.locales.ts": {
       "bytes": 1538,
@@ -1070,8 +1070,8 @@
       "lines": 82
     },
     "chat/sub/chat-list.component.ts": {
-      "bytes": 2316,
-      "lines": 83
+      "bytes": 2435,
+      "lines": 84
     },
     "checkbox/checkbox.component.browser.spec.ts": {
       "bytes": 961,
@@ -1086,12 +1086,12 @@
       "lines": 57
     },
     "checkbox/checkbox.component.spec.ts": {
-      "bytes": 14428,
-      "lines": 388
+      "bytes": 14933,
+      "lines": 400
     },
     "checkbox/checkbox.component.ts": {
-      "bytes": 5080,
-      "lines": 131
+      "bytes": 5255,
+      "lines": 134
     },
     "checkbox/checkbox.stories.ts": {
       "bytes": 3403,
@@ -1950,8 +1950,8 @@
       "lines": 46
     },
     "dialog/sub/dialog-content.component.ts": {
-      "bytes": 6148,
-      "lines": 159
+      "bytes": 5837,
+      "lines": 151
     },
     "dialog/sub/dialog-description.component.ts": {
       "bytes": 673,
@@ -2054,8 +2054,8 @@
       "lines": 337
     },
     "dock/dock.component.ts": {
-      "bytes": 10816,
-      "lines": 245
+      "bytes": 10588,
+      "lines": 239
     },
     "dock/dock.stories.ts": {
       "bytes": 6815,
@@ -2138,12 +2138,12 @@
       "lines": 63
     },
     "drawer/sub/drawer-content.component.html": {
-      "bytes": 1120,
-      "lines": 40
+      "bytes": 1205,
+      "lines": 42
     },
     "drawer/sub/drawer-content.component.ts": {
-      "bytes": 3851,
-      "lines": 107
+      "bytes": 5280,
+      "lines": 134
     },
     "drawer/sub/drawer-description.component.ts": {
       "bytes": 654,
@@ -2582,8 +2582,8 @@
       "lines": 1552
     },
     "file-viewer/file-viewer.component.ts": {
-      "bytes": 72647,
-      "lines": 1713
+      "bytes": 72418,
+      "lines": 1707
     },
     "file-viewer/file-viewer.locales.spec.ts": {
       "bytes": 1511,
@@ -3650,8 +3650,8 @@
       "lines": 1248
     },
     "kanban/kanban.component.ts": {
-      "bytes": 51757,
-      "lines": 1062
+      "bytes": 51543,
+      "lines": 1055
     },
     "kanban/kanban.locales.ts": {
       "bytes": 27759,
@@ -3674,8 +3674,8 @@
       "lines": 271
     },
     "kanban/sub/kanban-card.component.ts": {
-      "bytes": 7283,
-      "lines": 177
+      "bytes": 7042,
+      "lines": 169
     },
     "kanban/sub/kanban-column-dialog.component.ts": {
       "bytes": 6906,
@@ -3686,8 +3686,8 @@
       "lines": 23
     },
     "kanban/sub/kanban-column.component.ts": {
-      "bytes": 15918,
-      "lines": 341
+      "bytes": 15576,
+      "lines": 332
     },
     "kanban/sub/kanban-delete-column-dialog.component.ts": {
       "bytes": 7113,
@@ -3741,6 +3741,10 @@
       "bytes": 1357,
       "lines": 47
     },
+    "late-content.spec.ts": {
+      "bytes": 6116,
+      "lines": 171
+    },
     "line-chart/index.ts": {
       "bytes": 78,
       "lines": 2
@@ -3770,7 +3774,7 @@
       "lines": 124
     },
     "locale-labels.spec.ts": {
-      "bytes": 47012,
+      "bytes": 47041,
       "lines": 990
     },
     "magnetic.directive.spec.ts": {
@@ -3990,8 +3994,8 @@
       "lines": 582
     },
     "navigation-menu/navigation-menu.component.ts": {
-      "bytes": 8115,
-      "lines": 205
+      "bytes": 7914,
+      "lines": 198
     },
     "navigation-menu/navigation-menu.service.ts": {
       "bytes": 1798,
@@ -4141,6 +4145,10 @@
       "bytes": 3837,
       "lines": 95
     },
+    "overlay-naming.spec.ts": {
+      "bytes": 5434,
+      "lines": 125
+    },
     "page-builder/index.ts": {
       "bytes": 502,
       "lines": 9
@@ -4250,7 +4258,7 @@
       "lines": 15
     },
     "pagination/pagination.component.spec.ts": {
-      "bytes": 20721,
+      "bytes": 20720,
       "lines": 457
     },
     "pagination/pagination.component.ts": {
@@ -5834,8 +5842,8 @@
       "lines": 13
     },
     "sheet/sub/sheet-content.component.ts": {
-      "bytes": 6023,
-      "lines": 169
+      "bytes": 7536,
+      "lines": 198
     },
     "sheet/sub/sheet-description.component.ts": {
       "bytes": 651,
@@ -6334,8 +6342,8 @@
       "lines": 47
     },
     "ssr-lifecycle.spec.ts": {
-      "bytes": 8079,
-      "lines": 192
+      "bytes": 8770,
+      "lines": 210
     },
     "stacked-bar-chart/index.ts": {
       "bytes": 92,
@@ -6478,16 +6486,16 @@
       "lines": 1
     },
     "streaming-text/streaming-text.component.html": {
-      "bytes": 186,
+      "bytes": 205,
       "lines": 4
     },
     "streaming-text/streaming-text.component.spec.ts": {
-      "bytes": 5995,
-      "lines": 175
+      "bytes": 6879,
+      "lines": 201
     },
     "streaming-text/streaming-text.component.ts": {
-      "bytes": 3294,
-      "lines": 104
+      "bytes": 3584,
+      "lines": 108
     },
     "streaming-text/streaming-text.stories.ts": {
       "bytes": 2656,
@@ -6758,8 +6766,8 @@
       "lines": 10
     },
     "timeline/sub/timeline-item.component.ts": {
-      "bytes": 5065,
-      "lines": 100
+      "bytes": 4888,
+      "lines": 93
     },
     "timeline/sub/timeline-time.component.ts": {
       "bytes": 841,
@@ -7252,8 +7260,8 @@
       "lines": 118
     },
     "a11y.ts": {
-      "bytes": 8843,
-      "lines": 231
+      "bytes": 9678,
+      "lines": 248
     },
     "addon-slots.spec.ts": {
       "bytes": 926,
@@ -7960,12 +7968,16 @@
       "lines": 987
     },
     "scheduler/rule-changes.spec.ts": {
-      "bytes": 24697,
-      "lines": 225
+      "bytes": 24342,
+      "lines": 221
     },
     "scheduler/rule-changes.ts": {
       "bytes": 5450,
       "lines": 112
+    },
+    "scheduler/rule-changes.workload.spec.ts": {
+      "bytes": 1870,
+      "lines": 24
     },
     "scheduler/rule-config.spec.ts": {
       "bytes": 24569,
