@@ -126,6 +126,7 @@
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
       "ime.ts",
+      "observers.ts",
       "overlay-stack.service.ts"
     ],
     "testFiles": [
@@ -443,7 +444,8 @@
       "collapsible/sub/collapsible-trigger.component.ts"
     ],
     "libFiles": [
-      "a11y.ts"
+      "a11y.ts",
+      "observers.ts"
     ],
     "testFiles": [
       "collapsible/collapsible.component.spec.ts"
@@ -1255,6 +1257,7 @@
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
       "ime.ts",
+      "observers.ts",
       "overlay-stack.service.ts"
     ],
     "testFiles": [
@@ -1456,6 +1459,7 @@
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
       "ime.ts",
+      "observers.ts",
       "overlay-stack.service.ts"
     ],
     "testFiles": [
@@ -1492,6 +1496,7 @@
       "ime.ts",
       "menu-activation.ts",
       "menu-keys.ts",
+      "observers.ts",
       "outside-click.ts",
       "overlay-stack.service.ts",
       "touch.ts",
@@ -1702,6 +1707,7 @@
     "libFiles": [
       "a11y.ts",
       "ime.ts",
+      "observers.ts",
       "outside-click.ts",
       "overlay-stack.service.ts",
       "touch.ts"
@@ -2100,6 +2106,7 @@
     "libFiles": [
       "a11y.ts",
       "ime.ts",
+      "observers.ts",
       "outside-click.ts",
       "overlay-stack.service.ts",
       "theme-presets.ts"
@@ -2344,6 +2351,7 @@
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
       "ime.ts",
+      "observers.ts",
       "overlay-stack.service.ts"
     ],
     "testFiles": [
@@ -2752,6 +2760,7 @@
     "libFiles": [
       "a11y.ts",
       "ime.ts",
+      "observers.ts",
       "overlay-stack.service.ts",
       "theme-presets.ts",
       "touch.ts"
@@ -2824,6 +2833,7 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
+      "observers.ts",
       "outside-click.ts"
     ],
     "testFiles": [
@@ -2887,6 +2897,7 @@
     "libFiles": [
       "a11y.ts",
       "ime.ts",
+      "observers.ts",
       "outside-click.ts",
       "overlay-stack.service.ts",
       "top-layer.ts"
@@ -3573,6 +3584,7 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
+      "observers.ts",
       "touch.ts"
     ]
   },

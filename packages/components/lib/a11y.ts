@@ -16,6 +16,9 @@
  * modes.
  */
 
+import { DestroyRef, afterNextRender, inject, type WritableSignal } from '@angular/core';
+import { createMutationObserver } from './observers';
+
 /** An editing host; `contenteditable="false"` is an island inside one, not a field. */
 const EDITABLE_SELECTOR = '[contenteditable]:not([contenteditable="false"])';
 
@@ -170,6 +173,27 @@ export function describeBy(host: HTMLElement, id: string): () => void {
         if (rest.length > 0) target.setAttribute('aria-describedby', rest.join(' '));
         else target.removeAttribute('aria-describedby');
     };
+}
+
+/**
+ * Keeps `wrapsInteractive` equal to {@link hasInteractiveContent} of `host` from the first render on:
+ * an `@if` or a late `@for` can put a button where a spinner was, and a wrapper that decided once
+ * would leave that button nested inside its own `role="button"`. Call from a constructor.
+ */
+export function followInteractiveContent(host: Element, wrapsInteractive: WritableSignal<boolean>): void {
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => {
+        const check = (): void => wrapsInteractive.set(hasInteractiveContent(host));
+        check();
+        const observer = createMutationObserver(check);
+        observer?.observe(host, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['href', 'tabindex', 'role', 'contenteditable'],
+        });
+        destroyRef.onDestroy(() => observer?.disconnect());
+    });
 }
 
 /**

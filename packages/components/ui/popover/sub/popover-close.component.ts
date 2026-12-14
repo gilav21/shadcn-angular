@@ -2,13 +2,12 @@ import {
     Component,
     ChangeDetectionStrategy,
     ElementRef,
-    afterNextRender,
     inject,
     signal,
     input,
 } from '@angular/core';
 import { POPOVER } from '../popover.component';
-import { hasInteractiveContent } from '../../../lib/a11y';
+import { followInteractiveContent } from '../../../lib/a11y';
 
 @Component({
     selector: 'ui-popover-close',
@@ -39,9 +38,7 @@ export class PopoverCloseComponent {
     readonly wrapsInteractive = signal(false);
 
     constructor() {
-        afterNextRender(() => {
-            this.wrapsInteractive.set(hasInteractiveContent(this.host.nativeElement));
-        });
+        followInteractiveContent(this.host.nativeElement, this.wrapsInteractive);
     }
 
     /** Closes the popover. Fires for a click anywhere inside this wrapper, including on projected buttons, so it also swallows their own click intent — put a close button here only when closing is all it does. */

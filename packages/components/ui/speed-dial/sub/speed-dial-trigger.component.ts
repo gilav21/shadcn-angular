@@ -2,14 +2,13 @@ import {
     Component,
     ChangeDetectionStrategy,
     ElementRef,
-    afterNextRender,
     input,
     computed,
     inject,
     signal,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
-import { hasInteractiveContent } from '../../../lib/a11y';
+import { followInteractiveContent } from '../../../lib/a11y';
 import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
 import { SPEED_DIAL_LOCALES, type SpeedDialLocale } from '../speed-dial.locales';
 import { SPEED_DIAL } from '../speed-dial.component';
@@ -72,9 +71,7 @@ export class SpeedDialTriggerComponent {
     );
 
     constructor() {
-        afterNextRender(() => {
-            this.wrapsInteractive.set(hasInteractiveContent(this.host.nativeElement));
-        });
+        followInteractiveContent(this.host.nativeElement, this.wrapsInteractive);
     }
 
     /**

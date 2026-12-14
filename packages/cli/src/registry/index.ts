@@ -237,7 +237,7 @@ export const registry = defineRegistry({
     description: 'Modal dialog that interrupts the user to confirm or cancel a destructive action.',
     tags: ['alert-dialog', 'confirm', 'modal', 'confirmation', 'prompt'],
     files: ['alert-dialog/alert-dialog.component.ts', 'alert-dialog/index.ts', 'alert-dialog/sub/alert-dialog-action.component.css', 'alert-dialog/sub/alert-dialog-action.component.ts', 'alert-dialog/sub/alert-dialog-cancel.component.css', 'alert-dialog/sub/alert-dialog-cancel.component.ts', 'alert-dialog/sub/alert-dialog-content.component.css', 'alert-dialog/sub/alert-dialog-content.component.ts', 'alert-dialog/sub/alert-dialog-description.component.ts', 'alert-dialog/sub/alert-dialog-footer.component.ts', 'alert-dialog/sub/alert-dialog-header.component.ts', 'alert-dialog/sub/alert-dialog-title.component.ts', 'alert-dialog/sub/alert-dialog-trigger.component.ts'],
-    libFiles: ['a11y.ts', 'i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'overlay-stack.service.ts'],
+    libFiles: ['a11y.ts', 'i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'observers.ts', 'overlay-stack.service.ts'],
     testFiles: ['alert-dialog/alert-dialog.component.spec.ts'],
   },
   'aspect-ratio': {
@@ -337,7 +337,7 @@ export const registry = defineRegistry({
     description: 'Single region that toggles its content open and closed via a trigger.',
     tags: ['collapsible', 'collapse', 'expand', 'toggle', 'disclosure'],
     files: ['collapsible/collapsible.component.ts', 'collapsible/index.ts', 'collapsible/sub/collapsible-content.component.ts', 'collapsible/sub/collapsible-trigger.component.ts'],
-    libFiles: ['a11y.ts'],
+    libFiles: ['a11y.ts', 'observers.ts'],
     testFiles: ['collapsible/collapsible.component.spec.ts'],
   },
   'color-picker': {
@@ -561,7 +561,7 @@ export const registry = defineRegistry({
     description: 'Modal dialog overlay with header, content, and footer for focused tasks.',
     tags: ['dialog', 'modal', 'popup', 'overlay', 'window'],
     files: ['dialog/dialog.component.ts', 'dialog/index.ts', 'dialog/sub/dialog-content.component.css', 'dialog/sub/dialog-content.component.html', 'dialog/sub/dialog-content.component.ts', 'dialog/sub/dialog-description.component.ts', 'dialog/sub/dialog-footer.component.css', 'dialog/sub/dialog-footer.component.ts', 'dialog/sub/dialog-header.component.css', 'dialog/sub/dialog-header.component.ts', 'dialog/sub/dialog-title.component.ts', 'dialog/sub/dialog-trigger.component.ts'],
-    libFiles: ['a11y.ts', 'i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'overlay-stack.service.ts'],
+    libFiles: ['a11y.ts', 'i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'observers.ts', 'overlay-stack.service.ts'],
     testFiles: ['dialog/dialog.component.spec.ts'],
   },
   dock: {
@@ -618,7 +618,7 @@ export const registry = defineRegistry({
     description: 'Bottom-anchored sliding panel with drag-to-dismiss, ideal for mobile.',
     tags: ['drawer', 'sheet', 'bottom-sheet', 'panel', 'slide'],
     files: ['drawer/drawer.component.ts', 'drawer/index.ts', 'drawer/sub/drawer-close.component.ts', 'drawer/sub/drawer-content.component.html', 'drawer/sub/drawer-content.component.ts', 'drawer/sub/drawer-description.component.ts', 'drawer/sub/drawer-footer.component.ts', 'drawer/sub/drawer-header.component.ts', 'drawer/sub/drawer-title.component.ts', 'drawer/sub/drawer-trigger.component.ts'],
-    libFiles: ['a11y.ts', 'i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'overlay-stack.service.ts'],
+    libFiles: ['a11y.ts', 'i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'observers.ts', 'overlay-stack.service.ts'],
     testFiles: ['drawer/drawer.component.spec.ts', 'drawer/drawer.coverage.spec.ts'],
   },
   'dropdown-menu': {
@@ -627,7 +627,7 @@ export const registry = defineRegistry({
     description: 'Button-triggered menu of actions with labels, separators, and submenus.',
     tags: ['dropdown-menu', 'dropdown', 'menu', 'actions', 'overflow'],
     files: ['dropdown-menu/dropdown-menu.component.ts', 'dropdown-menu/index.ts', 'dropdown-menu/sub/dropdown-menu-content.component.ts', 'dropdown-menu/sub/dropdown-menu-item.component.css', 'dropdown-menu/sub/dropdown-menu-item.component.ts', 'dropdown-menu/sub/dropdown-menu-label.component.ts', 'dropdown-menu/sub/dropdown-menu-separator.component.ts', 'dropdown-menu/sub/dropdown-menu-sub-content.component.ts', 'dropdown-menu/sub/dropdown-menu-sub-trigger.component.ts', 'dropdown-menu/sub/dropdown-menu-sub.component.ts', 'dropdown-menu/sub/dropdown-menu-trigger.component.ts'],
-    libFiles: ['a11y.ts', 'ime.ts', 'menu-activation.ts', 'menu-keys.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'touch.ts', 'typeahead.ts'],
+    libFiles: ['a11y.ts', 'ime.ts', 'menu-activation.ts', 'menu-keys.ts', 'observers.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'touch.ts', 'typeahead.ts'],
     testFiles: ['dropdown-menu/dropdown-menu.component.spec.ts'],
   },
   empty: {
@@ -686,7 +686,7 @@ export const registry = defineRegistry({
     description: 'Floating card that reveals rich preview content on hover or tap.',
     tags: ['hover-card', 'hover', 'preview', 'popover', 'tooltip'],
     files: ['hover-card/hover-card.component.ts', 'hover-card/index.ts', 'hover-card/sub/hover-card-content.component.css', 'hover-card/sub/hover-card-content.component.ts', 'hover-card/sub/hover-card-trigger.component.ts'],
-    libFiles: ['a11y.ts', 'ime.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'touch.ts'],
+    libFiles: ['a11y.ts', 'ime.ts', 'observers.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'touch.ts'],
     testFiles: ['hover-card/hover-card.component.spec.ts'],
   },
   input: {
@@ -803,7 +803,7 @@ export const registry = defineRegistry({
     description: 'Floating panel anchored to a trigger for showing rich, non-modal content.',
     tags: ['popover', 'popup', 'floating', 'overlay', 'flyout'],
     files: ['popover/index.ts', 'popover/popover.component.ts', 'popover/sub/popover-close.component.ts', 'popover/sub/popover-content.component.css', 'popover/sub/popover-content.component.ts', 'popover/sub/popover-trigger.component.ts'],
-    libFiles: ['a11y.ts', 'ime.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'theme-presets.ts'],
+    libFiles: ['a11y.ts', 'ime.ts', 'observers.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'theme-presets.ts'],
     testFiles: ['popover/popover.component.spec.ts', 'popover/popover.coverage.spec.ts'],
     testDependencies: ['dialog'],
   },
@@ -876,7 +876,7 @@ export const registry = defineRegistry({
     description: 'Panel that slides in from a screen edge for secondary content or forms.',
     tags: ['sheet', 'panel', 'slide-over', 'drawer', 'side-panel'],
     files: ['sheet/index.ts', 'sheet/sheet.component.ts', 'sheet/sub/sheet-close.component.ts', 'sheet/sub/sheet-content.component.css', 'sheet/sub/sheet-content.component.ts', 'sheet/sub/sheet-description.component.ts', 'sheet/sub/sheet-footer.component.ts', 'sheet/sub/sheet-header.component.ts', 'sheet/sub/sheet-title.component.ts', 'sheet/sub/sheet-trigger.component.ts'],
-    libFiles: ['a11y.ts', 'i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'overlay-stack.service.ts'],
+    libFiles: ['a11y.ts', 'i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'observers.ts', 'overlay-stack.service.ts'],
     testFiles: ['sheet/sheet.component.spec.ts'],
   },
   sidebar: {
@@ -1000,7 +1000,7 @@ export const registry = defineRegistry({
     description: 'Small floating label that explains an element on hover or focus.',
     tags: ['tooltip', 'hint', 'popup', 'hover', 'label'],
     files: ['tooltip/index.ts', 'tooltip/sub/tooltip-content.component.html', 'tooltip/sub/tooltip-content.component.ts', 'tooltip/sub/tooltip-trigger.component.ts', 'tooltip/sub/tooltip.directive.ts', 'tooltip/tooltip.component.ts'],
-    libFiles: ['a11y.ts', 'ime.ts', 'overlay-stack.service.ts', 'theme-presets.ts', 'touch.ts'],
+    libFiles: ['a11y.ts', 'ime.ts', 'observers.ts', 'overlay-stack.service.ts', 'theme-presets.ts', 'touch.ts'],
     testFiles: ['tooltip/sub/tooltip-trigger.component.spec.ts', 'tooltip/sub/tooltip.directive.spec.ts', 'tooltip/tooltip.component.spec.ts'],
   },
   tree: {
@@ -1020,7 +1020,7 @@ export const registry = defineRegistry({
     description: 'Floating action button that fans out into a menu of quick actions.',
     tags: ['speed-dial', 'fab', 'floating-action', 'menu', 'actions'],
     files: ['speed-dial/index.ts', 'speed-dial/speed-dial.component.ts', 'speed-dial/speed-dial.locales.ts', 'speed-dial/sub/speed-dial-context-trigger.component.ts', 'speed-dial/sub/speed-dial-context-trigger.directive.ts', 'speed-dial/sub/speed-dial-item.component.ts', 'speed-dial/sub/speed-dial-mask.component.ts', 'speed-dial/sub/speed-dial-menu.component.ts', 'speed-dial/sub/speed-dial-trigger.component.ts'],
-    libFiles: ['a11y.ts', 'i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'outside-click.ts'],
+    libFiles: ['a11y.ts', 'i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts', 'outside-click.ts'],
     testFiles: ['speed-dial/speed-dial.component.spec.ts', 'speed-dial/speed-dial.coverage.spec.ts']
   },
   'chip-list': {
@@ -1039,7 +1039,7 @@ export const registry = defineRegistry({
     description: 'Searchable emoji selector with categories and a popover trigger.',
     tags: ['emoji-picker', 'emoji', 'picker', 'reactions', 'smileys'],
     files: ['emoji-picker/emoji-data.ts', 'emoji-picker/emoji-picker.component.ts', 'emoji-picker/index.ts', 'emoji-picker/sub/emoji-picker-content.component.ts', 'emoji-picker/sub/emoji-picker-trigger.component.ts'],
-    libFiles: ['a11y.ts', 'ime.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'top-layer.ts'],
+    libFiles: ['a11y.ts', 'ime.ts', 'observers.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'top-layer.ts'],
     dependencies: ['input', 'input-group', 'scroll-area', 'tooltip'],
     testFiles: ['emoji-picker/emoji-picker.component.spec.ts'],
   },
@@ -1192,7 +1192,7 @@ export const registry = defineRegistry({
     dependencies: ['component-outlet', 'context-menu'],
     testFiles: ['bento-grid/bento-grid.component.spec.ts'],
     files: ['bento-grid/bento-grid.component.css', 'bento-grid/bento-grid.component.html', 'bento-grid/bento-grid.component.ts', 'bento-grid/bento-grid.locales.ts', 'bento-grid/index.ts', 'bento-grid/sub/bento-grid-item.component.html', 'bento-grid/sub/bento-grid-item.component.ts'],
-    libFiles: ['a11y.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'touch.ts'],
+    libFiles: ['a11y.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts', 'touch.ts'],
   },
   'page-builder': {
     name: 'page-builder',
