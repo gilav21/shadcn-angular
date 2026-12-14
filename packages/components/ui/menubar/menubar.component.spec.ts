@@ -682,9 +682,9 @@ describe('Menubar submenu', () => {
         expect(document.activeElement).toBe(firstSubItem);
     });
 
-    it('opens the submenu with Enter', () => {
+    it.each(['Enter', ' '])('opens the submenu with the %j key', (key) => {
         const triggerEl = fixture.debugElement.query(By.directive(MenubarSubTriggerComponent)).nativeElement.querySelector('[role="menuitem"]') as HTMLElement;
-        keydown(triggerEl, 'Enter');
+        keydown(triggerEl, key);
         fixture.detectChanges();
         vi.advanceTimersByTime(1);
         expect(sub.isOpen()).toBe(true);

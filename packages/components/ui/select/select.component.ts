@@ -24,7 +24,7 @@ import { isOutsideClick, listenForDocumentClicks } from '../../lib/outside-click
 import { createLocaleBindings, localeForChild, type LocaleInput } from '../../lib/i18n';
 import { SPINNER_LOCALES } from '../spinner';
 import { COMMON_LOCALES, type CommonLocale } from '../../lib/i18n/common.locales';
-import { jumpIndex, Typeahead } from '../../lib/typeahead';
+import { jumpIndex, spokenText, Typeahead } from '../../lib/typeahead';
 
 export const SELECT = new InjectionToken<SelectComponent<unknown>>('SELECT');
 
@@ -624,7 +624,7 @@ export class SelectComponent<T = string> implements ControlValueAccessor {
             }))
             : this.items().map(item => ({
                 value: item.value() as T,
-                label: selectItemText(item.element),
+                label: spokenText(item.element),
                 disabled: item.disabled(),
             }));
         const selected = this.internalValue();

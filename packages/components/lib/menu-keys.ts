@@ -8,7 +8,7 @@
  */
 
 import { isImeKey } from './ime';
-import { jumpIndex, Typeahead } from './typeahead';
+import { jumpIndex, spokenText, Typeahead } from './typeahead';
 
 /** The enabled items of `menu` itself: those of a sub-menu belong to that sub-menu's own `role="menu"`. */
 export function ownMenuItems(menu: HTMLElement): HTMLElement[] {
@@ -60,7 +60,7 @@ export function bindMenuKeys(host: HTMLElement, onTab?: () => void): () => void 
         const current = items.indexOf(target);
         if (current < 0 && target !== panel) return;
         const enabled = (): boolean => true;
-        const labels = items.map((item) => item.textContent ?? '');
+        const labels = items.map(spokenText);
         // Type-ahead first: it also has to see Home and End, which end a search.
         const searched = typeahead.handle(event, labels, current, enabled);
         const next = searched ?? jumpIndex(event, current, items.length, enabled);

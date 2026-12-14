@@ -404,6 +404,18 @@ describe('Resizable drag guards', () => {
 @Component({
     template: `
     <ui-resizable-panel-group direction="horizontal">
+      <ui-resizable-panel [defaultSize]="50">A</ui-resizable-panel>
+      <ui-resizable-handle />
+      <ui-resizable-panel [defaultSize]="50" [minSize]="30" [maxSize]="60">B</ui-resizable-panel>
+    </ui-resizable-panel-group>
+  `,
+    imports: [ResizablePanelGroupComponent, ResizablePanelComponent, ResizableHandleComponent]
+})
+class AfterLimitedHostComponent { }
+
+@Component({
+    template: `
+    <ui-resizable-panel-group direction="horizontal">
       <ui-resizable-panel [defaultSize]="50" [minSize]="40" [maxSize]="70" class="panel-a">A</ui-resizable-panel>
       <ui-resizable-handle></ui-resizable-handle>
       <ui-resizable-panel [defaultSize]="50" class="panel-b">B</ui-resizable-panel>
@@ -633,6 +645,22 @@ describe('Resizable panel limits and state', () => {
         fixture.detectChanges();
 
         expect(panelA.size()).toBe(50);
+    });
+
+    it('reports as its bounds where Home and End stop, limits of the panel after included', async () => {
+        const fixture = TestBed.createComponent(AfterLimitedHostComponent);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const divider = fixture.nativeElement.querySelector('[data-slot="resizable-handle"]') as HTMLElement;
+        const stopsAt = (key: string) => {
+            divider.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }));
+            fixture.detectChanges();
+            return divider.getAttribute('aria-valuenow');
+        };
+        const bounds = [divider.getAttribute('aria-valuemin'), divider.getAttribute('aria-valuemax')];
+
+        expect(bounds).toEqual(['40', '70']);
+        expect([stopsAt('Home'), stopsAt('End')]).toEqual(bounds);
     });
 
     it('publishes the real panel values on the separator', async () => {

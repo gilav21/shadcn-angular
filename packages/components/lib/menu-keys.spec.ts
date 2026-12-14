@@ -63,6 +63,12 @@ describe('bindMenuKeys', () => {
         expect(press('PageUp').defaultPrevented).toBe(false);
     });
 
+    it('finds an item by what is read out, past an aria-hidden icon', () => {
+        item('Share').insertAdjacentHTML('afterbegin', '<span aria-hidden="true">⚙ </span>');
+        press('s');
+        expect(focused()).toContain('Share');
+    });
+
     it('finds an item by what is typed, a Space mid-search included, without reaching the item', () => {
         const activated = vi.fn<() => void>();
         items().forEach((el) => el.addEventListener('keydown', (event) => {

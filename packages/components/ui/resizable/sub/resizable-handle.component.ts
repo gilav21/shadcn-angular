@@ -47,6 +47,13 @@ function shareOut(total: number, swapped: ResizablePanelComponent, rest: Resizab
   swapped.setSize(total - size);
 }
 
+/** The pair's sizes when the panel before the handle is sent to `wanted`: both panels' limits apply. */
+function settlePair(before: ResizablePanelComponent, after: ResizablePanelComponent, wanted: number): [number, number] {
+  const total = before.size() + after.size();
+  const afterSize = after.clampSize(total - before.clampSize(wanted));
+  return [total - afterSize, afterSize];
+}
+
 @Component({
   selector: 'ui-resizable-handle',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -203,13 +210,18 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
   readonly ariaValueNow = computed(() =>
     Math.round(this.adjacent()?.before?.size() ?? 50));
 
-  /** The panel-before-the-handle's `minSize`, or 10 when that panel cannot be resolved. */
+  /** The smallest size the panel before the handle can be moved to: both panels' limits count. 10 when the panels cannot be resolved. */
   readonly ariaValueMin = computed(() =>
-    this.adjacent()?.before?.minSize() ?? DEFAULT_MIN_SIZE);
+    this.reachableSize(Number.NEGATIVE_INFINITY) ?? DEFAULT_MIN_SIZE);
 
-  /** The panel-before-the-handle's `maxSize`, or 90 when that panel cannot be resolved. */
+  /** The largest size the panel before the handle can be moved to. 90 when the panels cannot be resolved. */
   readonly ariaValueMax = computed(() =>
-    this.adjacent()?.before?.maxSize() ?? DEFAULT_MAX_SIZE);
+    this.reachableSize(Number.POSITIVE_INFINITY) ?? DEFAULT_MAX_SIZE);
+
+  private reachableSize(wanted: number): number | undefined {
+    const { before, after } = this.adjacent() ?? {};
+    return before && after ? Math.round(settlePair(before, after, wanted)[0]) : undefined;
+  }
 
   classes = computed(() => {
     const isHorizontal = this.direction() === 'horizontal';
@@ -304,9 +316,7 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
     const after = panels?.after;
     if (!before || !after) return;
 
-    const total = before.size() + after.size();
-    const afterSize = after.clampSize(total - before.clampSize(before.size() + step));
-    const beforeSize = total - afterSize;
+    const [beforeSize, afterSize] = settlePair(before, after, before.size() + step);
 
     before.setSize(beforeSize);
     after.setSize(afterSize);
