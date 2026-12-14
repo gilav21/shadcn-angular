@@ -98,16 +98,21 @@ function bindingForms({ token, event }: ScanTarget): string[] {
     return event ? [`(${token})`] : [`[${token}]`, `(${token})`, `[(${token})]`];
 }
 
+/** Whether the target's name can be used on this tag: its element, with nothing on it keeping the name. */
+function mayHold(tag: Tag, { on, keptWith }: ScanTarget, prefix: string): boolean {
+    return isElement(on, tag.open, prefix) && !tag.attrs.some(a => a.name === keptWith);
+}
+
 /**
- * Bindings written outside every tag that could be read. Reading tags may only rule a use out, as
- * another element's: one in a tag it fails to read (say, in an escaped string) is still listed.
+ * Bindings written anywhere but in a tag that rules them out. Reading tags may only rule a use out,
+ * so a binding the parser reads wrongly or not at all (an escaped or concatenated string) is listed.
  */
-function unreadBindings(content: string, tags: readonly Tag[], target: ScanTarget): { at: number; binding: string }[] {
+function textBindings(content: string, ruledOut: readonly Tag[], target: ScanTarget): { at: number; binding: string }[] {
     const found: { at: number; binding: string }[] = [];
     for (const binding of bindingForms(target)) {
         for (let at = content.indexOf(binding); at >= 0; at = content.indexOf(binding, at + 1)) {
             ASSIGNED.lastIndex = at + binding.length;
-            if (ASSIGNED.test(content) && !tags.some(t => at >= t.start && at < t.end)) found.push({ at, binding });
+            if (ASSIGNED.test(content) && !ruledOut.some(t => at >= t.start && at < t.end)) found.push({ at, binding });
         }
     }
     return found;
@@ -126,11 +131,15 @@ function scanFile(
         for (const { token } of targets.filter(t => isRemovedElement(tag.open, t, prefix))) {
             report(tag.start, token, `${tag.open}>`);
         }
-        const here = targets.filter(t => isElement(t.on, tag.open, prefix) && !tag.attrs.some(a => a.name === t.keptWith));
-        for (const attr of tag.attrs.filter(a => here.some(t => isUse(a, t)))) report(attr.at, attr.name, bindingOf(attr));
+        const here = targets.filter(t => mayHold(tag, t, prefix));
+        for (const attr of tag.attrs) {
+            const target = here.find(t => isUse(attr, t));
+            if (target) report(attr.at, target.token, bindingOf(attr));
+        }
     }
     for (const target of targets) {
-        for (const { at, binding } of unreadBindings(file.content, tags, target)) report(at, target.token, binding);
+        const ruledOut = tags.filter(tag => !mayHold(tag, target, prefix));
+        for (const { at, binding } of textBindings(file.content, ruledOut, target)) report(at, target.token, binding);
     }
     return [...found.values()].sort((a, b) => a.line - b.line);
 }
