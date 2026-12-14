@@ -93,6 +93,10 @@ describe('SplitButtonComponent', () => {
             component.isOpen.set(true);
             fixture.detectChanges();
 
+            // The warning comes from reconciling a list that is already on screen.
+            fixture.componentRef.setInput('items', [{ label: 'Export', value: 'pdf' }, { label: 'Export', value: 'csv' }]);
+            fixture.detectChanges();
+
             expect(fixture.debugElement.queryAll(By.css('[role="menuitem"]'))).toHaveLength(2);
             expect(warn.mock.calls.flat().join(' ')).not.toContain('NG0955');
             warn.mockRestore();
