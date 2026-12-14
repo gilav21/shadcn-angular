@@ -56,9 +56,17 @@ const DEFAULT_COLUMNS: MasonryColumns = { base: 1, sm: 2, lg: 3 };
  * item's top, so **DOM order is visual reading order**.
  *
  * Measurement is batched — all widths written, then all heights read, then all
- * offsets written — inside a single animation frame, driven by one
- * `ResizeObserver` on the container plus one `MutationObserver` for items being
- * added or removed. Items are never re-created, so adding one does not flash.
+ * offsets written — inside a single animation frame, driven by a
+ * `ResizeObserver` on the container and every item (so an image arriving or an
+ * item expanding re-balances by itself) plus a `MutationObserver` for items
+ * being added or removed. Items are never re-created, so adding one does not
+ * flash.
+ *
+ * ## What an item must be
+ *
+ * Each direct child needs a box of its own (not `display: contents`) and takes
+ * its height from its content. A percentage height (`h-full`) on a direct child
+ * is measured against the masonry it is itself sizing, so both grow every frame.
  */
 @Component({
     selector: 'ui-masonry',
@@ -86,13 +94,14 @@ export class MasonryComponent {
     private readonly destroyRef = inject(DestroyRef);
 
     private frame: number | null = null;
-    private observerCount = 0;
+    private resizeObserver: ResizeObserver | null = null;
+    private readonly watched = new Set<Node>();
     /** Set once the browser has rendered. Before that (and for good on a server) there is nothing to measure and no frame to ask for. */
     private rendered = false;
 
-    /** How many elements the resize observer watches. One container, never one per item. */
+    /** How many elements the resize observer watches: the container and each item. */
     get observedElementCount(): number {
-        return this.observerCount;
+        return this.watched.size;
     }
 
     constructor() {
@@ -110,21 +119,41 @@ export class MasonryComponent {
         const el = this.host.nativeElement;
         this.rendered = true;
 
-        const resizeObserver = createResizeObserver(() => this.scheduleLayout());
-        resizeObserver?.observe(el);
-        this.observerCount = resizeObserver ? 1 : 0;
+        this.resizeObserver = createResizeObserver(() => this.scheduleLayout());
+        this.watch(el, 'content-box');
+        for (const item of elementChildren(el)) this.watch(item, 'border-box');
 
-        const mutationObserver = new MutationObserver(() => this.scheduleLayout());
+        const mutationObserver = new MutationObserver((records) => {
+            for (const record of records) {
+                for (const node of Array.from(record.removedNodes)) this.unwatch(node);
+                for (const node of Array.from(record.addedNodes)) this.watch(node, 'border-box');
+            }
+            this.scheduleLayout();
+        });
         mutationObserver.observe(el, { childList: true });
 
         this.destroyRef.onDestroy(() => {
-            resizeObserver?.disconnect();
+            this.resizeObserver?.disconnect();
             mutationObserver.disconnect();
-            this.observerCount = 0;
+            this.watched.clear();
             if (this.frame !== null) globalThis.cancelAnimationFrame(this.frame);
         });
 
         this.layout();
+    }
+
+    /**
+     * Items are watched by border box because their height is read as
+     * `offsetHeight`, which padding and borders are part of.
+     */
+    private watch(node: Node, box: ResizeObserverBoxOptions): void {
+        if (!this.resizeObserver || !(node instanceof HTMLElement)) return;
+        this.resizeObserver.observe(node, { box });
+        this.watched.add(node);
+    }
+
+    private unwatch(node: Node): void {
+        if (node instanceof Element && this.watched.delete(node)) this.resizeObserver?.unobserve(node);
     }
 
     /** Coalesces every trigger in a frame into a single layout pass. */
@@ -137,9 +166,9 @@ export class MasonryComponent {
     }
 
     /**
-     * Measures and positions every item. Public so a consumer that mutates item
-     * content in a way neither observer can see (a font swap, an image decode)
-     * can force a re-balance.
+     * Measures and positions every item. It runs by itself when the container or
+     * an item changes size and when items come or go; public for a consumer who
+     * needs the new positions at once rather than on the next frame.
      */
     layout(): void {
         const container = this.host.nativeElement;
@@ -163,10 +192,11 @@ export class MasonryComponent {
             const top = columnBottoms[column];
             item.style.top = `${top}px`;
             item.style.insetInlineStart = `${column * (columnWidth + gap)}px`;
-            columnBottoms[column] = top + heights[index] + gap;
+            // A hidden item, or one with nothing in it yet, takes no room and so no gap either.
+            if (heights[index] > 0) columnBottoms[column] = top + heights[index] + gap;
         });
 
-        container.style.height = `${Math.max(...columnBottoms) - gap}px`;
+        container.style.height = `${Math.max(0, Math.max(...columnBottoms) - gap)}px`;
     }
 
     private resolveColumnCount(width: number): number {
