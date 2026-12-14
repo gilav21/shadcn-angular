@@ -1,0 +1,5 @@
+@layer components {
+    [data-slot="timeline-connector"] {
+        display: var(--ui-timeline-connector, block);
+    }
+}

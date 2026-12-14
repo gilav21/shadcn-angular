@@ -3,8 +3,10 @@ import {
     ChangeDetectionStrategy,
     input,
     computed,
+    inject,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
+import { TimelineComponent } from '../timeline.component';
 
 @Component({
     selector: 'ui-timeline-header',
@@ -17,12 +19,15 @@ import { cn } from '../../../lib/utils';
     host: { class: 'contents' },
 })
 export class TimelineHeaderComponent {
-    /** Extra utilities for the narrow gutter column that holds the dot and connector, merged through `cn()` so they override its `flex flex-col items-center`. Projecting this component is also what switches the parent `ui-timeline-item` into custom mode and disables its simple-mode inputs. */
+    /** Extra utilities for the narrow gutter column that holds the dot and connector, merged through `cn()` so they override its `flex items-center` and direction. Projecting this component is also what switches the parent `ui-timeline-item` into custom mode and disables its simple-mode inputs. */
     class = input('');
+
+    private readonly timeline = inject(TimelineComponent, { optional: true });
 
     classes = computed(() =>
         cn(
-            'flex flex-col items-center',
+            'flex items-center',
+            this.timeline?.orientation() === 'horizontal' ? 'flex-row' : 'flex-col',
             this.class()
         )
     );

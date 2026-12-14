@@ -4,7 +4,16 @@
    the row div is always the only child of its host, so a utility like
    `last:pb-0` on the div matches every item. */
 @layer components {
-    :host(:not(:last-of-type)) [data-slot="timeline-item"] {
+    /* Restated on every item, so a timeline nested in a last item draws its own line. */
+    [data-slot="timeline-item"] {
+        --ui-timeline-connector: block;
+    }
+
+    :host(:not(:last-of-type)) [data-slot="timeline-item"]:not([data-orientation="horizontal"]) {
         padding-bottom: 2rem;
+    }
+
+    :host(:not(:last-of-type)) [data-slot="timeline-item"][data-orientation="horizontal"] {
+        padding-inline-end: 1rem;
     }
 }

@@ -1,0 +1,8 @@
+/* The line ends at the last event. Matched from the list down, so an item wrapped
+   in a `div` or in a component of your own still knows whether it is the last. */
+@layer components {
+    [data-slot="timeline"] > ::ng-deep :last-of-type > [data-slot="timeline-item"],
+    [data-slot="timeline"] > ::ng-deep :last-of-type > :last-of-type > [data-slot="timeline-item"] {
+        --ui-timeline-connector: none;
+    }
+}

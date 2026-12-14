@@ -2630,6 +2630,7 @@
     ],
     "files": [
       "timeline/index.ts",
+      "timeline/sub/timeline-connector.component.css",
       "timeline/sub/timeline-connector.component.ts",
       "timeline/sub/timeline-content.component.ts",
       "timeline/sub/timeline-description.component.ts",
@@ -2639,6 +2640,7 @@
       "timeline/sub/timeline-item.component.ts",
       "timeline/sub/timeline-time.component.ts",
       "timeline/sub/timeline-title.component.ts",
+      "timeline/timeline.component.css",
       "timeline/timeline.component.ts"
     ],
     "testFiles": [

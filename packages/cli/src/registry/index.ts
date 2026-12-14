@@ -965,7 +965,7 @@ export const registry = defineRegistry({
     category: 'data-display',
     description: 'Vertical timeline of events with dots, connectors, titles, and timestamps.',
     tags: ['timeline', 'history', 'events', 'activity', 'feed'],
-    files: ['timeline/index.ts', 'timeline/sub/timeline-connector.component.ts', 'timeline/sub/timeline-content.component.ts', 'timeline/sub/timeline-description.component.ts', 'timeline/sub/timeline-dot.component.ts', 'timeline/sub/timeline-header.component.ts', 'timeline/sub/timeline-item.component.css', 'timeline/sub/timeline-item.component.ts', 'timeline/sub/timeline-time.component.ts', 'timeline/sub/timeline-title.component.ts', 'timeline/timeline.component.ts'],
+    files: ['timeline/index.ts', 'timeline/sub/timeline-connector.component.css', 'timeline/sub/timeline-connector.component.ts', 'timeline/sub/timeline-content.component.ts', 'timeline/sub/timeline-description.component.ts', 'timeline/sub/timeline-dot.component.ts', 'timeline/sub/timeline-header.component.ts', 'timeline/sub/timeline-item.component.css', 'timeline/sub/timeline-item.component.ts', 'timeline/sub/timeline-time.component.ts', 'timeline/sub/timeline-title.component.ts', 'timeline/timeline.component.css', 'timeline/timeline.component.ts'],
     testFiles: ['timeline/timeline.component.spec.ts'],
   },
   toast: {
