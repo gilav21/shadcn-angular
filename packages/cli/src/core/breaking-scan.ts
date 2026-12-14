@@ -114,6 +114,9 @@ function textBindings(content: string, read: ReadonlySet<number>, target: ScanTa
     return found;
 }
 
+/** A tag holding the start of another may have swallowed it, so its attributes may be that one's. */
+const TAG_START = /<[a-zA-Z]/;
+
 function scanFile(
     file: { path: string; content: string }, targets: readonly ScanTarget[], prefix: string,
 ): TokenUsage[] {
@@ -133,7 +136,8 @@ function scanFile(
             if (target) report(attr.at, target.token, bindingOf(attr));
         }
     }
-    const read = new Set(tags.flatMap(tag => tag.attrs.map(a => a.at)));
+    const whole = tags.filter(tag => !TAG_START.test(file.content.slice(tag.start + 1, tag.end)));
+    const read = new Set(whole.flatMap(tag => tag.attrs.map(a => a.at)));
     for (const target of targets) {
         for (const { at, binding } of textBindings(file.content, read, target)) report(at, target.token, binding);
     }

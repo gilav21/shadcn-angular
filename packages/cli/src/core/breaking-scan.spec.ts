@@ -163,7 +163,7 @@ describe('scanFilesForTokens', () => {
             `template: '<ui-data-table ' + '[rowActions]="a"></ui-data-table>',`,
             // The unclosed quote makes one bogus `<img>` of this line and the next.
             '<!-- <img src=" -->',
-            '<ui-file-viewer (error)="f()" />',
+            '<ui-file-viewer [file]="f" (error)="f()" />',
         ].join('\n');
         const targets = [{ token: 'sort' }, { token: 'rowActions' }, { token: 'error', on: 'ui-file-viewer', event: true }];
 
