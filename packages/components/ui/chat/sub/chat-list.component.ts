@@ -6,6 +6,8 @@ import {
   ViewChild,
   ElementRef,
   effect,
+  inject,
+  NgZone,
   AfterViewInit,
   OnDestroy,
 } from '@angular/core';
@@ -42,6 +44,9 @@ export class ChatListComponent implements AfterViewInit, OnDestroy {
   @ViewChild(ScrollAreaComponent) scrollArea?: ScrollAreaComponent;
   @ViewChild('content') contentRef?: ElementRef<HTMLElement>;
 
+  // Observed outside Angular: a zone.js app answers every callback with another pass, which never
+  // ends when the watched template rebuilds its nodes on every pass.
+  private readonly zone = inject(NgZone);
   private observer?: MutationObserver;
 
   constructor() {
@@ -58,15 +63,18 @@ export class ChatListComponent implements AfterViewInit, OnDestroy {
     this.observer?.disconnect();
 
     // No MutationObserver on the server, which also has nothing to scroll.
-    if (this.autoScroll() && this.contentRef?.nativeElement && typeof MutationObserver !== 'undefined') {
-      this.observer = new MutationObserver(() => {
-        this.scrollToBottom();
-      });
+    const content = this.contentRef?.nativeElement;
+    if (this.autoScroll() && content && typeof MutationObserver !== 'undefined') {
+      this.zone.runOutsideAngular(() => {
+        this.observer = new MutationObserver(() => {
+          this.scrollToBottom();
+        });
 
-      this.observer.observe(this.contentRef.nativeElement, {
-        childList: true,
-        subtree: true,
-        characterData: true
+        this.observer.observe(content, {
+          childList: true,
+          subtree: true,
+          characterData: true
+        });
       });
 
       this.scrollToBottom();

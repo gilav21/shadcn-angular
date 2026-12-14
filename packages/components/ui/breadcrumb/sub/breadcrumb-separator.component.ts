@@ -5,6 +5,8 @@ import {
   computed,
   ElementRef,
   signal,
+  inject,
+  NgZone,
   ViewChild,
   AfterContentInit,
   OnDestroy,
@@ -38,11 +40,15 @@ export class BreadcrumbSeparatorComponent implements AfterContentInit, OnDestroy
   private readonly _hasContent = signal(false);
   readonly hasContent = this._hasContent.asReadonly();
 
+  // Observed outside Angular: a zone.js app answers every callback with another pass, which never
+  // ends when the watched template rebuilds its nodes on every pass.
+  private readonly zone = inject(NgZone);
   private stopWatching?: () => void;
 
   ngAfterContentInit(): void {
     const el = this.contentWrapper?.nativeElement;
-    if (el) this.stopWatching = watchContent(el, has => this._hasContent.set(has));
+    if (!el) return;
+    this.stopWatching = this.zone.runOutsideAngular(() => watchContent(el, has => this._hasContent.set(has)));
   }
 
   ngOnDestroy(): void {

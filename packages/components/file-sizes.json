@@ -574,8 +574,8 @@
       "lines": 26
     },
     "breadcrumb/sub/breadcrumb-separator.component.ts": {
-      "bytes": 1669,
-      "lines": 53
+      "bytes": 1948,
+      "lines": 59
     },
     "bubble-chart/bubble-chart.component.html": {
       "bytes": 2621,
@@ -1050,8 +1050,8 @@
       "lines": 386
     },
     "chat/chat.component.ts": {
-      "bytes": 3321,
-      "lines": 80
+      "bytes": 3601,
+      "lines": 86
     },
     "chat/chat.locales.ts": {
       "bytes": 1538,
@@ -1070,8 +1070,8 @@
       "lines": 82
     },
     "chat/sub/chat-list.component.ts": {
-      "bytes": 2435,
-      "lines": 84
+      "bytes": 2741,
+      "lines": 92
     },
     "checkbox/checkbox.component.browser.spec.ts": {
       "bytes": 961,
@@ -2054,7 +2054,7 @@
       "lines": 337
     },
     "dock/dock.component.ts": {
-      "bytes": 10766,
+      "bytes": 10780,
       "lines": 241
     },
     "dock/dock.stories.ts": {
@@ -3650,7 +3650,7 @@
       "lines": 1248
     },
     "kanban/kanban.component.ts": {
-      "bytes": 51597,
+      "bytes": 51697,
       "lines": 1056
     },
     "kanban/kanban.locales.ts": {
@@ -6282,8 +6282,8 @@
       "lines": 138
     },
     "spinner/spinner.component.ts": {
-      "bytes": 6332,
-      "lines": 176
+      "bytes": 6615,
+      "lines": 183
     },
     "spinner/spinner.locales.ts": {
       "bytes": 939,
@@ -7252,6 +7252,10 @@
     "word-rotate/word-rotate.stories.ts": {
       "bytes": 4196,
       "lines": 118
+    },
+    "zone-observers.spec.ts": {
+      "bytes": 2807,
+      "lines": 71
     }
   },
   "lib": {

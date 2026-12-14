@@ -8,6 +8,8 @@ import {
   AfterViewInit,
   OnDestroy,
   ElementRef,
+  inject,
+  NgZone,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { createMutationObserver } from '../../lib/observers';
@@ -128,6 +130,9 @@ export class SpinnerComponent implements AfterViewInit, OnDestroy {
 
   protected readonly cn = cn;
 
+  // Observed outside Angular: a zone.js app answers every callback with another pass, which never
+  // ends when the watched template rebuilds its nodes on every pass.
+  private readonly zone = inject(NgZone);
   private contentObserver: MutationObserver | null = null;
 
   ngAfterViewInit(): void {
@@ -136,8 +141,10 @@ export class SpinnerComponent implements AfterViewInit, OnDestroy {
     // Elements only: bare text is a caption beside the spinner, not a loader of its own.
     const detect = (): void => this._hasCustomContent.set(wrapper.children.length > 0);
     detect();
-    this.contentObserver = createMutationObserver(detect);
-    this.contentObserver?.observe(wrapper, { childList: true });
+    this.zone.runOutsideAngular(() => {
+      this.contentObserver = createMutationObserver(detect);
+      this.contentObserver?.observe(wrapper, { childList: true });
+    });
   }
 
   ngOnDestroy(): void {

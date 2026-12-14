@@ -363,7 +363,7 @@ export class KanbanComponent implements OnDestroy {
 
     /** Columns to render, in any order — the board sorts them by `order`. Ignored when `<ui-kanban-column>` children are projected. */
     columns = input<KanbanColumn[]>([]);
-    /** All cards on the board; each is placed by its `columnId` and sorted by `order` within the column. The component never mutates this array — apply the emitted changes yourself. */
+    /** All cards on the board; each is placed by its `columnId` and sorted by `order` within the column. The component never mutates this array — apply the emitted changes yourself. A column with projected `<ui-kanban-card>`s renders those instead, ones that appear later included. */
     cards = input<KanbanCard[]>([]);
     /** Case-insensitive filter over each card's title, description and label texts. Hidden cards stay in {@link cards} but drop out of the column count badge and therefore out of the WIP-limit check, so leave it empty when the badge must be accurate. */
     searchTerm = input('');

@@ -82,8 +82,8 @@ export class DockComponent implements OnInit, OnDestroy, AfterViewInit {
      */
     position = input<'bottom' | 'top' | 'left' | 'right'>('bottom');
     /**
-     * Simple mode: renders one item per entry. Ignored entirely once any
-     * `ui-dock-item` is projected — custom content wins. An entry with an `href`
+     * Simple mode: renders one item per entry. Ignored while a `ui-dock-item` is
+     * projected (for good, if one is there at the first render). An entry with an `href`
      * renders a link filling the item, one with only an `onClick` renders a
      * button, and an entry with neither stays decorative. Both are labelled from
      * `label` for screen readers.
