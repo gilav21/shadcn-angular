@@ -68,6 +68,8 @@ export interface SortableRegistryEntry {
 
     /** Item-wrapper rects in DOM order; the source list uses these to compute the drop index. */
     getItemRects(): DOMRect[];
+    /** Whether the list's layout runs right to left. */
+    isRtl(): boolean;
 
     /** Predicate gate; receiver decides whether a foreign item may drop here. */
     canAccept(item: unknown, ctx: ForeignDropContext): AcceptResult;
