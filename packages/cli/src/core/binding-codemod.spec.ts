@@ -324,6 +324,7 @@ describe('rewriteBreakingBindings', () => {
         await fs.writeFile(path.join(root, 'side.html'), '<ui-rich-text-editor [showCount]="true" />');
         await fs.writeFile(path.join(root, 'main.ts'), [
             `import { Component } from '@angular/core';`,
+            '/** The shell. */',
             `@Component({ templateUrl: './side.html' })`,
             'class Side {}',
             '@Component({',
@@ -332,7 +333,16 @@ describe('rewriteBreakingBindings', () => {
             '})',
             'export class InlineComponent {}',
         ].join('\n'));
+        // A sample in a string or a comment reads like a component, so it is only listed.
+        const sample = `@Component({ template: '<ui-rich-text-editor [showCount]="true" />' })\nclass Demo {}`;
+        await fs.writeFile(path.join(root, 'schematic.ts'), `export const stub = \`\n${sample}\`;`);
+        await fs.writeFile(path.join(root, 'retired.ts'), `/*\n${sample}\n*/`);
+
         const report = await rewriteBreakingBindings(['rich-text-editor'] as ComponentName[], root, [], { write: true });
+        expect(report.manual.map((m) => path.basename(m.file)).sort((a, b) => a.localeCompare(b)))
+            .toEqual(['retired.ts', 'schematic.ts']);
+        expect(await fs.readFile(path.join(root, 'schematic.ts'), 'utf-8')).toContain('[showCount]');
+        expect(await fs.readFile(path.join(root, 'retired.ts'), 'utf-8')).toContain('[showCount]');
         expect(report.filesWritten).toBe(2);
         const ts = await fs.readFile(path.join(root, 'main.ts'), 'utf-8');
         expect(ts).toContain('<ui-rich-text-editor counter="characters" (imageBlocked)="log($event)" />');

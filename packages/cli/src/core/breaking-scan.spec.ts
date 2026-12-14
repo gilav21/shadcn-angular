@@ -262,7 +262,7 @@ describe('printBreakingUsages', () => {
         await fs.writeFile(path.join(root, 'app.ts'), [
             `@Component({ selector: 'app-root',`,
             `  // templateUrl: './old.html',`,
-            `  templateUrl: './app.html' })`,
+            '  templateUrl: `./app.html` })',
             'export default class App {}',
         ].join('\n'));
         await fs.writeFile(path.join(root, 'app.html'), [

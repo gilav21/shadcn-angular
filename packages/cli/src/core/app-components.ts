@@ -9,7 +9,7 @@ import { collectAppFiles } from './apply-core.js';
 
 /** A `@Component(` that starts a line. A code sample can match too. */
 const DECORATOR = /^[ \t]*@(?:[\w$]+\.)?Component\s*\(/m;
-const TEMPLATE_URL = /\btemplateUrl\s*:\s*['"]([^'"]+)['"]/g;
+const TEMPLATE_URL = /\btemplateUrl\s*:\s*['"`]([^'"`]+)['"`]/g;
 const INLINE_TEMPLATE = /\btemplate\s*:\s*[`'"]/;
 
 export interface AppComponent {
@@ -18,6 +18,17 @@ export interface AppComponent {
     readonly inline: boolean;
     /** The template files it names, without those an earlier file already listed. */
     readonly templatePaths: readonly string[];
+    /** Whether `--fix` may write; otherwise the file is only listed. */
+    readonly writable: boolean;
+}
+
+/**
+ * Whether the decorator at `at` is certainly code: a sample needs a backtick or a
+ * block comment opened before it.
+ */
+function isCode(source: string, at: number): boolean {
+    const before = source.slice(0, at);
+    return !before.includes('`') && before.lastIndexOf('/*') <= before.lastIndexOf('*/');
 }
 
 /**
@@ -30,7 +41,9 @@ export async function collectAppComponents(root: string, managed: string[]): Pro
     const components: AppComponent[] = [];
     for (const tsPath of await collectAppFiles(root, managed, '.ts')) {
         const source = await fs.readFile(tsPath, 'utf-8');
-        if (!tsPath.endsWith('.component.ts') && !DECORATOR.test(source)) continue;
+        const suffixed = tsPath.endsWith('.component.ts');
+        const decorator = DECORATOR.exec(source);
+        if (!suffixed && !decorator) continue;
         const named = [...source.matchAll(TEMPLATE_URL)]
             .map(([, url]) => path.resolve(path.dirname(tsPath), url))
             .filter((file) => fs.existsSync(file));
@@ -38,7 +51,8 @@ export async function collectAppComponents(root: string, managed: string[]): Pro
         if (!inline && named.length === 0) continue;
         const templatePaths = [...new Set(named)].filter((file) => !listed.has(file));
         for (const file of templatePaths) listed.add(file);
-        components.push({ tsPath, inline, templatePaths });
+        const writable = suffixed || (decorator !== null && isCode(source, decorator.index));
+        components.push({ tsPath, inline, templatePaths, writable });
     }
     return components;
 }
