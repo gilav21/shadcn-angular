@@ -19,6 +19,7 @@ import { ToggleGroupItemComponent } from './sub/toggle-group-item.component';
 export interface ToggleGroupItem {
     value: string;
     label?: string;
+    /** Text or an emoji drawn before the label. An item with an `icon` and no `label` shows the icon alone, named by `value`. */
     icon?: string;
     disabled?: boolean;
 }

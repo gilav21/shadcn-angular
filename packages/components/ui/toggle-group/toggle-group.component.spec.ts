@@ -357,3 +357,15 @@ describe('ToggleGroupComponent - a pick the form had since written over', () => 
         expect(heard).toEqual(['a', undefined, 'a']);
     });
 });
+
+describe('ToggleGroupComponent - item icons', () => {
+    it('draws the icon beside the label, or alone with the value as its name', () => {
+        const fixture = TestBed.createComponent(ToggleGroupComponent);
+        fixture.componentRef.setInput('items', [{ value: 'bold', icon: 'B', label: 'Bold' }, { value: 'italic', icon: 'I' }, { value: 'plain' }]);
+        fixture.detectChanges();
+        const buttons = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
+
+        expect(buttons.map(button => button.textContent!.replaceAll(/\s+/g, ''))).toEqual(['BBold', 'I', 'plain']);
+        expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual(['Bold', 'italic', null]);
+    });
+});
