@@ -378,6 +378,7 @@ describe('printBreakingUsages', () => {
         await fs.writeFile(path.join(root, 'broken.ts'), [
             `@Component({ templateUrl: './missing.html' })`,
             `// templateUrl: './' + name`,
+            `// templateUrl: './\u0000'`,
             'export class Broken {}',
         ].join('\n'));
 

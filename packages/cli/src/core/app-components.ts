@@ -9,7 +9,7 @@ import { collectAppFiles } from './apply-core.js';
 
 /** A `@Component(` that starts a line. A code sample can match too. */
 const DECORATOR = /^[ \t]*@(?:[\w$]+\.)?Component\s*\(/m;
-const TEMPLATE_URL = /\btemplateUrl\s*:\s*['"`]([^'"`]+)['"`]/g;
+const TEMPLATE_URL = /\btemplateUrl\s*:\s*['"`]([^'"`\r\n]+)['"`]/g;
 const INLINE_TEMPLATE = /\btemplate\s*:\s*[`'"]/;
 
 export interface AppComponent {
@@ -27,7 +27,14 @@ export interface AppComponent {
     readonly bodyIsTemplate: boolean;
 }
 
-const isFile = (file: string): boolean => fs.statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
+/** False for anything that cannot be read, whatever the path holds: it may be any text in a file. */
+function isFile(file: string): boolean {
+    try {
+        return fs.statSync(file).isFile();
+    } catch {
+        return false;
+    }
+}
 
 /**
  * Every app `.ts` file that declares a component, whatever it is named (Angular 20

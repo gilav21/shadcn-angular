@@ -502,12 +502,11 @@ async function rewriteComponent(
 
 const MAX_LISTED = 12;
 
-/** The entries the rewrite will not make itself, capped like the ones it will. */
+/** The entries the rewrite will not make itself: all of them, as nothing else lists them. */
 function printByHand(manual: readonly BindingEdit[], root: string): void {
-    for (const m of manual.slice(0, MAX_LISTED)) {
+    for (const m of manual) {
         console.log(chalk.yellow(`  Needs a hand: ${path.relative(root, m.file)}:${m.line}  ${m.from} — ${m.to}`));
     }
-    if (manual.length > MAX_LISTED) console.log(chalk.dim(`    +${manual.length - MAX_LISTED} more`));
 }
 
 /** Lists what a rewrite would change, for components whose templates must be edited by hand. */
