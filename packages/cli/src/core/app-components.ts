@@ -56,6 +56,8 @@ async function readSource(tsPath: string): Promise<string | null> {
 export async function collectAppComponents(root: string, managed: string[]): Promise<AppComponent[]> {
     const listed = new Set<string>();
     const components: AppComponent[] = [];
+    // The library's own templates are not the app's, whoever names them.
+    const isManaged = (file: string): boolean => managed.some((dir) => file.startsWith(dir + path.sep));
     for (const tsPath of await collectAppFiles(root, managed, '.ts')) {
         const source = await readSource(tsPath);
         if (source === null) continue;
@@ -66,7 +68,7 @@ export async function collectAppComponents(root: string, managed: string[]): Pro
             .filter(isFile);
         const inline = INLINE_TEMPLATE.test(source);
         if (!inline && named.length === 0) continue;
-        const templatePaths = [...new Set(named)].filter((file) => !listed.has(file));
+        const templatePaths = [...new Set(named)].filter((file) => !listed.has(file) && !isManaged(file));
         for (const file of templatePaths) listed.add(file);
         components.push({ tsPath, inline, templatePaths, writable: suffixed, bodyIsTemplate: named.length === 0 });
     }
