@@ -1879,6 +1879,7 @@
       "ime.ts",
       "menu-activation.ts",
       "menu-keys.ts",
+      "outside-click.ts",
       "overlay-stack.service.ts",
       "touch.ts",
       "typeahead.ts"
@@ -1935,6 +1936,7 @@
       "navigation-menu/sub/navigation-menu-trigger.component.ts"
     ],
     "libFiles": [
+      "outside-click.ts",
       "touch.ts"
     ],
     "testFiles": [
@@ -3014,6 +3016,7 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
+      "outside-click.ts",
       "parsers/image-validator.ts",
       "parsers/svg-sanitizer.ts",
       "shortcut-binding.service.ts",
@@ -6007,7 +6010,8 @@
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
-      "i18n/index.ts"
+      "i18n/index.ts",
+      "outside-click.ts"
     ],
     "dependencies": [
       "rich-text-editor",

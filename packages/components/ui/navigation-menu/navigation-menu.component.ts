@@ -11,6 +11,8 @@ import {
   Injector,
   afterNextRender,
 } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { isOutsideClick, listenForDocumentClicks } from '../../lib/outside-click';
 import { cn } from '../../lib/utils';
 import { NavigationMenuService } from './navigation-menu.service';
 import { NavigationMenuListComponent } from './sub/navigation-menu-list.component';
@@ -47,7 +49,6 @@ export interface NavigationMenuItem {
   templateUrl: './navigation-menu.component.html',
   host: {
     class: 'contents',
-    '(document:click)': 'onClick($event)',
     '(keydown)': 'onKeydown($event)',
     '(focusout)': 'onFocusOut($event)',
   },
@@ -69,6 +70,14 @@ export class NavigationMenuComponent implements AfterContentInit {
   readonly el = inject(ElementRef);
   private readonly injector = inject(Injector);
 
+  constructor() {
+    listenForDocumentClicks(
+      inject(DOCUMENT),
+      (event) => !!this.service.activeItem() && isOutsideClick(event, this.el.nativeElement),
+      () => this.service.setActive(null),
+    );
+  }
+
   @ContentChild(NavigationMenuListComponent) customList?: NavigationMenuListComponent;
 
   private readonly _hasCustomContent = signal(true);
@@ -82,21 +91,6 @@ export class NavigationMenuComponent implements AfterContentInit {
     'relative z-10 flex max-w-full sm:max-w-max flex-1 items-center justify-center',
     this.class()
   ));
-
-  /**
-   * Outside-click dismissal, bound to `document:click` on the host. Closes the open item
-   * immediately (via {@link NavigationMenuService.setActive} with `null`, which also cancels
-   * any pending hover close) whenever the click lands outside this menu's DOM subtree; clicks
-   * on a trigger or inside a dropdown panel are ignored so they can do their own thing.
-   * Note this is the only dismissal path besides hover-out and the trigger toggle — there is
-   * no Escape handling, and activating a {@link NavigationMenuLinkComponent} does not close
-   * the panel on its own (an in-page `#` link leaves the menu open).
-   */
-  onClick(event: MouseEvent): void {
-    if (this.service.activeItem() && !this.el.nativeElement.contains(event.target)) {
-      this.service.setActive(null);
-    }
-  }
 
   /**
    * Keyboard model, bound to `keydown` on the host. On the bar: Left/Right (mirrored in RTL) and
@@ -119,7 +113,7 @@ export class NavigationMenuComponent implements AfterContentInit {
   /**
    * Closes the open panel when focus lands on a top-level entry of another item, or leaves the
    * menu altogether. A `null` `relatedTarget` (a click on non-focusable panel padding, or the
-   * window losing focus) is ignored: pointer dismissal is {@link onClick}'s job.
+   * window losing focus) is ignored: pointer dismissal is the outside click's job.
    */
   onFocusOut(event: FocusEvent): void {
     const active = this.service.activeItem();

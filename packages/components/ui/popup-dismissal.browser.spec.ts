@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DatePickerComponent, DateRangePickerComponent } from './date-picker';
 import { DropdownMenuComponent, DropdownMenuContentComponent, DropdownMenuItemComponent, DropdownMenuTriggerComponent } from './dropdown-menu';
 import { EmojiPickerComponent, EmojiPickerContentComponent, EmojiPickerTriggerComponent } from './emoji-picker';
+import { HoverCardComponent, HoverCardContentComponent } from './hover-card';
+import { MenubarComponent, MenubarContentComponent, MenubarItemComponent, MenubarMenuComponent, MenubarTriggerComponent } from './menubar';
+import { NavigationMenuComponent } from './navigation-menu';
 import { PopoverComponent, PopoverContentComponent, PopoverTriggerComponent } from './popover';
 import { SelectComponent, SelectContentComponent, SelectItemComponent, SelectTriggerComponent, SelectValueComponent } from './select';
 import { SpeedDialComponent, SpeedDialItemComponent, SpeedDialMenuComponent, SpeedDialTriggerComponent } from './speed-dial';
@@ -36,6 +39,14 @@ import { SplitButtonComponent } from './split-button';
             <ui-split-button label="Save {{ n }}" [items]="splitItems" />
             <ui-date-picker />
             <ui-date-range-picker />
+            <ui-menubar>
+                <ui-menubar-menu>
+                    <ui-menubar-trigger>File {{ n }}</ui-menubar-trigger>
+                    <ui-menubar-content><ui-menubar-item>New</ui-menubar-item></ui-menubar-content>
+                </ui-menubar-menu>
+            </ui-menubar>
+            <ui-navigation-menu [items]="navItems" />
+            <ui-hover-card><ui-hover-card-content>Profile</ui-hover-card-content></ui-hover-card>
         }
         <button type="button" data-testid="stops-clicks" (click)="$event.stopPropagation()">Row action</button>
     `,
@@ -46,10 +57,16 @@ import { SplitButtonComponent } from './split-button';
         EmojiPickerComponent, EmojiPickerTriggerComponent, EmojiPickerContentComponent,
         SpeedDialComponent, SpeedDialTriggerComponent, SpeedDialMenuComponent, SpeedDialItemComponent,
         SplitButtonComponent, DatePickerComponent, DateRangePickerComponent,
+        MenubarComponent, MenubarMenuComponent, MenubarTriggerComponent, MenubarContentComponent, MenubarItemComponent,
+        NavigationMenuComponent, HoverCardComponent, HoverCardContentComponent,
     ],
 })
 class TwoOfEachHostComponent {
     readonly splitItems = [{ label: 'Save as', value: 'as' }];
+    readonly navItems = [{ label: 'Docs', children: [{ label: 'Intro', href: '#intro' }] }];
+    readonly menubars = viewChildren(MenubarComponent);
+    readonly navs = viewChildren(NavigationMenuComponent);
+    readonly hoverCards = viewChildren(HoverCardComponent);
     readonly dropdowns = viewChildren(DropdownMenuComponent);
     readonly popovers = viewChildren(PopoverComponent);
     readonly selects = viewChildren(SelectComponent);
@@ -148,9 +165,11 @@ describe('a popup closes when another one is opened', () => {
         { name: 'select', selector: 'ui-select-trigger button', open: (h: TwoOfEachHostComponent) => h.selects().map(s => s.open()) },
         { name: 'emoji picker', selector: 'ui-emoji-picker-trigger button', open: (h: TwoOfEachHostComponent) => h.pickers().map(p => p.open()) },
         { name: 'speed dial', selector: 'ui-speed-dial-trigger [data-slot="speed-dial-trigger"]', open: (h: TwoOfEachHostComponent) => h.dials().map(d => d.open()) },
-        { name: 'split button', selector: '[aria-haspopup="menu"]', open: (h: TwoOfEachHostComponent) => h.splits().map(s => s.isOpen()) },
+        { name: 'split button', selector: 'ui-split-button [aria-haspopup="menu"]', open: (h: TwoOfEachHostComponent) => h.splits().map(s => s.isOpen()) },
         { name: 'date picker', selector: 'ui-date-picker button[aria-haspopup="dialog"]', open: (h: TwoOfEachHostComponent) => h.datePickers().map(p => p.isOpen()) },
         { name: 'date range picker', selector: 'ui-date-range-picker button[aria-haspopup="dialog"]', open: (h: TwoOfEachHostComponent) => h.rangePickers().map(p => p.isOpen()) },
+        { name: 'menubar', selector: '[data-slot="menubar-trigger"]', open: (h: TwoOfEachHostComponent) => h.menubars().map(m => !!m.service.activeMenuId()) },
+        { name: 'navigation menu', selector: '[data-slot="navigation-menu-trigger"]', open: (h: TwoOfEachHostComponent) => h.navs().map(n => !!n.service.activeItem()) },
     ])('$name: opening the second leaves only the second open', async ({ selector, open }) => {
         const [first, second] = triggers(selector);
 
@@ -167,15 +186,27 @@ describe('a popup closes when another one is opened', () => {
         { name: 'select', selector: 'ui-select-trigger button', open: (h: TwoOfEachHostComponent) => h.selects().map(s => s.open()) },
         { name: 'emoji picker', selector: 'ui-emoji-picker-trigger button', open: (h: TwoOfEachHostComponent) => h.pickers().map(p => p.open()) },
         { name: 'speed dial', selector: 'ui-speed-dial-trigger [data-slot="speed-dial-trigger"]', open: (h: TwoOfEachHostComponent) => h.dials().map(d => d.open()) },
-        { name: 'split button', selector: '[aria-haspopup="menu"]', open: (h: TwoOfEachHostComponent) => h.splits().map(s => s.isOpen()) },
+        { name: 'split button', selector: 'ui-split-button [aria-haspopup="menu"]', open: (h: TwoOfEachHostComponent) => h.splits().map(s => s.isOpen()) },
         { name: 'date picker', selector: 'ui-date-picker button[aria-haspopup="dialog"]', open: (h: TwoOfEachHostComponent) => h.datePickers().map(p => p.isOpen()) },
         { name: 'date range picker', selector: 'ui-date-range-picker button[aria-haspopup="dialog"]', open: (h: TwoOfEachHostComponent) => h.rangePickers().map(p => p.isOpen()) },
+        { name: 'menubar', selector: '[data-slot="menubar-trigger"]', open: (h: TwoOfEachHostComponent) => h.menubars().map(m => !!m.service.activeMenuId()) },
+        { name: 'navigation menu', selector: '[data-slot="navigation-menu-trigger"]', open: (h: TwoOfEachHostComponent) => h.navs().map(n => !!n.service.activeItem()) },
     ])('$name: closes on a click whose target stops propagation', async ({ selector, open }) => {
         await click(triggers(selector)[0]);
         expect(open(fixture.componentInstance)).toEqual([true, false]);
 
         await click(fixture.nativeElement.querySelector('[data-testid="stops-clicks"]'));
         expect(open(fixture.componentInstance)).toEqual([false, false]);
+    });
+    // Opened by a tap, which is what arms its outside click.
+    it('hover card: closes on a click whose target stops propagation', async () => {
+        const [card] = fixture.componentInstance.hoverCards();
+        card.toggle();
+        fixture.detectChanges();
+
+        await click(fixture.nativeElement.querySelector('[data-testid="stops-clicks"]'));
+
+        expect(card.open()).toBe(false);
     });
 });
 
