@@ -157,20 +157,25 @@ function skipSpace(src: string, i: number): number {
     return i;
 }
 
-const NAME_END = new Set(['=', '>', '/']);
+// Quotes do not end a name: in a template written as a quoted TS string, the pieces of an escaped
+// value must stay in the tag, so that re-rendering leaves them as they were.
+const NAME_END = /[\s=<>/]/;
+const LINE_BREAK = /[\r\n]/;
 const BRACKET_DEPTH: Readonly<Record<string, number>> = { '[': 1, ']': -1 };
 
 /**
- * Where the attribute name starting at `i` ends. A Tailwind class binding puts `/`, `>` or `=` inside
- * the name's brackets (`[class.w-1/2]`, `[class.[&>a]:underline]`); only whitespace ends a name there.
+ * Where the attribute name starting at `i` ends. As Angular reads it, brackets count only in a name
+ * that opens with one, and while one is open only a line break ends the name: a Tailwind class binding
+ * puts `/`, `>` or `=` there (`[class.w-1/2]`, `[class.[&>a]:underline]`). The `[` of
+ * `(keydown.[)` is part of a key's name and opens nothing.
  */
 function nameEnd(src: string, i: number): number {
+    const counted = src[i] === '[';
     let depth = 0;
     let j = i;
-    while (j < src.length && !/\s/.test(src[j])) {
-        if (depth <= 0 && NAME_END.has(src[j])) break;
-        depth += BRACKET_DEPTH[src[j]] ?? 0;
-        j++;
+    for (; j < src.length; j++) {
+        if (counted) depth += BRACKET_DEPTH[src[j]] ?? 0;
+        if ((depth > 0 ? LINE_BREAK : NAME_END).test(src[j])) break;
     }
     return j;
 }
@@ -179,16 +184,14 @@ function nameEnd(src: string, i: number): number {
 function parseAttrAt(src: string, gap: string, i: number): { attr: Attr; next: number } | null {
     const j = nameEnd(src, i);
     if (j === i) return null;
-    // No attribute name or unquoted value holds a `<`: a "tag" with one never was a tag (`i<n` in the
-    // TypeScript of an inline template) and has run into a real one.
-    const raw = src.slice(i, j);
-    if (raw.includes('<')) return null;
-    const { name, form } = parseAttrName(raw);
+    const { name, form } = parseAttrName(src.slice(i, j));
     const k = skipSpace(src, j);
     if (src[k] !== '=') {
         return { attr: { gap, at: i, name, form: form === 'static' ? 'bare' : form, value: null, quote: '' }, next: j };
     }
     const read = readAttrValue(src, skipSpace(src, k + 1));
+    // No unquoted value holds a `<`: a "tag" with one never was a tag (`i<n` in the TypeScript of an
+    // inline template) and has run into a real one.
     if (!read || (!read.quote && read.value.includes('<'))) return null;
     return { attr: { gap, at: i, name, form, value: read.value, quote: read.quote }, next: read.next };
 }
@@ -240,8 +243,7 @@ export function bindingOf(a: Attr): string {
 function renderAttr(a: Attr): string {
     const wrapped = bindingOf(a);
     if (a.value === null) return `${a.gap}${wrapped}`;
-    const q = a.quote || '"';
-    return `${a.gap}${wrapped}=${q}${a.value}${q}`;
+    return `${a.gap}${wrapped}=${a.quote}${a.value}${a.quote}`;
 }
 
 function renderTag(tag: Tag): string {

@@ -68,6 +68,18 @@ describe('rewriteTemplate — renames', () => {
         expect(out.content).toBe(src.replace('(error)', '(loadError)'));
     });
 
+    it('reads a key named [ as part of an event name, not as an open bracket', () => {
+        const src = '<ui-file-viewer (keydown.[)="i > 0 && prev()" (error)="f()" />';
+        const out = rewriteTemplate(src, rulesFor(['file-viewer'] as ComponentName[]));
+        expect(out.content).toBe(src.replace('(error)', '(loadError)'));
+    });
+
+    it('leaves an escaped-quote value of a quoted inline template as it was', () => {
+        const src = String.raw`template: "<x (remoteResource)=\"seen(a, b)\" />"`;
+        const out = rewriteTemplate(src, rules(rename({ remoteResource: 'imageBlocked' })));
+        expect(out.content).toBe(src.replace('(remoteResource)', '(imageBlocked)'));
+    });
+
     it('does not reformat a tag it makes no edit to', () => {
         const src = '<x [file] = "f" />';
         expect(rewriteTemplate(src, rules(rename({ allowedResourceHosts: 'allowedImageHosts' }), drop(['gone']))).content).toBe(src);

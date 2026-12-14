@@ -169,13 +169,14 @@ describe('scanFilesForTokens', () => {
     it('reads a tag whose class bindings hold a slash or a bracketed >', () => {
         const content = [
             '<ui-data-table [class.border-primary/50]="on" [rowActions]="a" />',
-            '<ui-data-table [class.[&>td]:p-0]="on" [rowActions]="a"/>',
+            '<ui-data-table [class.[& > td]:p-0]="on" [rowActions]="a"/>',
             '<ui-data-table disabled/><ui-data-table [rowActions]="a"></ui-data-table>',
+            `<ui-data-table [class.after:content-['[']]="on"\n [rowActions]="a" />`,
         ].join('\n');
 
         const usages = scanFilesForTokens([{ path: 'a.html', content }], tokens);
 
-        expect(usages.map(u => u.line)).toEqual([1, 2, 3]);
+        expect(usages.map(u => u.line)).toEqual([1, 2, 3, 5]);
     });
 
     it('reports a removed element by its tag, under the consumer prefix', () => {

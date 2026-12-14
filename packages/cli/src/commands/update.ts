@@ -356,7 +356,7 @@ async function reportDryRun(
     run: { cwd: string; config: Config; options: AddOptions },
 ): Promise<void> {
     const { previews, behind } = await previewComponentMerges(
-        [...conflicts.conflicting, ...conflicts.toInstall], conflicts, { components: [...universe], ...run },
+        [...conflicts.toInstall, ...conflicts.conflicting], conflicts, { components: [...universe], ...run },
     );
     printMergePreview(previews);
     await reportBreaking({

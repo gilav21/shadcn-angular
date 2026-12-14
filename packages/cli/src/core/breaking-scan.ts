@@ -36,7 +36,10 @@ export interface ScanTarget {
 
 const BRACKETED = /\[([a-zA-Z_$][\w$]*)\]/g;
 const IDENTIFIER = /^[a-zA-Z_$][\w$-]*$/;
-/** The library's own directive selectors (`uiRichTextResourcePolicy`); no component input is spelled this way. */
+/**
+ * The library's directive selectors (`uiRichTextResourcePolicy`), used as attributes on any element. A
+ * few inputs share the prefix (`uiRteEmojiOrder`): their changes name an element, which counts them anyway.
+ */
 const DIRECTIVE_NAME = /^ui[A-Z]/;
 
 /**

@@ -301,7 +301,8 @@ describe('update (command)', () => {
     const universe = asMock(detectConflicts).mock.calls[0][0] as Set<ComponentName>;
     expect(universe.has('ripple')).toBe(true);
     // The new dependency's files are part of the preview, not only the edited component's.
-    expect(asMock(previewComponentMerges).mock.calls[0][0]).toEqual(['button', 'ripple']);
+    // In the order the real run takes them: a file two components share is decided by the first.
+    expect(asMock(previewComponentMerges).mock.calls[0][0]).toEqual(['ripple', 'button']);
     expect(output()).toContain('require new dependencies not yet installed');
     expect(output()).toContain('A real run needs --yes');
     expect(output()).toContain('[Dry Run] No changes written.');
