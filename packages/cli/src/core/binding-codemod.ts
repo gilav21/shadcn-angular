@@ -2,7 +2,7 @@ import fs from 'fs-extra';
 import path from 'node:path';
 import chalk from 'chalk';
 import { registry, type BreakingChange, type ComponentName } from '../registry/index.js';
-import { collectComponentFiles, toTarget, readTemplate, type Target } from './apply-core.js';
+import { collectAppSources, toTarget, readTemplate, type Target } from './apply-core.js';
 import { DEFAULT_PREFIX } from '../utils/prefix.js';
 
 /**
@@ -449,7 +449,7 @@ export async function rewriteBreakingBindings(
     let filesWritten = 0;
     if (rules.length === 0) return { edits, manual, filesWritten };
 
-    for (const file of await collectComponentFiles(root, managed)) {
+    for (const file of await collectAppSources(root, managed)) {
         const target = await toTarget(file);
         if (!target) continue;
         const result = await rewriteTarget(target, rules, options);

@@ -20,7 +20,7 @@ import {
 import {
     ApplyError,
     resolveAddonInfo,
-    collectComponentFiles,
+    collectAppSources,
     toTarget,
     readTemplate,
     componentsUsingTag,
@@ -91,7 +91,7 @@ async function selectByScan(addon: AddonInfo, files: string[], options: ApplyOpt
 async function selectTargets(
     addon: AddonInfo, components: string[], options: ApplyOptions, root: string, managed: string[],
 ): Promise<Target[]> {
-    const files = await collectComponentFiles(root, managed);
+    const files = await collectAppSources(root, managed);
     if (components.length > 0 && options.scan) {
         console.log(chalk.yellow(`--scan ignores the named component(s): ${components.join(', ')}`));
     }

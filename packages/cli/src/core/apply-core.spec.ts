@@ -74,8 +74,10 @@ export class ${className} {}
   });
 
   it('finds the usage by project scan when no component is named', async () => {
-    const file = path.join(dir, 'bar.component.ts');
+    const file = path.join(dir, 'bar.ts');
     await fs.writeFile(file, COMPONENT('<ui-data-table />', 'BarComponent'));
+    const testHost = path.join(dir, 'bar.spec.ts');
+    await fs.writeFile(testHost, COMPONENT('<ui-data-table />', 'HostComponent'));
 
     const addon = resolveAddonInfo('data-table/context-menu', 'src/app/ui');
     const result = await wireAddonCore(addon, [], { branch: 'master' }, dir, []);
@@ -83,6 +85,7 @@ export class ${className} {}
     expect(result.totalWired).toBe(1);
     expect(result.targets[0].className).toBe('BarComponent');
     expect(await fs.readFile(file, 'utf-8')).toContain('uiDtContextMenu');
+    expect(await fs.readFile(testHost, 'utf-8')).not.toContain('uiDtContextMenu');
   });
 
   it('dry-run reports the wiring count without touching the file', async () => {

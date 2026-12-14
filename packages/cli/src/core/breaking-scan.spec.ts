@@ -258,7 +258,12 @@ describe('printBreakingUsages', () => {
     });
 
     it('reports the consumer file and 1-based line that binds a removed input', async () => {
-        await writeExternalTemplateComponent(root, 'page', [
+        // Angular 20 writes `app.ts`, not `app.component.ts`.
+        await fs.writeFile(path.join(root, 'app.ts'), [
+            `@Component({ selector: 'app-root', templateUrl: './app.html' })`,
+            'export default class App {}',
+        ].join('\n'));
+        await fs.writeFile(path.join(root, 'app.html'), [
             '<h1>Report</h1>',
             '<ui-data-table',
             '  [rowActions]="actions" />',
@@ -268,22 +273,22 @@ describe('printBreakingUsages', () => {
 
         const output = logged.join('\n');
         expect(output).toContain('data-table');
-        expect(output).toContain(`page.component.html:3 [rowActions]`);
+        expect(output).toContain('app.html:3 [rowActions]');
     });
 
     it('resolves an inline template to the .ts file itself', async () => {
-        await fs.writeFile(path.join(root, 'inline.component.ts'), [
+        await fs.writeFile(path.join(root, 'main.ts'), [
             `import { Component } from '@angular/core';`,
             '@Component({',
             '  selector: "app-inline",',
             '  template: `<ui-data-table [enableColumnMenu]="true" />`,',
             '})',
-            'export class InlineComponent {}',
+            'class App {}',
         ].join('\n'));
 
         await printBreakingUsages(['data-table'] as ComponentName[], root, []);
 
-        expect(logged.join('\n')).toContain('inline.component.ts:4 [enableColumnMenu]');
+        expect(logged.join('\n')).toContain('main.ts:4 [enableColumnMenu]');
     });
 
     it('reports a renamed output only where the changed component is used, under its prefix', async () => {
@@ -334,6 +339,16 @@ describe('printBreakingUsages', () => {
             `import { Component } from '@angular/core';`,
             `@Component({ selector: 'app-none' })`,
             'export class NoneComponent { readonly rowActions = []; }',
+        ].join('\n'));
+        await fs.writeFile(path.join(root, 'samples.ts'), [
+            'export class Samples {',
+            `  readonly options = { template: '<ui-data-table [rowActions]="a" />' };`,
+            '}',
+        ].join('\n'));
+        // A generator or code sample can name a template that is not there.
+        await fs.writeFile(path.join(root, 'generator.ts'), [
+            `export const stub = "@Component({ templateUrl: './missing.html' })";`,
+            'export class Generator {}',
         ].join('\n'));
 
         await printBreakingUsages(['data-table'] as ComponentName[], root, []);

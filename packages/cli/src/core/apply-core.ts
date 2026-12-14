@@ -96,7 +96,8 @@ export function missingBaseFilesFor(addon: AddonInfo, uiDir: string): string[] {
     return missingBaseFiles(addon.requiresBaseFiles, f => fs.existsSync(path.join(uiDir, f)));
 }
 
-export async function collectComponentFiles(root: string, managed: string[]): Promise<string[]> {
+/** Every `.ts` file of the app, whatever it is named: Angular 20 writes `app.ts`, not `app.component.ts`. */
+export async function collectAppSources(root: string, managed: string[]): Promise<string[]> {
     const out: string[] = [];
     const walk = async (dir: string): Promise<void> => {
         let entries: fs.Dirent[];
@@ -110,7 +111,7 @@ export async function collectComponentFiles(root: string, managed: string[]): Pr
             if (entry.isDirectory()) {
                 if (SKIP_DIRS.has(entry.name) || managed.includes(full)) continue;
                 await walk(full);
-            } else if (entry.name.endsWith('.component.ts')) {
+            } else if (entry.name.endsWith('.ts')) {
                 out.push(full);
             }
         }
@@ -119,20 +120,27 @@ export async function collectComponentFiles(root: string, managed: string[]): Pr
     return out;
 }
 
+/** The exported class, else the first one declared: a single-file app need not export its component. */
 function classNameOf(source: string): string | null {
-    return /export\s+class\s+([A-Za-z_$][\w$]*)/.exec(source)?.[1] ?? null;
+    const declared = /export\s+(?:default\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)/.exec(source)
+        ?? /^[ \t]*(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)/m.exec(source);
+    return declared?.[1] ?? null;
 }
 
 function templatePathFor(tsPath: string, source: string): { templatePath: string; inline: boolean } | null {
     const loc = resolveTemplateLocation(source);
     if (!loc) return null;
     if (loc.inline) return { templatePath: tsPath, inline: true };
-    return { templatePath: path.resolve(path.dirname(tsPath), loc.templateUrl), inline: false };
+    const external = path.resolve(path.dirname(tsPath), loc.templateUrl);
+    // Generators and code samples name templates that are not there; the file itself still reads.
+    if (!fs.existsSync(external)) return { templatePath: tsPath, inline: true };
+    return { templatePath: external, inline: false };
 }
 
-/** Build a Target from a component .ts path, or null if it has no template. */
+/** Build a Target from a `.ts` path, or null if it declares no component with a template. */
 export async function toTarget(tsPath: string): Promise<Target | null> {
     const source = await fs.readFile(tsPath, 'utf-8');
+    if (!/@Component\s*\(/.test(source)) return null;
     const className = classNameOf(source);
     const tpl = templatePathFor(tsPath, source);
     if (!className || !tpl) return null;
@@ -143,9 +151,11 @@ export async function readTemplate(target: Target, tsSource: string): Promise<st
     return target.inline ? tsSource : fs.readFile(target.templatePath, 'utf-8');
 }
 
+/** The app's components that use `tag`. Test hosts are left alone: wiring an addon is for the app. */
 export async function componentsUsingTag(files: string[], tag: string): Promise<{ target: Target; count: number }[]> {
     const result: { target: Target; count: number }[] = [];
     for (const file of files) {
+        if (file.endsWith('.spec.ts')) continue;
         const target = await toTarget(file);
         if (!target) continue;
         const source = await fs.readFile(target.tsPath, 'utf-8');
@@ -172,7 +182,7 @@ async function matchByClassName(files: string[], components: string[]): Promise<
  * every app-code component that uses the base tag (the `--yes`/scan-all path).
  */
 async function selectTargetsSilent(addon: AddonInfo, components: string[], root: string, managed: string[]): Promise<Target[]> {
-    const files = await collectComponentFiles(root, managed);
+    const files = await collectAppSources(root, managed);
     if (components.length > 0) return matchByClassName(files, components);
     return (await componentsUsingTag(files, addon.tag)).map(u => u.target);
 }
