@@ -7,14 +7,19 @@ import {
     effect,
     output,
     OnDestroy,
+    untracked,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { prefersReducedMotion } from '../../lib/media';
+
+/** How long the text must stay caught up before it is offered to screen readers: a stream pauses between chunks. */
+const ANNOUNCE_AFTER_MS = 1000;
 
 @Component({
     selector: 'ui-streaming-text',
     changeDetection: ChangeDetectionStrategy.OnPush,
     templateUrl: './streaming-text.component.html',
+    host: { 'aria-live': 'polite' },
 })
 export class StreamingTextComponent implements OnDestroy {
     /**
@@ -39,16 +44,22 @@ export class StreamingTextComponent implements OnDestroy {
      * Emitted when the displayed text has caught up with {@link text}. Fires
      * once per typing run, so a stream that keeps appending emits repeatedly as
      * it drains — and it fires immediately (with the full text shown) when the
-     * user prefers reduced motion.
+     * user prefers reduced motion. Empty text completes nothing.
      */
     complete = output<void>();
 
     displayedText = signal('');
     isTyping = signal(false);
+    /**
+     * Whether screen readers get the text. It is hidden from them while it types,
+     * so a finished message is announced once instead of character by character.
+     */
+    protected readonly settled = signal(true);
 
     classes = computed(() => cn('whitespace-pre-wrap', this.class()));
 
     private intervalId: ReturnType<typeof setInterval> | null = null;
+    private settleId: ReturnType<typeof setTimeout> | null = null;
     private lastInput = '';
 
     constructor() {
@@ -62,16 +73,26 @@ export class StreamingTextComponent implements OnDestroy {
             }
 
             this.lastInput = current;
-            this.startTyping();
+            untracked(() => {
+                if (current) {
+                    this.startTyping();
+                } else {
+                    this.stopTyping();
+                    this.clearSettle();
+                    this.settled.set(true);
+                }
+            });
         });
     }
 
     private startTyping(): void {
+        this.clearSettle();
+        this.settled.set(false);
         if (this.intervalId) return; // Already typing
 
         if (prefersReducedMotion()) {
             this.displayedText.set(this.text());
-            this.complete.emit();
+            this.finish();
             return;
         }
 
@@ -85,7 +106,7 @@ export class StreamingTextComponent implements OnDestroy {
                 this.displayedText.update(t => t + fullText.charAt(currentLength));
             } else {
                 this.stopTyping();
-                this.complete.emit();
+                this.finish();
             }
         }, this.speed());
     }
@@ -98,7 +119,20 @@ export class StreamingTextComponent implements OnDestroy {
         this.isTyping.set(false);
     }
 
+    private finish(): void {
+        this.settleId = setTimeout(() => this.settled.set(true), ANNOUNCE_AFTER_MS);
+        this.complete.emit();
+    }
+
+    private clearSettle(): void {
+        if (this.settleId) {
+            clearTimeout(this.settleId);
+            this.settleId = null;
+        }
+    }
+
     ngOnDestroy(): void {
         this.stopTyping();
+        this.clearSettle();
     }
 }

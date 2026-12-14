@@ -404,7 +404,7 @@ export const registry = defineRegistry({
     description: 'Chat interface with scrollable message list, avatars, and a composer input.',
     tags: ['chat', 'messages', 'conversation', 'messaging', 'thread'],
     files: ['chat/chat.component.html', 'chat/chat.component.ts', 'chat/chat.locales.ts', 'chat/index.ts', 'chat/sub/chat-input.component.ts', 'chat/sub/chat-list.component.ts'],
-    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts'],
+    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'observers.ts'],
     dependencies: ['avatar', 'button', 'scroll-area', 'textarea'],
     testFiles: ['chat/chat.component.spec.ts'],
   },

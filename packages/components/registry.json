@@ -677,7 +677,8 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
-      "ime.ts"
+      "ime.ts",
+      "observers.ts"
     ],
     "dependencies": [
       "avatar",

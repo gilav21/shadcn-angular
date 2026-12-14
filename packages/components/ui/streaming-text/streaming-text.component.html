@@ -1,4 +1,9 @@
-<span [class]="classes()" [attr.data-slot]="'streaming-text'">{{ displayedText() }}</span>
+<!-- Two elements, not a toggled attribute: inserting the finished text is what a live region announces. -->
+@if (settled()) {
+    <span [class]="classes()" [attr.data-slot]="'streaming-text'">{{ displayedText() }}</span>
+} @else {
+    <span [class]="classes()" [attr.data-slot]="'streaming-text'" aria-hidden="true">{{ displayedText() }}</span>
+}
 @if (showCursor() && isTyping()) {
-    <span class="animate-pulse font-bold ms-0.5">|</span>
+    <span class="animate-pulse font-bold ms-0.5" aria-hidden="true">|</span>
 }

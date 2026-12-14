@@ -135,17 +135,53 @@ describe('StreamingTextComponent', () => {
         expect(component.displayedText()).toBe('World');
     });
 
-    it('completes immediately for empty text', () => {
+    it('does not report completion for empty text, before a stream or when one is cleared', () => {
         const done = vi.fn();
         create();
         component.complete.subscribe(() => done());
         fixture.componentRef.setInput('speed', 5);
         fixture.detectChanges();
+        vi.advanceTimersByTime(50);
 
-        vi.advanceTimersByTime(5);
+        fixture.componentRef.setInput('text', 'Hello');
+        fixture.detectChanges();
+        vi.advanceTimersByTime(10);
+        fixture.componentRef.setInput('text', '');
+        fixture.detectChanges();
+        vi.advanceTimersByTime(50);
+
         expect(component.displayedText()).toBe('');
         expect(component.isTyping()).toBe(false);
-        expect(done).toHaveBeenCalledTimes(1);
+        expect(done).not.toHaveBeenCalled();
+    });
+
+    it('keeps the text from screen readers until the stream has paused, then offers it as one new node', () => {
+        create();
+        fixture.componentRef.setInput('text', 'Hi');
+        fixture.componentRef.setInput('speed', 5);
+        fixture.detectChanges();
+        const host = fixture.nativeElement as HTMLElement;
+        const shown = () => {
+            fixture.detectChanges();
+            return host.querySelector('[data-slot="streaming-text"]')!;
+        };
+        expect(host.getAttribute('aria-live')).toBe('polite');
+
+        vi.advanceTimersByTime(15);
+        const typed = shown();
+        expect(typed.getAttribute('aria-hidden')).toBe('true');
+
+        // More text before the pause is over: still one unannounced message.
+        fixture.componentRef.setInput('text', 'Hi there');
+        fixture.detectChanges();
+        vi.advanceTimersByTime(1000);
+        expect(shown().getAttribute('aria-hidden')).toBe('true');
+
+        vi.advanceTimersByTime(100);
+        const announced = shown();
+        expect(announced.hasAttribute('aria-hidden')).toBe(false);
+        expect(announced).not.toBe(typed);
+        expect(host.textContent!.trim()).toBe('Hi there');
     });
 
     it('applies a custom class alongside the base classes', () => {
