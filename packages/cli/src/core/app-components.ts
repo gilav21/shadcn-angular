@@ -36,6 +36,18 @@ function isFile(file: string): boolean {
     }
 }
 
+/** The file's text, or null for one that cannot be read; that one is named, not passed over. */
+async function readSource(tsPath: string): Promise<string | null> {
+    // An editor's lock is a dead link whose name ends in `.ts`: there is nothing to name.
+    if (!isFile(tsPath)) return null;
+    try {
+        return await fs.readFile(tsPath, 'utf-8');
+    } catch {
+        console.warn(`  Not checked, could not be read: ${tsPath}`);
+        return null;
+    }
+}
+
 /**
  * Every app `.ts` file that declares a component, whatever it is named (Angular 20
  * writes `app.ts`), with each template it holds or names. A name that leads to no
@@ -45,9 +57,8 @@ export async function collectAppComponents(root: string, managed: string[]): Pro
     const listed = new Set<string>();
     const components: AppComponent[] = [];
     for (const tsPath of await collectAppFiles(root, managed, '.ts')) {
-        // An editor's lock is a dead link whose name ends in `.ts`.
-        if (!isFile(tsPath)) continue;
-        const source = await fs.readFile(tsPath, 'utf-8');
+        const source = await readSource(tsPath);
+        if (source === null) continue;
         const suffixed = tsPath.endsWith('.component.ts');
         if (!suffixed && !DECORATOR.test(source)) continue;
         const named = [...source.matchAll(TEMPLATE_URL)]

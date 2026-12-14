@@ -319,6 +319,20 @@ describe('printBreakingUsages', () => {
             .toEqual(['main.ts:3 [rowActions]', 'old.component.ts:1 [rowActions]', 'shell.html:1 [rowActions]']);
     });
 
+    it('names a file it cannot read and checks the rest', async () => {
+        await writeExternalTemplateComponent(root, 'page', '<ui-data-table [rowActions]="a" />');
+        await fs.writeFile(path.join(root, 'locked.ts'), 'export const x = 1;');
+        const read = fs.readFile.bind(fs);
+        vi.spyOn(fs, 'readFile').mockImplementation(((file: string, encoding: BufferEncoding) =>
+            file.endsWith('locked.ts') ? Promise.reject(new Error('EACCES')) : read(file, encoding)) as typeof fs.readFile);
+        const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+        await printBreakingUsages(['data-table'] as ComponentName[], root, []);
+
+        expect(logged.join('\n')).toContain('page.component.html:1 [rowActions]');
+        expect(warned).toHaveBeenCalledWith(expect.stringContaining('locked.ts'));
+    });
+
     it('reports a renamed output only where the changed component is used, under its prefix', async () => {
         await writeExternalTemplateComponent(root, 'gallery', [
             '<img (error)="fallback()" />',

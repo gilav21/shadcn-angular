@@ -492,11 +492,11 @@ async function rewriteComponent(
     const bodyEdits = bodyIsTemplate ? tsEdits : unsure;
     const body = inline ? rewriteTags(tsPath, tsSource, bodyEdits) : tsSource;
     // Lines are counted in the text that will be saved, or else in the one on disk.
-    const ts = rewriteIdentifiers(writable && bodyIsTemplate ? body : tsSource, rules);
+    const ts = rewriteIdentifiers(write && writable && bodyIsTemplate ? body : tsSource, rules);
     tsEdits.push(...ts.edits.map((e) => ({ file: tsPath, ...e })));
     filesWritten += await saveIfChanged(tsPath, tsSource, ts.content, write && writable);
 
-    const byHand = unsure.map((e) => ({ ...e, to: `rewrite by hand: ${e.to}` }));
+    const byHand = unsure.map((e) => ({ ...e, to: `may be a code sample, rewrite by hand: ${e.to}` }));
     return { edits, manual: [...byHand, ...manual], filesWritten };
 }
 

@@ -349,7 +349,14 @@ describe('rewriteBreakingBindings', () => {
         await file('demo.component.ts', `@Component({ templateUrl: './demo.html' })`,
             `class Demo { readonly samples = [{ template: '${old}' }]; }`);
 
+        // A preview counts lines in the file as it is, not as it would be saved.
+        await file('page.component.ts', '@Component({ template: `<ui-rich-text-view', '  [inheritResourcePolicy]="false" />` })',
+            'class Page { policy = RichTextResourcePolicyDirective; }');
+
         const components = ['rich-text-editor', 'rich-text-view'] as ComponentName[];
+        const preview = await rewriteBreakingBindings(components, root, [], { write: false });
+        expect(preview.edits.filter((e) => e.to === 'RichTextAllowDirective').map((e) => e.line)).toEqual([3]);
+        await fs.remove(path.join(root, 'page.component.ts'));
         const report = await rewriteBreakingBindings(components, root, [], { write: true });
 
         expect(await read('side.html')).toBe('<ui-rich-text-view [allowedImageHosts]="hosts" />');
