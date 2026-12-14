@@ -17,6 +17,7 @@ import { resolveLocale, UI_LOCALE_ID } from '../../lib/i18n';
 import { CURRENCY_INPUT_LOCALES } from './currency-input.locales';
 import { UI_INPUT_GROUP } from '../../lib/input-group.token';
 import { cn } from '../../lib/utils';
+import { isImeKey } from '../../lib/ime';
 import { InputComponent } from '../input';
 import {
   currencyScale,
@@ -258,7 +259,7 @@ export class CurrencyInputComponent implements ControlValueAccessor {
    */
   onKeydown(event: KeyboardEvent): void {
     // Enter that confirms an input method's candidate is the method's, not the field's.
-    if (event.key !== 'Enter' || event.isComposing || !this.edited) return;
+    if (event.key !== 'Enter' || isImeKey(event) || !this.edited) return;
     this.settle();
     const current = this._currentValue();
     // Text that is no amount stays for its owner to correct; blur is where it is dropped.

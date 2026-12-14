@@ -214,11 +214,14 @@ describe('Chat Components', () => {
             component.send.subscribe(() => (emitted = true));
 
             component.inputValue.set('にほん');
-            const event = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, cancelable: true });
-            component.onEnter(event);
+            // Mid-composition, and Safari's keydown after compositionend.
+            for (const ime of [{ isComposing: true }, { keyCode: 229 }]) {
+                const event = new KeyboardEvent('keydown', { key: 'Enter', ...ime, cancelable: true });
+                component.onEnter(event);
 
-            expect(emitted).toBe(false);
-            expect(event.defaultPrevented).toBe(false);
+                expect(emitted).toBe(false);
+                expect(event.defaultPrevented).toBe(false);
+            }
             expect(component.inputValue()).toBe('にほん');
         });
 

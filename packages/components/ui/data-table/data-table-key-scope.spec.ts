@@ -286,7 +286,9 @@ describe('data-table keydown scope', () => {
         fixture.detectChanges();
         await fixture.whenStable();
         const editor = root.querySelector<HTMLInputElement>('[data-row-index] input[data-edit-input]')!;
-        editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }));
-        expect(table.editingCell()).not.toBeNull();
+        for (const ime of [{ isComposing: true }, { keyCode: 229 }]) {
+            editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ...ime, bubbles: true, cancelable: true }));
+            expect(table.editingCell()).not.toBeNull();
+        }
     });
 });

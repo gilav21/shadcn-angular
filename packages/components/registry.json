@@ -675,7 +675,8 @@
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
-      "i18n/index.ts"
+      "i18n/index.ts",
+      "ime.ts"
     ],
     "dependencies": [
       "avatar",
@@ -890,6 +891,7 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
+      "ime.ts",
       "input-group.token.ts"
     ],
     "dependencies": [
@@ -986,6 +988,7 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
+      "ime.ts",
       "media.ts",
       "query.ts",
       "theme-presets.ts",
@@ -1954,6 +1957,7 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
+      "ime.ts",
       "input-group.token.ts",
       "numeric-step.ts"
     ],
@@ -6970,7 +6974,6 @@
       "validation"
     ],
     "files": [
-      "form-renderer/index.ts",
       "form-renderer/form-renderer.bindings.ts",
       "form-renderer/form-renderer.component.css",
       "form-renderer/form-renderer.component.html",
@@ -6978,6 +6981,7 @@
       "form-renderer/form-renderer.context.ts",
       "form-renderer/form-renderer.directives.ts",
       "form-renderer/form-renderer.locales.ts",
+      "form-renderer/index.ts",
       "form-renderer/sub/form-renderer-actions.component.ts",
       "form-renderer/sub/form-renderer-field.component.css",
       "form-renderer/sub/form-renderer-field.component.html",
