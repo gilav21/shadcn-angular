@@ -10,7 +10,7 @@ import fs from 'fs-extra';
 import chalk from 'chalk';
 import { type BreakingChange, type ComponentName } from '../registry/index.js';
 import { collectBreakingChanges } from './plan.js';
-import { bindingOf, isElement, lineAt, ruleTokens, startTags, type Attr } from './binding-codemod.js';
+import { bindingOf, isElement, lineAt, ruleTokens, startTags, type Attr, type Tag } from './binding-codemod.js';
 import { collectComponentFiles, toTarget, readTemplate } from './apply-core.js';
 import { DEFAULT_PREFIX } from '../utils/prefix.js';
 
@@ -30,6 +30,8 @@ export interface ScanTarget {
     readonly on?: string;
     /** The name is a directive's selector, so it is used by being written at all. */
     readonly directive?: boolean;
+    /** The name is an output, so only `(name)` uses it. */
+    readonly event?: boolean;
     /** A directive that, on the same element, keeps this name working (`BreakingChange.keptWith`). */
     readonly keptWith?: string;
 }
@@ -63,11 +65,13 @@ export function extractBreakingTokens(change: BreakingChange): string[] {
     return [...tokens];
 }
 
+/** Where each name a change concerns counts as used. */
 export function scanTargets(change: BreakingChange): ScanTarget[] {
     return extractBreakingTokens(change).map(token => ({
         token,
         on: change.on,
         directive: change.kind === 'selector' || DIRECTIVE_NAME.test(token),
+        event: change.kind === 'output',
         keptWith: change.keptWith?.[token],
     }));
 }
@@ -76,15 +80,37 @@ export function scanTargets(change: BreakingChange): ScanTarget[] {
  * A directive is used however it is written, `*name` included. An input or output is bound with
  * brackets; a plain attribute sets an input too, but is only a safe sign on the element a change names.
  */
-function isUse(attr: Attr, { token, on, directive }: ScanTarget): boolean {
+function isUse(attr: Attr, { token, on, directive, event }: ScanTarget): boolean {
     if (directive && attr.name === `*${token}`) return true;
-    if (attr.name !== token) return false;
+    if (attr.name !== token || (event && attr.form !== 'event')) return false;
     return directive || on !== undefined || attr.form === 'prop' || attr.form === 'event' || attr.form === 'banana';
 }
 
 /** A removed element (`ui-data-table-filter-builder`) is used by its tag, not by an attribute. */
 function isRemovedElement(open: string, { token, directive }: ScanTarget, prefix: string): boolean {
     return directive === true && token.startsWith('ui-') && isElement(token, open, prefix);
+}
+
+/** The `=` after a bound name: not the start of `==` or `=>`, which follow look-alikes in TypeScript. */
+const ASSIGNED = /\s*=(?![=>])/y;
+
+function bindingForms({ token, event }: ScanTarget): string[] {
+    return event ? [`(${token})`] : [`[${token}]`, `(${token})`, `[(${token})]`];
+}
+
+/**
+ * Bindings written outside every tag that could be read. Reading tags may only rule a use out, as
+ * another element's: one in a tag it fails to read (say, in an escaped string) is still listed.
+ */
+function unreadBindings(content: string, tags: readonly Tag[], target: ScanTarget): { at: number; binding: string }[] {
+    const found: { at: number; binding: string }[] = [];
+    for (const binding of bindingForms(target)) {
+        for (let at = content.indexOf(binding); at >= 0; at = content.indexOf(binding, at + 1)) {
+            ASSIGNED.lastIndex = at + binding.length;
+            if (ASSIGNED.test(content) && !tags.some(t => at >= t.start && at < t.end)) found.push({ at, binding });
+        }
+    }
+    return found;
 }
 
 function scanFile(
@@ -95,14 +121,18 @@ function scanFile(
         const line = lineAt(file.content, at);
         found.set(`${line}:${token}`, { path: file.path, line, token, binding });
     };
-    for (const tag of startTags(file.content)) {
+    const tags = [...startTags(file.content)];
+    for (const tag of tags) {
         for (const { token } of targets.filter(t => isRemovedElement(tag.open, t, prefix))) {
             report(tag.start, token, `${tag.open}>`);
         }
         const here = targets.filter(t => isElement(t.on, tag.open, prefix) && !tag.attrs.some(a => a.name === t.keptWith));
         for (const attr of tag.attrs.filter(a => here.some(t => isUse(a, t)))) report(attr.at, attr.name, bindingOf(attr));
     }
-    return [...found.values()];
+    for (const target of targets) {
+        for (const { at, binding } of unreadBindings(file.content, tags, target)) report(at, target.token, binding);
+    }
+    return [...found.values()].sort((a, b) => a.line - b.line);
 }
 
 /**

@@ -34,7 +34,7 @@ export interface BindingCodemodReport {
 }
 
 type RuleBody =
-    | { readonly kind: 'rename'; readonly map: Readonly<Record<string, string>> }
+    | { readonly kind: 'rename'; readonly map: Readonly<Record<string, string>>; readonly eventOnly: boolean }
     | { readonly kind: 'merge'; readonly into: string; readonly keys: Readonly<Record<string, string>> }
     | { readonly kind: 'drop'; readonly names: readonly string[] }
     | { readonly kind: 'counter' }
@@ -61,7 +61,7 @@ function bodyOf(change: BreakingChange): RuleBody | null {
         case 'input-rename':
         case 'output-rename': {
             const map = renameOf(change);
-            return map ? { kind: 'rename', map } : null;
+            return map ? { kind: 'rename', map, eventOnly: change.codemod === 'output-rename' } : null;
         }
         case 'input-merge':
             return change.merge ? { kind: 'merge', into: change.merge.into, keys: change.merge.keys } : null;
@@ -273,11 +273,12 @@ function label(a: Attr): string {
     return renderAttr({ ...a, gap: '' });
 }
 
-function applyRename(attrs: Attr[], map: Readonly<Record<string, string>>): TagOutcome {
+function applyRename(attrs: Attr[], map: Readonly<Record<string, string>>, eventOnly: boolean): TagOutcome {
     const edits: TagOutcome['edits'] = [];
     const out = attrs.map((a) => {
         const to = map[a.name];
-        if (!to) return a;
+        // An input that shares a renamed output's name was not renamed.
+        if (!to || (eventOnly && a.form !== 'event')) return a;
         const renamed = { ...a, name: to };
         edits.push({ at: a.at, from: label(a), to: label(renamed) });
         return renamed;
@@ -363,7 +364,7 @@ function applyCounter(attrs: Attr[]): TagOutcome {
 
 function applyRule(attrs: Attr[], rule: Rule): TagOutcome {
     switch (rule.kind) {
-        case 'rename': return applyRename(attrs, rule.map);
+        case 'rename': return applyRename(attrs, rule.map, rule.eventOnly);
         case 'drop': return applyDrop(attrs, rule.names);
         case 'merge': return applyMerge(attrs, rule.into, rule.keys);
         case 'counter': return applyCounter(attrs);
@@ -384,6 +385,7 @@ export interface TemplateRewrite {
     readonly manual: { line: number; from: string; to: string }[];
 }
 
+/** The 1-based line of `offset` in `src`. */
 export function lineAt(src: string, offset: number): number {
     let line = 1;
     for (let i = 0; i < offset; i++) if (src[i] === '\n') line++;

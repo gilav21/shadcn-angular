@@ -68,6 +68,12 @@ describe('rewriteTemplate — renames', () => {
         expect(out.content).toBe(src.replace('(error)', '(loadError)'));
     });
 
+    it('renames an output where it is listened to, and no input or attribute of the same name', () => {
+        const src = '<ui-file-viewer [error]="x" error="y" (error)="f()" />';
+        const out = rewriteTemplate(src, rulesFor(['file-viewer'] as ComponentName[]));
+        expect(out.content).toBe(src.replace('(error)', '(loadError)'));
+    });
+
     it('reads a key named [ as part of an event name, not as an open bracket', () => {
         const src = '<ui-file-viewer (keydown.[)="i > 0 && prev()" (error)="f()" />';
         const out = rewriteTemplate(src, rulesFor(['file-viewer'] as ComponentName[]));
