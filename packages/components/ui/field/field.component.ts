@@ -10,7 +10,7 @@ import {
   AfterContentChecked,
   type WritableSignal,
 } from '@angular/core';
-import { NgControl } from '@angular/forms';
+import { NgControl, type AbstractControl } from '@angular/forms';
 import { cn } from '../../lib/utils';
 
 let fieldIdCounter = 0;
@@ -90,10 +90,17 @@ export class FieldComponent implements AfterContentChecked {
 
   private readonly context = inject(FIELD_CONTEXT);
 
-  // Every check, so a control behind an `@if` registers. Only once it has its form control, which is no
-  // signal: a reader that saw the directive without one would not look again.
+  private publishedControl: AbstractControl | null = null;
+
+  // Every check, so a control behind an `@if` registers. The form control under the directive is no signal
+  // and changes without the directive doing so (not set up yet, or `[formControl]` swapped), so it is what
+  // is compared, and readers are made to look again.
   ngAfterContentChecked(): void {
-    this.context.control?.set(this.ngControl?.control ? this.ngControl : null);
+    const control = this.ngControl?.control ?? null;
+    if (control === this.publishedControl) return;
+    this.publishedControl = control;
+    this.context.control?.set(null);
+    if (control) this.context.control?.set(this.ngControl ?? null);
   }
 
   /**

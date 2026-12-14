@@ -169,7 +169,7 @@ class ExplicitControlHostComponent {
 @Component({
     template: `
         <ui-field>
-            @if (loaded()) { <input [formControl]="email" /> }
+            @if (loaded()) { <input [formControl]="control()" /> }
             <ui-field-auto-errors />
         </ui-field>
     `,
@@ -178,6 +178,7 @@ class ExplicitControlHostComponent {
 class LateControlHostComponent {
     readonly loaded = signal(false);
     readonly email = new FormControl('', [Validators.required]);
+    readonly control = signal(this.email);
 }
 
 function errorText(fixture: ComponentFixture<unknown>): string | null {
@@ -206,6 +207,20 @@ describe('FieldAutoErrorsComponent', () => {
         await late.whenStable();
 
         expect(errorText(late)).toBe('This field is required');
+    });
+
+    it('follows a control swapped under the same input', async () => {
+        const swapped = TestBed.createComponent(LateControlHostComponent);
+        swapped.componentInstance.loaded.set(true);
+        swapped.componentInstance.email.markAsTouched();
+        await swapped.whenStable();
+
+        const next = new FormControl('abc', [Validators.minLength(5)]);
+        next.markAsTouched();
+        swapped.componentInstance.control.set(next);
+        await swapped.whenStable();
+
+        expect(errorText(swapped)).toBe('Minimum 5 characters');
     });
 
     it('renders nothing while the control is pristine and untouched', () => {

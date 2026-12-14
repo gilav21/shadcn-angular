@@ -905,7 +905,7 @@ export const registry = defineRegistry({
     description: 'Animated loading spinner, available inline or as a full-page overlay.',
     tags: ['spinner', 'loader', 'loading', 'busy', 'progress'],
     files: ['spinner/index.ts', 'spinner/spinner.component.html', 'spinner/spinner.component.ts', 'spinner/spinner.locales.ts', 'spinner/sub/page-spinner.component.html', 'spinner/sub/page-spinner.component.ts'],
-    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
+    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
     testFiles: ['spinner/spinner.component.spec.ts'],
   },
   stepper: {

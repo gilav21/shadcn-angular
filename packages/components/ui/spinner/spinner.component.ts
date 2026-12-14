@@ -6,9 +6,11 @@ import {
   signal,
   viewChild,
   AfterViewInit,
+  OnDestroy,
   ElementRef,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
+import { createMutationObserver } from '../../lib/observers';
 import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
 import { SPINNER_LOCALES, type SpinnerLocale } from './spinner.locales';
 
@@ -76,7 +78,7 @@ const RING_SIZE_MAP: Record<SpinnerSize, string> = {
   templateUrl: './spinner.component.html',
   host: { class: 'contents' },
 })
-export class SpinnerComponent implements AfterViewInit {
+export class SpinnerComponent implements AfterViewInit, OnDestroy {
   /** Extra classes merged onto the spinner element (the ring's `<svg>`, the other variants' `<output>`) — `text-*` is the usual one, since every variant paints itself in `currentColor`. */
   readonly class = input('');
   /**
@@ -126,10 +128,20 @@ export class SpinnerComponent implements AfterViewInit {
 
   protected readonly cn = cn;
 
+  private contentObserver: MutationObserver | null = null;
+
   ngAfterViewInit(): void {
-    this._hasCustomContent.set(
-      (this.contentWrapper()?.nativeElement?.children?.length ?? 0) > 0
-    );
+    const wrapper = this.contentWrapper()?.nativeElement as HTMLElement | undefined;
+    if (!wrapper) return;
+    // Elements only: bare text is a caption beside the spinner, not a loader of its own.
+    const detect = (): void => this._hasCustomContent.set(wrapper.children.length > 0);
+    detect();
+    this.contentObserver = createMutationObserver(detect);
+    this.contentObserver?.observe(wrapper, { childList: true });
+  }
+
+  ngOnDestroy(): void {
+    this.contentObserver?.disconnect();
   }
 
   readonly classes = computed(() => {

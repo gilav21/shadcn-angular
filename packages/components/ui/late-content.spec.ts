@@ -14,6 +14,7 @@ import {
     KanbanComponent,
 } from './kanban';
 import { NavigationMenuComponent, type NavigationMenuItem } from './navigation-menu';
+import { SpinnerComponent } from './spinner';
 import { TimelineContentComponent, TimelineItemComponent } from './timeline';
 
 /**
@@ -128,6 +129,12 @@ class FileViewer extends LateHost {}
 })
 class BreadcrumbSeparator extends LateHost {}
 
+@Component({
+    template: `<ui-spinner>@if (items().length) { <b>{{ items().join(' ') }}</b> }</ui-spinner>`,
+    imports: [SpinnerComponent],
+})
+class Spinner extends LateHost {}
+
 async function arrive(host: Type<LateHost>): Promise<HTMLElement> {
     const fixture = TestBed.createComponent(host);
     await fixture.whenStable();
@@ -184,6 +191,25 @@ describe('content that arrives after the first render', () => {
         await fixture.whenStable();
 
         expect((fixture.nativeElement as HTMLElement).innerText).toContain('Waiting');
+    });
+
+    // The other side of the rule above: content that was never there at the start is not remembered.
+    it('shows the built-in empty state again when cards that arrived late are all gone', async () => {
+        const fixture = TestBed.createComponent(KanbanCards);
+        await fixture.whenStable();
+        fixture.componentInstance.items.set(['Alpha']);
+        await fixture.whenStable();
+        fixture.componentInstance.items.set([]);
+        await fixture.whenStable();
+
+        expect((fixture.nativeElement as HTMLElement).innerText).toContain('No cards yet');
+    });
+
+    it('replaces the spinner ring with a late custom loader', async () => {
+        const element = await arrive(Spinner);
+
+        expect(element.innerText).toContain('Alpha');
+        expect(element.querySelector('[data-slot="spinner"]')).toBeNull();
     });
 
     it('replaces the breadcrumb chevron with a late custom separator', async () => {

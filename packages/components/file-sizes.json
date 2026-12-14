@@ -2462,12 +2462,12 @@
       "lines": 16
     },
     "field/field.component.spec.ts": {
-      "bytes": 12508,
-      "lines": 338
+      "bytes": 13113,
+      "lines": 353
     },
     "field/field.component.ts": {
-      "bytes": 3424,
-      "lines": 113
+      "bytes": 3758,
+      "lines": 120
     },
     "field/field.locales.ts": {
       "bytes": 5677,
@@ -3742,8 +3742,8 @@
       "lines": 47
     },
     "late-content.spec.ts": {
-      "bytes": 7691,
-      "lines": 207
+      "bytes": 8763,
+      "lines": 233
     },
     "line-chart/index.ts": {
       "bytes": 78,
@@ -6282,8 +6282,8 @@
       "lines": 138
     },
     "spinner/spinner.component.ts": {
-      "bytes": 5801,
-      "lines": 164
+      "bytes": 6332,
+      "lines": 176
     },
     "spinner/spinner.locales.ts": {
       "bytes": 939,

@@ -90,10 +90,10 @@ describe('stagedFiles (T-2)', () => {
         return out;
     }
 
-    it('rte stages 298 files = union(files) ∪ union(libFiles) ∪ utils.ts', () => {
+    it('rte stages 299 files = union(files) ∪ union(libFiles) ∪ utils.ts', () => {
         const staged = stagedFiles('rte');
         expect(new Set(staged.map((f) => f.dest))).toEqual(expectedDests('rte'));
-        expect(staged).toHaveLength(298);
+        expect(staged).toHaveLength(299);
     });
 
     it('data-table stages 235 files', () => {
