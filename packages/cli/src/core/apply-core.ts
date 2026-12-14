@@ -23,6 +23,7 @@ import {
     findTemplateInstances,
     insertSelectorAtInstances,
     wireDirectiveImport,
+    componentDecorators,
     resolveTemplateLocation,
     decideInstances,
 } from './apply-wire.js';
@@ -30,21 +31,11 @@ import {
 /** Hard failure in the apply pipeline (bad addon, incompatible base). */
 export class ApplyError extends Error {}
 
-const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', '.angular', 'coverage', '.vscode']);
+/** Dot directories hold tool state and backups (\`.history\`), never app source; they are skipped too. */
+const SKIP_DIRS = new Set(['node_modules', 'dist', 'coverage']);
 
-/** Hosts written for tests and stories: read for breaking changes, never wired by `apply`. */
+/** Hosts written for tests and stories: read and rewritten for breaking changes, never wired by `apply`. */
 const TEST_OR_STORY = /\.(?:spec|test|cy|stories)\.ts$/;
-
-// Comments and string literals, matched left to right so a quote inside one never opens another.
-const NOT_CODE = new RegExp([
-    String.raw`\/\*[\s\S]*?\*\/`,
-    String.raw`\/\/[^\n]*`,
-    '`[^`\\\\]*(?:\\\\[\\s\\S][^`\\\\]*)*`',
-    String.raw`'[^'\\\n]*(?:\\.[^'\\\n]*)*'`,
-    String.raw`"[^"\\\n]*(?:\\.[^"\\\n]*)*"`,
-].join('|'), 'g');
-
-const DECORATOR = /@(?:[\w$]+\.)?Component\s*\(/;
 
 export interface AddonInfo {
     readonly name: ComponentName;
@@ -123,7 +114,7 @@ export async function collectAppSources(root: string, managed: string[]): Promis
         for (const entry of entries) {
             const full = path.join(dir, entry.name);
             if (entry.isDirectory()) {
-                if (SKIP_DIRS.has(entry.name) || managed.includes(full)) continue;
+                if (SKIP_DIRS.has(entry.name) || entry.name.startsWith('.') || managed.includes(full)) continue;
                 await walk(full);
             } else if (entry.name.endsWith('.ts')) {
                 out.push(full);
@@ -134,14 +125,18 @@ export async function collectAppSources(root: string, managed: string[]): Promis
     return out;
 }
 
+const DECLARED_CLASS = /(?:^|\)|\bexport|\bdefault|\babstract)[ \t]*class\s+([A-Za-z_$][\w$]*)/m;
+
 /** The class under the decorator, exported or not; without one in sight, the exported class. */
-function classNameOf(decorated: string, source: string): string | null {
-    const declared = /\bclass\s+([A-Za-z_$][\w$]*)/.exec(decorated) ?? /export\s+class\s+([A-Za-z_$][\w$]*)/.exec(source);
+function classNameOf(source: string, decorator: number | undefined): string | null {
+    const declared = (decorator === undefined ? null : DECLARED_CLASS.exec(source.slice(decorator)))
+        ?? /export\s+class\s+([A-Za-z_$][\w$]*)/.exec(source);
     return declared?.[1] ?? null;
 }
 
 function templatePathFor(tsPath: string, source: string): { templatePath: string; inline: boolean } | null {
-    const loc = resolveTemplateLocation(source);
+    // A commented-out `templateUrl` must not stand in for the real one.
+    const loc = resolveTemplateLocation(source.replace(/^[ \t]*\/\/.*$/gm, ''));
     if (!loc) return null;
     if (loc.inline) return { templatePath: tsPath, inline: true };
     const external = path.resolve(path.dirname(tsPath), loc.templateUrl);
@@ -153,11 +148,10 @@ function templatePathFor(tsPath: string, source: string): { templatePath: string
 /** Build a Target from a `.ts` path, or null if it declares no component with a template. */
 export async function toTarget(tsPath: string): Promise<Target | null> {
     const source = await fs.readFile(tsPath, 'utf-8');
-    const code = source.replace(NOT_CODE, '');
-    const decorator = DECORATOR.exec(code);
-    // A sample or a generator names `@Component` only inside a string. A `.component.ts` is always read.
-    if (!decorator && !tsPath.endsWith('.component.ts')) return null;
-    const className = classNameOf(decorator ? code.slice(decorator.index) : '', source);
+    const decorator = componentDecorators(source).at(0);
+    // A `.component.ts` is read however it spells its decorator.
+    if (decorator === undefined && !tsPath.endsWith('.component.ts')) return null;
+    const className = classNameOf(source, decorator);
     const tpl = templatePathFor(tsPath, source);
     if (!className || !tpl) return null;
     return { className, tsPath, templatePath: tpl.templatePath, inline: tpl.inline };

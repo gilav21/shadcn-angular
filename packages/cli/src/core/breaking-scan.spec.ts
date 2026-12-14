@@ -260,7 +260,9 @@ describe('printBreakingUsages', () => {
     it('reports the consumer file and 1-based line that binds a removed input', async () => {
         // Angular 20 writes `app.ts`, not `app.component.ts`.
         await fs.writeFile(path.join(root, 'app.ts'), [
-            `@Component({ selector: 'app-root', templateUrl: './app.html' })`,
+            `@Component({ selector: 'app-root',`,
+            `  // templateUrl: './old.html',`,
+            `  templateUrl: './app.html' })`,
             'export default class App {}',
         ].join('\n'));
         await fs.writeFile(path.join(root, 'app.html'), [
@@ -278,7 +280,8 @@ describe('printBreakingUsages', () => {
 
     it('resolves an inline template to the .ts file itself', async () => {
         await fs.writeFile(path.join(root, 'main.ts'), [
-            `import { Component } from '@angular/core';`,
+            // A stray backtick before the decorator must hide nothing.
+            'const MARKS = /`/g;',
             '@Component({',
             '  selector: "app-inline",',
             '  template: `<ui-data-table [enableColumnMenu]="true" />`,',
@@ -366,6 +369,8 @@ describe('printBreakingUsages', () => {
     it('does not scan the managed UI directory (only the consumer\'s own code)', async () => {
         const managedDir = path.join(root, 'src', 'components', 'ui');
         await writeExternalTemplateComponent(managedDir, 'data-table', '<x [rowActions]="a" />');
+        // Editor history keeps copies of real components.
+        await writeExternalTemplateComponent(path.join(root, '.history'), 'old', '<ui-data-table [rowActions]="a" />');
 
         await printBreakingUsages(['data-table'] as ComponentName[], root, [managedDir]);
 

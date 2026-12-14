@@ -91,6 +91,18 @@ export class ${className} {}
     expect(await fs.readFile(testHost, 'utf-8')).not.toContain('uiDtContextMenu');
   });
 
+  it('leaves a file that declares several components to be wired by hand', async () => {
+    const file = path.join(dir, 'main.ts');
+    const original = COMPONENT('<p></p>', 'ShellComponent') + COMPONENT('<ui-data-table />', 'GridComponent');
+    await fs.writeFile(file, original);
+
+    const addon = resolveAddonInfo('data-table/context-menu', 'src/app/ui');
+    const result = await wireAddonCore(addon, [], { branch: 'master' }, dir, []);
+
+    expect(result.targets).toMatchObject([{ wired: 0, snippet: true }]);
+    expect(await fs.readFile(file, 'utf-8')).toBe(original);
+  });
+
   it('dry-run reports the wiring count without touching the file', async () => {
     const file = path.join(dir, 'foo.component.ts');
     const original = COMPONENT('<ui-data-table></ui-data-table>');
