@@ -466,15 +466,17 @@ async function saveIfChanged(file: string, before: string, content: string, writ
 }
 
 async function rewriteComponent(
-    { tsPath, inline, templatePaths, writable }: AppComponent, rules: readonly Rule[],
+    { tsPath, inline, templatePaths, writable, bodyIsTemplate }: AppComponent, rules: readonly Rule[],
     { write, prefix }: { write: boolean; prefix?: string },
 ): Promise<BindingCodemodReport> {
     const save = write && writable;
     const edits: BindingEdit[] = [];
     const manual: BindingEdit[] = [];
-    const rewriteTags = (file: string, content: string): string => {
+    // What may be a code sample: listed to be rewritten by hand, never written.
+    const unsure: BindingEdit[] = [];
+    const rewriteTags = (file: string, content: string, found: BindingEdit[]): string => {
         const tags = rewriteTemplate(content, rules, prefix);
-        edits.push(...tags.edits.map((e) => ({ file, ...e })));
+        found.push(...tags.edits.map((e) => ({ file, ...e })));
         manual.push(...tags.manual.map((m) => ({ file, ...m })));
         return tags.content;
     };
@@ -482,19 +484,20 @@ async function rewriteComponent(
     let filesWritten = 0;
     for (const file of templatePaths) {
         const template = await fs.readFile(file, 'utf-8');
-        filesWritten += await saveIfChanged(file, template, rewriteTags(file, template), save);
+        filesWritten += await saveIfChanged(file, template, rewriteTags(file, template, edits), save);
     }
 
     // An inline template lives in the .ts file, so one write carries both passes.
     const tsSource = await fs.readFile(tsPath, 'utf-8');
-    const ts = rewriteIdentifiers(inline ? rewriteTags(tsPath, tsSource) : tsSource, rules);
+    const bodyEdits = bodyIsTemplate ? edits : unsure;
+    const body = inline ? rewriteTags(tsPath, tsSource, bodyEdits) : tsSource;
+    const ts = rewriteIdentifiers(bodyIsTemplate ? body : tsSource, rules);
     edits.push(...ts.edits.map((e) => ({ file: tsPath, ...e })));
     filesWritten += await saveIfChanged(tsPath, tsSource, ts.content, save);
 
-    if (writable) return { edits, manual, filesWritten };
-    // What may be a code sample is listed, never written.
-    const byHand = edits.map((e) => ({ ...e, to: `rewrite by hand: ${e.to}` }));
-    return { edits: [], manual: [...byHand, ...manual], filesWritten };
+    if (!writable) unsure.push(...edits.splice(0));
+    const byHand = unsure.map((e) => ({ ...e, to: `rewrite by hand: ${e.to}` }));
+    return { edits, manual: [...byHand, ...manual], filesWritten };
 }
 
 const MAX_LISTED = 12;
@@ -518,9 +521,11 @@ export function printBindingCodemodReport(
     if (report.edits.length === 0 && report.manual.length === 0) return;
     const rel = (f: string): string => path.relative(root, f);
     if (!mode.fix) {
-        console.log(chalk.cyan(
-            `\n  ${report.edits.length} of these can be rewritten for you — run \`update --fix\` to apply them.`,
-        ));
+        if (report.edits.length > 0) {
+            console.log(chalk.cyan(
+                `\n  ${report.edits.length} of these can be rewritten for you — run \`update --fix\` to apply them.`,
+            ));
+        }
         return;
     }
     const verb = mode.dryRun ? '[Dry Run] Would rewrite' : 'Rewrote';

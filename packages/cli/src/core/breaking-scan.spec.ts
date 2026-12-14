@@ -373,9 +373,10 @@ describe('printBreakingUsages', () => {
             `  readonly options = { template: '<ui-data-table [rowActions]="a" />' };`,
             '}',
         ].join('\n'));
-        // A template that is not there stops nothing.
+        // A template that is not there, or is a folder, stops nothing.
         await fs.writeFile(path.join(root, 'broken.ts'), [
             `@Component({ templateUrl: './missing.html' })`,
+            `// templateUrl: './' + name`,
             'export class Broken {}',
         ].join('\n'));
 

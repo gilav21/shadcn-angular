@@ -16,10 +16,38 @@ export interface AppComponent {
     readonly tsPath: string;
     /** Whether the `.ts` file holds a template itself. */
     readonly inline: boolean;
-    /** The template files it names, without those an earlier file already listed. */
+    /** The template files it names, without those listed for another file. */
     readonly templatePaths: readonly string[];
     /** Whether `--fix` may write; otherwise the file is only listed. */
     readonly writable: boolean;
+    /** Whether it names no template file. Beside one, a `template:` may as well be a sample. */
+    readonly bodyIsTemplate: boolean;
+}
+
+interface NamingFile {
+    readonly tsPath: string;
+    readonly inline: boolean;
+    readonly named: readonly string[];
+    readonly writable: boolean;
+}
+
+const isFile = (file: string): boolean => fs.statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
+
+/** Lists a template two files name once, for one `--fix` may write when there is such a one. */
+function listTemplatesOnce(files: readonly NamingFile[]): AppComponent[] {
+    const owners = new Map<string, NamingFile>();
+    for (const file of [...files].sort((a, b) => Number(b.writable) - Number(a.writable))) {
+        for (const template of file.named) {
+            if (!owners.has(template)) owners.set(template, file);
+        }
+    }
+    return files.map((file) => ({
+        tsPath: file.tsPath,
+        inline: file.inline,
+        writable: file.writable,
+        bodyIsTemplate: file.named.length === 0,
+        templatePaths: file.named.filter((template) => owners.get(template) === file),
+    }));
 }
 
 /**
@@ -37,8 +65,7 @@ function isCode(source: string, at: number): boolean {
  * file, as in a comment or a generator, is left out.
  */
 export async function collectAppComponents(root: string, managed: string[]): Promise<AppComponent[]> {
-    const listed = new Set<string>();
-    const components: AppComponent[] = [];
+    const found: NamingFile[] = [];
     for (const tsPath of await collectAppFiles(root, managed, '.ts')) {
         const source = await fs.readFile(tsPath, 'utf-8');
         const suffixed = tsPath.endsWith('.component.ts');
@@ -46,13 +73,11 @@ export async function collectAppComponents(root: string, managed: string[]): Pro
         if (!suffixed && !decorator) continue;
         const named = [...source.matchAll(TEMPLATE_URL)]
             .map(([, url]) => path.resolve(path.dirname(tsPath), url))
-            .filter((file) => fs.existsSync(file));
+            .filter(isFile);
         const inline = INLINE_TEMPLATE.test(source);
         if (!inline && named.length === 0) continue;
-        const templatePaths = [...new Set(named)].filter((file) => !listed.has(file));
-        for (const file of templatePaths) listed.add(file);
         const writable = suffixed || (decorator !== null && isCode(source, decorator.index));
-        components.push({ tsPath, inline, templatePaths, writable });
+        found.push({ tsPath, inline, named: [...new Set(named)], writable });
     }
-    return components;
+    return listTemplatesOnce(found);
 }
