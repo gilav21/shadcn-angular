@@ -14,7 +14,7 @@ import {
     ViewChildren,
     contentChildren,
 } from '@angular/core';
-import { latched } from '../../lib/latch';
+import { customMode } from '../../lib/custom-mode';
 import { cva } from 'class-variance-authority';
 import { cn } from '../../lib/utils';
 import { createMutationObserver, createResizeObserver } from '../../lib/observers';
@@ -101,7 +101,7 @@ export class DockComponent implements OnInit, OnDestroy, AfterViewInit {
     private readonly projectedItems = contentChildren(DockItemComponent);
     @ViewChildren(DockItemComponent) private readonly viewItems!: QueryList<DockItemComponent>;
 
-    readonly hasCustomContent = latched(() => this.projectedItems().length > 0);
+    readonly hasCustomContent = customMode(() => this.projectedItems().length > 0);
 
     /** True once a vertical dock's items are taller than the bar can grow, which is when it must scroll. */
     private readonly scrolls = signal(false);

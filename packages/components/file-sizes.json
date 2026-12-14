@@ -574,8 +574,8 @@
       "lines": 26
     },
     "breadcrumb/sub/breadcrumb-separator.component.ts": {
-      "bytes": 1470,
-      "lines": 45
+      "bytes": 1669,
+      "lines": 53
     },
     "bubble-chart/bubble-chart.component.html": {
       "bytes": 2621,
@@ -1050,8 +1050,8 @@
       "lines": 386
     },
     "chat/chat.component.ts": {
-      "bytes": 3891,
-      "lines": 92
+      "bytes": 3321,
+      "lines": 80
     },
     "chat/chat.locales.ts": {
       "bytes": 1538,
@@ -2054,7 +2054,7 @@
       "lines": 337
     },
     "dock/dock.component.ts": {
-      "bytes": 10630,
+      "bytes": 10642,
       "lines": 240
     },
     "dock/dock.stories.ts": {
@@ -2462,12 +2462,12 @@
       "lines": 16
     },
     "field/field.component.spec.ts": {
-      "bytes": 11708,
-      "lines": 314
+      "bytes": 12508,
+      "lines": 338
     },
     "field/field.component.ts": {
-      "bytes": 3206,
-      "lines": 111
+      "bytes": 3424,
+      "lines": 113
     },
     "field/field.locales.ts": {
       "bytes": 5677,
@@ -2582,7 +2582,7 @@
       "lines": 1552
     },
     "file-viewer/file-viewer.component.ts": {
-      "bytes": 72460,
+      "bytes": 72472,
       "lines": 1708
     },
     "file-viewer/file-viewer.locales.spec.ts": {
@@ -3650,7 +3650,7 @@
       "lines": 1248
     },
     "kanban/kanban.component.ts": {
-      "bytes": 51585,
+      "bytes": 51597,
       "lines": 1056
     },
     "kanban/kanban.locales.ts": {
@@ -3674,7 +3674,7 @@
       "lines": 271
     },
     "kanban/sub/kanban-card.component.ts": {
-      "bytes": 7087,
+      "bytes": 7099,
       "lines": 170
     },
     "kanban/sub/kanban-column-dialog.component.ts": {
@@ -3686,7 +3686,7 @@
       "lines": 23
     },
     "kanban/sub/kanban-column.component.ts": {
-      "bytes": 15620,
+      "bytes": 15635,
       "lines": 333
     },
     "kanban/sub/kanban-delete-column-dialog.component.ts": {
@@ -3742,8 +3742,8 @@
       "lines": 47
     },
     "late-content.spec.ts": {
-      "bytes": 6867,
-      "lines": 188
+      "bytes": 7691,
+      "lines": 207
     },
     "line-chart/index.ts": {
       "bytes": 78,
@@ -3994,7 +3994,7 @@
       "lines": 582
     },
     "navigation-menu/navigation-menu.component.ts": {
-      "bytes": 8090,
+      "bytes": 8102,
       "lines": 201
     },
     "navigation-menu/navigation-menu.service.ts": {
@@ -6766,7 +6766,7 @@
       "lines": 10
     },
     "timeline/sub/timeline-item.component.ts": {
-      "bytes": 4903,
+      "bytes": 4931,
       "lines": 94
     },
     "timeline/sub/timeline-time.component.ts": {
@@ -7391,6 +7391,10 @@
       "bytes": 1845,
       "lines": 65
     },
+    "custom-mode.ts": {
+      "bytes": 687,
+      "lines": 16
+    },
     "flip.spec.ts": {
       "bytes": 5667,
       "lines": 178
@@ -7455,10 +7459,6 @@
       "bytes": 811,
       "lines": 18
     },
-    "latch.ts": {
-      "bytes": 598,
-      "lines": 12
-    },
     "media.ts": {
       "bytes": 2241,
       "lines": 49
@@ -7480,8 +7480,8 @@
       "lines": 97
     },
     "observers.ts": {
-      "bytes": 1561,
-      "lines": 32
+      "bytes": 2370,
+      "lines": 47
     },
     "outside-click.ts": {
       "bytes": 3149,

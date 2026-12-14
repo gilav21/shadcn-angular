@@ -2,6 +2,7 @@ import { Component, signal, Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 
+import { BreadcrumbSeparatorComponent } from './breadcrumb';
 import { ChatMessageComponent } from './chat';
 import { DockComponent, DockItemComponent } from './dock';
 import { FileViewerComponent, FileViewerContentDirective } from './file-viewer';
@@ -17,9 +18,8 @@ import { TimelineContentComponent, TimelineItemComponent } from './timeline';
 
 /**
  * A component that renders projected content when there is some, and a default
- * otherwise, switches when content arrives after the first render (a streamed
- * reply, an `@if` or `@for` over loaded data) and does not switch back when it
- * empties again, so the consumer's own placeholder shows.
+ * otherwise, also switches when content arrives after the first render (a
+ * streamed reply, an `@if` or `@for` over loaded data).
  */
 abstract class LateHost {
     readonly items = signal<readonly string[]>([]);
@@ -102,7 +102,7 @@ class KanbanHeader extends LateHost {}
     template: `
         <ui-kanban>
             <ui-kanban-column columnId="a" title="Todo">
-                <ui-kanban-card cardId="c">
+                <ui-kanban-card cardId="c" [card]="{ id: 'c', title: 'Waiting', columnId: 'a', order: 0 }">
                     @if (items().length) { <ui-kanban-card-content>{{ items().join(' ') }}</ui-kanban-card-content> }
                 </ui-kanban-card>
             </ui-kanban-column>
@@ -121,6 +121,12 @@ class KanbanCard extends LateHost {}
     imports: [FileViewerComponent, FileViewerContentDirective],
 })
 class FileViewer extends LateHost {}
+
+@Component({
+    template: `<ui-breadcrumb-separator>@if (items().length) { <b>{{ items().join(' ') }}</b> }</ui-breadcrumb-separator>`,
+    imports: [BreadcrumbSeparatorComponent],
+})
+class BreadcrumbSeparator extends LateHost {}
 
 async function arrive(host: Type<LateHost>): Promise<HTMLElement> {
     const fixture = TestBed.createComponent(host);
@@ -154,7 +160,7 @@ describe('content that arrives after the first render', () => {
         ['dock', Dock],
         ['kanban board', KanbanColumns],
         ['kanban column', KanbanCards],
-    ])('leaves the placeholder in place once it empties: %s', async (...[, host]) => {
+    ])('leaves the placeholder in place once content present from the start empties: %s', async (...[, host]) => {
         const fixture = TestBed.createComponent(host);
         fixture.componentInstance.items.set(['Alpha']);
         await fixture.whenStable();
@@ -162,6 +168,29 @@ describe('content that arrives after the first render', () => {
         await fixture.whenStable();
 
         expect((fixture.nativeElement as HTMLElement).innerText).toContain('Gone');
+    });
+
+    it.each<[string, Type<LateHost>]>([
+        ['timeline item', Timeline],
+        ['chat message', ChatElement],
+        ['kanban column header', KanbanHeader],
+        ['kanban card content', KanbanCard],
+    ])('brings the default back once content that arrived late is gone: %s', async (...[, host]) => {
+        const fixture = TestBed.createComponent(host);
+        await fixture.whenStable();
+        fixture.componentInstance.items.set(['Alpha']);
+        await fixture.whenStable();
+        fixture.componentInstance.items.set([]);
+        await fixture.whenStable();
+
+        expect((fixture.nativeElement as HTMLElement).innerText).toContain('Waiting');
+    });
+
+    it('replaces the breadcrumb chevron with a late custom separator', async () => {
+        const element = await arrive(BreadcrumbSeparator);
+
+        expect(element.innerText).toContain('Alpha');
+        expect(element.querySelector('svg')).toBeNull();
     });
 
     it('replaces the built-in file viewer chrome', async () => {
@@ -174,15 +203,5 @@ describe('content that arrives after the first render', () => {
         const element = await arrive(KanbanCards);
 
         expect(element.querySelector<HTMLElement>('[data-slot="kanban-column-header"] ui-badge')?.innerText.trim()).toBe('2');
-    });
-
-    it('gives the chat bubble back to `content` once it is gone', async () => {
-        const fixture = TestBed.createComponent(ChatElement);
-        fixture.componentInstance.items.set(['Alpha']);
-        await fixture.whenStable();
-        fixture.componentInstance.items.set([]);
-        await fixture.whenStable();
-
-        expect((fixture.nativeElement as HTMLElement).innerText).toContain('Waiting');
     });
 });

@@ -16,7 +16,7 @@ import {
     ElementRef,
     contentChildren,
 } from '@angular/core';
-import { latched } from '../../lib/latch';
+import { customMode } from '../../lib/custom-mode';
 import { cn } from '../../lib/utils';
 import { ButtonComponent } from '../button';
 import { BadgeComponent } from '../badge';
@@ -423,7 +423,7 @@ export class KanbanComponent implements OnDestroy {
     private readonly columnDialogRef = viewChild(KanbanColumnDialogComponent);
     private readonly deleteColumnDialogRef = viewChild(KanbanDeleteColumnDialogComponent);
 
-    readonly hasCustomColumns = latched(() => this.customColumnChildren().length > 0);
+    readonly hasCustomColumns = customMode(() => this.customColumnChildren().length > 0);
 
     private readonly i18n = createLocaleBindings(this.locale, KANBAN_LOCALES);
     /** Resolved KanbanLocale. */

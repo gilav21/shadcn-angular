@@ -10,6 +10,7 @@ import {
   OnDestroy,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
+import { watchContent } from '../../lib/observers';
 import { AvatarComponent, AvatarFallbackComponent, AvatarImageComponent } from '../avatar';
 
 @Component({
@@ -50,29 +51,16 @@ export class ChatMessageComponent implements AfterContentInit, OnDestroy {
 
   showAvatar = computed(() => this.role() !== 'system');
 
-  private contentObserver?: MutationObserver;
+  private stopWatching?: () => void;
 
   ngAfterContentInit(): void {
     const el = this.projectedRef?.nativeElement;
-    if (!el) return;
-    this.detectProjectedContent(el);
-    // Watched because a streamed reply or an `@if` fills the bubble after this runs, and bare text is no
-    // content query. No MutationObserver on the server, which renders once.
-    if (typeof MutationObserver === 'undefined') return;
-    this.contentObserver = new MutationObserver(() => this.detectProjectedContent(el));
-    this.contentObserver.observe(el, { childList: true, characterData: true, subtree: true });
+    // Watched because a streamed reply or an `@if` fills the bubble after this runs.
+    if (el) this.stopWatching = watchContent(el, has => this._hasProjectedContent.set(has));
   }
 
   ngOnDestroy(): void {
-    this.contentObserver?.disconnect();
-  }
-
-  private detectProjectedContent(el: HTMLElement): void {
-    const hasContent = Array.from(el.childNodes).some(
-      node => node.nodeType === Node.ELEMENT_NODE ||
-        (node.nodeType === Node.TEXT_NODE && !!node.textContent?.trim())
-    );
-    this._hasProjectedContent.set(hasContent);
+    this.stopWatching?.();
   }
 
   rootClasses = computed(() => cn(

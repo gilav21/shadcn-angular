@@ -7,7 +7,7 @@ import {
   inject,
   signal,
   ContentChild,
-  AfterContentInit,
+  AfterContentChecked,
   type WritableSignal,
 } from '@angular/core';
 import { NgControl } from '@angular/forms';
@@ -75,7 +75,7 @@ export const FIELD_CONTEXT = new InjectionToken<FieldContext>('FIELD_CONTEXT');
   ],
   exportAs: 'uiField',
 })
-export class FieldComponent implements AfterContentInit {
+export class FieldComponent implements AfterContentChecked {
   /** Extra classes merged onto the field wrapper — the element that also carries `data-orientation` for CSS hooks. */
   class = input('');
   /**
@@ -90,8 +90,10 @@ export class FieldComponent implements AfterContentInit {
 
   private readonly context = inject(FIELD_CONTEXT);
 
-  ngAfterContentInit(): void {
-    this.context.control?.set(this.ngControl ?? null);
+  // Every check, so a control behind an `@if` registers. Only once it has its form control, which is no
+  // signal: a reader that saw the directive without one would not look again.
+  ngAfterContentChecked(): void {
+    this.context.control?.set(this.ngControl?.control ? this.ngControl : null);
   }
 
   /**

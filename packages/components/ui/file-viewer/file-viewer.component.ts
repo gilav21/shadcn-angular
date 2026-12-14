@@ -12,7 +12,7 @@ import {
     ElementRef,
     contentChild,
 } from '@angular/core';
-import { latched } from '../../lib/latch';
+import { customMode } from '../../lib/custom-mode';
 import { DomSanitizer, type SafeHtml, type SafeUrl } from '@angular/platform-browser';
 import type { PixelPerfectPage } from '../../lib/parsers/pdf-pixel-perfect';
 import { cn } from '../../lib/utils';
@@ -153,7 +153,7 @@ export class FileViewerComponent implements OnDestroy {
     private readonly customToolbar = contentChild(FileViewerToolbarDirective);
     private readonly customContent = contentChild(FileViewerContentDirective);
 
-    readonly hasCustomContent = latched(() => !!this.customToolbar() || !!this.customContent());
+    readonly hasCustomContent = customMode(() => !!this.customToolbar() || !!this.customContent());
 
     readonly state = signal<ViewerState>('idle');
     readonly errorMessage = signal('');

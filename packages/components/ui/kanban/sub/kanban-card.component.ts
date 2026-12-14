@@ -9,7 +9,7 @@ import {
     ElementRef,
     contentChildren,
 } from '@angular/core';
-import { latched } from '../../../lib/latch';
+import { customMode } from '../../../lib/custom-mode';
 import { cn } from '../../../lib/utils';
 import { onContextGesture, type ContextGesture } from '../../../lib/touch';
 import { readableForeground } from '../../../lib/color';
@@ -100,7 +100,7 @@ export class KanbanCardComponent {
 
     private readonly customContentChildren = contentChildren(KanbanCardContentComponent);
 
-    readonly hasCustomContent = latched(() => this.customContentChildren().length > 0);
+    readonly hasCustomContent = customMode(() => this.customContentChildren().length > 0);
 
     private readonly priorityBorder = computed(() => {
         const p = this.card()?.priority;
