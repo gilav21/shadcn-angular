@@ -56,6 +56,41 @@ describe('rewriteTemplate — renames', () => {
         expect(out.edits[0].line).toBe(3);
     });
 
+    it('keeps the value of a binding whose = sits on a line of its own', () => {
+        const out = rewriteTemplate('<x (remoteResource)\n=\n"seen($event)" />', rules(rename({ remoteResource: 'imageBlocked' })));
+        expect(out.content).toBe('<x (imageBlocked)="seen($event)" />');
+    });
+
+    it.each(['const t = ', '@Component({ template: '])('reaches a tag after a stray < in TypeScript, past `%s`', (opening) => {
+        const src = `for (let i = 0; i<n; i++) {}\n${opening}\`<ui-file-viewer (error)="a()" />\``;
+        // A rule confined to its element: reached only if the tag itself is read, not a longer "tag" around it.
+        const out = rewriteTemplate(src, rulesFor(['file-viewer'] as ComponentName[]));
+        expect(out.content).toBe(src.replace('(error)', '(loadError)'));
+    });
+
+    it('renames an output where it is listened to, and no input or attribute of the same name', () => {
+        const src = '<ui-file-viewer [error]="x" error="y" (error)="f()" />';
+        const out = rewriteTemplate(src, rulesFor(['file-viewer'] as ComponentName[]));
+        expect(out.content).toBe(src.replace('(error)', '(loadError)'));
+    });
+
+    it('reads a key named [ as part of an event name, not as an open bracket', () => {
+        const src = '<ui-file-viewer (keydown.[)="i > 0 && prev()" (error)="f()" />';
+        const out = rewriteTemplate(src, rulesFor(['file-viewer'] as ComponentName[]));
+        expect(out.content).toBe(src.replace('(error)', '(loadError)'));
+    });
+
+    it('leaves an escaped-quote value of a quoted inline template as it was', () => {
+        const src = String.raw`template: "<x (remoteResource)=\"seen(a, b)\" />"`;
+        const out = rewriteTemplate(src, rules(rename({ remoteResource: 'imageBlocked' })));
+        expect(out.content).toBe(src.replace('(remoteResource)', '(imageBlocked)'));
+    });
+
+    it('does not reformat a tag it makes no edit to', () => {
+        const src = '<x [file] = "f" />';
+        expect(rewriteTemplate(src, rules(rename({ allowedResourceHosts: 'allowedImageHosts' }), drop(['gone']))).content).toBe(src);
+    });
+
     it('is a no-op on a template with nothing to rewrite, byte for byte', () => {
         const src = `<div [x]="1 > 0" title='a "b"'>{{ a < b }}</div>\n<!-- <ui-rich-text-editor> -->`;
         expect(rewriteTemplate(src, rules(rename({ allowedResourceHosts: 'allowedImageHosts' }))).content).toBe(src);
@@ -180,6 +215,17 @@ describe('the registry declares the RTE rename rules', () => {
                 expect(change.on !== undefined || change.from.includes('wrapper element'), `${name}: ${change.from}`).toBe(true);
             }
         }
+    });
+
+    it('renames the file-viewer output on its own element only, from a change that carries no map', () => {
+        const src = '<ui-file-viewer (error)="fail($event)" />\n<img (error)="fallback()" />';
+
+        const out = rewriteTemplate(src, rulesFor(['file-viewer'] as ComponentName[]));
+
+        expect(out.content).toBe('<ui-file-viewer (loadError)="fail($event)" />\n<img (error)="fallback()" />');
+        // A published CLI that predates `on` applies a `rename` map to every element, so this entry must carry none.
+        expect(registry['file-viewer'].breaking?.[0].rename).toBeUndefined();
+        expect(ruleOf({ kind: 'output', from: 'error', to: 'loadError', note: '', codemod: 'output-rename' })).toBeNull();
     });
 
     it('rewrites each element by its own component\'s rules, under the consumer\'s prefix', () => {

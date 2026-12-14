@@ -34,7 +34,7 @@ export interface BindingCodemodReport {
 }
 
 type RuleBody =
-    | { readonly kind: 'rename'; readonly map: Readonly<Record<string, string>> }
+    | { readonly kind: 'rename'; readonly map: Readonly<Record<string, string>>; readonly eventOnly: boolean }
     | { readonly kind: 'merge'; readonly into: string; readonly keys: Readonly<Record<string, string>> }
     | { readonly kind: 'drop'; readonly names: readonly string[] }
     | { readonly kind: 'counter' }
@@ -43,11 +43,26 @@ type RuleBody =
 /** A rule, with the element it is confined to (`BreakingChange.on`); none means every start tag. */
 type Rule = RuleBody & { readonly on?: string };
 
+const PLAIN_NAME = /^[a-zA-Z_$][\w$]*$/;
+
+/**
+ * The names a rename changes: its `rename` map, or, for a change confined to one element, plain
+ * `from`/`to` names. The second spelling is for a name as common as `error`: a published CLI that
+ * predates `on` applies a map to every element, and reads an entry without one as a note.
+ */
+function renameOf(change: BreakingChange): Readonly<Record<string, string>> | undefined {
+    const { rename, on, from, to } = change;
+    if (rename) return rename;
+    return on && to && PLAIN_NAME.test(from) && PLAIN_NAME.test(to) ? { [from]: to } : undefined;
+}
+
 function bodyOf(change: BreakingChange): RuleBody | null {
     switch (change.codemod) {
         case 'input-rename':
-        case 'output-rename':
-            return change.rename ? { kind: 'rename', map: change.rename } : null;
+        case 'output-rename': {
+            const map = renameOf(change);
+            return map ? { kind: 'rename', map, eventOnly: change.codemod === 'output-rename' } : null;
+        }
         case 'input-merge':
             return change.merge ? { kind: 'merge', into: change.merge.into, keys: change.merge.keys } : null;
         case 'input-drop':
@@ -96,7 +111,7 @@ export function rulesFor(components: Iterable<ComponentName>): Rule[] {
 
 type AttrForm = 'prop' | 'event' | 'banana' | 'static' | 'bare';
 
-interface Attr {
+export interface Attr {
     /** Whitespace that preceded the attribute in the source. */
     readonly gap: string;
     /** Offset of the attribute name in the source, for line numbers. */
@@ -108,7 +123,7 @@ interface Attr {
     readonly quote: string;
 }
 
-interface Tag {
+export interface Tag {
     readonly start: number;
     readonly end: number;
     readonly open: string;
@@ -116,7 +131,6 @@ interface Tag {
     readonly close: string;
 }
 
-const NAME_END = new Set([' ', '\t', '\n', '\r', '=', '>', '/']);
 
 function parseAttrName(raw: string): { name: string; form: AttrForm } {
     if (raw.startsWith('[(') && raw.endsWith(')]')) return { name: raw.slice(2, -2), form: 'banana' };
@@ -137,23 +151,48 @@ function readAttrValue(src: string, at: number): { value: string; quote: string;
     return { value: src.slice(at, i), quote: '', next: i };
 }
 
-function skipInline(src: string, i: number): number {
-    while (i < src.length && /[ \t]/.test(src[i])) i++;
+/** Past any whitespace, line breaks included: Angular allows them on both sides of an attribute's `=`. */
+function skipSpace(src: string, i: number): number {
+    while (i < src.length && /\s/.test(src[i])) i++;
     return i;
+}
+
+// Quotes do not end a name: in a template written as a quoted TS string, the pieces of an escaped
+// value must stay in the tag, so that re-rendering leaves them as they were.
+const NAME_END = /[\s=<>/]/;
+const LINE_BREAK = /[\r\n]/;
+const BRACKET_DEPTH: Readonly<Record<string, number>> = { '[': 1, ']': -1 };
+
+/**
+ * Where the attribute name starting at `i` ends. As Angular reads it, brackets count only in a name
+ * that opens with one, and while one is open only a line break ends the name: a Tailwind class binding
+ * puts `/`, `>` or `=` there (`[class.w-1/2]`, `[class.[&>a]:underline]`). The `[` of
+ * `(keydown.[)` is part of a key's name and opens nothing.
+ */
+function nameEnd(src: string, i: number): number {
+    const counted = src[i] === '[';
+    let depth = 0;
+    let j = i;
+    for (; j < src.length; j++) {
+        if (counted) depth += BRACKET_DEPTH[src[j]] ?? 0;
+        if ((depth > 0 ? LINE_BREAK : NAME_END).test(src[j])) break;
+    }
+    return j;
 }
 
 /** One attribute whose name starts at `src[i]`, or null when malformed. */
 function parseAttrAt(src: string, gap: string, i: number): { attr: Attr; next: number } | null {
-    let j = i;
-    while (j < src.length && !NAME_END.has(src[j])) j++;
+    const j = nameEnd(src, i);
     if (j === i) return null;
     const { name, form } = parseAttrName(src.slice(i, j));
-    const k = skipInline(src, j);
+    const k = skipSpace(src, j);
     if (src[k] !== '=') {
         return { attr: { gap, at: i, name, form: form === 'static' ? 'bare' : form, value: null, quote: '' }, next: j };
     }
-    const read = readAttrValue(src, skipInline(src, k + 1));
-    if (!read) return null;
+    const read = readAttrValue(src, skipSpace(src, k + 1));
+    // No unquoted value holds a `<`: a "tag" with one never was a tag (`i<n` in the TypeScript of an
+    // inline template) and has run into a real one.
+    if (!read || (!read.quote && read.value.includes('<'))) return null;
     return { attr: { gap, at: i, name, form, value: read.value, quote: read.quote }, next: read.next };
 }
 
@@ -178,6 +217,16 @@ function parseTag(src: string, at: number): Tag | null {
     return null;
 }
 
+/** Every start tag in `template`, in order; the rewrite and the usage report walk the same ones. */
+export function* startTags(template: string): Generator<Tag> {
+    let i = template.indexOf('<');
+    while (i >= 0) {
+        const tag = parseTag(template, i);
+        if (tag) yield tag;
+        i = template.indexOf('<', tag?.end ?? i + 1);
+    }
+}
+
 const WRAP: Record<AttrForm, (name: string) => string> = {
     prop: (n) => `[${n}]`,
     event: (n) => `(${n})`,
@@ -186,11 +235,15 @@ const WRAP: Record<AttrForm, (name: string) => string> = {
     bare: (n) => n,
 };
 
+/** The attribute's name as written: `[x]`, `(x)`, `[(x)]` or `x`. */
+export function bindingOf(a: Attr): string {
+    return WRAP[a.form](a.name);
+}
+
 function renderAttr(a: Attr): string {
-    const wrapped = WRAP[a.form](a.name);
+    const wrapped = bindingOf(a);
     if (a.value === null) return `${a.gap}${wrapped}`;
-    const q = a.quote || '"';
-    return `${a.gap}${wrapped}=${q}${a.value}${q}`;
+    return `${a.gap}${wrapped}=${a.quote}${a.value}${a.quote}`;
 }
 
 function renderTag(tag: Tag): string {
@@ -220,11 +273,12 @@ function label(a: Attr): string {
     return renderAttr({ ...a, gap: '' });
 }
 
-function applyRename(attrs: Attr[], map: Readonly<Record<string, string>>): TagOutcome {
+function applyRename(attrs: Attr[], map: Readonly<Record<string, string>>, eventOnly: boolean): TagOutcome {
     const edits: TagOutcome['edits'] = [];
     const out = attrs.map((a) => {
         const to = map[a.name];
-        if (!to) return a;
+        // An input that shares a renamed output's name was not renamed.
+        if (!to || (eventOnly && a.form !== 'event')) return a;
         const renamed = { ...a, name: to };
         edits.push({ at: a.at, from: label(a), to: label(renamed) });
         return renamed;
@@ -310,7 +364,7 @@ function applyCounter(attrs: Attr[]): TagOutcome {
 
 function applyRule(attrs: Attr[], rule: Rule): TagOutcome {
     switch (rule.kind) {
-        case 'rename': return applyRename(attrs, rule.map);
+        case 'rename': return applyRename(attrs, rule.map, rule.eventOnly);
         case 'drop': return applyDrop(attrs, rule.names);
         case 'merge': return applyMerge(attrs, rule.into, rule.keys);
         case 'counter': return applyCounter(attrs);
@@ -320,10 +374,9 @@ function applyRule(attrs: Attr[], rule: Rule): TagOutcome {
 
 // ── Whole-template rewrite ───────────────────────────────────────────────────
 
-/** Whether `rule` may touch the start tag `<open`: an unscoped rule may touch any, a scoped one only its element. */
-function appliesTo(rule: Rule, open: string, prefix: string): boolean {
-    if (!rule.on) return true;
-    return open === `<${prefix}-${rule.on.replace(/^ui-/, '')}`;
+/** Whether the start tag `<open` is the element `on` names under `prefix`; with no `on`, any element is. */
+export function isElement(on: string | undefined, open: string, prefix: string): boolean {
+    return !on || open === `<${prefix}-${on.replace(/^ui-/, '')}`;
 }
 
 export interface TemplateRewrite {
@@ -332,7 +385,8 @@ export interface TemplateRewrite {
     readonly manual: { line: number; from: string; to: string }[];
 }
 
-function lineAt(src: string, offset: number): number {
+/** The 1-based line of `offset` in `src`. */
+export function lineAt(src: string, offset: number): number {
     let line = 1;
     for (let i = 0; i < offset; i++) if (src[i] === '\n') line++;
     return line;
@@ -347,24 +401,18 @@ export function rewriteTemplate(template: string, rules: readonly Rule[], prefix
     const manual: TemplateRewrite['manual'] = [];
     let out = '';
     let cursor = 0;
-    let i = template.indexOf('<');
-    while (i >= 0) {
-        const tag = parseTag(template, i);
-        if (!tag) {
-            i = template.indexOf('<', i + 1);
-            continue;
-        }
+    for (const tag of startTags(template)) {
         let attrs = tag.attrs;
-        for (const rule of rules.filter(r => appliesTo(r, tag.open, prefix))) {
+        for (const rule of rules.filter(r => isElement(r.on, tag.open, prefix))) {
             const result = applyRule(attrs, rule);
-            attrs = result.attrs;
+            // Re-rendering a tag reformats it, so only a rule that edited something may change it.
+            if (result.edits.length > 0) attrs = result.attrs;
             for (const e of result.edits) edits.push({ line: lineAt(template, e.at), from: e.from, to: e.to });
             for (const m of result.manual) manual.push({ line: lineAt(template, m.at), from: m.from, to: m.to });
         }
-        const rendered = attrs === tag.attrs ? template.slice(tag.start, tag.end) : renderTag({ ...tag, attrs });
-        out += template.slice(cursor, tag.start) + rendered;
+        if (attrs === tag.attrs) continue;
+        out += template.slice(cursor, tag.start) + renderTag({ ...tag, attrs });
         cursor = tag.end;
-        i = template.indexOf('<', tag.end);
     }
     return { content: out + template.slice(cursor), edits, manual };
 }
