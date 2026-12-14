@@ -486,3 +486,17 @@ describe('PieChartDrilldownComponent non-positive values', () => {
         });
     }
 });
+
+describe('PieChartDrilldown - slice labels', () => {
+    it('are black on a light slice and white on a dark one', () => {
+        const fixture = TestBed.createComponent(PieChartDrilldownComponent);
+        fixture.componentRef.setInput('data', [
+            { name: 'Amber', value: 50, color: 'hsl(48, 96%, 53%)' },
+            { name: 'Plum', value: 50, color: 'hsl(270 60% 30%)' },
+        ]);
+        fixture.detectChanges();
+        const labels = Array.from(fixture.nativeElement.querySelectorAll('text.font-medium')) as SVGTextElement[];
+
+        expect(labels.map(label => label.getAttribute('fill'))).toEqual(['#000000', '#ffffff']);
+    });
+});

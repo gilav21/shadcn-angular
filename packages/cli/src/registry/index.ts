@@ -1118,7 +1118,7 @@ export const registry = defineRegistry({
     description: 'Pie/donut chart for showing parts of a whole as proportional slices.',
     tags: ['pie-chart', 'pie', 'donut', 'chart', 'proportion'],
     files: ['pie-chart/index.ts', 'pie-chart/pie-chart.component.html', 'pie-chart/pie-chart.component.ts', 'pie-chart/pie-chart.locales.ts'],
-    libFiles: ['chart-interaction.ts', 'chart.types.ts', 'chart.utils.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
+    libFiles: ['chart-interaction.ts', 'chart.types.ts', 'chart.utils.ts', 'color.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
     testFiles: ['pie-chart/pie-chart.component.spec.ts'],
   },
   'pie-chart-drilldown': {
@@ -1127,7 +1127,7 @@ export const registry = defineRegistry({
     description: 'Interactive pie chart whose slices drill down into nested sub-charts.',
     tags: ['pie-chart-drilldown', 'pie', 'drilldown', 'chart', 'interactive'],
     files: ['pie-chart-drilldown/index.ts', 'pie-chart-drilldown/pie-chart-drilldown.component.html', 'pie-chart-drilldown/pie-chart-drilldown.component.ts', 'pie-chart-drilldown/pie-chart-drilldown.locales.ts'],
-    libFiles: ['chart-interaction.ts', 'chart.types.ts', 'chart.utils.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
+    libFiles: ['chart-interaction.ts', 'chart.types.ts', 'chart.utils.ts', 'color.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
     testFiles: ['pie-chart-drilldown/pie-chart-drilldown.component.spec.ts'],
   },
   'bar-chart': {
