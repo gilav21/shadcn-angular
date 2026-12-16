@@ -673,7 +673,7 @@
             {
               "name": "value",
               "type": "AutocompleteValue<T> | undefined",
-              "description": "Uncontrolled-style seed for the selection, applied by an `effect` whenever it changes: an array replaces the whole selection, a non-array becomes a single-item selection, `undefined` leaves the current selection alone. Setting it from outside does *not* emit `valueChange`. Prefer `ngModel` / `formControl` ({@link writeValue}) — mixing both means the last writer wins. It has the type and the members of a `model()`, so the component is still assignable to Signal Forms' `FormValueControl`. Note that after a `writeValue` from a reactive form {@link value} still reads the pre-write value — {@link internalValue} is the rendered selection."
+              "description": "Uncontrolled-style seed for the selection, applied by an `effect` whenever it changes: an array replaces the whole selection, a non-array becomes a single-item selection, `undefined` leaves the current selection alone. Setting it from outside does *not* emit `valueChange`. Prefer `ngModel` / `formControl` ({@link writeValue}) — mixing both means the last writer wins. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`, and it doubles as the `valueChange` output: Angular derives the output from the model, so there is no separate declaration. Note that after a `writeValue` from a reactive form this still reads the pre-write value — {@link internalValue} is the rendered selection."
             },
             {
               "name": "valueAttribute",
@@ -696,7 +696,7 @@
             {
               "name": "valueChange",
               "type": "AutocompleteValue<T> | undefined",
-              "description": "A user's pick, or a write to {@link value} from code: the other half of `[(value)]`."
+              "description": "Uncontrolled-style seed for the selection, applied by an `effect` whenever it changes: an array replaces the whole selection, a non-array becomes a single-item selection, `undefined` leaves the current selection alone. Setting it from outside does *not* emit `valueChange`. Prefer `ngModel` / `formControl` ({@link writeValue}) — mixing both means the last writer wins. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`, and it doubles as the `valueChange` output: Angular derives the output from the model, so there is no separate declaration. Note that after a `writeValue` from a reactive form this still reads the pre-write value — {@link internalValue} is the rendered selection."
             }
           ],
           "methods": []
@@ -14228,7 +14228,7 @@
             {
               "name": "value",
               "type": "string | undefined",
-              "description": "The selection, two-way bound as `[(value)]`. A write from outside is applied to {@link internalValue} whenever it is not `null`/`undefined`, so it can never clear a selection, and it stays silent — only a user pick emits. It has the type and the members of a `model()`, so the component is still assignable to Signal Forms' `FormValueControl`. Note that after a `writeValue` from a reactive form {@link value} still reads the pre-write value — {@link internalValue} is the rendered selection."
+              "description": "The selection, as a two-way `model()`. A write from outside is applied to {@link internalValue} whenever it is not `null`/`undefined`, so it can never clear a selection, and it stays silent — only a user pick emits. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`, and it doubles as the `valueChange` output: Angular derives the output from the model, so there is no separate declaration. Note that after a `writeValue` from a reactive form this still reads the pre-write value — {@link internalValue} is the rendered selection."
             },
             {
               "name": "valueAttribute",
@@ -14240,7 +14240,7 @@
             {
               "name": "valueChange",
               "type": "string | undefined",
-              "description": "A user's pick, or a write to {@link value} from code: the other half of `[(value)]`."
+              "description": "The selection, as a two-way `model()`. A write from outside is applied to {@link internalValue} whenever it is not `null`/`undefined`, so it can never clear a selection, and it stays silent — only a user pick emits. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`, and it doubles as the `valueChange` output: Angular derives the output from the model, so there is no separate declaration. Note that after a `writeValue` from a reactive form this still reads the pre-write value — {@link internalValue} is the rendered selection."
             }
           ],
           "methods": []
@@ -17105,7 +17105,7 @@
             {
               "name": "value",
               "type": "T | undefined",
-              "description": "The selection, two-way bound as `[(value)]`. Any defined value written from outside is pushed into the internal signal; `undefined` is ignored, so it cannot be used to clear the selection. A write from outside does not emit {@link valueChange} — only a user pick does. It has the type and the members of a `model()`, so the component is still assignable to Signal Forms' `FormValueControl`."
+              "description": "The selection, as a two-way `model()`. Any defined value written from outside is pushed into the internal signal; `undefined` is ignored, so it cannot be used to clear the selection. A write from outside does not emit {@link valueChange} — only a user pick does. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`, and it is also the `valueChange` output: Angular derives the output from the model, so there is no separate declaration."
             },
             {
               "name": "valueAttribute",
@@ -17117,7 +17117,7 @@
             {
               "name": "valueChange",
               "type": "T | undefined",
-              "description": "A user's pick, or a write to {@link value} from code: the other half of `[(value)]`."
+              "description": "The selection, as a two-way `model()`. Any defined value written from outside is pushed into the internal signal; `undefined` is ignored, so it cannot be used to clear the selection. A write from outside does not emit {@link valueChange} — only a user pick does. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`, and it is also the `valueChange` output: Angular derives the output from the model, so there is no separate declaration."
             }
           ],
           "methods": []
@@ -20886,7 +20886,7 @@
             },
             {
               "name": "defaultValue",
-              "type": "ToggleGroupValue",
+              "type": "string | string[] | undefined",
               "description": "Initially pressed value(s), read once in `ngOnInit` — a bare string is wrapped into an array. Later changes are ignored. A value written by a form afterwards — `null` included, which clears — replaces it."
             },
             {
@@ -20915,8 +20915,8 @@
             },
             {
               "name": "value",
-              "type": "ToggleGroupValue",
-              "description": "The selection, two-way bound as `[(value)]`, in the shape this component has always emitted: the single selected value (`''` when cleared) in `single` mode, the full array in `multiple` mode. It has the type and the members of a `model()`, so the component is still assignable to Signal Forms' `FormValueControl`. A write from outside is normalised into {@link selection} and stays silent; only a user toggle emits. It starts `undefined` rather than empty so that \"nobody has written this yet\" is distinguishable from \"written empty\" — otherwise the sync effect, which runs after `ngOnInit`, would clobber the {@link defaultValue} seed. Read {@link selection} for the current selection; {@link value} is the published surface. A write from a form (`formControlName`, `ngModel`) lands in {@link selection} through {@link writeValue} and leaves {@link value} at its pre-write value, so read {@link selection} — or the DOM — for what is rendered. A user toggle emits even when it lands on the string {@link value} still holds."
+              "type": "string | string[] | undefined",
+              "description": "The selection, as a two-way `model()`, in the shape this component has always emitted: the single selected value (`''` when cleared) in `single` mode, the full array in `multiple` mode. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`, and it doubles as the `valueChange` output: Angular derives the output from the model, so there is no separate declaration. A write from outside is normalised into {@link selection} and stays silent; only a user toggle emits. It starts `undefined` rather than empty so that \"nobody has written this yet\" is distinguishable from \"written empty\" — otherwise the sync effect, which runs after `ngOnInit`, would clobber the {@link defaultValue} seed. Read {@link selection} for the current selection; this member is the published surface. A write from a form (`formControlName`, `ngModel`) lands in {@link selection} through {@link writeValue} and leaves this member at its pre-write value, so read {@link selection} — or the DOM — for what is rendered. A user toggle emits even when it lands on the string this member still holds."
             },
             {
               "name": "variant",
@@ -20928,8 +20928,8 @@
           "outputs": [
             {
               "name": "valueChange",
-              "type": "ToggleGroupValue",
-              "description": "A user's pick, or a write to {@link value} from code: the other half of `[(value)]`."
+              "type": "string | string[] | undefined",
+              "description": "The selection, as a two-way `model()`, in the shape this component has always emitted: the single selected value (`''` when cleared) in `single` mode, the full array in `multiple` mode. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`, and it doubles as the `valueChange` output: Angular derives the output from the model, so there is no separate declaration. A write from outside is normalised into {@link selection} and stays silent; only a user toggle emits. It starts `undefined` rather than empty so that \"nobody has written this yet\" is distinguishable from \"written empty\" — otherwise the sync effect, which runs after `ngOnInit`, would clobber the {@link defaultValue} seed. Read {@link selection} for the current selection; this member is the published surface. A write from a form (`formControlName`, `ngModel`) lands in {@link selection} through {@link writeValue} and leaves this member at its pre-write value, so read {@link selection} — or the DOM — for what is rendered. A user toggle emits even when it lands on the string this member still holds."
             }
           ],
           "methods": []

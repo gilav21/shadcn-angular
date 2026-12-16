@@ -2280,8 +2280,8 @@ Group of toggle buttons supporting single or multiple selection.
 - Category: form
 - Depends on: none
 - npm dependencies: none
-- Inputs: `class: string = ''`, `defaultValue: ToggleGroupValue`, `disabled: boolean = false`, `items: ToggleGroupItem[] = []`, `size: ToggleGroupSize = 'default'`, `type: ToggleGroupType = 'single'`, `value: ToggleGroupValue`, `variant: ToggleGroupVariant = 'default'`
-- Outputs: `valueChange: ToggleGroupValue`
+- Inputs: `class: string = ''`, `defaultValue: string | string[] | undefined`, `disabled: boolean = false`, `items: ToggleGroupItem[] = []`, `size: ToggleGroupSize = 'default'`, `type: ToggleGroupType = 'single'`, `value: string | string[] | undefined`, `variant: ToggleGroupVariant = 'default'`
+- Outputs: `valueChange: string | string[] | undefined`
 
 ```html
 <ui-toggle-group>Content</ui-toggle-group>
