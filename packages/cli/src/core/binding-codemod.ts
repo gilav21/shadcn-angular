@@ -2,7 +2,10 @@ import fs from 'fs-extra';
 import path from 'node:path';
 import chalk from 'chalk';
 import { registry, type BreakingChange, type ComponentName } from '../registry/index.js';
-import { collectAppComponents, type AppComponent } from './app-components.js';
+import {
+    collectAppComponents, collectAppScripts, readSource, type AppComponent, type OnUnreadable,
+} from './app-components.js';
+import { loadTypeScript, parses } from './component-source.js';
 import { DEFAULT_PREFIX } from '../utils/prefix.js';
 
 /**
@@ -217,13 +220,38 @@ function parseTag(src: string, at: number): Tag | null {
     return null;
 }
 
-/** Every start tag in `template`, in order; the rewrite and the usage report walk the same ones. */
-export function* startTags(template: string): Generator<Tag> {
+/**
+ * Where the `<!-- … -->` starting at `at` ends, or -1 when there is none to skip. In a script, one
+ * that would hold a backtick may be a `<!--` in a string running into a real template.
+ */
+function commentEnd(src: string, at: number, inScript: boolean): number {
+    if (!src.startsWith('<!--', at)) return -1;
+    const close = src.indexOf('-->', at + 4);
+    if (close < 0 || (inScript && src.slice(at, close).includes('`'))) return -1;
+    return close + 3;
+}
+
+/** Whether `at` lies in commented-out markup. */
+export function isCommented(src: string, at: number, inScript: boolean): boolean {
+    for (let open = src.lastIndexOf('<!--', at); open >= 0; open = src.lastIndexOf('<!--', open - 1)) {
+        const end = commentEnd(src, open, inScript);
+        if (end > at) return true;
+        if (end > 0 || open === 0) return false;
+    }
+    return false;
+}
+
+/**
+ * Every start tag in `template` outside its comments, in order; the rewrite and the usage report
+ * walk the same ones. `inScript`: the template is held in a `.ts` file.
+ */
+export function* startTags(template: string, inScript = false): Generator<Tag> {
     let i = template.indexOf('<');
     while (i >= 0) {
-        const tag = parseTag(template, i);
+        const past = commentEnd(template, i, inScript);
+        const tag = past < 0 ? parseTag(template, i) : null;
         if (tag) yield tag;
-        i = template.indexOf('<', tag?.end ?? i + 1);
+        i = template.indexOf('<', tag?.end ?? Math.max(past, i + 1));
     }
 }
 
@@ -263,6 +291,17 @@ function expressionOf(a: Attr): string {
     return `'${escaped}'`;
 }
 
+/** A value cut out of an escaped string (`[x]=\"a && b\"`): the parser only has a piece of it. */
+function isEscaped({ quote, value }: Attr): boolean {
+    return quote === '' && value?.startsWith('\\') === true;
+}
+
+/** The quote a new value can sit in, or null when it holds both kinds. */
+function quoteFor(value: string): string | null {
+    if (!value.includes('"')) return '"';
+    return value.includes("'") ? null : "'";
+}
+
 interface TagOutcome {
     readonly attrs: Attr[];
     readonly edits: { at: number; from: string; to: string }[];
@@ -296,6 +335,11 @@ function applyDrop(attrs: Attr[], names: readonly string[]): TagOutcome {
     return { attrs: out, edits, manual: [] };
 }
 
+/** Nothing changed: each of `attrs`' named attributes is listed with why. */
+function leftByHand(attrs: Attr[], named: readonly Attr[], why: string): TagOutcome {
+    return { attrs, edits: [], manual: named.map((a) => ({ at: a.at, from: label(a), to: why })) };
+}
+
 function applyMerge(attrs: Attr[], into: string, keys: Readonly<Record<string, string>>): TagOutcome {
     const matched = attrs.filter((a) => a.name in keys);
     if (matched.length === 0) return { attrs, edits: [], manual: [] };
@@ -304,17 +348,14 @@ function applyMerge(attrs: Attr[], into: string, keys: Readonly<Record<string, s
     // object implies, so it is absorbed; a bound expression is not ours to guess.
     const absorbable = existing !== undefined && (existing.value === null || (existing.form === 'static' && ['', 'true'].includes(existing.value)));
     if (existing && !absorbable) {
-        return {
-            attrs,
-            edits: [],
-            manual: matched.map((a) => ({ at: a.at, from: label(a), to: `already binds ${label(existing)}; merge by hand` })),
-        };
+        return leftByHand(attrs, matched, `already binds ${label(existing)}; merge by hand`);
     }
     const anchor = existing ?? matched[0];
     const fields = matched.map((a) => `${keys[a.name]}: ${expressionOf(a)}`);
-    const merged: Attr = {
-        gap: anchor.gap, at: anchor.at, name: into, form: 'prop', value: `{ ${fields.join(', ')} }`, quote: '"',
-    };
+    const value = `{ ${fields.join(', ')} }`;
+    const quote = quoteFor(value);
+    if (quote === null) return leftByHand(attrs, matched, 'holds both kinds of quote; merge by hand');
+    const merged: Attr = { gap: anchor.gap, at: anchor.at, name: into, form: 'prop', value, quote };
     const out: Attr[] = [];
     for (const a of attrs) {
         if (a === anchor) out.push(merged);
@@ -346,12 +387,23 @@ function counterAttr(chars: Attr | undefined, words: Attr | undefined, first: At
     return { ...base, form: 'prop', value: expr };
 }
 
+/** `attr` in a quote its value leaves whole, or null when there is none. */
+function requoted(attr: Attr): Attr | null {
+    const quote = quoteFor(attr.value ?? '');
+    return quote === null ? null : { ...attr, quote };
+}
+
 function applyCounter(attrs: Attr[]): TagOutcome {
     const chars = attrs.find((a) => a.name === 'showCount');
     const words = attrs.find((a) => a.name === 'showWordCount');
     if (!chars && !words) return { attrs, edits: [], manual: [] };
     const first = (chars ?? words) as Attr;
-    const replacement = counterAttr(chars, words, first);
+    const written = counterAttr(chars, words, first);
+    const replacement = written && requoted(written);
+    if (written && !replacement) {
+        const both = [chars, words].filter((a): a is Attr => Boolean(a));
+        return leftByHand(attrs, both, 'holds both kinds of quote; set `counter` by hand');
+    }
     const out: Attr[] = [];
     for (const a of attrs) {
         if (a === first && replacement) out.push(replacement);
@@ -362,7 +414,16 @@ function applyCounter(attrs: Attr[]): TagOutcome {
     return { attrs: out, edits, manual: [] };
 }
 
+/** A rename keeps every piece of an escaped value; every other rule would take one apart. */
 function applyRule(attrs: Attr[], rule: Rule): TagOutcome {
+    const outcome = ruleOutcome(attrs, rule);
+    const hits = [...outcome.edits, ...outcome.manual];
+    if (rule.kind === 'rename' || hits.length === 0 || !attrs.some(isEscaped)) return outcome;
+    const manual = hits.map(({ at, from }) => ({ at, from, to: 'sits in an escaped string; edit by hand' }));
+    return { attrs, edits: [], manual };
+}
+
+function ruleOutcome(attrs: Attr[], rule: Rule): TagOutcome {
     switch (rule.kind) {
         case 'rename': return applyRename(attrs, rule.map, rule.eventOnly);
         case 'drop': return applyDrop(attrs, rule.names);
@@ -392,38 +453,87 @@ export function lineAt(src: string, offset: number): number {
     return line;
 }
 
+/** Every way a renamed name can be bound, with its new name. */
+function renamedForms(rules: readonly Rule[]): { form: string; to: string }[] {
+    return rules.flatMap((rule) => {
+        if (rule.kind !== 'rename') return [];
+        return Object.entries(rule.map).flatMap(([name, to]) => {
+            const forms = rule.eventOnly ? [`(${name})`] : [`[${name}]`, `(${name})`, `[(${name})]`];
+            return forms.map((form) => ({ form, to }));
+        });
+    });
+}
+
+function offsetsOf(text: string, needle: string): number[] {
+    const offsets: number[] = [];
+    for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + 1)) offsets.push(at);
+    return offsets;
+}
+
+/**
+ * Escaped-string bindings of a renamed name that no tag holds: a `>` in an earlier value ended the
+ * tag before them. `read` is where the parsed attributes start.
+ */
+function cutOff(
+    template: string, rules: readonly Rule[], read: ReadonlySet<number>, inScript: boolean,
+): TemplateRewrite['manual'] {
+    return renamedForms(rules).flatMap(({ form, to }) =>
+        offsetsOf(template, `${form}=\\`)
+            .filter((at) => !read.has(at) && !isCommented(template, at, inScript))
+            .map((at) => ({ line: lineAt(template, at), from: form, to: `rename to ${to} by hand` })));
+}
+
+/** One tag under the rules that apply to it; `attrs` is the tag's own when nothing was edited. */
+function rewriteTag(tag: Tag, rules: readonly Rule[]): TagOutcome {
+    let attrs = tag.attrs;
+    const edits: TagOutcome['edits'] = [];
+    const manual: TagOutcome['manual'] = [];
+    for (const rule of rules) {
+        const result = applyRule(attrs, rule);
+        // Re-rendering a tag reformats it, so only a rule that edited something may change it.
+        if (result.edits.length > 0) attrs = result.attrs;
+        edits.push(...result.edits);
+        manual.push(...result.manual);
+    }
+    return { attrs, edits, manual };
+}
+
 /**
  * Applies the tag rules to the start tags in `template`: each rule to its own element, or to every
- * one when it names none. `prefix` is the consumer's component prefix. Pure.
+ * one when it names none. `prefix` is the consumer's component prefix; `inScript`, that the
+ * template is held in a `.ts` file. Pure.
  */
-export function rewriteTemplate(template: string, rules: readonly Rule[], prefix = DEFAULT_PREFIX): TemplateRewrite {
+export function rewriteTemplate(
+    template: string, rules: readonly Rule[], prefix = DEFAULT_PREFIX, inScript = false,
+): TemplateRewrite {
     const edits: TemplateRewrite['edits'] = [];
     const manual: TemplateRewrite['manual'] = [];
     let out = '';
     let cursor = 0;
-    for (const tag of startTags(template)) {
-        let attrs = tag.attrs;
-        for (const rule of rules.filter(r => isElement(r.on, tag.open, prefix))) {
-            const result = applyRule(attrs, rule);
-            // Re-rendering a tag reformats it, so only a rule that edited something may change it.
-            if (result.edits.length > 0) attrs = result.attrs;
-            for (const e of result.edits) edits.push({ line: lineAt(template, e.at), from: e.from, to: e.to });
-            for (const m of result.manual) manual.push({ line: lineAt(template, m.at), from: m.from, to: m.to });
-        }
-        if (attrs === tag.attrs) continue;
-        out += template.slice(cursor, tag.start) + renderTag({ ...tag, attrs });
+    const read = new Set<number>();
+    const located = ({ at, from, to }: TagOutcome['edits'][number]) => ({ line: lineAt(template, at), from, to });
+    for (const tag of startTags(template, inScript)) {
+        for (const attr of tag.attrs) read.add(attr.at);
+        const result = rewriteTag(tag, rules.filter(r => isElement(r.on, tag.open, prefix)));
+        edits.push(...result.edits.map(located));
+        manual.push(...result.manual.map(located));
+        if (result.attrs === tag.attrs) continue;
+        out += template.slice(cursor, tag.start) + renderTag({ ...tag, attrs: result.attrs });
         cursor = tag.end;
     }
+    manual.push(...cutOff(template, rules, read, inScript));
     return { content: out + template.slice(cursor), edits, manual };
 }
 
-/** Renames exported identifiers in TypeScript source, at word boundaries. Pure. */
-export function rewriteIdentifiers(source: string, rules: readonly Rule[]): TemplateRewrite {
+/** Renames exported identifiers in TypeScript source, at word boundaries; `only` narrows which. Pure. */
+export function rewriteIdentifiers(
+    source: string, rules: readonly Rule[], only: (name: string) => boolean = () => true,
+): TemplateRewrite {
     const edits: TemplateRewrite['edits'] = [];
     let content = source;
     for (const rule of rules) {
         if (rule.kind !== 'identifier') continue;
-        for (const [from, to] of Object.entries(rule.map)) {
+        for (const [from, to] of Object.entries(rule.map).filter(([name]) => only(name))) {
             const re = new RegExp(String.raw`\b${from}\b`, 'g');
             for (const m of content.matchAll(re)) edits.push({ line: lineAt(content, m.index), from, to });
             content = content.replaceAll(re, to);
@@ -434,70 +544,110 @@ export function rewriteIdentifiers(source: string, rules: readonly Rule[]): Temp
 
 // ── Files ────────────────────────────────────────────────────────────────────
 
+/** What a run over the app has found so far. */
+interface Found {
+    readonly edits: BindingEdit[];
+    readonly manual: BindingEdit[];
+    readonly written: Set<string>;
+}
+
+interface RewriteRun {
+    readonly root: string;
+    readonly write: boolean;
+    readonly prefix?: string;
+    readonly onUnreadable: OnUnreadable;
+}
+
 /**
- * Applies every rule the touched components declare to the consumer's own
- * components (never the managed UI directory). With `write`, changed files are
- * saved; without it, the report says what would change.
+ * Applies every rule the touched components declare to the consumer's own files (never the managed
+ * UI directory): tag rules to the components' templates, renamed exports to any `.ts` file that
+ * imports them. With `write`, changed files are saved; without it, the report says what would change.
  */
 export async function rewriteBreakingBindings(
     components: Iterable<ComponentName>, root: string, managed: string[],
     options: { write: boolean; prefix?: string },
 ): Promise<BindingCodemodReport> {
     const rules = rulesFor(components);
-    const edits: BindingEdit[] = [];
-    const manual: BindingEdit[] = [];
-    let filesWritten = 0;
-    if (rules.length === 0) return { edits, manual, filesWritten };
+    const found: Found = { edits: [], manual: [], written: new Set() };
+    const unreadable = new Set<string>();
+    const run: RewriteRun = { ...options, root, onUnreadable: (file) => unreadable.add(file) };
 
-    for (const component of await collectAppComponents(root, managed)) {
-        const result = await rewriteComponent(component, rules, options);
-        edits.push(...result.edits);
-        manual.push(...result.manual);
-        filesWritten += result.filesWritten;
+    if (rules.some((rule) => rule.kind !== 'identifier')) {
+        for (const component of await collectAppComponents(root, managed, run.onUnreadable)) {
+            await rewriteComponent(component, rules, run, found);
+        }
     }
-    return { edits, manual, filesWritten };
+    if (rules.some((rule) => rule.kind === 'identifier')) {
+        for (const file of await collectAppScripts(root, managed)) await renameExports(file, rules, run, found);
+    }
+    for (const file of unreadable) found.manual.push({ file, line: 1, from: 'not checked', to: 'could not be read' });
+    return { edits: found.edits, manual: found.manual, filesWritten: found.written.size };
 }
 
-/** Writes `content` to `file` when it changed; 1 when written, else 0. */
-async function saveIfChanged(file: string, before: string, content: string, write: boolean): Promise<number> {
-    if (!write || content === before) return 0;
+/** Writes `content` to `file` when it changed. */
+async function saveIfChanged(file: string, before: string, content: string, found: Found): Promise<void> {
+    if (content === before) return;
     await fs.writeFile(file, content);
-    return 1;
+    found.written.add(file);
+}
+
+/** Whether saving `content` over `before` would leave a `.ts` file that no longer parses. */
+function breaksScript(file: string, before: string, content: string, root: string): boolean {
+    if (!file.endsWith('.ts') || content === before) return false;
+    const ts = loadTypeScript(root);
+    return ts !== null && parses(ts, file, before) && !parses(ts, file, content);
+}
+
+/**
+ * The tag rules on one file. What `certain` says is a template is rewritten; anything else may be
+ * a code sample, so it is listed to be rewritten by hand and never written.
+ */
+async function rewriteFile(
+    file: string, rules: readonly Rule[], certain: boolean, run: RewriteRun, found: Found,
+): Promise<void> {
+    const source = await readSource(file, run.onUnreadable);
+    if (source === null) return;
+    const tags = rewriteTemplate(source, rules, run.prefix, file.endsWith('.ts'));
+    const edits = tags.edits.map((e) => ({ file, ...e }));
+    found.manual.push(...tags.manual.map((m) => ({ file, ...m })));
+
+    const why = certain ? null : 'may be a code sample, rewrite by hand';
+    const refused = why === null && breaksScript(file, source, tags.content, run.root)
+        ? 'rewriting it would break the file, rewrite by hand'
+        : why;
+    if (refused !== null) {
+        found.manual.push(...edits.map((e) => ({ ...e, to: `${refused}: ${e.to}` })));
+        return;
+    }
+    found.edits.push(...edits);
+    if (run.write) await saveIfChanged(file, source, tags.content, found);
 }
 
 async function rewriteComponent(
     { tsPath, inline, templatePaths, writable, bodyIsTemplate }: AppComponent, rules: readonly Rule[],
-    { write, prefix }: { write: boolean; prefix?: string },
-): Promise<BindingCodemodReport> {
-    const edits: BindingEdit[] = [];
-    const manual: BindingEdit[] = [];
-    // What may be a code sample: listed to be rewritten by hand, never written.
-    const unsure: BindingEdit[] = [];
-    const rewriteTags = (file: string, content: string, found: BindingEdit[]): string => {
-        const tags = rewriteTemplate(content, rules, prefix);
-        found.push(...tags.edits.map((e) => ({ file, ...e })));
-        manual.push(...tags.manual.map((m) => ({ file, ...m })));
-        return tags.content;
-    };
+    run: RewriteRun, found: Found,
+): Promise<void> {
+    for (const file of templatePaths) await rewriteFile(file, rules, true, run, found);
+    if (inline) await rewriteFile(tsPath, rules, writable && bodyIsTemplate, run, found);
+}
 
-    let filesWritten = 0;
-    for (const file of templatePaths) {
-        const template = await fs.readFile(file, 'utf-8');
-        filesWritten += await saveIfChanged(file, template, rewriteTags(file, template, edits), write);
-    }
+/** The names of an `import { … } from` or `export { … } from`. */
+const NAMED_CLAUSE = /\b(?:import|export)\b[^;{}'"`]*\{([^{}]*)\}\s*from\b/g;
 
-    // An inline template lives in the .ts file, so one write carries both passes.
-    const tsSource = await fs.readFile(tsPath, 'utf-8');
-    const tsEdits = writable ? edits : unsure;
-    const bodyEdits = bodyIsTemplate ? tsEdits : unsure;
-    const body = inline ? rewriteTags(tsPath, tsSource, bodyEdits) : tsSource;
-    // Lines are counted in the text that will be saved, or else in the one on disk.
-    const ts = rewriteIdentifiers(write && writable && bodyIsTemplate ? body : tsSource, rules);
-    tsEdits.push(...ts.edits.map((e) => ({ file: tsPath, ...e })));
-    filesWritten += await saveIfChanged(tsPath, tsSource, ts.content, write && writable);
+/** The renamed exports in one `.ts` file: written where the file imports the name, else listed. */
+async function renameExports(file: string, rules: readonly Rule[], run: RewriteRun, found: Found): Promise<void> {
+    const source = await readSource(file, run.onUnreadable);
+    if (source === null) return;
+    const clauses = [...source.matchAll(NAMED_CLAUSE)].map(([, names]) => names).join(',');
+    const imported = (name: string): boolean => new RegExp(String.raw`\b${name}\b`).test(clauses);
 
-    const byHand = unsure.map((e) => ({ ...e, to: `may be a code sample, rewrite by hand: ${e.to}` }));
-    return { edits, manual: [...byHand, ...manual], filesWritten };
+    const renamed = rewriteIdentifiers(source, rules, imported);
+    found.edits.push(...renamed.edits.map((e) => ({ file, ...e })));
+    const others = rewriteIdentifiers(source, rules, (name) => !imported(name));
+    found.manual.push(...others.edits.map((e) => ({
+        file, line: e.line, from: e.from, to: `not imported by name here; rename to ${e.to} by hand`,
+    })));
+    if (run.write) await saveIfChanged(file, source, renamed.content, found);
 }
 
 const MAX_LISTED = 12;
@@ -509,13 +659,14 @@ function printByHand(manual: readonly BindingEdit[], root: string): void {
     }
 }
 
-/** Lists what a rewrite would change, for components whose templates must be edited by hand. */
+/**
+ * Lists what a rewrite would change, for components whose templates must be edited by hand: all of
+ * it, as nothing else does.
+ */
 export function printHandEdits(report: BindingCodemodReport, root: string): void {
-    const rel = (f: string): string => path.relative(root, f);
-    for (const e of report.edits.slice(0, MAX_LISTED)) {
-        console.log(chalk.yellow(`  Needs a hand: ${rel(e.file)}:${e.line}  ${e.from} → ${e.to}`));
+    for (const e of report.edits) {
+        console.log(chalk.yellow(`  Needs a hand: ${path.relative(root, e.file)}:${e.line}  ${e.from} → ${e.to}`));
     }
-    if (report.edits.length > MAX_LISTED) console.log(chalk.dim(`    +${report.edits.length - MAX_LISTED} more`));
     printByHand(report.manual, root);
 }
 

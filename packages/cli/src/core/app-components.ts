@@ -5,12 +5,13 @@
  */
 import path from 'node:path';
 import fs from 'fs-extra';
-import { collectAppFiles } from './apply-core.js';
+import { walkAppFiles } from './app-files.js';
 
 /** A `@Component(` that starts a line. A code sample can match too. */
 const DECORATOR = /^[ \t]*@(?:[\w$]+\.)?Component\s*\(/m;
 const TEMPLATE_URL = /\btemplateUrl\s*:\s*['"`]([^'"`\r\n]+)['"`]/g;
-const INLINE_TEMPLATE = /\btemplate\s*:\s*[`'"]/;
+// A comment (`/* html */`) or a tag (`html`) may stand before the quote.
+const INLINE_TEMPLATE = /\btemplate\s*:\s*(?:\/\*[^*]*\*\/\s*)?(?:html\s*)?[`'"]/;
 
 export interface AppComponent {
     readonly tsPath: string;
@@ -36,16 +37,26 @@ function isFile(file: string): boolean {
     }
 }
 
-/** The file's text, or null for one that cannot be read; that one is named, not passed over. */
-async function readSource(tsPath: string): Promise<string | null> {
+/** Told of a file that is there but cannot be read, so it is not passed over in silence. */
+export type OnUnreadable = (file: string) => void;
+
+const warnUnreadable: OnUnreadable = (file) => console.warn(`  Not checked, could not be read: ${file}`);
+
+/** The file's text, or null for one that cannot be read. */
+export async function readSource(file: string, onUnreadable: OnUnreadable = warnUnreadable): Promise<string | null> {
     // An editor's lock is a dead link whose name ends in `.ts`: there is nothing to name.
-    if (!isFile(tsPath)) return null;
+    if (!isFile(file)) return null;
     try {
-        return await fs.readFile(tsPath, 'utf-8');
+        return await fs.readFile(file, 'utf-8');
     } catch {
-        console.warn(`  Not checked, could not be read: ${tsPath}`);
+        onUnreadable(file);
         return null;
     }
+}
+
+/** The app's own `.ts` files: the library's managed directories are not the app's. */
+export function collectAppScripts(root: string, managed: string[]): Promise<string[]> {
+    return walkAppFiles(root, (name) => name.endsWith('.ts'), (dir) => managed.includes(dir));
 }
 
 /**
@@ -53,13 +64,15 @@ async function readSource(tsPath: string): Promise<string | null> {
  * writes `app.ts`), with each template it holds or names. A name that leads to no
  * file, as in a comment or a generator, is left out.
  */
-export async function collectAppComponents(root: string, managed: string[]): Promise<AppComponent[]> {
+export async function collectAppComponents(
+    root: string, managed: string[], onUnreadable: OnUnreadable = warnUnreadable,
+): Promise<AppComponent[]> {
     const listed = new Set<string>();
     const components: AppComponent[] = [];
     // The library's own templates are not the app's, whoever names them.
     const isManaged = (file: string): boolean => managed.some((dir) => file.startsWith(dir + path.sep));
-    for (const tsPath of await collectAppFiles(root, managed, '.ts')) {
-        const source = await readSource(tsPath);
+    for (const tsPath of await collectAppScripts(root, managed)) {
+        const source = await readSource(tsPath, onUnreadable);
         if (source === null) continue;
         const suffixed = tsPath.endsWith('.component.ts');
         if (!suffixed && !DECORATOR.test(source)) continue;

@@ -54,6 +54,16 @@ describe('scanStaleSelectors', () => {
     expect(await scanStaleSelectors(dir, ['virtual-scroll'])).toEqual([]);
   });
 
+  it('leaves editor history and another checkout alone', async () => {
+    const old = '<ng-template virtualItem let-x>{{x}}</ng-template>';
+    const kept = ['.history/a.html', 'worktrees/next/a.html'].map((file) => path.join(dir, file));
+    for (const file of kept) await fs.outputFile(file, old);
+    await fs.outputFile(path.join(dir, 'worktrees/next/.git'), 'gitdir: elsewhere');
+
+    expect(await scanStaleSelectors(dir, ['virtual-scroll'], true)).toEqual([]);
+    for (const file of kept) expect(await fs.readFile(file, 'utf-8')).toBe(old);
+  });
+
   it('rewrites the selector when fix is true', async () => {
     const tpl = path.join(dir, 'a.html');
     await fs.writeFile(tpl, '<ng-template virtualItem let-x>{{x}}</ng-template>\n');

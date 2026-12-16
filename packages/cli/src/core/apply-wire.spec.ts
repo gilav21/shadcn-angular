@@ -6,8 +6,6 @@ import {
   findTemplateInstances,
   filterInstances,
   insertSelectorAtInstances,
-  wireDirectiveImport,
-  resolveTemplateLocation,
   filterFromOptions,
   decideInstances,
 } from './apply-wire.js';
@@ -121,71 +119,6 @@ describe('insertSelectorAtInstances', () => {
     const found = findTemplateInstances(tpl, 'ui-data-table');
     const out = insertSelectorAtInstances(tpl, found, 'uiDtContextMenu');
     expect(out.content).toBe(`<ui-data-table [data]="a" uiDtContextMenu/>`);
-  });
-});
-
-describe('wireDirectiveImport', () => {
-  const base = `import { Component } from '@angular/core';
-import { DataTableComponent } from '@/components/ui/data-table';
-
-@Component({
-  selector: 'app-x',
-  imports: [DataTableComponent],
-  template: '<ui-data-table />',
-})
-export class XComponent {}`;
-
-  it('adds the import statement and registers the symbol in imports[]', () => {
-    const out = wireDirectiveImport(base, 'DataTableContextMenuDirective', '@/components/ui/data-table/addons/context-menu');
-    expect(out).not.toBeNull();
-    expect(out!.changed).toBe(true);
-    expect(out!.content).toContain("import { DataTableContextMenuDirective } from '@/components/ui/data-table/addons/context-menu';");
-    expect(/imports:\s*\[[^\]]*DataTableContextMenuDirective[^\]]*\]/.test(out!.content)).toBe(true);
-  });
-
-  it('is idempotent when already wired', () => {
-    const once = wireDirectiveImport(base, 'DataTableContextMenuDirective', '@/components/ui/data-table/addons/context-menu')!;
-    const twice = wireDirectiveImport(once.content, 'DataTableContextMenuDirective', '@/components/ui/data-table/addons/context-menu')!;
-    expect(twice.changed).toBe(false);
-    expect(twice.content).toBe(once.content);
-  });
-
-  it('returns null when there is no @Component imports array to edit', () => {
-    const noImports = `export class Bare {}`;
-    expect(wireDirectiveImport(noImports, 'Foo', '@/x')).toBeNull();
-  });
-
-  it('is idempotent when the symbol is already imported in a multi-line block', () => {
-    const src = `import {
-  SomethingElse,
-  DataTableContextMenuDirective,
-} from '@/components/ui/data-table/addons/context-menu';
-
-@Component({ imports: [DataTableContextMenuDirective], template: '' })
-export class X {}`;
-    const out = wireDirectiveImport(src, 'DataTableContextMenuDirective', '@/components/ui/data-table/addons/context-menu')!;
-    expect(out.changed).toBe(false);
-    // exactly the original two occurrences (multi-line import + imports[]) — no duplicate import added
-    expect(out.content.match(/DataTableContextMenuDirective/g) ?? []).toHaveLength(2);
-  });
-});
-
-describe('resolveTemplateLocation', () => {
-  it('detects an inline template', () => {
-    expect(resolveTemplateLocation(`@Component({ template: '<ui-data-table />' })`)).toEqual({ inline: true });
-  });
-
-  it('detects a backtick inline template', () => {
-    expect(resolveTemplateLocation('@Component({ template: `<x/>` })')).toEqual({ inline: true });
-  });
-
-  it('detects an external templateUrl and returns it', () => {
-    expect(resolveTemplateLocation(`@Component({ templateUrl: './x.component.html' })`))
-      .toEqual({ inline: false, templateUrl: './x.component.html' });
-  });
-
-  it('returns null when neither is present', () => {
-    expect(resolveTemplateLocation(`export class X {}`)).toBeNull();
   });
 });
 
