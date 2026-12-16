@@ -34,6 +34,8 @@ export interface BindRichTextActionsOptions {
     decorateClass?: string | null;
     /** Locale key delivered on every event as {@link RichTextActionEvent.locale}. `[uiRichTextActions]` sets it from its host's `UI_LOCALE_ID`. */
     locale?: string;
+    /** Makes the handler calls for one event, e.g. inside `NgZone.run`. They are made directly without it. */
+    runHandlers?: (call: () => void) => void;
 }
 
 const CLICK_ATTR = 'data-action-click';
@@ -121,9 +123,13 @@ function paramsFor(el: HTMLElement, trigger: RichTextActionTrigger): ActionParam
 }
 
 function deliver(options: BindRichTextActionsOptions, event: RichTextActionEvent): void {
-    // The id comes from untrusted content: only the app's own handlers may run, never inherited names like __proto__ or constructor.
-    if (Object.hasOwn(options.handlers, event.actionId)) options.handlers[event.actionId]?.(event);
-    options.handlers['*']?.(event);
+    const call = (): void => {
+        // The id comes from untrusted content: only the app's own handlers may run, never inherited names like __proto__ or constructor.
+        if (Object.hasOwn(options.handlers, event.actionId)) options.handlers[event.actionId]?.(event);
+        options.handlers['*']?.(event);
+    };
+    if (options.runHandlers) options.runHandlers(call);
+    else call();
 }
 
 function emit(

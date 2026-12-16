@@ -56,6 +56,18 @@ describe('CheckboxComponent', () => {
         expect(component.checked()).toBe(false);
     });
 
+    it('keeps the native input indeterminate through a click the consumer does not act on', () => {
+        fixture.componentRef.setInput('indeterminate', true);
+        fixture.detectChanges();
+        const input: HTMLInputElement = fixture.nativeElement.querySelector('input');
+
+        // The browser clears `indeterminate` itself on click, and the unchanged binding never puts it back.
+        input.click();
+        fixture.detectChanges();
+
+        expect(input.indeterminate).toBe(true);
+    });
+
     it('reflects the indeterminate state on the native input', () => {
         fixture.componentRef.setInput('indeterminate', true);
         fixture.detectChanges();

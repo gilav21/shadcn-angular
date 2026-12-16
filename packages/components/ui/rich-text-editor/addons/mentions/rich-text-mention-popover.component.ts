@@ -8,13 +8,12 @@ import {
   effect,
   inject,
   ElementRef,
-  OnDestroy,
   ViewChildren,
   QueryList,
-  AfterViewInit,
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { cn } from '../../../../lib/utils';
+import { isOutsideClick, listenForDocumentClicks } from '../../../../lib/outside-click';
 import { ScrollAreaComponent } from '../../../scroll-area';
 import { RICH_TEXT_MENTIONS_LOCALES, type RichTextMentionsLocale } from './rich-text-mentions.locales';
 import type { MentionItem, TagItem } from './rich-text-mentions.types';
@@ -35,7 +34,7 @@ let nextPopoverId = 0;
     class: 'contents',
   },
 })
-export class RichTextMentionPopoverComponent implements AfterViewInit, OnDestroy {
+export class RichTextMentionPopoverComponent {
   private readonly document = inject(DOCUMENT);
 
   @ViewChildren('itemButton') itemButtons!: QueryList<ElementRef<HTMLButtonElement>>;
@@ -110,12 +109,6 @@ export class RichTextMentionPopoverComponent implements AfterViewInit, OnDestroy
    * rename changes the tag, and a tag query also treated a click inside a
    * second, sibling popover as "inside" this one.
    */
-  private readonly clickListener = (event: MouseEvent): void => {
-    if (!(event.target instanceof Node) || !this.host.nativeElement.contains(event.target)) {
-      this.closed.emit();
-    }
-  };
-
   readonly containerClasses = computed(() =>
     cn(
       'absolute z-50 w-64 max-w-[calc(100vw-2rem)] rounded-md border bg-popover text-popover-foreground shadow-md',
@@ -139,6 +132,11 @@ export class RichTextMentionPopoverComponent implements AfterViewInit, OnDestroy
   }
 
   constructor() {
+    listenForDocumentClicks(
+      this.document,
+      (event) => isOutsideClick(event, this.host.nativeElement),
+      () => this.closed.emit(),
+    );
     effect(() => {
       const length = this.items().length;
       const currentIndex = this.selectedIndex();
@@ -152,14 +150,6 @@ export class RichTextMentionPopoverComponent implements AfterViewInit, OnDestroy
         this.selectedIndex.set(length - 1);
       }
     });
-  }
-
-  ngAfterViewInit(): void {
-    this.document.addEventListener('click', this.clickListener);
-  }
-
-  ngOnDestroy(): void {
-    this.document.removeEventListener('click', this.clickListener);
   }
 
   /**

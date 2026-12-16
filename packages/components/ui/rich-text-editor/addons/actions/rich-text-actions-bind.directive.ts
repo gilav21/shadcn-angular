@@ -1,4 +1,4 @@
-import { Directive, DestroyRef, effect, ElementRef, inject, input } from '@angular/core';
+import { Directive, DestroyRef, effect, ElementRef, inject, input, NgZone } from '@angular/core';
 import {
     bindRichTextActions, type BindRichTextActionsOptions, type RichTextActionHandler,
 } from './actions-runtime';
@@ -55,6 +55,7 @@ export class RichTextActionsBindDirective {
      */
     readonly decorateClass = input<string | null>('rte-action');
 
+    private readonly zone = inject(NgZone);
     private unbind: (() => void) | null = null;
     private observer: MutationObserver | null = null;
     private latestOptions: BindRichTextActionsOptions = { handlers: {} };
@@ -63,6 +64,9 @@ export class RichTextActionsBindDirective {
         effect(() => {
             this.latestOptions = {
                 handlers: this.uiRichTextActions(),
+                // A re-bind after a mutation adds its listeners outside Angular, so each call enters it
+                // by itself: a zone.js app then renders what the handler changed.
+                runHandlers: (call) => this.zone.run(call),
                 touchHoverBehavior: this.touchHoverBehavior(),
                 a11yAffordances: this.a11yAffordances(),
                 decorateClass: this.decorateClass(),
@@ -89,7 +93,10 @@ export class RichTextActionsBindDirective {
 
     private ensureObserver(): void {
         if (this.observer) return;
-        this.observer = new MutationObserver(() => this.rebind());
-        this.observer.observe(this.el.nativeElement, { childList: true, subtree: true });
+        // Outside Angular: content rebuilt on every pass would feed the observer and the zone each other.
+        this.zone.runOutsideAngular(() => {
+            this.observer = new MutationObserver(() => this.rebind());
+            this.observer.observe(this.el.nativeElement, { childList: true, subtree: true });
+        });
     }
 }

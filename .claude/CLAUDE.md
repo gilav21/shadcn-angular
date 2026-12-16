@@ -64,7 +64,7 @@ Every compound component should support TWO usage modes:
   selector: 'ui-example-item',
   // ...
 })
-export class ExampleItemComponent implements AfterContentInit {
+export class ExampleItemComponent {
   // Simple mode inputs
   title = input<string>();
   description = input<string>();
@@ -78,17 +78,17 @@ export class ExampleItemComponent implements AfterContentInit {
 
 ```typescript
 // Detect if custom content is projected
-@ContentChild(ExampleHeaderComponent) customHeader?: ExampleHeaderComponent;
-@ContentChild(ExampleContentComponent) customContent?: ExampleContentComponent;
+private readonly customHeader = contentChild(ExampleHeaderComponent);
+private readonly customContent = contentChild(ExampleContentComponent);
 
-// Signal to track if we should use simple mode
-private _hasCustomContent = signal(false);
-hasCustomContent = this._hasCustomContent.asReadonly();
-
-ngAfterContentInit() {
-  this._hasCustomContent.set(!!this.customHeader || !!this.customContent);
-}
+// Follows the content: deciding once at content init never shows what arrives
+// later (an `@if`, an `@for` over data still loading).
+readonly hasCustomContent = customMode(() => !!this.customHeader() || !!this.customContent());
 ```
+
+`customMode` lives in `lib/custom-mode.ts`: content there at the first render
+keeps custom mode for good; content that first arrives later counts while it is
+there.
 
 ### Step 3: Template with Conditional Rendering
 
@@ -1025,7 +1025,7 @@ When generating or modifying components:
 2. **If compound**, implement the dual-mode pattern
 3. **Preserve existing template-driven API** — never remove it
 4. **Add simple inputs** as a convenience layer on top
-5. **Use `@ContentChild`** to detect projection
+5. **Use `contentChild()` with `customMode()`** to detect projection
 6. **Test both modes** in the spec file, following "Writing Tests": one test
    per behaviour, real-shaped inputs, the lowest layer that can see it, and a
    mutation check of the change
@@ -1095,11 +1095,10 @@ import {
   ChangeDetectionStrategy,
   input,
   computed,
-  signal,
-  ContentChild,
-  AfterContentInit,
+  contentChild,
 } from '@angular/core';
 // entry file in ui/<name>/ — a file in ui/<name>/sub/ uses '../../../lib/utils'
+import { customMode } from '../../lib/custom-mode';
 import { cn } from '../../lib/utils';
 
 @Component({
@@ -1126,21 +1125,15 @@ import { cn } from '../../lib/utils';
   `,
   host: { class: 'contents' },
 })
-export class ExampleItemComponent implements AfterContentInit {
+export class ExampleItemComponent {
   class = input('');
   title = input<string>();
   description = input<string>();
   variant = input<'default' | 'primary'>('default');
   
-  @ContentChild(ExampleHeaderComponent) customHeader?: ExampleHeaderComponent;
-  @ContentChild(ExampleContentComponent) customContent?: ExampleContentComponent;
-  
-  private _hasCustomContent = signal(false);
-  hasCustomContent = this._hasCustomContent.asReadonly();
-  
-  ngAfterContentInit() {
-    this._hasCustomContent.set(!!this.customHeader || !!this.customContent);
-  }
+  private readonly customHeader = contentChild(ExampleHeaderComponent);
+  private readonly customContent = contentChild(ExampleContentComponent);
+  readonly hasCustomContent = customMode(() => !!this.customHeader() || !!this.customContent());
   
   classes = computed(() => cn(
     'relative flex gap-4',

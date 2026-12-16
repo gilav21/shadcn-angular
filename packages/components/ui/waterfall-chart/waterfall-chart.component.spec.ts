@@ -348,3 +348,23 @@ describe('WaterfallChartComponent', () => {
         });
     });
 });
+
+describe('WaterfallChart - a bar with no value', () => {
+    it('keeps the running level through it and reads a dash', () => {
+        const fixture = TestBed.createComponent(WaterfallChartComponent);
+        fixture.componentRef.setInput('data', [
+            { name: 'Start', value: 100 },
+            { name: 'Pending', value: Number.NaN },
+            { name: 'Checkpoint', value: undefined, type: 'total' },
+            { name: 'Refund', value: -30 },
+        ]);
+        fixture.componentRef.setInput('showValues', true);
+        fixture.detectChanges();
+        const chart = fixture.componentInstance;
+
+        expect(chart.bars().map(bar => bar.toLevel)).toEqual([100, 100, 100, 70]);
+        expect(chart.bars().every(bar => Number.isFinite(bar.y) && Number.isFinite(bar.height))).toBe(true);
+        expect(fixture.nativeElement.textContent).toContain('—');
+        expect(fixture.nativeElement.innerHTML).not.toContain('NaN');
+    });
+});

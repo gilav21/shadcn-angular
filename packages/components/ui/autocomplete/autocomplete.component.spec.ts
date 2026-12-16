@@ -852,3 +852,22 @@ describe('AutocompleteComponent — signal-forms readiness', () => {
         expect(inputEl(fixture).value).toBe('');
     });
 });
+
+describe('AutocompleteComponent - a pick the form had since written over', () => {
+    it('is still emitted', async () => {
+        await TestBed.configureTestingModule({ imports: [AutocompleteComponent] }).compileComponents();
+        const fixture = TestBed.createComponent(AutocompleteComponent);
+        fixture.detectChanges();
+        const control = fixture.componentInstance;
+        const heard: unknown[] = [];
+        control.value.subscribe((value: unknown) => heard.push(value));
+
+        control.updateValue(['a']);
+        fixture.detectChanges();
+        control.writeValue(null as never);
+        fixture.detectChanges();
+        control.updateValue(['a']);
+
+        expect(heard).toEqual(['a', undefined, 'a']);
+    });
+});

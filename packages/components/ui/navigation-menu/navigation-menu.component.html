@@ -7,13 +7,13 @@
     <ng-content />
   } @else {
     <ui-navigation-menu-list>
-      @for (item of items(); track item.label) {
+      @for (item of items(); track $index) {
         @if (item.children && item.children.length > 0) {
           <ui-navigation-menu-item>
             <ui-navigation-menu-trigger>{{ item.label }}</ui-navigation-menu-trigger>
             <ui-navigation-menu-content>
               <ul class="grid w-full sm:w-[400px] gap-3 p-4 md:w-[500px] md:grid-cols-2">
-                @for (child of item.children; track child.href) {
+                @for (child of item.children; track $index) {
                   <li>
                     <ui-navigation-menu-link [href]="child.href">
                       <div class="text-sm font-medium leading-none">{{ child.title }}</div>

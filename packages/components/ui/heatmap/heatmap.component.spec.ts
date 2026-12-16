@@ -48,6 +48,21 @@ describe('HeatmapComponent', () => {
             savedResizeObserver;
     });
 
+    it('emits the cell that is clicked or activated from the keyboard', () => {
+        const emitted: HeatmapCell[] = [];
+        component.cellClick.subscribe(cell => emitted.push(cell));
+        const marks = fixture.nativeElement.querySelectorAll('rect[data-slot="heatmap-cell"]');
+
+        marks[1].dispatchEvent(new MouseEvent('click'));
+        marks[2].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+        const space = new KeyboardEvent('keydown', { key: ' ', cancelable: true });
+        marks[3].dispatchEvent(space);
+
+        expect(emitted).toEqual([data[1], data[2], data[3]]);
+        expect(space.defaultPrevented).toBe(true);
+        expect(marks[1].getAttribute('role')).toBe('button');
+    });
+
     it('renders with an accessible Heatmap label', () => {
         const c = fixture.nativeElement.querySelector('[role="group"]');
         expect(c.getAttribute('aria-label')).toContain('Heatmap with 2 rows and 2 columns');

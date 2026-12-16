@@ -1495,3 +1495,18 @@ describe('BentoGridComponent selecting a widget in edit mode', () => {
         expect(changes).toEqual([['1'], []]);
     });
 });
+
+describe('BentoGrid - Space on a widget', () => {
+    it('selects it without scrolling the page', () => {
+        const fixture = TestBed.createComponent(BentoGridComponent);
+        fixture.componentRef.setInput('items', [{ id: 'sales', x: 0, y: 0, w: 1, h: 1 }]);
+        fixture.componentRef.setInput('editable', true);
+        fixture.detectChanges();
+        const widget: HTMLElement = fixture.nativeElement.querySelector('[tabindex="0"]');
+        const press = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+        widget.dispatchEvent(press);
+
+        expect(press.defaultPrevented).toBe(true);
+        expect(fixture.componentInstance.selectedItemIds()).toEqual(['sales']);
+    });
+});

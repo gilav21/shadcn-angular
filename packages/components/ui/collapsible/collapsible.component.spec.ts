@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
     CollapsibleComponent,
     CollapsibleTriggerComponent,
@@ -233,6 +233,25 @@ class PlainTriggerHost {}
 })
 class ProjectedControlHost {}
 
+@Component({
+    template: `
+        <ui-collapsible>
+            <ui-collapsible-trigger>
+                @if (ready()) {
+                    <button type="button">Toggle</button>
+                } @else {
+                    <span>Loading</span>
+                }
+            </ui-collapsible-trigger>
+            <ui-collapsible-content>Body</ui-collapsible-content>
+        </ui-collapsible>
+    `,
+    imports: [CollapsibleComponent, CollapsibleTriggerComponent, CollapsibleContentComponent],
+})
+class LateControlHost {
+    readonly ready = signal(false);
+}
+
 describe('CollapsibleTriggerComponent focus ownership', () => {
     function trigger(fixture: ComponentFixture<unknown>): HTMLElement {
         fixture.detectChanges();
@@ -282,6 +301,22 @@ describe('CollapsibleTriggerComponent focus ownership', () => {
         // Positive control: the projected button really is there, so the
         // assertions above describe a stand-down and not an empty trigger.
         expect(el.querySelector('button')).not.toBeNull();
+    });
+
+    it('tells a projected button whether the panel is open, one that arrives later included', async () => {
+        await TestBed.configureTestingModule({ imports: [LateControlHost] }).compileComponents();
+        const fixture = TestBed.createComponent(LateControlHost);
+        const el = trigger(fixture);
+        expect(el.getAttribute('role')).toBe('button');
+
+        fixture.componentInstance.ready.set(true);
+        const button = (): HTMLButtonElement | null => el.querySelector('button');
+        await vi.waitFor(() => expect(button()?.getAttribute('aria-expanded')).toBe('false'));
+        expect(el.getAttribute('role')).toBeNull();
+
+        button()?.click();
+        fixture.detectChanges();
+        await vi.waitFor(() => expect(button()?.getAttribute('aria-expanded')).toBe('true'));
     });
 
     it('still toggles when the projected control is clicked', async () => {

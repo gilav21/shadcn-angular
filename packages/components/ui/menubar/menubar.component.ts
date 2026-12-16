@@ -8,6 +8,8 @@ import {
   Injectable,
   ElementRef,
 } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { isOutsideClick, listenForDocumentClicks } from '../../lib/outside-click';
 import { cn, isRtl } from '../../lib/utils';
 import type { MenubarTriggerComponent } from './sub/menubar-trigger.component';
 
@@ -89,7 +91,6 @@ export class MenubarService {
   `,
   host: {
     class: 'contents',
-    '(document:click)': 'onClick($event)',
   },
 })
 export class MenubarComponent {
@@ -100,23 +101,16 @@ export class MenubarComponent {
 
   constructor() {
     this.service.registerRoot(this.el.nativeElement);
+    // The menu content is rendered inline, so it counts as inside; an item closes its menu itself.
+    listenForDocumentClicks(
+      inject(DOCUMENT),
+      (event) => !!this.service.activeMenuId() && isOutsideClick(event, this.el.nativeElement),
+      () => this.service.setActive(null),
+    );
   }
 
   classes = computed(() => cn(
     'flex items-center rounded-md border bg-background',
     this.class()
   ));
-
-  /**
-   * Document-level dismiss handler: closes the open menu when the click lands
-   * outside the `<ui-menubar>` element. Clicks inside — including on a
-   * `ui-menubar-item` — are left to the item itself, which closes the menu via
-   * its own `selected` handling. The menu content is rendered inline (not in a
-   * detached overlay), so it counts as inside.
-   */
-  onClick(event: MouseEvent): void {
-    if (this.service.activeMenuId() && !this.el.nativeElement.contains(event.target)) {
-      this.service.setActive(null);
-    }
-  }
 }

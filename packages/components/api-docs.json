@@ -2108,6 +2108,11 @@
       ],
       "outputs": [
         {
+          "name": "dayClick",
+          "type": "CalendarDay",
+          "description": "Emits the day that was clicked, or activated with Enter or Space while focused."
+        },
+        {
           "name": "dayHover",
           "type": "CalendarDay | null",
           "description": "Emits the day on hover/focus and `null` on mouse-leave/blur, so a consumer can mirror the highlight elsewhere."
@@ -2916,7 +2921,7 @@
         {
           "name": "content",
           "type": "string",
-          "description": "Message text for simple mode. Ignored once anything is projected into the bubble, which is how you render markdown, tool calls or attachments instead."
+          "description": "Message text for simple mode. Ignored while anything is projected into the bubble, which is how you render markdown, tool calls or attachments instead."
         },
         {
           "name": "role",
@@ -2979,7 +2984,7 @@
         {
           "name": "autoScroll",
           "type": "boolean",
-          "description": "Keeps the list pinned to the newest message: a `MutationObserver` watches the projected content and scrolls to the bottom on any change, including text edits (so a streaming reply keeps following). It scrolls unconditionally, so a user who has scrolled up will be yanked back down.",
+          "description": "Keeps the list on the newest message while the reader is at the bottom: any change in the content's height — a new message, a streaming reply, an image that finishes loading — is followed. Scrolling up stops the following and shows a \"jump to latest\" button; returning to the bottom resumes it.",
           "default": "false"
         },
         {
@@ -2987,6 +2992,11 @@
           "type": "string",
           "description": "Extra classes merged onto the scroll viewport. The host is already a flex child that fills and clips, so overriding the height here is rarely needed.",
           "default": "''"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<ChatLocale>",
+          "description": "Locale dictionary or registry key for the \"jump to latest\" button's label. Falls back to `UI_LOCALE_ID` when not set."
         }
       ],
       "outputs": [],
@@ -3282,7 +3292,7 @@
       "file": "packages/components/ui/collapsible/sub/collapsible-trigger.component.ts",
       "kind": "component",
       "selector": "ui-collapsible-trigger",
-      "description": "Toggles the enclosing `<ui-collapsible>`. Wrapping plain content, it is the button itself; wrapping a control (a button, link, field, `<summary>` or editable text), it adds no role or tab stop of its own. Keys and clicks that type into a projected field never toggle, so an editable-only trigger is toggled by the pointer beside the field: give it a button too if keyboard users must reach it.",
+      "description": "Toggles the enclosing `<ui-collapsible>`. Wrapping plain content, it is the button itself; wrapping a control (a button, link, field, `<summary>` or editable text), it adds no role or tab stop of its own, and tells a button or link there whether the panel is open. Keys and clicks that type into a projected field never toggle, so an editable-only trigger is toggled by the pointer beside the field: give it a button too if keyboard users must reach it.",
       "projectsContent": false,
       "inputs": [
         {
@@ -6530,7 +6540,7 @@
         {
           "name": "items",
           "type": "DockItemData[]",
-          "description": "Simple mode: renders one item per entry. Ignored entirely once any `ui-dock-item` is projected — custom content wins. An entry with an `href` renders a link filling the item, one with only an `onClick` renders a button, and an entry with neither stays decorative. Both are labelled from `label` for screen readers.",
+          "description": "Simple mode: renders one item per entry. Ignored while a `ui-dock-item` is projected (for good, if one is there at the first render). An entry with an `href` renders a link filling the item, one with only an `onClick` renders a button, and an entry with neither stays decorative. Both are labelled from `label` for screen readers.",
           "default": "[]"
         },
         {
@@ -8452,7 +8462,7 @@
         {
           "name": "value",
           "type": "number",
-          "description": "Value the needle fills to. Clamped to the {@link min}–{@link max} span for drawing, but reported unclamped in the readout and the accessible label.",
+          "description": "Value the needle fills to. Clamped to the {@link min}–{@link max} span for drawing, but reported unclamped in the readout and the accessible label. With no finite value (not loaded yet) the arc is empty and both read \"—\".",
           "required": true
         }
       ],
@@ -8581,6 +8591,11 @@
         }
       ],
       "outputs": [
+        {
+          "name": "cellClick",
+          "type": "HeatmapCell",
+          "description": "Emits the cell that was clicked, or activated with Enter or Space while focused."
+        },
         {
           "name": "cellHover",
           "type": "HeatmapCell | null",
@@ -10096,6 +10111,12 @@
           "description": "Locale dictionary or registry key for the clear button's label. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
+          "name": "lowerBound",
+          "type": "string | number | undefined",
+          "description": "Forwarded to the inner <input>'s `min`: a number for a number field, a string such as `'2024-01-01'` or `'09:00'` for a date or time one. The property is not called `min` because Signal Forms reserves that name for a numeric input.",
+          "default": "undefined, { alias: 'min' }"
+        },
+        {
           "name": "name",
           "type": "string | undefined",
           "description": "Forwarded to the inner <input>'s name (for form submission)."
@@ -10127,6 +10148,12 @@
           "type": "string",
           "description": "Native `type` of the inner `<input>` (`'text'`, `'email'`, `'password'`, …).",
           "default": "'text'"
+        },
+        {
+          "name": "upperBound",
+          "type": "string | number | undefined",
+          "description": "Forwarded to the inner <input>'s `max`, like {@link lowerBound}.",
+          "default": "undefined, { alias: 'max' }"
         },
         {
           "name": "value",
@@ -10168,7 +10195,7 @@
         {
           "name": "cards",
           "type": "KanbanCard[]",
-          "description": "All cards on the board; each is placed by its `columnId` and sorted by `order` within the column. The component never mutates this array — apply the emitted changes yourself.",
+          "description": "All cards on the board; each is placed by its `columnId` and sorted by `order` within the column. The component never mutates this array — apply the emitted changes yourself. A column with projected `<ui-kanban-card>`s renders those instead, ones that appear later included.",
           "default": "[]"
         },
         {
@@ -10730,7 +10757,7 @@
       "file": "packages/components/ui/masonry/masonry.component.ts",
       "kind": "component",
       "selector": "ui-masonry",
-      "description": "Column-balanced layout for items of uneven height, with the accessibility guarantee CSS `columns` cannot give. ## Why not `column-count` CSS multi-column fills each column top-to-bottom before starting the next, so the second item you read on screen is halfway down the first column while the DOM — and therefore keyboard and screen-reader traversal — has it second. This component instead keeps every item a direct child in **source order** and positions it absolutely into the currently shortest column. Because placing an item can only raise one column's height, the shortest column's height never decreases: every item's top is therefore greater than or equal to the previous item's top, so **DOM order is visual reading order**. Measurement is batched — all widths written, then all heights read, then all offsets written — inside a single animation frame, driven by a `ResizeObserver` on the container and every item (so an image arriving or an item expanding re-balances by itself) plus a `MutationObserver` for items being added or removed. Items are never re-created, so adding one does not flash. ## What an item must be Each direct child needs a box of its own (not `display: contents`) and takes its height from its content. A percentage height (`h-full`) on a direct child is measured against the masonry it is itself sizing, so both grow every frame.",
+      "description": "Column-balanced layout for items of uneven height, with the accessibility guarantee CSS `columns` cannot give. ## Why not `column-count` CSS multi-column fills each column top-to-bottom before starting the next, so the second item you read on screen is halfway down the first column while the DOM — and therefore keyboard and screen-reader traversal — has it second. This component instead keeps every item a direct child in **source order** and positions it absolutely into the currently shortest column. Because placing an item can only raise one column's height, the shortest column's height never decreases: every item's top is therefore greater than or equal to the previous item's top, so **DOM order is visual reading order**. Measurement is batched — all widths written, then all heights read, then all offsets written — inside a single animation frame, driven by a `ResizeObserver` on the container and every item (so an image arriving or an item expanding re-balances by itself) plus a `MutationObserver` for items being added or removed. Items are never re-created, so adding one does not flash. ## What an item must be Each direct child needs a box of its own (not `display: contents`), and its height must not depend on the masonry's: fixed and content heights are both fine. A child sized as a share of the masonry (`h-full`) would grow with what it sizes, so it is given `height: auto` instead. Margins on a direct child are cleared, the space between items being {@link MasonryComponent.gap}. Padding on the masonry itself insets the columns.",
       "projectsContent": false,
       "inputs": [
         {
@@ -12746,7 +12773,13 @@
           "description": "Human-readable chart name, used only to prefix the SVG group's accessible summary (see {@link ariaLabel})."
         }
       ],
-      "outputs": [],
+      "outputs": [
+        {
+          "name": "pointClick",
+          "type": "RadarPointClickEvent",
+          "description": "Emits the vertex that was clicked, or activated with Enter or Space while focused."
+        }
+      ],
       "methods": []
     },
     {
@@ -12757,6 +12790,16 @@
       "description": "",
       "projectsContent": true,
       "inputs": [
+        {
+          "name": "ariaLabel",
+          "type": "string | undefined",
+          "description": "`aria-label` of the `role=\"radiogroup\"` element: the group's name for assistive tech."
+        },
+        {
+          "name": "ariaLabelledby",
+          "type": "string | undefined",
+          "description": "`aria-labelledby` of the `role=\"radiogroup\"` element, when a visible heading names the group."
+        },
         {
           "name": "class",
           "type": "string",
@@ -15609,12 +15652,20 @@
       "selector": "ui-sheet",
       "description": "",
       "projectsContent": false,
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "open",
+          "type": "boolean",
+          "description": "Whether the sheet is open, two-way bindable (`[(open)]`). `openChange` fires when the value changes, however it was changed.",
+          "default": "false"
+        }
+      ],
       "outputs": [
         {
-          "name": "openChange",
+          "name": "open",
           "type": "boolean",
-          "description": "Emits the new visibility whenever {@link show}, {@link hide} or {@link toggle} runs. It is **not** emitted when `open` is set directly, so drive the sheet through those methods (or a `ui-sheet-trigger`) if you rely on this event."
+          "description": "Whether the sheet is open, two-way bindable (`[(open)]`). `openChange` fires when the value changes, however it was changed.",
+          "default": "false"
         }
       ],
       "methods": []
@@ -17347,7 +17398,7 @@
         {
           "name": "items",
           "type": "SplitButtonItem[]",
-          "description": "Menu entries for data-driven mode. A non-empty array wins over projected `ui-split-button-menu` content, which is only rendered while this is empty — the two modes cannot be mixed in one menu. Each entry's own `click` callback fires after {@link itemClick}; `disabled` entries are greyed, non-clickable, and skipped by the arrow-key ring in {@link onMenuKeydown}. Entries are tracked by `label`, so labels must be unique.",
+          "description": "Menu entries for data-driven mode. A non-empty array wins over projected `ui-split-button-menu` content, which is only rendered while this is empty — the two modes cannot be mixed in one menu. Each entry's own `click` callback fires after {@link itemClick}; `disabled` entries are greyed, non-clickable, and skipped by the arrow-key ring in {@link onMenuKeydown}.",
           "default": "[]"
         },
         {
@@ -17852,7 +17903,7 @@
         {
           "name": "complete",
           "type": "void",
-          "description": "Emitted when the displayed text has caught up with {@link text}. Fires once per typing run, so a stream that keeps appending emits repeatedly as it drains — and it fires immediately (with the full text shown) when the user prefers reduced motion."
+          "description": "Emitted when the displayed text has caught up with {@link text}. Fires once per typing run, so a stream that keeps appending emits repeatedly as it drains — and it fires immediately (with the full text shown) when the user prefers reduced motion. Empty text completes nothing."
         }
       ],
       "methods": []
@@ -17865,6 +17916,16 @@
       "description": "",
       "projectsContent": false,
       "inputs": [
+        {
+          "name": "ariaDescribedby",
+          "type": "string | undefined",
+          "description": "`aria-describedby` for the track button, e.g. a hint or an error message under the switch."
+        },
+        {
+          "name": "ariaInvalid",
+          "type": "boolean | undefined",
+          "description": "`aria-invalid` for the track button."
+        },
         {
           "name": "ariaLabel",
           "type": "string | undefined",
@@ -18253,7 +18314,7 @@
         {
           "name": "defaultValue",
           "type": "string",
-          "description": "Value of the tab selected on init. Read once in `ngOnInit` — changing it later has no effect; call {@link selectTab} instead. Left empty, simple mode falls back to the first entry of {@link tabs}, while template mode starts with no tab active and every `<ui-tabs-content>` hidden.",
+          "description": "Value of the tab selected on init. Read once in `ngOnInit` — changing it later has no effect; call {@link selectTab} instead. Left empty, simple mode falls back to the first enabled entry of {@link tabs}, also when they arrive after init, while template mode starts with no tab active and every `<ui-tabs-content>` hidden.",
           "default": "''"
         },
         {
@@ -18458,7 +18519,7 @@
         {
           "name": "class",
           "type": "string",
-          "description": "Extra utilities for the connector bar itself, merged through `cn()` so they override its defaults — this is how you recolour it (it is `bg-border` by default), change its `w-0.5` thickness, or retune the `top-6` / `h-[calc(100%-24px)]` offsets that assume a 24px {@link TimelineDotComponent} above it. The bar is absolutely positioned, so its containing item must stay `relative`.",
+          "description": "Extra utilities for the connector bar itself, merged through `cn()` so they override its defaults — this is how you recolour it (it is `bg-border` by default), change its thickness, or retune the offsets that assume a 24px {@link TimelineDotComponent} before it. The bar is absolutely positioned, so its containing item must stay `relative`. It is hidden on the last item of a timeline; `class=\"block\"` shows it there.",
           "default": "''"
         }
       ],
@@ -18517,7 +18578,7 @@
         },
         {
           "name": "variant",
-          "type": "\"default\" | \"filled\" | \"outline\" | \"success\" | \"error\" | \"warning\"",
+          "type": "TimelineDotVariant",
           "description": "Colour scheme of the dot: `'default'` is a hollow bordered circle, `'filled'` and `'outline'` follow the primary colour, and `'success'`/`'error'`/`'warning'` are status colours. Only the border/background/text colours change — geometry is fixed. Any projected content (an icon, for example) is centred inside and inherits the variant's text colour.",
           "default": "'default'"
         }
@@ -18536,7 +18597,7 @@
         {
           "name": "class",
           "type": "string",
-          "description": "Extra utilities for the narrow gutter column that holds the dot and connector, merged through `cn()` so they override its `flex flex-col items-center`. Projecting this component is also what switches the parent `ui-timeline-item` into custom mode and disables its simple-mode inputs.",
+          "description": "Extra utilities for the narrow gutter column that holds the dot and connector, merged through `cn()` so they override its `flex items-center` and direction. Projecting this component is also what switches the parent `ui-timeline-item` into custom mode and disables its simple-mode inputs.",
           "default": "''"
         }
       ],
@@ -18554,7 +18615,7 @@
         {
           "name": "class",
           "type": "string",
-          "description": "Extra utilities for the item's row wrapper, merged through `cn()` so they override the built-in `relative flex gap-4` — this is where you change the gap between dot and content. The 2rem spacing to the next item comes from the component stylesheet (every item but the last), so a `pb-*` utility passed here overrides it.",
+          "description": "Extra utilities for the item's row wrapper, merged through `cn()` so they override the built-in layout — this is where you change the gap between dot and content. The spacing to the next item comes from the component stylesheet (every item but the last), so a `pb-*` (horizontal: `pe-*`) utility passed here overrides it.",
           "default": "''"
         },
         {
@@ -18565,7 +18626,7 @@
         {
           "name": "showConnector",
           "type": "boolean",
-          "description": "Whether the simple-mode vertical line to the next item is drawn (default `true`). Set it to `false` on the last item, since the line is absolutely positioned from the dot to the bottom of this item and does not stop itself. Ignored in custom mode (see {@link title}).",
+          "description": "Whether the simple-mode line to the next item is drawn (default `true`). The last item of a timeline hides it by itself. Ignored in custom mode (see {@link title}).",
           "default": "true"
         },
         {
@@ -18580,7 +18641,7 @@
         },
         {
           "name": "variant",
-          "type": "\"default\" | \"filled\" | \"outline\" | \"success\" | \"error\" | \"warning\"",
+          "type": "TimelineDotVariant",
           "description": "Colour scheme of the simple-mode dot: `'default'` is a hollow bordered circle, `'filled'`/`'outline'` follow the primary colour, and `'success'`/`'error'`/`'warning'` are status colours. Mirrors {@link TimelineDotComponent}'s variant, and is ignored in custom mode (see {@link title}) — project a `ui-timeline-dot` and set its own `variant` instead.",
           "default": "'default'"
         }
@@ -18640,8 +18701,8 @@
         },
         {
           "name": "orientation",
-          "type": "\"vertical\" | \"horizontal\"",
-          "description": "Stacking direction of the projected items: `'vertical'` (default) lays the wrapper out as `flex-col`, `'horizontal'` as `flex-row`. Only the container's flex direction changes — nothing is broadcast to the children. {@link TimelineItemComponent} and {@link TimelineConnectorComponent} keep their vertical geometry (the connector stays a `w-0.5` full-height bar), so a horizontal timeline needs per-part `class` overrides on the items and connectors.",
+          "type": "TimelineOrientation",
+          "description": "`'vertical'` (default) stacks the items with the line running down their start side; `'horizontal'` puts them side by side in equal columns with the line running between the dots. Items and their parts follow it by themselves.",
           "default": "'vertical'"
         }
       ],
@@ -18882,7 +18943,7 @@
         {
           "name": "value",
           "type": "string | string[] | undefined",
-          "description": "The selection, as a two-way `model()`, in the shape this component has always emitted: the single selected value (`''` when cleared) in `single` mode, the full array in `multiple` mode. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`, and it doubles as the `valueChange` output: Angular derives the output from the model, so there is no separate declaration. A write from outside is normalised into {@link selection} and stays silent; only a user toggle emits. It starts `undefined` rather than empty so that \"nobody has written this yet\" is distinguishable from \"written empty\" — otherwise the sync effect, which runs after `ngOnInit`, would clobber the {@link defaultValue} seed. Read {@link selection} for the current selection; this member is the published surface. A write from a form (`formControlName`, `ngModel`) lands in {@link selection} through {@link writeValue} and leaves this member at its pre-write value, so read {@link selection} — or the DOM — for what is rendered. Because this member keeps its pre-write value, a later user toggle that lands on that same string does not re-emit `valueChange` (the form still receives it)."
+          "description": "The selection, as a two-way `model()`, in the shape this component has always emitted: the single selected value (`''` when cleared) in `single` mode, the full array in `multiple` mode. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`, and it doubles as the `valueChange` output: Angular derives the output from the model, so there is no separate declaration. A write from outside is normalised into {@link selection} and stays silent; only a user toggle emits. It starts `undefined` rather than empty so that \"nobody has written this yet\" is distinguishable from \"written empty\" — otherwise the sync effect, which runs after `ngOnInit`, would clobber the {@link defaultValue} seed. Read {@link selection} for the current selection; this member is the published surface. A write from a form (`formControlName`, `ngModel`) lands in {@link selection} through {@link writeValue} and leaves this member at its pre-write value, so read {@link selection} — or the DOM — for what is rendered. A user toggle emits even when it lands on the string this member still holds."
         },
         {
           "name": "variant",
@@ -18895,7 +18956,7 @@
         {
           "name": "value",
           "type": "string | string[] | undefined",
-          "description": "The selection, as a two-way `model()`, in the shape this component has always emitted: the single selected value (`''` when cleared) in `single` mode, the full array in `multiple` mode. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`, and it doubles as the `valueChange` output: Angular derives the output from the model, so there is no separate declaration. A write from outside is normalised into {@link selection} and stays silent; only a user toggle emits. It starts `undefined` rather than empty so that \"nobody has written this yet\" is distinguishable from \"written empty\" — otherwise the sync effect, which runs after `ngOnInit`, would clobber the {@link defaultValue} seed. Read {@link selection} for the current selection; this member is the published surface. A write from a form (`formControlName`, `ngModel`) lands in {@link selection} through {@link writeValue} and leaves this member at its pre-write value, so read {@link selection} — or the DOM — for what is rendered. Because this member keeps its pre-write value, a later user toggle that lands on that same string does not re-emit `valueChange` (the form still receives it)."
+          "description": "The selection, as a two-way `model()`, in the shape this component has always emitted: the single selected value (`''` when cleared) in `single` mode, the full array in `multiple` mode. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`, and it doubles as the `valueChange` output: Angular derives the output from the model, so there is no separate declaration. A write from outside is normalised into {@link selection} and stays silent; only a user toggle emits. It starts `undefined` rather than empty so that \"nobody has written this yet\" is distinguishable from \"written empty\" — otherwise the sync effect, which runs after `ngOnInit`, would clobber the {@link defaultValue} seed. Read {@link selection} for the current selection; this member is the published surface. A write from a form (`formControlName`, `ngModel`) lands in {@link selection} through {@link writeValue} and leaves this member at its pre-write value, so read {@link selection} — or the DOM — for what is rendered. A user toggle emits even when it lands on the string this member still holds."
         }
       ],
       "methods": []
@@ -19793,7 +19854,7 @@
         {
           "name": "data",
           "type": "WaterfallBar[]",
-          "description": "The bridge, in left-to-right order — order is the story here, since each bar is stacked on the running total left by the one before it. A bar with `type` omitted or `'relative'` is a delta: it spans from the running total to `running + value`, so a negative `value` draws downward. A bar with `type: 'total'` is a checkpoint: it is drawn from the zero baseline up to `value` and *resets* the running total to that value, so its `value` must be the subtotal you want (it is not computed for you — an inconsistent number silently breaks the bridge). `name` labels the category axis; bars are positioned by array index, so two bars may share a name and each is drawn at its own position; the optional `color` overrides {@link positiveColor} / {@link negativeColor} / {@link totalColor} for that bar alone.",
+          "description": "The bridge, in left-to-right order — order is the story here, since each bar is stacked on the running total left by the one before it. A bar with `type` omitted or `'relative'` is a delta: it spans from the running total to `running + value`, so a negative `value` draws downward. A bar with `type: 'total'` is a checkpoint: it is drawn from the zero baseline up to `value` and *resets* the running total to that value, so its `value` must be the subtotal you want (it is not computed for you — an inconsistent number silently breaks the bridge). `name` labels the category axis; a bar with no finite `value` leaves the running total where it is and reads \"—\"; bars are positioned by array index, so two bars may share a name and each is drawn at its own position; the optional `color` overrides {@link positiveColor} / {@link negativeColor} / {@link totalColor} for that bar alone.",
           "required": true
         },
         {

@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { ChatListComponent, ChatMessageComponent } from './chat';
 import { CarouselComponent, CarouselContentComponent, CarouselItemComponent } from './carousel';
 import { MasonryComponent } from './masonry';
 import { MeteorsComponent } from './meteors/meteors.component';
@@ -72,6 +73,12 @@ class MeteorsHost {}
     imports: [ResizablePanelGroupComponent, ResizablePanelComponent, ResizableHandleComponent],
 })
 class ResizableHost {}
+
+@Component({
+    template: `<ui-chat-list [autoScroll]="true"><ui-chat-message>Hello</ui-chat-message></ui-chat-list>`,
+    imports: [ChatListComponent, ChatMessageComponent],
+})
+class ChatHost {}
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -188,5 +195,16 @@ describe('ResizableHandle', () => {
         expect(other.body.style.userSelect).toBe('');
         // The global body is not this component's to touch.
         expect(document.body.style.cursor).toBe('wait');
+    });
+});
+
+describe('Chat', () => {
+    it('renders where there is no MutationObserver, as on the server', () => {
+        vi.stubGlobal('MutationObserver', undefined);
+        TestBed.configureTestingModule({ imports: [ChatHost] });
+
+        const fixture = TestBed.createComponent(ChatHost);
+        expect(() => fixture.detectChanges()).not.toThrow();
+        expect(fixture.nativeElement.textContent).toContain('Hello');
     });
 });

@@ -5,6 +5,7 @@ import {
     computed,
     signal,
     inject,
+    NgZone,
     ElementRef,
     OnDestroy,
     ViewChild,
@@ -72,6 +73,7 @@ export class ContextMenuSubContentComponent implements OnDestroy {
     private embeddedViewRef: EmbeddedViewRef<unknown> | null = null;
     private portalHost: HTMLElement | null = null;
     private unwatchPanel: (() => void) | null = null;
+    private readonly zone = inject(NgZone);
     portalPosition = signal({ x: 0, y: 0 });
 
     constructor() {
@@ -145,7 +147,10 @@ export class ContextMenuSubContentComponent implements OnDestroy {
         const panel = this.panel();
         if (!panel) return;
         // Its own sub-triggers move with it.
-        this.unwatchPanel = watchPanel(panel, () => this.calculatePosition(), () => this.contextMenu?.followFlyouts());
+        // Outside Angular: the panel holds consumer content, and one rebuilt on every pass would loop.
+        this.unwatchPanel = this.zone.runOutsideAngular(() =>
+            watchPanel(panel, () => this.calculatePosition(), () => this.contextMenu?.followFlyouts()),
+        );
     }
 
     private hidePortal(): void {

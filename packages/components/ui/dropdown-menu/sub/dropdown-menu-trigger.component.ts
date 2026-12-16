@@ -2,14 +2,13 @@ import {
     ChangeDetectionStrategy,
     Component,
     ElementRef,
-    afterNextRender,
     inject,
     signal,
     ViewChild,
     input,
 } from '@angular/core';
 import { DROPDOWN_MENU, DropdownMenuService } from '../dropdown-menu.component';
-import { hasInteractiveContent } from '../../../lib/a11y';
+import { followInteractiveContent } from '../../../lib/a11y';
 import { leaveByTab } from '../../../lib/menu-keys';
 
 @Component({
@@ -44,9 +43,7 @@ export class DropdownMenuTriggerComponent {
     readonly wrapsInteractive = signal(false);
 
     constructor() {
-        afterNextRender(() => {
-            this.wrapsInteractive.set(hasInteractiveContent(this.el.nativeElement));
-        });
+        followInteractiveContent(this.el.nativeElement, this.wrapsInteractive);
         setTimeout(() => {
             const triggerButton = this.el.nativeElement.querySelector<HTMLElement>('[data-slot="dropdown-trigger"]');
             if (triggerButton) {

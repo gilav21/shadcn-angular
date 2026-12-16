@@ -115,12 +115,13 @@ describe('declared imports', () => {
         expect(findUndeclaredImports(sources(scanned), declared)).toEqual([]);
     }, 30_000);
 
-    it('packages/cli/src imports only packages/cli dependencies', () => {
+    it('packages/cli/src imports only what an install of packages/cli declares', () => {
         const cliSrc = TRACKED.filter((p) =>
             p.startsWith('packages/cli/src/') && CODE_FILE.test(p) && !/\.(?:spec|test)\.ts$/.test(p));
-        const { dependencies = {} } = readJson<Manifest>('packages/cli/package.json');
+        const { dependencies = {}, peerDependencies = {} } = readJson<Manifest>('packages/cli/package.json');
+        const declared = new Set(Object.keys({ ...dependencies, ...peerDependencies }));
 
-        expect(findUndeclaredImports(sources(cliSrc), new Set(Object.keys(dependencies)))).toEqual([]);
+        expect(findUndeclaredImports(sources(cliSrc), declared)).toEqual([]);
     });
 });
 

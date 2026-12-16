@@ -333,9 +333,11 @@ describe('CurrencyInputComponent', () => {
             await settle();
             await type('250', { blur: false });
 
-            field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }));
-            await settle();
-            expect(host.amount()).toBe(250);
+            for (const ime of [{ isComposing: true }, { keyCode: 229 }]) {
+                field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ...ime, bubbles: true }));
+                await settle();
+                expect(host.amount()).toBe(250);
+            }
         });
 
         it('leaves text that is no amount to its owner when Enter is pressed', async () => {

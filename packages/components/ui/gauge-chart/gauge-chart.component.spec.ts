@@ -82,3 +82,23 @@ describe('GaugeChartComponent', () => {
         expect(component.displayValue()).toContain('%');
     });
 });
+
+describe('GaugeChart - a value that is not there', () => {
+    it('draws an empty arc and reads a dash, while a numeric string still renders', () => {
+        const fixture = TestBed.createComponent(GaugeChartComponent);
+        fixture.componentRef.setInput('unit', '%');
+        const root: HTMLElement = fixture.nativeElement;
+        for (const missing of [undefined, Number.NaN, Number.POSITIVE_INFINITY]) {
+            fixture.componentRef.setInput('value', missing);
+            fixture.detectChanges();
+            expect(root.querySelector('[data-slot="gauge-value"]')).toBeNull();
+            expect(root.querySelector('text')!.textContent).toBe('—');
+            expect(root.querySelector('[role="img"]')!.getAttribute('aria-label')).not.toContain('NaN');
+        }
+
+        fixture.componentRef.setInput('value', '75');
+        fixture.detectChanges();
+        expect(root.querySelector('[data-slot="gauge-value"]')).not.toBeNull();
+        expect(root.querySelector('text')!.textContent).toBe('75%');
+    });
+});

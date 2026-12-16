@@ -1,6 +1,5 @@
 import { errorMessage } from '../utils/error-message.js';
 import path from 'node:path';
-import fs from 'fs-extra';
 import chalk from 'chalk';
 import ora from 'ora';
 import prompts from 'prompts';
@@ -11,8 +10,6 @@ import { resolveTestInstall } from '../utils/test-runner.js';
 import { reportMergeSummary, printUnchecked, printFailures, exitIfIncomplete, type RunOutcome } from './merge-report.js';
 import {
     findTemplateInstances,
-    insertSelectorAtInstances,
-    wireDirectiveImport,
     decideInstances,
     type ApplyOptions,
     type TemplateInstance,
@@ -21,8 +18,11 @@ import {
     ApplyError,
     resolveAddonInfo,
     collectComponentFiles,
-    toTarget,
-    readTemplate,
+    requireTypeScript,
+    targetsNamed,
+    openTarget,
+    editTarget,
+    saveTargetEdit,
     componentsUsingTag,
     missingBaseFilesFor,
     type AddonInfo,
@@ -51,22 +51,38 @@ function resolveAddon(addonName: string, uiAlias: string, prefix: string): Addon
     }
 }
 
-/** File selection by explicit component class name(s). */
-async function matchByClassName(files: string[], components: string[]): Promise<Target[]> {
-    const wanted = new Set(components);
-    const matched: Target[] = [];
-    for (const file of files) {
-        const t = await toTarget(file);
-        if (t && wanted.has(t.className)) matched.push(t);
+type Ts = ReturnType<typeof requireTypeScript>;
+
+/** The TypeScript that reads the app's components; without one, say how to wire by hand and exit. */
+function typeScriptOrExit(addon: AddonInfo, cwd: string): Ts {
+    try {
+        return requireTypeScript(cwd);
+    } catch (e) {
+        if (!(e instanceof ApplyError)) throw e;
+        printSnippet(addon, 'your component');
+        return fail(e.message);
     }
+}
+
+/** File selection by explicit component class name(s). */
+async function matchByClassName(ts: Ts, files: string[], components: string[]): Promise<Target[]> {
+    const wanted = new Set(components);
+    const matched = await targetsNamed(ts, files, wanted);
     const missing = [...wanted].filter(c => !matched.some(t => t.className === c));
     if (missing.length > 0) console.log(chalk.yellow(`No component class found for: ${missing.join(', ')}`));
     return matched;
 }
 
 /** File selection by scanning the app for usages (interactive unless --yes). */
-async function selectByScan(addon: AddonInfo, files: string[], options: ApplyOptions, root: string): Promise<Target[]> {
-    const usages = await componentsUsingTag(files, addon.tag);
+async function selectByScan(
+    ts: Ts, addon: AddonInfo, files: string[], options: ApplyOptions, root: string,
+): Promise<Target[]> {
+    const { usages, unread } = await componentsUsingTag(ts, files, addon.tag);
+    for (const { className, tsPath } of unread) {
+        console.log(chalk.yellow(
+            `Could not read the template of ${className} (${path.relative(root, tsPath)}): if it has a <${addon.tag}>, add ${addon.selector} there by hand.`,
+        ));
+    }
     if (usages.length === 0) {
         console.log(chalk.dim(`No <${addon.tag}> usages found in your app code.`));
         return [];
@@ -89,14 +105,14 @@ async function selectByScan(addon: AddonInfo, files: string[], options: ApplyOpt
 
 /** Resolve which component files to wire (named args, single-dir, or scan). */
 async function selectTargets(
-    addon: AddonInfo, components: string[], options: ApplyOptions, root: string, managed: string[],
+    ts: Ts, addon: AddonInfo, components: string[], options: ApplyOptions, root: string, managed: string[],
 ): Promise<Target[]> {
     const files = await collectComponentFiles(root, managed);
     if (components.length > 0 && options.scan) {
         console.log(chalk.yellow(`--scan ignores the named component(s): ${components.join(', ')}`));
     }
-    if (components.length > 0 && !options.scan) return matchByClassName(files, components);
-    return selectByScan(addon, files, options, root);
+    if (components.length > 0 && !options.scan) return matchByClassName(ts, files, components);
+    return selectByScan(ts, addon, files, options, root);
 }
 
 function printSnippet(addon: AddonInfo, className: string): void {
@@ -126,39 +142,29 @@ async function chooseInstances(
     return (picked as TemplateInstance[] | undefined) ?? [];
 }
 
-async function wireTarget(addon: AddonInfo, target: Target, options: ApplyOptions): Promise<number> {
-    const tsSource = await fs.readFile(target.tsPath, 'utf-8');
-    const template = await readTemplate(target, tsSource);
-    const instances = findTemplateInstances(template, addon.tag);
+async function wireTarget(ts: Ts, addon: AddonInfo, target: Target, options: ApplyOptions): Promise<number> {
+    const open = await openTarget(ts, target);
+    if (open?.template === undefined) { printSnippet(addon, target.className); return 0; }
 
-    const chosen = await chooseInstances(addon, instances, options);
+    const chosen = await chooseInstances(addon, findTemplateInstances(open.template, addon.tag), options);
     if (chosen === 'snippet') { printSnippet(addon, target.className); return 0; }
     if (chosen.length === 0) return 0;
 
-    const edited = insertSelectorAtInstances(template, chosen, addon.selector);
-
-    // Wire the directive import into the component .ts (always).
-    const tsForImport = target.inline ? edited.content : tsSource;
-    const wiredTs = wireDirectiveImport(tsForImport, addon.symbol, addon.module);
-    if (!wiredTs) { printSnippet(addon, target.className); return 0; }
+    const edit = editTarget(addon, target, open, chosen);
+    if (!edit) { printSnippet(addon, target.className); return 0; }
 
     if (options.dryRun) {
-        console.log(chalk.dim(`  [dry-run] ${target.className}: would wire ${edited.wired} instance(s)`));
-        return edited.wired;
+        console.log(chalk.dim(`  [dry-run] ${target.className}: would wire ${edit.wired} instance(s)`));
+        return edit.wired;
     }
 
-    if (target.inline) {
-        await fs.writeFile(target.tsPath, wiredTs.content);
-    } else {
-        await fs.writeFile(target.templatePath, edited.content);
-        await fs.writeFile(target.tsPath, wiredTs.content);
-    }
-    if (edited.wired > 0) {
-        console.log(chalk.green(`  ✓ ${target.className}: wired ${edited.wired} instance(s)`));
+    await saveTargetEdit(edit);
+    if (edit.wired > 0) {
+        console.log(chalk.green(`  ✓ ${target.className}: wired ${edit.wired} instance(s)`));
     } else {
         console.log(chalk.dim(`  ${target.className}: already wired`));
     }
-    return edited.wired;
+    return edit.wired;
 }
 
 /**
@@ -226,11 +232,12 @@ export async function apply(addonName: string, components: string[], options: Ap
     const managed = [config.aliases.ui, config.aliases.blocks]
         .filter((a): a is string => Boolean(a))
         .map(a => resolveProjectPath(cwd, aliasToProjectPath(a)));
-    const targets = await selectTargets(addon, components, options, cwd, managed);
+    const ts = typeScriptOrExit(addon, cwd);
+    const targets = await selectTargets(ts, addon, components, options, cwd, managed);
     if (targets.length === 0) { console.log(chalk.dim('Nothing to wire.')); }
     else {
         let total = 0;
-        for (const target of targets) total += await wireTarget(addon, target, options);
+        for (const target of targets) total += await wireTarget(ts, addon, target, options);
         if (total === 0) console.log(chalk.dim('No instances wired (already wired or none selected).'));
     }
 

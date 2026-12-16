@@ -1,6 +1,7 @@
 import fs from 'fs-extra';
 import path from 'node:path';
 import { registry, type ComponentName } from '../registry/index.js';
+import { walkAppFiles } from './app-files.js';
 
 /**
  * Post-update consumer scan for stale directive selectors. A selector rename
@@ -14,7 +15,6 @@ import { registry, type ComponentName } from '../registry/index.js';
  * risky — but `fix: true` performs the rename for the user.
  */
 
-const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', '.angular', 'coverage']);
 const SCANNED_EXT = new Set(['.html', '.ts', '.mts', '.cts', '.js', '.mjs']);
 
 export interface SelectorRename {
@@ -44,28 +44,6 @@ export function selectorRenames(components: Iterable<ComponentName>): SelectorRe
     return renames;
 }
 
-async function collectFiles(root: string): Promise<string[]> {
-    const out: string[] = [];
-    async function walk(dir: string): Promise<void> {
-        let entries: import('node:fs').Dirent[];
-        try {
-            entries = await fs.readdir(dir, { withFileTypes: true });
-        } catch {
-            return; // unreadable dir — skip
-        }
-        for (const entry of entries) {
-            const full = path.join(dir, entry.name);
-            if (entry.isDirectory()) {
-                if (!SKIP_DIRS.has(entry.name)) await walk(full);
-            } else if (SCANNED_EXT.has(path.extname(entry.name))) {
-                out.push(full);
-            }
-        }
-    }
-    await walk(root);
-    return out;
-}
-
 /** Match the selector token used as an `<ng-template <token>` attribute. */
 function staleSelectorRegex(token: string): RegExp {
     // `<ng-template` (any attrs) then the bare attribute token at a word boundary
@@ -84,7 +62,7 @@ export async function scanStaleSelectors(
     if (renames.length === 0) return [];
 
     const hits: StaleSelectorHit[] = [];
-    for (const file of await collectFiles(projectRoot)) {
+    for (const file of await walkAppFiles(projectRoot, (name) => SCANNED_EXT.has(path.extname(name)))) {
         let content = await fs.readFile(file, 'utf-8');
         let changed = false;
         for (const rename of renames) {

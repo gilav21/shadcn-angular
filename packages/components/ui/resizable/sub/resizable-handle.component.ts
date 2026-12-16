@@ -34,6 +34,24 @@ interface AdjacentPanels {
   afterEl: HTMLElement;
   before?: ResizablePanelComponent;
   after?: ResizablePanelComponent;
+  /** How many panels the group holds, to tell a panel swapped for another from one added or removed. */
+  panelCount: number;
+  /** Whether a further panel follows `afterEl`. */
+  moreFollow: boolean;
+}
+
+/** Gives `rest` what `swapped` leaves of `total`; where a limit stops it, `swapped` gives way instead. */
+function shareOut(total: number, swapped: ResizablePanelComponent, rest: ResizablePanelComponent): void {
+  const size = rest.clampSize(total - swapped.clampSize(swapped.size()));
+  rest.setSize(size);
+  swapped.setSize(total - size);
+}
+
+/** The pair's sizes when the panel before the handle is sent to `wanted`: both panels' limits apply. */
+function settlePair(before: ResizablePanelComponent, after: ResizablePanelComponent, wanted: number): [number, number] {
+  const total = before.size() + after.size();
+  const afterSize = after.clampSize(total - before.clampSize(wanted));
+  return [total - afterSize, afterSize];
 }
 
 @Component({
@@ -141,12 +159,38 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
     this.watchNeighbours();
   }
 
-  /** An `@if` or `@for` around a panel replaces a neighbour: the separator's values must follow the new one. */
+  /**
+   * An `@if` or `@for` around a panel replaces a neighbour: the separator's values must follow the new one, and
+   * the pair has to keep the room it had.
+   */
   private watchNeighbours(): void {
     const groupEl = (this.el.nativeElement as HTMLElement).closest('[data-slot="resizable-panel-group"]');
     if (!groupEl) return;
-    this.neighbourWatch = createMutationObserver(() => this.adjacent.set(this.resolveAdjacentPanels()));
+    this.neighbourWatch = createMutationObserver(() => {
+      const previous = this.adjacent();
+      const next = this.resolveAdjacentPanels();
+      this.adjacent.set(next);
+      if (previous && next) this.takeUpSwap(previous, next);
+    });
     this.neighbourWatch?.observe(groupEl, { childList: true });
+  }
+
+  /**
+   * A panel swapped in starts at its own `defaultSize` while its neighbour keeps what it had, and the two need not
+   * fill the room the old pair did. The new panel keeps its size and the neighbour takes up the difference. A panel
+   * with a neighbour on each side is settled by the handle after it alone, or both sides would move.
+   */
+  private takeUpSwap(previous: AdjacentPanels, next: AdjacentPanels): void {
+    const { before, after } = next;
+    if (!previous.before || !previous.after || !before || !after) return;
+    if (previous.panelCount !== next.panelCount) return;
+
+    const total = previous.before.size() + previous.after.size();
+    if (before !== previous.before && !previous.beforeEl.isConnected) {
+      shareOut(total, before, after);
+    } else if (after !== previous.after && !previous.afterEl.isConnected && !next.moreFollow) {
+      shareOut(total, after, before);
+    }
   }
 
   handleStyles = computed(() => {
@@ -166,13 +210,18 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
   readonly ariaValueNow = computed(() =>
     Math.round(this.adjacent()?.before?.size() ?? 50));
 
-  /** The panel-before-the-handle's `minSize`, or 10 when that panel cannot be resolved. */
+  /** The smallest size the panel before the handle can be moved to: both panels' limits count. 10 when the panels cannot be resolved. */
   readonly ariaValueMin = computed(() =>
-    this.adjacent()?.before?.minSize() ?? DEFAULT_MIN_SIZE);
+    this.reachableSize(Number.NEGATIVE_INFINITY) ?? DEFAULT_MIN_SIZE);
 
-  /** The panel-before-the-handle's `maxSize`, or 90 when that panel cannot be resolved. */
+  /** The largest size the panel before the handle can be moved to. 90 when the panels cannot be resolved. */
   readonly ariaValueMax = computed(() =>
-    this.adjacent()?.before?.maxSize() ?? DEFAULT_MAX_SIZE);
+    this.reachableSize(Number.POSITIVE_INFINITY) ?? DEFAULT_MAX_SIZE);
+
+  private reachableSize(wanted: number): number | undefined {
+    const { before, after } = this.adjacent() ?? {};
+    return before && after ? Math.round(settlePair(before, after, wanted)[0]) : undefined;
+  }
 
   classes = computed(() => {
     const isHorizontal = this.direction() === 'horizontal';
@@ -267,9 +316,7 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
     const after = panels?.after;
     if (!before || !after) return;
 
-    const total = before.size() + after.size();
-    const afterSize = after.clampSize(total - before.clampSize(before.size() + step));
-    const beforeSize = total - afterSize;
+    const [beforeSize, afterSize] = settlePair(before, after, before.size() + step);
 
     before.setSize(beforeSize);
     after.setSize(afterSize);
@@ -314,11 +361,14 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
     const { before, after } = this.findAdjacentPanels(children, handleIndex);
     if (!before || !after) return null;
 
+    const panelElements = children.filter(el => (el as HTMLElement).dataset['slot'] === 'resizable-panel');
     return {
       beforeEl: before,
       afterEl: after,
       before: ResizablePanelComponent.forElement(before),
       after: ResizablePanelComponent.forElement(after),
+      panelCount: panelElements.length,
+      moreFollow: panelElements.at(-1) !== after,
     };
   }
 

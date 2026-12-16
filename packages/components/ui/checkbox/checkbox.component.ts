@@ -94,7 +94,10 @@ export class CheckboxComponent implements ControlValueAccessor {
   }
 
   protected onNativeChange(event: Event): void {
-    const value = (event.target as HTMLInputElement).checked;
+    const input = event.target as HTMLInputElement;
+    const value = input.checked;
+    // The browser clears `indeterminate` on every click; the unchanged binding would leave it cleared.
+    input.indeterminate = this.indeterminate();
     this.checked.set(value);
     this.onChange(value);
     this.onTouched();

@@ -306,14 +306,14 @@ describe('MenubarComponent', () => {
     it('closes the active menu on an outside document click', () => {
         const component = fixture.componentInstance;
         component.service.setActive('menu-x');
-        component.onClick({ target: document.body } as unknown as MouseEvent);
+        document.body.click();
         expect(component.service.activeMenuId()).toBeNull();
     });
 
     it('keeps the active menu open when the click is inside the menubar', () => {
         const component = fixture.componentInstance;
         component.service.setActive('menu-x');
-        component.onClick({ target: component.el.nativeElement } as unknown as MouseEvent);
+        (component.el.nativeElement as HTMLElement).click();
         expect(component.service.activeMenuId()).toBe('menu-x');
     });
 });
@@ -682,9 +682,9 @@ describe('Menubar submenu', () => {
         expect(document.activeElement).toBe(firstSubItem);
     });
 
-    it('opens the submenu with Enter', () => {
+    it.each(['Enter', ' '])('opens the submenu with the %j key', (key) => {
         const triggerEl = fixture.debugElement.query(By.directive(MenubarSubTriggerComponent)).nativeElement.querySelector('[role="menuitem"]') as HTMLElement;
-        keydown(triggerEl, 'Enter');
+        keydown(triggerEl, key);
         fixture.detectChanges();
         vi.advanceTimersByTime(1);
         expect(sub.isOpen()).toBe(true);

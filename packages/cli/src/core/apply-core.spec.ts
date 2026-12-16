@@ -85,6 +85,50 @@ export class ${className} {}
     expect(await fs.readFile(file, 'utf-8')).toContain('uiDtContextMenu');
   });
 
+  it('wires every component that uses the base, in any file and each in its own imports', async () => {
+    const app = path.join(dir, 'app.ts');
+    const grid = (className: string, template: string) => `@Component({ imports: [], ${template} })\nexport class ${className} {}\n`;
+    await fs.writeFile(app, grid('First', 'template: `<ui-data-table />`') + grid('Second', "templateUrl: './second.html'"));
+    await fs.writeFile(path.join(dir, 'second.html'), '<ui-data-table />');
+    const spec = grid('Host', 'template: `<ui-data-table />`');
+    await fs.writeFile(path.join(dir, 'app.spec.ts'), spec);
+
+    const addon = resolveAddonInfo('data-table/context-menu', 'src/app/ui');
+    const result = await wireAddonCore(addon, [], { branch: 'master' }, dir, []);
+
+    expect(result.targets.map(t => [t.className, t.wired])).toEqual([['First', 1], ['Second', 1]]);
+    const after = await fs.readFile(app, 'utf-8');
+    expect(after.match(/imports: \[DataTableContextMenuDirective\]/g)).toHaveLength(2);
+    expect(after).toContain('template: `<ui-data-table uiDtContextMenu />`');
+    expect(after.match(/^import /gm)).toHaveLength(1);
+    expect(await fs.readFile(path.join(dir, 'second.html'), 'utf-8')).toBe('<ui-data-table uiDtContextMenu />');
+    expect(await fs.readFile(path.join(dir, 'app.spec.ts'), 'utf-8')).toBe(spec);
+  });
+
+  it('asks for a hand where a scan cannot read a component\'s template', async () => {
+    const file = path.join(dir, 'app.ts');
+    const source = '@Component({ imports: [], template: build() })\nexport class Built {}\n';
+    await fs.writeFile(file, source);
+
+    const addon = resolveAddonInfo('data-table/context-menu', 'src/app/ui');
+    const result = await wireAddonCore(addon, [], { branch: 'master' }, dir, []);
+
+    expect(result.targets).toEqual([{ className: 'Built', wired: 0, snippet: true }]);
+    expect(await fs.readFile(file, 'utf-8')).toBe(source);
+  });
+
+  it('leaves a named component that has no usage of the base as it was', async () => {
+    const file = path.join(dir, 'foo.component.ts');
+    const original = COMPONENT('<p>no table here</p>');
+    await fs.writeFile(file, original);
+
+    const addon = resolveAddonInfo('data-table/context-menu', 'src/app/ui');
+    const result = await wireAddonCore(addon, ['FooComponent'], { branch: 'master' }, dir, []);
+
+    expect(result.totalWired).toBe(0);
+    expect(await fs.readFile(file, 'utf-8')).toBe(original);
+  });
+
   it('dry-run reports the wiring count without touching the file', async () => {
     const file = path.join(dir, 'foo.component.ts');
     const original = COMPONENT('<ui-data-table></ui-data-table>');

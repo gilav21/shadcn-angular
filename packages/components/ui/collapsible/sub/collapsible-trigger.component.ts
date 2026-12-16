@@ -4,18 +4,25 @@ import {
     ElementRef,
     AfterViewInit,
     computed,
+    effect,
     signal,
     inject,
     input,
     viewChild,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
-import { startedWithin, TEXT_ENTRY_SELECTOR } from '../../../lib/a11y';
+import { followContent, startedWithin, TEXT_ENTRY_SELECTOR } from '../../../lib/a11y';
 import { CollapsibleComponent } from '../collapsible.component';
 
 /** What counts as a control the user can already reach and operate on its own. */
 const INTERACTIVE =
     'button, a[href], input, select, textarea, summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [tabindex]';
+
+/** The projected controls that can say the panel is open, tried in this order. A field cannot. */
+const DISCLOSURE_CONTROLS = [
+    'button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"]',
+    'a[href], summary',
+];
 
 /**
  * Whether the browser already acts on this key for this element, by clicking it or by taking
@@ -30,7 +37,7 @@ function browserUsesKey(target: HTMLElement, key: string): boolean {
 /**
  * Toggles the enclosing `<ui-collapsible>`. Wrapping plain content, it is the button itself;
  * wrapping a control (a button, link, field, `<summary>` or editable text), it adds no role or
- * tab stop of its own. Keys and clicks that type into a projected field never toggle, so an
+ * tab stop of its own, and tells a button or link there whether the panel is open. Keys and clicks that type into a projected field never toggle, so an
  * editable-only trigger is toggled by the pointer beside the field: give it a button too if
  * keyboard users must reach it.
  */
@@ -61,6 +68,7 @@ export class CollapsibleTriggerComponent implements AfterViewInit {
     private readonly trigger = viewChild.required<ElementRef<HTMLElement>>('trigger');
 
     private readonly projectsOwnControl = signal(false);
+    private readonly disclosureControl = signal<Element | null>(null);
 
     /**
      * Whether this wrapper is itself the control, rather than a shell around one
@@ -87,6 +95,17 @@ export class CollapsibleTriggerComponent implements AfterViewInit {
         this.class(),
     ));
 
+    constructor() {
+        followContent(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement, () => this.readContent());
+        effect((onCleanup) => {
+            const control = this.disclosureControl();
+            // One the consumer set stays theirs.
+            if (!control || control.hasAttribute('aria-expanded')) return;
+            control.setAttribute('aria-expanded', String(this.isOpen()));
+            onCleanup(() => control.removeAttribute('aria-expanded'));
+        });
+    }
+
     /**
      * Read after the view is up, not at `ngAfterContentInit`: a projected
      * `<ui-button>` is a component, and its own view — the `<button>` this
@@ -94,12 +113,18 @@ export class CollapsibleTriggerComponent implements AfterViewInit {
      * reported "no control projected" for every such usage.
      */
     ngAfterViewInit(): void {
+        this.readContent();
+    }
+
+    private readContent(): void {
         // Query from inside the span, never from the host: the host's only
         // element child IS this span, which carries `tabindex` itself, so a
         // host-rooted query matches its own trigger and every usage looks as
         // though it projects a control.
         const span = this.trigger().nativeElement;
         this.projectsOwnControl.set(span.querySelector(INTERACTIVE) !== null);
+        const [button, other] = DISCLOSURE_CONTROLS.map((selector) => span.querySelector(selector));
+        this.disclosureControl.set(button ?? other);
     }
 
     /** A click that places a caret in a projected field is editing, not toggling. */

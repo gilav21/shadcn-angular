@@ -12,12 +12,14 @@ import {
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn } from '../../lib/utils';
+import { publishPick } from '../../lib/publish-pick';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { ToggleGroupItemComponent } from './sub/toggle-group-item.component';
 
 export interface ToggleGroupItem {
     value: string;
     label?: string;
+    /** Text or an emoji drawn before the label. An item with an `icon` and no `label` shows the icon alone, named by `value`. */
     icon?: string;
     disabled?: boolean;
 }
@@ -100,9 +102,8 @@ export class ToggleGroupComponent implements OnInit, ControlValueAccessor {
      * current selection; this member is the published surface. A write from a
      * form (`formControlName`, `ngModel`) lands in {@link selection} through
      * {@link writeValue} and leaves this member at its pre-write value, so read
-     * {@link selection} — or the DOM — for what is rendered. Because this member
-     * keeps its pre-write value, a later user toggle that lands on that same
-     * string does not re-emit `valueChange` (the form still receives it).
+     * {@link selection} — or the DOM — for what is rendered. A user toggle emits
+     * even when it lands on the string this member still holds.
      */
     readonly value = model<string | string[] | undefined>(undefined);
 
@@ -184,10 +185,12 @@ export class ToggleGroupComponent implements OnInit, ControlValueAccessor {
 
     /** The one place a user edit leaves the component: renders it, tells the form, and publishes it on {@link value}. */
     private commit(next: string[]): void {
-        const published = this.type() === 'single' ? next[0] ?? '' : next;
+        const single = this.type() === 'single';
+        const published = single ? next[0] ?? '' : next;
+        const shown = single ? this.selection()[0] ?? '' : this.selection();
         this.selection.set(next);
         this.onChange(published);
-        this.value.set(published);
+        publishPick(this.value, published, shown);
     }
 
     /** Marks the control touched when focus leaves the group, not when it moves between two items of it. */

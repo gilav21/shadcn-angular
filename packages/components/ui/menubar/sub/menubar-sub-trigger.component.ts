@@ -118,7 +118,7 @@ export class MenubarSubTriggerComponent {
   }
 
   /**
-   * Enter, or the "forward" arrow (ArrowRight under LTR, ArrowLeft under RTL),
+   * Enter, Space, or the "forward" arrow (ArrowRight under LTR, ArrowLeft under RTL),
    * opens the submenu and moves focus to its first item; propagation is stopped
    * so the parent menu does not also act on the arrow. Every other key is left
    * to bubble — ArrowUp/ArrowDown are handled by the parent
@@ -144,7 +144,7 @@ export class MenubarSubTriggerComponent {
         this.sub.focusContent();
       }
     }
-    if (event.key === 'Enter') {
+    if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       this.sub.enter();
       this.sub.focusContent();

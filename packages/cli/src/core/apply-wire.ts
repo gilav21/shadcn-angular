@@ -1,8 +1,7 @@
 /**
- * Pure source-editing helpers for the `apply` command. The CLI ships no TS/HTML
- * parser, so these do careful, quote-aware regex/string edits (mirroring
- * `import-rewrite.ts`) and report what they did; anything they can't do
- * confidently is left to the command's snippet fallback.
+ * Pure template helpers for the `apply` command: careful, quote-aware edits of the
+ * markup. The TypeScript side of the wiring is `component-source.ts`. Anything
+ * that can't be done confidently is left to the command's snippet fallback.
  */
 
 import type { AddOptions } from './plan.js';
@@ -195,72 +194,4 @@ export function insertSelectorAtInstances(
         wired += 1;
     }
     return { content, wired };
-}
-
-/** Where a component's template lives: inline in the `.ts`, or an external file. */
-export type TemplateLocation =
-    | { readonly inline: true }
-    | { readonly inline: false; readonly templateUrl: string };
-
-/** Determine whether a component uses an inline `template:` or a `templateUrl`. */
-export function resolveTemplateLocation(tsSource: string): TemplateLocation | null {
-    const url = /\btemplateUrl\s*:\s*['"]([^'"]+)['"]/.exec(tsSource);
-    if (url) return { inline: false, templateUrl: url[1] };
-    if (/\btemplate\s*:\s*[`'"]/.test(tsSource)) return { inline: true };
-    return null;
-}
-
-// ── Component TypeScript wiring ─────────────────────────────────────────
-
-/**
- * Add the directive `import` and register `symbol` in the standalone
- * `@Component({ imports: [...] })` array. Idempotent. Returns null when there
- * is no imports array to edit (the caller then prints a paste snippet).
- */
-/** Top-level import statements, each spanning from `import` to its terminating `;`. */
-function importStatements(source: string): { end: number; text: string }[] {
-    const out: { end: number; text: string }[] = [];
-    for (const m of source.matchAll(/^[ \t]*import\b/gm)) {
-        const start = m.index ?? 0;
-        const semi = source.indexOf(';', start);
-        const end = semi === -1 ? source.length : semi + 1;
-        out.push({ end, text: source.slice(start, end) });
-    }
-    return out;
-}
-
-export function wireDirectiveImport(
-    source: string,
-    symbol: string,
-    module: string,
-): { content: string; changed: boolean } | null {
-    if (!/imports\s*:\s*\[[^\]]*\]/.test(source)) return null;
-
-    let content = source;
-    let changed = false;
-    const symbolWord = new RegExp(String.raw`\b${escapeRegExp(symbol)}\b`);
-
-    // Import statements end at the first ';' after `import` — handles multi-line
-    // `import { … }` blocks (a single-line regex would miss them and double-add).
-    const imports = importStatements(content);
-    const importedAlready = imports.some(stmt => symbolWord.test(stmt.text));
-    if (!importedAlready) {
-        const importStmt = `import { ${symbol} } from '${module}';`;
-        const lastImport = imports.at(-1);
-        if (lastImport) {
-            const at = lastImport.end;
-            content = content.slice(0, at) + `\n${importStmt}` + content.slice(at);
-        } else {
-            content = `${importStmt}\n${content}`;
-        }
-        changed = true;
-    }
-
-    const arrayContent = /imports\s*:\s*\[([^\]]*)\]/.exec(content)?.[1] ?? '';
-    if (!symbolWord.test(arrayContent)) {
-        content = content.replace(/imports\s*:\s*\[/, m => `${m}${symbol}, `);
-        changed = true;
-    }
-
-    return { content, changed };
 }

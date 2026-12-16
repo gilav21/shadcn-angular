@@ -87,6 +87,21 @@ describe('SplitButtonComponent', () => {
             expect(items[1].nativeElement.textContent).toContain('Delete');
         });
 
+        it('renders two entries that share a label without a duplicate-key warning', () => {
+            const warn = vi.spyOn(console, 'warn');
+            fixture.componentRef.setInput('items', [{ label: 'Export', value: 'csv' }, { label: 'Export', value: 'pdf' }]);
+            component.isOpen.set(true);
+            fixture.detectChanges();
+
+            // The warning comes from reconciling a list that is already on screen.
+            fixture.componentRef.setInput('items', [{ label: 'Export', value: 'pdf' }, { label: 'Export', value: 'csv' }]);
+            fixture.detectChanges();
+
+            expect(fixture.debugElement.queryAll(By.css('[role="menuitem"]'))).toHaveLength(2);
+            expect(warn.mock.calls.flat().join(' ')).not.toContain('NG0955');
+            warn.mockRestore();
+        });
+
         it('should emit itemClick and call item callback when clicked', () => {
             const itemCallback = vi.fn();
             fixture.componentRef.setInput('items', [
@@ -164,6 +179,18 @@ describe('SplitButtonComponent', () => {
 
             menu.triggerEventHandler('keydown', { key: 'ArrowUp', preventDefault: () => { } });
             expect(document.activeElement).toBe(newItems[0].nativeElement); // Item 1
+        });
+
+        it('should close on Tab from the toggle, where focus stays after a pointer open', () => {
+            const toggle = fixture.debugElement.query(By.css('[aria-haspopup="menu"]')).nativeElement as HTMLElement;
+            toggle.click();
+            fixture.detectChanges();
+
+            const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+            toggle.dispatchEvent(tab);
+
+            expect(component.isOpen()).toBe(false);
+            expect(tab.defaultPrevented).toBe(false);
         });
 
         it('should close on Escape or Tab', () => {

@@ -258,9 +258,11 @@ describe('NumberInputComponent', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }));
-        fixture.detectChanges();
-        expect(component.value()).toBe(250);
+        for (const ime of [{ isComposing: true }, { keyCode: 229 }]) {
+            input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ...ime, bubbles: true }));
+            fixture.detectChanges();
+            expect(component.value()).toBe(250);
+        }
 
         component.writeValue(500);
         fixture.detectChanges();

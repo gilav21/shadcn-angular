@@ -4,7 +4,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import { RichTextActionsBindDirective } from './rich-text-actions-bind.directive';
 import { RICH_TEXT_ACTIONS_SANITIZER_RULES } from './rich-text-actions.serializer';
 import { RichTextSanitizerService } from '../..';
-import type { RichTextActionEvent } from './actions-runtime';
+import type { RichTextActionEvent, RichTextActionHandler } from './actions-runtime';
 
 @Component({
     standalone: true,
@@ -13,7 +13,7 @@ import type { RichTextActionEvent } from './actions-runtime';
 })
 class HostCmp {
     events: RichTextActionEvent[] = [];
-    handlers = { a: (e: RichTextActionEvent) => this.events.push(e) };
+    handlers: Record<string, RichTextActionHandler> = { a: (e) => this.events.push(e) };
 }
 
 const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 10));
@@ -30,6 +30,21 @@ describe('RichTextActionsBindDirective', () => {
         fixture.destroy();
         span.click();
         expect(fixture.componentInstance.events).toHaveLength(1);
+    });
+
+    it('calls a handler on the object it was given, one added after binding included', () => {
+        const fixture = TestBed.createComponent(HostCmp);
+        fixture.detectChanges();
+        const { handlers } = fixture.componentInstance;
+        const receivers: unknown[] = [];
+        handlers['b'] = function (this: unknown) { receivers.push(this); };
+        const article = fixture.nativeElement.querySelector('article') as HTMLElement;
+        article.innerHTML = '<span data-action-click="b">t</span>';
+
+        article.querySelector('span')!.click();
+
+        expect(receivers).toHaveLength(1);
+        expect(receivers[0]).toBe(handlers);
     });
 
     it('re-decorates new elements after an innerHTML swap (MutationObserver rebind)', async () => {

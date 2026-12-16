@@ -94,10 +94,9 @@ export class ContextMenuSubTriggerComponent {
     }
 
     /**
-     * Opens the flyout and moves focus into it on Enter, and on the
+     * Opens the flyout and moves focus into it on Enter, Space, and on the
      * inline-forward arrow — ArrowRight in LTR, ArrowLeft in RTL (the opposite
-     * arrow is left unhandled so it can close a parent flyout). Space does not
-     * open the branch, nor scroll the panel the row is in. The event is stopped so the parent menu does not act on
+     * arrow is left unhandled so it can close a parent flyout). The event is stopped so the parent menu does not act on
      * the same key; the reverse direction is handled by
      * {@link ContextMenuSubContentComponent.onKeydown}. Mouse users get the
      * same result by hovering: `mouseenter` opens immediately, `mouseleave`
@@ -107,8 +106,6 @@ export class ContextMenuSubTriggerComponent {
     onKeydown(event: KeyboardEvent): void {
         if (this.disabled()) return;
         const rtl = this.contextMenu?.isRtl() ?? false;
-        // A tall panel would scroll the row, and its open flyout, out of view.
-        if (event.key === ' ') event.preventDefault();
         if (event.key === 'ArrowRight') {
             if (rtl) return;
             event.preventDefault();
@@ -124,7 +121,7 @@ export class ContextMenuSubTriggerComponent {
                 this.sub.focusContent();
             }
         }
-        if (event.key === 'Enter') {
+        if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
             this.sub.enter();
             this.sub.focusContent();

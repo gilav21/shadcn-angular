@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { cn } from '../../../lib/utils';
-import { focusFirstTabbable, trapTabKey } from '../../../lib/a11y';
+import { focusFirstTabbable, trapTabKey, watchPanelNames } from '../../../lib/a11y';
 import { createLocaleBindings, type LocaleInput } from '../../../lib/i18n';
 import { COMMON_LOCALES, type CommonLocale } from '../../../lib/i18n/common.locales';
 import { DIALOG } from '../dialog.component';
@@ -74,8 +74,6 @@ export class DialogContentComponent implements AfterViewInit {
     /** `id` of this panel's own description, for `aria-describedby`; null while it has none. */
     protected readonly descriptionId = signal<string | null>(null);
 
-    private static idSeq = 0;
-
     private contentEl?: HTMLElement;
     private previousActiveElement?: Element | null;
 
@@ -89,31 +87,15 @@ export class DialogContentComponent implements AfterViewInit {
             }
         });
 
-        afterRenderEffect(() => {
-            // The inputs are read so a title or description set after the dialog opened is picked up too.
-            this.title();
-            this.description();
+        afterRenderEffect(onCleanup => {
             if (!this.dialog?.open()) return;
             const panel = this.el.nativeElement.querySelector('[data-slot="dialog-content"]') as HTMLElement | null;
-            this.titleId.set(panel ? this.ownId(panel, 'dialog-title') : null);
-            this.descriptionId.set(panel ? this.ownId(panel, 'dialog-description') : null);
+            if (!panel) return;
+            onCleanup(watchPanelNames(panel, 'dialog', (titleId, descriptionId) => {
+                this.titleId.set(titleId);
+                this.descriptionId.set(descriptionId);
+            }));
         });
-    }
-
-    /**
-     * The id of the `slot` element that belongs to `panel` itself, giving it one if it has none. A dialog
-     * nested inside this one has a title of its own that this panel must never take as its name, so only
-     * elements whose nearest panel is this one count.
-     */
-    private ownId(panel: HTMLElement, slot: string): string | null {
-        // Array.from, not a spread: a consumer's `lib` may omit dom.iterable (Storybook's does), and a
-        // NodeList is only iterable with it.
-        const own = Array.from(panel.querySelectorAll<HTMLElement>(`[data-slot="${slot}"]`)).find(
-            el => el.closest('[data-slot="dialog-content"]') === panel
-        );
-        if (!own) return null;
-        own.id ||= `${slot}-${++DialogContentComponent.idSeq}`;
-        return own.id;
     }
 
     ngAfterViewInit(): void {

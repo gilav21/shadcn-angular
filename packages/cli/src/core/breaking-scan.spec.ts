@@ -415,6 +415,23 @@ describe('printBreakingUsages', () => {
     });
 });
 
+describe('outputs that moved to a directive', () => {
+    it('lists one only where neither its directive nor the full one is on the editor, comments aside', () => {
+        const content = [
+            '<ui-rich-text-editor (mentionInsert)="a($event)" />',
+            '<ui-rich-text-editor uiRteMentions (tagInsert)="b($event)" />',
+            '<ui-rich-text-editor [uiRteFull] (aiResult)="c($event)" />',
+            '<!-- <ui-rich-text-editor (aiError)="d($event)" /> -->',
+            '<ui-rich-text-editor uiRteImages (fileImportStart)="e($event)" />',
+        ].join('\n');
+        const targets = (registry['rich-text-editor'].breaking ?? []).flatMap(scanTargets);
+
+        const found = scanFilesForTokens([{ path: 'page.html', content }], targets);
+
+        expect(found.map(u => [u.line, u.binding])).toEqual([[1, '(mentionInsert)'], [5, '(fileImportStart)']]);
+    });
+});
+
 describe('the registry breaking entries', () => {
     it('name the element of every scannable change that says which one it is on', () => {
         for (const name of Object.keys(registry) as ComponentName[]) {

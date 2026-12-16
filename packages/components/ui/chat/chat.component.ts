@@ -6,9 +6,13 @@ import {
   ViewChild,
   ElementRef,
   signal,
+  inject,
+  NgZone,
   AfterContentInit,
+  OnDestroy,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
+import { watchContent } from '../../lib/observers';
 import { AvatarComponent, AvatarFallbackComponent, AvatarImageComponent } from '../avatar';
 
 @Component({
@@ -24,7 +28,7 @@ import { AvatarComponent, AvatarFallbackComponent, AvatarImageComponent } from '
     '[attr.role]': 'null',
   },
 })
-export class ChatMessageComponent implements AfterContentInit {
+export class ChatMessageComponent implements AfterContentInit, OnDestroy {
   /**
    * Who sent the message. Drives the whole layout: `'user'` aligns to the end
    * with a primary-coloured bubble and the avatar last, `'assistant'` aligns to
@@ -33,7 +37,7 @@ export class ChatMessageComponent implements AfterContentInit {
    * stripped from the DOM.
    */
   role = input<'user' | 'assistant' | 'system'>('user');
-  /** Message text for simple mode. Ignored once anything is projected into the bubble, which is how you render markdown, tool calls or attachments instead. */
+  /** Message text for simple mode. Ignored while anything is projected into the bubble, which is how you render markdown, tool calls or attachments instead. */
   content = input<string>();
   /** Avatar image URL. When it fails to load — or is omitted — {@link avatarFallback} shows instead. Not rendered at all for `'system'` messages. */
   avatarSrc = input<string | undefined>(undefined);
@@ -49,15 +53,20 @@ export class ChatMessageComponent implements AfterContentInit {
 
   showAvatar = computed(() => this.role() !== 'system');
 
+  // Observed outside Angular: a zone.js app answers every callback with another pass, which never
+  // ends when the watched template rebuilds its nodes on every pass.
+  private readonly zone = inject(NgZone);
+  private stopWatching?: () => void;
+
   ngAfterContentInit(): void {
     const el = this.projectedRef?.nativeElement;
-    if (el) {
-      const hasContent = Array.from(el.childNodes).some(
-        node => node.nodeType === Node.ELEMENT_NODE ||
-          (node.nodeType === Node.TEXT_NODE && !!node.textContent?.trim())
-      );
-      this._hasProjectedContent.set(hasContent);
-    }
+    // Watched because a streamed reply or an `@if` fills the bubble after this runs.
+    if (!el) return;
+    this.stopWatching = this.zone.runOutsideAngular(() => watchContent(el, has => this._hasProjectedContent.set(has)));
+  }
+
+  ngOnDestroy(): void {
+    this.stopWatching?.();
   }
 
   rootClasses = computed(() => cn(

@@ -550,9 +550,9 @@ describe('DropdownMenu Submenu (LTR)', () => {
         vi.advanceTimersByTime(50);
     });
 
-    it('opens the level 1 submenu with ArrowRight or Enter on its trigger', () => {
+    it('opens the level 1 submenu with ArrowRight, Enter or Space on its trigger', () => {
         const sub = subOf(fixture);
-        for (const k of ['ArrowRight', 'Enter']) {
+        for (const k of ['ArrowRight', 'Enter', ' ']) {
             subTriggerRow(fixture).focus();
             key(subTriggerRow(fixture), k);
             flush(fixture, 100);
