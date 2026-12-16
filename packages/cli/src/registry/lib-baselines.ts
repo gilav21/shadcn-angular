@@ -7,8 +7,12 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "0a2452bc4b791d981452d2f535ef6fd658005f0836817ba190813e5f7e875add",
     "0ac4c7f99fc36b77def6eccac5675ffaf3185cd975c331e7ef3a62b382abe619",
     "1f49607fc4684a653e113b15012a6639ab88e8ea606c5a983a1301ccc1ad2407",
+    "4b04ea3d4908cce898a51b6fd856b7f751a07054044514595f81528580707586",
+    "771becfccc8670892cd0f1988cf3c40f2846f49916e0805bbbfab96833e16145",
+    "a139a37c39107b4e38b045e36e88c3ab17f73ca6ebba3307a3bbef4e9e2a61a0",
     "cdc206580265fb54ca7b4232367133bcc905512818e7c21f79066a7cb8c72eb5",
     "ea283b8290025ea3bc80850d6fe43c6d1fe90b23fca988e07762fdacfb3929b3",
+    "ef26c283c0c3a333b1a434fd29989a9d92f6ad5c77b23c06ed5160e65a9f860a",
     "fa0d4bd2357a0d29b7b6cfb7150fbcdbe2ff4b20d8e4e137bf411e07773e4832",
     "fa3ab0b42989735c2478233d48a06e839aec32c576610abe4e18ac8d877dbf1c",
     "fd4d554950c5944be1adfe0257cdf65dad1957488064ecc17f5f68907b8842b3"
@@ -74,6 +78,7 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "fed1c764ce8ff58c7e2e5dc7468f60af77f69ed3ba9050bc4fd74fea385ea05d"
   ],
   "chart.utils.ts": [
+    "0c7a35a17ae33357ac9fca32f414bb22132efd5efdde36e838ccf6f67a2005f5",
     "11b0acd7b6fd4d4a32ef9afcb6a553930e58427302815e41c3cb405586ef9b16",
     "29fc56cfc1233b9f984ade64428eab263462ac0b9c37ad9b636e1c9ff67e1405",
     "4c62117ef8a909ce51a720e9bd6cfdd231e56629b031c60d3b85e0e8d8285236",
@@ -107,6 +112,7 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "e1430e80c4972b3361e133bb0923d8ce345f062b8d86b480e9dfaa0a6b9edac8"
   ],
   "color.ts": [
+    "1eec2d850768a9e5866eeadd765e2935f1f663a4d6c704d901e28a886e8c6db0",
     "3aebfe1899df706d3a68d0d1fb809afd93caf79c8143d467899c6751b132b3df",
     "589daaa749425f34bd92d2947b69fca402328572eb942cccf77d42d8cbf8092e",
     "a38e538dbafe48d904a282f4d92242d15ff5a7653c97d874137cefbaa833f1ea",
@@ -237,6 +243,10 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
   "menu-activation.ts": [
     "6ed22b96fc7350c8de4bfcfac09ecfc427d227eb94f599bb92090ceaf1559157",
     "a7e217fbac494a990f4682167e62ea2dacaeef0a3dcb24b643e571c8b7f81ce6"
+  ],
+  "menu-keys.ts": [
+    "1b34967129eaca52c6cf74d3ec2156cf18306b36034bad5a5ef50caca90219bc",
+    "339905879232dfd7c02762790b8a3207713822b451adf69a34d59007c9d3dc27"
   ],
   "numeric-step.ts": [
     "a3b51945de7a95f131437a7ddf6af58c7e4f3a70cd5834c84f4318db71f21b47",
@@ -655,6 +665,9 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "be5a18e680bc5fb9db6654cb5a56b4ed6dc8d0476e6fdde3305255206e58abb4",
     "d5b6652af29d44c89a7306c90d41612a4c78234b9e774ab424d6053568ffabc3"
   ],
+  "publish-pick.ts": [
+    "76f26e19c60722cb881a07000ceac51a5986290c93b469b7049e13e6f4850a88"
+  ],
   "query-export.ts": [
     "02b6ce8f54b3ba4ec2c9c00665c5a719f6575439df01cca88e2a47dda1486ef5",
     "07edfa4daed3c3422de7099279bdcae54ba2dcdd3fe117749957c63ec53c8e7f",
@@ -880,6 +893,7 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
   "sortable-registry.ts": [
     "37e3dcb4cee5ac0e6ca2fb642e97acb98fdfb2cd346ab4247327e68ce64cb7c8",
     "b54de8779d8e42b95954617259d4f59cea4fa9b8329fd44eca79e995e766dd28",
+    "c43c180410d0ed66cec50020ac6f55b5fcb25e3fb9fee373c3dc589cbae91f9b",
     "c634efc752f60a09de2760a6c779c88507183f334e26473723f8b7cb11fa4bb2",
     "d634af2e06035200dc1c9ab7231561d98dfc4857567398c618f80fdf6f2c9cf7"
   ],
@@ -942,7 +956,8 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "1dbd3794da2b53cc9edec4a40dc2bc76cdba7bac1a9f7db0bea4f7c68dce7634"
   ],
   "typeahead.ts": [
-    "3c217394ed220b2b03e4319add2256bc15d8fccb1bfa80293834da094e221a05"
+    "3c217394ed220b2b03e4319add2256bc15d8fccb1bfa80293834da094e221a05",
+    "57e41aac0919f3969e4f9e1dce4aa8df3c8993f71a23042a7ccab4e12856177f"
   ],
   "utils.ts": [
     "0fe9e5e2e32f179a04445e017ef9783ee65fd569c7858d5897f61388575a1524",
