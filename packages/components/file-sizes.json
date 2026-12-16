@@ -1046,8 +1046,8 @@
       "lines": 17
     },
     "chat/chat.component.spec.ts": {
-      "bytes": 16283,
-      "lines": 405
+      "bytes": 16847,
+      "lines": 419
     },
     "chat/chat.component.ts": {
       "bytes": 3601,
@@ -1070,8 +1070,8 @@
       "lines": 83
     },
     "chat/sub/chat-list.component.ts": {
-      "bytes": 5441,
-      "lines": 150
+      "bytes": 5903,
+      "lines": 158
     },
     "checkbox/checkbox.component.browser.spec.ts": {
       "bytes": 961,
