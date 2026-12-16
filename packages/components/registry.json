@@ -234,7 +234,8 @@
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
-      "i18n/index.ts"
+      "i18n/index.ts",
+      "observers.ts"
     ],
     "dependencies": [
       "skeleton"
@@ -1287,6 +1288,7 @@
       "dock/sub/dock-label.component.ts"
     ],
     "libFiles": [
+      "custom-mode.ts",
       "media.ts",
       "observers.ts"
     ],
@@ -1652,6 +1654,7 @@
       "file-viewer/file-viewer.locales.spec.ts"
     ],
     "libFiles": [
+      "custom-mode.ts",
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
@@ -1942,6 +1945,7 @@
       "navigation-menu/sub/navigation-menu-trigger.component.ts"
     ],
     "libFiles": [
+      "custom-mode.ts",
       "outside-click.ts",
       "touch.ts"
     ],
@@ -2485,7 +2489,8 @@
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
-      "i18n/index.ts"
+      "i18n/index.ts",
+      "observers.ts"
     ],
     "testFiles": [
       "spinner/spinner.component.spec.ts"
@@ -2656,6 +2661,9 @@
       "timeline/sub/timeline-title.component.ts",
       "timeline/timeline.component.css",
       "timeline/timeline.component.ts"
+    ],
+    "libFiles": [
+      "custom-mode.ts"
     ],
     "testFiles": [
       "timeline/timeline.component.spec.ts"
@@ -4115,6 +4123,7 @@
     ],
     "libFiles": [
       "color.ts",
+      "custom-mode.ts",
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",

@@ -7,10 +7,12 @@ import {
   inject,
   signal,
   ContentChild,
-  AfterContentInit,
+  ContentChildren,
+  QueryList,
+  AfterContentChecked,
   type WritableSignal,
 } from '@angular/core';
-import { NgControl } from '@angular/forms';
+import { NgControl, type AbstractControl } from '@angular/forms';
 import { cn } from '../../lib/utils';
 
 let fieldIdCounter = 0;
@@ -75,7 +77,7 @@ export const FIELD_CONTEXT = new InjectionToken<FieldContext>('FIELD_CONTEXT');
   ],
   exportAs: 'uiField',
 })
-export class FieldComponent implements AfterContentInit {
+export class FieldComponent implements AfterContentChecked {
   /** Extra classes merged onto the field wrapper — the element that also carries `data-orientation` for CSS hooks. */
   class = input('');
   /**
@@ -90,8 +92,29 @@ export class FieldComponent implements AfterContentInit {
 
   private readonly context = inject(FIELD_CONTEXT);
 
-  ngAfterContentInit(): void {
-    this.context.control?.set(this.ngControl ?? null);
+  @ContentChildren(NgControl, { descendants: true }) private readonly controls?: QueryList<NgControl>;
+
+  private publishedDirective: NgControl | null = null;
+  private publishedControl: AbstractControl | null = null;
+
+  // Every check, so a control behind an `@if` registers. The form control under the directive is no signal
+  // and changes without the directive doing so (not set up yet, or `[formControl]` swapped), so it is what
+  // is compared, and readers are made to look again.
+  ngAfterContentChecked(): void {
+    const directive = this.reportedDirective();
+    const control = directive?.control ?? null;
+    if (directive === this.publishedDirective && control === this.publishedControl) return;
+    this.publishedDirective = directive;
+    this.publishedControl = control;
+    this.context.control?.set(null);
+    if (control) this.context.control?.set(directive);
+  }
+
+  /** The one already reported stays while it is there: a control appearing above it is not the field's. */
+  private reportedDirective(): NgControl | null {
+    const published = this.publishedDirective;
+    if (published && this.controls?.some(control => control === published)) return published;
+    return this.ngControl ?? null;
   }
 
   /**

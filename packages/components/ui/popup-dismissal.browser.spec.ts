@@ -6,7 +6,7 @@ import { DropdownMenuComponent, DropdownMenuContentComponent, DropdownMenuItemCo
 import { EmojiPickerComponent, EmojiPickerContentComponent, EmojiPickerTriggerComponent } from './emoji-picker';
 import { HoverCardComponent, HoverCardContentComponent } from './hover-card';
 import { MenubarComponent, MenubarContentComponent, MenubarItemComponent, MenubarMenuComponent, MenubarTriggerComponent } from './menubar';
-import { NavigationMenuComponent } from './navigation-menu';
+import { NavigationMenuComponent, type NavigationMenuItem } from './navigation-menu';
 import { PopoverComponent, PopoverContentComponent, PopoverTriggerComponent } from './popover';
 import { SelectComponent, SelectContentComponent, SelectItemComponent, SelectTriggerComponent, SelectValueComponent } from './select';
 import { SpeedDialComponent, SpeedDialItemComponent, SpeedDialMenuComponent, SpeedDialTriggerComponent } from './speed-dial';
@@ -63,7 +63,7 @@ import { SplitButtonComponent } from './split-button';
 })
 class TwoOfEachHostComponent {
     readonly splitItems = [{ label: 'Save as', value: 'as' }];
-    readonly navItems = [{ label: 'Docs', children: [{ label: 'Intro', href: '#intro' }] }];
+    readonly navItems: NavigationMenuItem[] = [{ label: 'Docs', children: [{ title: 'Intro', href: '#intro' }] }];
     readonly menubars = viewChildren(MenubarComponent);
     readonly navs = viewChildren(NavigationMenuComponent);
     readonly hoverCards = viewChildren(HoverCardComponent);

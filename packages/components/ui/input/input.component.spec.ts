@@ -332,7 +332,7 @@ describe('InputComponent - native bounds', () => {
         imports: [InputComponent],
         template: `
             <ui-input type="number" min="0" max="100" />
-            <ui-input type="date" [min]="from()" clearable />
+            <ui-input type="date" [min]="from()" [clearable]="true" />
         `,
     })
     class BoundsHost {

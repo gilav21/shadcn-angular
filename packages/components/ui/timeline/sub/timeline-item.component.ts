@@ -3,11 +3,10 @@ import {
     ChangeDetectionStrategy,
     input,
     computed,
-    signal,
-    ContentChild,
-    AfterContentInit,
+    contentChild,
     inject,
 } from '@angular/core';
+import { customMode } from '../../../lib/custom-mode';
 import { cn } from '../../../lib/utils';
 import { TimelineHeaderComponent } from './timeline-header.component';
 import { TimelineContentComponent } from './timeline-content.component';
@@ -65,7 +64,7 @@ import { TimelineComponent } from '../timeline.component';
     styleUrl: './timeline-item.component.css',
     host: { class: 'contents' },
 })
-export class TimelineItemComponent implements AfterContentInit {
+export class TimelineItemComponent {
     /** Extra utilities for the item's row wrapper, merged through `cn()` so they override the built-in layout — this is where you change the gap between dot and content. The spacing to the next item comes from the component stylesheet (every item but the last), so a `pb-*` (horizontal: `pe-*`) utility passed here overrides it. */
     class = input('');
 
@@ -87,16 +86,11 @@ export class TimelineItemComponent implements AfterContentInit {
     /** Whether the simple-mode line to the next item is drawn (default `true`). The last item of a timeline hides it by itself. Ignored in custom mode (see {@link title}). */
     showConnector = input(true);
 
-    // Content detection - use forwardRef since components are declared after
-    @ContentChild(TimelineHeaderComponent) customHeader?: TimelineHeaderComponent;
-    @ContentChild(TimelineContentComponent) customContent?: TimelineContentComponent;
+    private readonly customHeader = contentChild(TimelineHeaderComponent);
+    private readonly customContent = contentChild(TimelineContentComponent);
 
-    private readonly _hasCustomContent = signal(false);
-    hasCustomContent = this._hasCustomContent.asReadonly();
-
-    ngAfterContentInit(): void {
-        this._hasCustomContent.set(!!this.customHeader || !!this.customContent);
-    }
+    /** Whether the item renders a projected header or content part instead of the simple-mode inputs. */
+    readonly hasCustomContent = customMode(() => !!this.customHeader() || !!this.customContent());
 
     protected readonly timeline = inject(TimelineComponent, { optional: true });
     protected readonly orientation = computed(() => this.timeline?.orientation() ?? 'vertical');

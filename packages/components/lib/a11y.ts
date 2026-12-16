@@ -291,3 +291,37 @@ export function trapTabKey(event: KeyboardEvent, container: HTMLElement): void {
 export function focusFirstTabbable(container: HTMLElement): void {
     (tabbableElements(container)[0] ?? container).focus();
 }
+
+let slotIdSeq = 0;
+
+/**
+ * The id of the `data-slot="{slot}"` element that belongs to `panel` itself, giving it one if it has none;
+ * null while there is none. For `aria-labelledby` / `aria-describedby`: a panel nested inside this one has a
+ * title of its own that this one must never take, so only an element whose nearest panel is this one counts.
+ */
+export function ownSlotId(panel: HTMLElement, slot: string): string | null {
+    const panels = `[data-slot="${panel.dataset['slot']}"]`;
+    // Array.from, not a spread: a consumer's `lib` may omit dom.iterable, and a NodeList needs it to iterate.
+    const own = Array.from(panel.querySelectorAll<HTMLElement>(`[data-slot="${slot}"]`))
+        .find(el => el.closest(panels) === panel);
+    if (!own) return null;
+    own.id ||= `${slot}-${++slotIdSeq}`;
+    return own.id;
+}
+
+/**
+ * Keeps `report` told of the ids of `panel`'s own `{prefix}-title` and `{prefix}-description`, now and whenever
+ * the panel's content changes: a title can appear late inside the consumer's own component, where no content
+ * query sees it. Returns the function that stops watching.
+ */
+export function watchPanelNames(
+    panel: HTMLElement,
+    prefix: string,
+    report: (titleId: string | null, descriptionId: string | null) => void,
+): () => void {
+    const read = (): void => report(ownSlotId(panel, `${prefix}-title`), ownSlotId(panel, `${prefix}-description`));
+    read();
+    const observer = typeof globalThis.MutationObserver === 'function' ? new MutationObserver(read) : null;
+    observer?.observe(panel, { childList: true, subtree: true });
+    return () => observer?.disconnect();
+}
