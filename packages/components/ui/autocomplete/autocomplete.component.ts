@@ -17,7 +17,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR, FormsModule } from '@angular/forms';
 import { Subject, debounce, timer } from 'rxjs';
 import { cn, getClippingRect } from '../../lib/utils';
-import { pickableValue } from '../../lib/publish-pick';
+import { pickableValue } from '../../lib/pickable-value';
 import { anchorToTopLayer, type TopLayerHandle } from '../../lib/top-layer';
 import { createLocaleBindings, type LocaleInput } from '../../lib/i18n';
 import { COMMON_LOCALES, type CommonLocale } from '../../lib/i18n/common.locales';

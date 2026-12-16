@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn } from '../../lib/utils';
-import { pickableValue } from '../../lib/publish-pick';
+import { pickableValue } from '../../lib/pickable-value';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { ToggleGroupItemComponent } from './sub/toggle-group-item.component';
 
@@ -49,6 +49,7 @@ export const toggleVariants = cva(
 export type ToggleGroupVariant = VariantProps<typeof toggleVariants>['variant'];
 export type ToggleGroupSize = VariantProps<typeof toggleVariants>['size'];
 export type ToggleGroupType = 'single' | 'multiple';
+export type ToggleGroupValue = string | string[] | undefined;
 
 export const TOGGLE_GROUP = new InjectionToken<ToggleGroupComponent>('TOGGLE_GROUP');
 
@@ -57,8 +58,6 @@ function toArray(value: string | string[]): string[] {
     if (Array.isArray(value)) return value;
     return value ? [value] : [];
 }
-
-type ToggleGroupValue = string | string[] | undefined;
 
 @Component({
     selector: 'ui-toggle-group',

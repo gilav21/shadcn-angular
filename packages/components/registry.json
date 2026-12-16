@@ -55,7 +55,7 @@
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
       "ime.ts",
-      "publish-pick.ts",
+      "pickable-value.ts",
       "top-layer.ts"
     ],
     "dependencies": [
@@ -2178,7 +2178,7 @@
       "radio-group/sub/radio-group-item.component.ts"
     ],
     "libFiles": [
-      "publish-pick.ts"
+      "pickable-value.ts"
     ],
     "testFiles": [
       "radio-group/radio-group.component.spec.ts",
@@ -2302,7 +2302,7 @@
       "ime.ts",
       "outside-click.ts",
       "overlay-stack.service.ts",
-      "publish-pick.ts",
+      "pickable-value.ts",
       "typeahead.ts"
     ],
     "dependencies": [
@@ -2776,7 +2776,7 @@
       "toggle-group/toggle-group.component.ts"
     ],
     "libFiles": [
-      "publish-pick.ts"
+      "pickable-value.ts"
     ],
     "testFiles": [
       "toggle-group/toggle-group.component.spec.ts"

@@ -124,6 +124,25 @@ describe('extractApiDocs', () => {
         ]);
     });
 
+    it('names the output of a model as a template binds it, leaving a declared output alone', () => {
+        const extract = extractApiDocs({
+            components: [raw({
+                name: 'BoxComponent', file: 'packages/components/ui/box/box.component.ts',
+                inputsClass: [
+                    { name: 'open', type: 'boolean', defaultValue: 'false' },
+                    { name: 'queryText', type: 'string', defaultValue: "'', { alias: 'query' }" },
+                ],
+                outputsClass: [
+                    { name: 'open', type: 'boolean' },
+                    { name: 'queryText', type: 'string', defaultValue: "'', { alias: 'query' }" },
+                    { name: 'closed', type: 'void' },
+                ],
+            })],
+        }, noSource);
+
+        expect(extract.classes[0].outputs.map(output => output.name)).toEqual(['closed', 'openChange', 'queryChange']);
+    });
+
     it('omits an absent or literally-undefined default', () => {
         const [{ classes }] = [extractApiDocs({
             components: [raw({

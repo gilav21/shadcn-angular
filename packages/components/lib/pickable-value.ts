@@ -1,4 +1,12 @@
-import { linkedSignal, untracked, type ModelSignal, type OutputEmitterRef, type Signal } from '@angular/core';
+import {
+    DestroyRef,
+    inject,
+    linkedSignal,
+    untracked,
+    type ModelSignal,
+    type OutputEmitterRef,
+    type Signal,
+} from '@angular/core';
 
 /** A control's `value`: it reads, writes and subscribes as a `model()` does. */
 export type PickableValue<T> = ModelSignal<T> & {
@@ -17,6 +25,8 @@ export type PickableValue<T> = ModelSignal<T> & {
  * `model()` emits only when its value changes, and such a control can be showing something else than it
  * holds: the form reset it, and the value still is the very one the user now picks. That pick changes
  * nothing and must still be heard, so input and output are declared apart and joined here.
+ *
+ * Call it where `model()` could be called: a field initializer.
  */
 export function pickableValue<T>(bound: Signal<T>, valueChange: OutputEmitterRef<T>): PickableValue<T> {
     const value = linkedSignal(() => bound());
@@ -31,6 +41,8 @@ export function pickableValue<T>(bound: Signal<T>, valueChange: OutputEmitterRef
         set,
         update: (change: (current: T) => T): void => set(change(untracked(value))),
         subscribe: valueChange.subscribe.bind(valueChange),
+        // What `outputToObservable` completes on; a model carries it, a linked signal does not.
+        destroyRef: inject(DestroyRef),
         pick: (picked: T, shown: unknown): void => {
             if (!Object.is(untracked(value), picked)) set(picked);
             else if (!Object.is(shown, picked)) valueChange.emit(picked);

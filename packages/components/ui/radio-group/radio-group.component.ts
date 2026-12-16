@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn } from '../../lib/utils';
-import { pickableValue } from '../../lib/publish-pick';
+import { pickableValue } from '../../lib/pickable-value';
 import { RadioGroupItemComponent } from './sub/radio-group-item.component';
 
 export const RADIO_GROUP = new InjectionToken<RadioGroupComponent>('RADIO_GROUP');

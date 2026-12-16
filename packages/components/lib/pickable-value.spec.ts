@@ -1,14 +1,23 @@
-import { output, signal } from '@angular/core';
+import { createEnvironmentInjector, Directive, EnvironmentInjector, output, runInInjectionContext, signal } from '@angular/core';
+import { outputToObservable } from '@angular/core/rxjs-interop';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect } from 'vitest';
-import { pickableValue } from './publish-pick';
+import { pickableValue } from './pickable-value';
+
+/** A control as the four components declare one. */
+@Directive()
+class Control {
+    readonly bound = signal('a');
+    readonly valueChange = output<string>();
+    readonly value = pickableValue(this.bound, this.valueChange);
+}
 
 function make() {
-    const bound = signal('a');
-    const value = pickableValue(bound, TestBed.runInInjectionContext(() => output<string>()));
+    const owner = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
+    const { bound, value } = runInInjectionContext(owner, () => new Control());
     const heard: string[] = [];
     value.subscribe((next) => heard.push(next));
-    return { bound, value, heard };
+    return { bound, value, heard, owner };
 }
 
 describe('pickableValue', () => {
@@ -41,5 +50,15 @@ describe('pickableValue', () => {
         value.pick('b', 'a');
 
         expect(heard).toEqual(['a', 'b']);
+    });
+
+    it('completes an observable of it when its owner is destroyed, as a model does', () => {
+        const { value, owner } = make();
+        let completed = false;
+        outputToObservable(value).subscribe({ complete: () => (completed = true) });
+
+        owner.destroy();
+
+        expect(completed).toBe(true);
     });
 });

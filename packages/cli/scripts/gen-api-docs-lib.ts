@@ -208,6 +208,16 @@ export function publicApiMethods(source: string): ReadonlySet<string> {
     return names;
 }
 
+/**
+ * compodoc lists a `model()` as an input and an output under one name; a template binds that output
+ * as `<name>Change`.
+ */
+function toOutput(raw: RawMember, inputs: readonly RawMember[]): ApiMember {
+    const member = toMember(raw);
+    if (!inputs.some(input => input.name === raw.name)) return member;
+    return { ...member, name: `${member.name}Change` };
+}
+
 function toMethodParam(arg: NonNullable<RawMethod['args']>[number]): ApiMethodParam {
     const hasDefault = arg.defaultValue !== undefined && arg.defaultValue !== '';
     return {
@@ -246,7 +256,7 @@ function toClass(raw: RawClass, kind: 'component' | 'directive', readSource: Sou
         description: normalizeDescription(raw.rawdescription),
         projectsContent: (raw.templateData ?? '').includes('<ng-content'),
         inputs: [...(raw.inputsClass ?? [])].map(toMember).sort(byName),
-        outputs: [...(raw.outputsClass ?? [])].map(toMember).sort(byName),
+        outputs: (raw.outputsClass ?? []).map(output => toOutput(output, raw.inputsClass ?? [])).sort(byName),
         methods: [...(raw.methodsClass ?? [])]
             .filter(m => published.has(m.name))
             .map(toMethod)
