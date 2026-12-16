@@ -685,7 +685,7 @@ GitHub-style contribution calendar: days as cells colored by value, with tooltip
 - Depends on: `chart-tooltip`
 - npm dependencies: none
 - Inputs: `cellSize: number = 13`, `class: string = ''`, `data: CalendarDay[]` (required), `dir: ChartDirection = 'auto'`, `emptyColor: string = 'hsl(220, 13%, 91%)'`, `fromColor: string = 'hsl(214, 95%, 92%)'`, `locale: LocaleInput<CalendarHeatmapLocale>`, `showLegend: boolean = true`, `showTooltip: boolean = true`, `title: string | undefined`, `toColor: string = 'hsl(221, 83%, 38%)'`
-- Outputs: `dayHover: CalendarDay | null`
+- Outputs: `dayClick: CalendarDay`, `dayHover: CalendarDay | null`
 
 ```html
 <ui-calendar-heatmap [data]="[]" />
@@ -853,7 +853,7 @@ Grid heatmap with a sequential color scale, cell tooltips, and a gradient legend
 - Depends on: `chart-tooltip`
 - npm dependencies: none
 - Inputs: `class: string = ''`, `data: HeatmapCell[]` (required), `dir: ChartDirection = 'auto'`, `fromColor: string = 'hsl(214, 95%, 93%)'`, `locale: LocaleInput<HeatmapLocale>`, `maxCellSize: number = 52`, `minCellSize: number = 18`, `showLegend: boolean = true`, `showTooltip: boolean = true`, `showValues: boolean = false`, `title: string | undefined`, `toColor: string = 'hsl(221, 83%, 40%)'`, `width: number = 480`
-- Outputs: `cellHover: HeatmapCell | null`
+- Outputs: `cellClick: HeatmapCell`, `cellHover: HeatmapCell | null`
 
 ```html
 <ui-heatmap [data]="[]" />
@@ -955,6 +955,7 @@ Radar (spider) chart comparing multiple series across shared axes, with an inter
 - Depends on: `chart-legend`, `chart-tooltip`
 - npm dependencies: none
 - Inputs: `class: string = ''`, `dir: ChartDirection = 'auto'`, `fillOpacity: number = 0.2`, `levels: number = 4`, `locale: LocaleInput<RadarChartLocale>`, `maxValueInput: number | undefined`, `series: ChartSeries[]` (required), `showLegend: boolean = true`, `size: number = 320`, `title: string | undefined`
+- Outputs: `pointClick: RadarPointClickEvent`
 
 ```html
 <ui-radar-chart [series]="[]" />
@@ -1186,7 +1187,7 @@ Vertical timeline of events with dots, connectors, titles, and timestamps.
 - Category: data-display
 - Depends on: none
 - npm dependencies: none
-- Inputs: `class: string = ''`, `orientation: "vertical" | "horizontal" = 'vertical'`
+- Inputs: `class: string = ''`, `orientation: TimelineOrientation = 'vertical'`
 
 ```html
 <ui-timeline />
@@ -1992,7 +1993,7 @@ Single-line text input with variants and add-on support for forms.
 - Category: form
 - Depends on: `icon`, `skeleton`, `spinner`
 - npm dependencies: none
-- Inputs: `ariaDescribedby: string | undefined`, `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `autofocus: boolean = false`, `class: string = ''`, `clearable: boolean = false`, `disabled: boolean = false`, `elementId: string | undefined`, `floating: boolean = false`, `inputMode: string | undefined`, `label: string`, `labelClass: string = ''`, `lang: string | undefined`, `loading: boolean = false`, `locale: LocaleInput<InputLocale>`, `name: string | undefined`, `placeholder: string = ''`, `prefix: string`, `skeleton: boolean = false`, `suffix: string`, `type: string = 'text'`, `value: string = ''`, `variant: InputVariant = 'outline'`
+- Inputs: `ariaDescribedby: string | undefined`, `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `autofocus: boolean = false`, `class: string = ''`, `clearable: boolean = false`, `disabled: boolean = false`, `elementId: string | undefined`, `floating: boolean = false`, `inputMode: string | undefined`, `label: string`, `labelClass: string = ''`, `lang: string | undefined`, `loading: boolean = false`, `locale: LocaleInput<InputLocale>`, `lowerBound: string | number | undefined = undefined, { alias: 'min' }`, `name: string | undefined`, `placeholder: string = ''`, `prefix: string`, `skeleton: boolean = false`, `suffix: string`, `type: string = 'text'`, `upperBound: string | number | undefined = undefined, { alias: 'max' }`, `value: string = ''`, `variant: InputVariant = 'outline'`
 - Outputs: `value: string`
 
 ```html
@@ -2126,7 +2127,7 @@ Set of radio buttons for selecting exactly one option from a list.
 - Category: form
 - Depends on: none
 - npm dependencies: none
-- Inputs: `class: string = ''`, `disabled: boolean = false`, `disabledWith: (option: T) => boolean = () => false`, `displayWith: (option: T) => string = String`, `options: T[] = []`, `orientation: "horizontal" | "vertical" = 'vertical'`, `value: string | undefined`, `valueAttribute: string | undefined`
+- Inputs: `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `class: string = ''`, `disabled: boolean = false`, `disabledWith: (option: T) => boolean = () => false`, `displayWith: (option: T) => string = String`, `options: T[] = []`, `orientation: "horizontal" | "vertical" = 'vertical'`, `value: string | undefined`, `valueAttribute: string | undefined`
 - Outputs: `value: string | undefined`
 
 ```html
@@ -2211,7 +2212,7 @@ On/off toggle switch for binary settings, an alternative to a checkbox.
 - Category: form
 - Depends on: `skeleton`
 - npm dependencies: none
-- Inputs: `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `checked: boolean = false`, `class: string = ''`, `disabled: boolean = false`, `elementId: string | undefined`, `label: string | undefined`, `skeleton: boolean = false`
+- Inputs: `ariaDescribedby: string | undefined`, `ariaInvalid: boolean | undefined`, `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `checked: boolean = false`, `class: string = ''`, `disabled: boolean = false`, `elementId: string | undefined`, `label: string | undefined`, `skeleton: boolean = false`
 - Outputs: `checked: boolean`
 
 ```html
@@ -3038,7 +3039,8 @@ Panel that slides in from a screen edge for secondary content or forms.
 - Category: overlay
 - Depends on: none
 - npm dependencies: none
-- Outputs: `openChange: boolean`
+- Inputs: `open: boolean = false`
+- Outputs: `open: boolean`
 
 ```html
 <ui-sheet />
