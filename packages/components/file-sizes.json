@@ -2862,12 +2862,12 @@
       "lines": 108
     },
     "hover-card/hover-card.component.spec.ts": {
-      "bytes": 21023,
-      "lines": 568
+      "bytes": 21646,
+      "lines": 585
     },
     "hover-card/hover-card.component.ts": {
-      "bytes": 6891,
-      "lines": 191
+      "bytes": 7008,
+      "lines": 193
     },
     "hover-card/hover-card.stories.ts": {
       "bytes": 4023,
@@ -6486,16 +6486,16 @@
       "lines": 1
     },
     "streaming-text/streaming-text.component.html": {
-      "bytes": 462,
-      "lines": 9
+      "bytes": 380,
+      "lines": 5
     },
     "streaming-text/streaming-text.component.spec.ts": {
-      "bytes": 8367,
-      "lines": 237
+      "bytes": 8431,
+      "lines": 238
     },
     "streaming-text/streaming-text.component.ts": {
-      "bytes": 4604,
-      "lines": 140
+      "bytes": 5044,
+      "lines": 149
     },
     "streaming-text/streaming-text.stories.ts": {
       "bytes": 2656,
@@ -7262,8 +7262,8 @@
       "lines": 118
     },
     "zone-observers.spec.ts": {
-      "bytes": 6090,
-      "lines": 156
+      "bytes": 6901,
+      "lines": 175
     }
   },
   "lib": {
@@ -7272,8 +7272,8 @@
       "lines": 118
     },
     "a11y.ts": {
-      "bytes": 13133,
-      "lines": 327
+      "bytes": 13572,
+      "lines": 337
     },
     "addon-slots.spec.ts": {
       "bytes": 926,
