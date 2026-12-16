@@ -7,7 +7,7 @@ This CLI tool helps you easily add components to your Angular project.
 
 ## Prerequisites
 
-- Angular v17+
+- Angular 20 or 21 (what the end-to-end suite installs every component into)
 - Tailwind CSS installed and configured
 
 ## Installation
