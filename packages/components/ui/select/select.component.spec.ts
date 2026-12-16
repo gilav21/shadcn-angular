@@ -1356,6 +1356,6 @@ describe('SelectComponent - a pick the form had since written over', () => {
         fixture.detectChanges();
         control.select('a');
 
-        expect(heard).toEqual(['a', undefined, 'a']);
+        expect(heard).toEqual(['a', 'a']);
     });
 });

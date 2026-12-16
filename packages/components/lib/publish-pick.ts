@@ -1,16 +1,39 @@
-import type { ModelSignal } from '@angular/core';
+import { linkedSignal, untracked, type ModelSignal, type OutputEmitterRef, type Signal } from '@angular/core';
+
+/** A control's `value`: it reads, writes and subscribes as a `model()` does. */
+export type PickableValue<T> = ModelSignal<T> & {
+    /**
+     * A user's pick, announced even when it is the value already held but not the one on screen.
+     *
+     * @param shown What the control showed before the pick.
+     */
+    pick(picked: T, shown: unknown): void;
+};
 
 /**
- * Publishes a user's pick through a control's `value` model.
+ * The `value` of a control that keeps silent on form writes: what `[value]` binds, until the user picks
+ * or code writes something else; `valueChange` is its output.
  *
- * A model emits only when its value changes, and a control that keeps silent on
- * form writes can be showing something else than the model holds: the form reset
- * it, or wrote another value, and the model still has the very value the user is
- * now picking. It is cleared first then, so the pick is heard.
- *
- * @param shown What the control showed before the pick.
+ * `model()` emits only when its value changes, and such a control can be showing something else than it
+ * holds: the form reset it, and the value still is the very one the user now picks. That pick changes
+ * nothing and must still be heard, so input and output are declared apart and joined here.
  */
-export function publishPick<T>(model: ModelSignal<T | undefined>, picked: T, shown: unknown): void {
-    if (Object.is(model(), picked) && !Object.is(shown, picked)) model.set(undefined);
-    model.set(picked);
+export function pickableValue<T>(bound: Signal<T>, valueChange: OutputEmitterRef<T>): PickableValue<T> {
+    const value = linkedSignal(() => bound());
+    const write = value.set.bind(value);
+    const set = (next: T): void => {
+        if (Object.is(untracked(value), next)) return;
+        write(next);
+        valueChange.emit(next);
+    };
+    // A `ModelSignal` differs from this only in brands that exist in its type alone.
+    return Object.assign(value, {
+        set,
+        update: (change: (current: T) => T): void => set(change(untracked(value))),
+        subscribe: valueChange.subscribe.bind(valueChange),
+        pick: (picked: T, shown: unknown): void => {
+            if (!Object.is(untracked(value), picked)) set(picked);
+            else if (!Object.is(shown, picked)) valueChange.emit(picked);
+        },
+    }) as unknown as PickableValue<T>;
 }

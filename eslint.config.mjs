@@ -170,6 +170,19 @@ export default tseslint.config(
     rules: { '@angular-eslint/no-input-rename': 'off' },
   },
 
+  // --- Controls that declare their two-way `value` in two halves ---
+  // The public input has to be `value`, and the property of that name is the model-like signal
+  // `pickableValue` builds from it, which can emit a re-pick that changes nothing.
+  {
+    files: [
+      'packages/components/ui/autocomplete/autocomplete.component.ts',
+      'packages/components/ui/radio-group/radio-group.component.ts',
+      'packages/components/ui/select/select.component.ts',
+      'packages/components/ui/toggle-group/toggle-group.component.ts',
+    ],
+    rules: { '@angular-eslint/no-input-rename': 'off' },
+  },
+
   // --- Component library (shipped): enforce the "ui" selector prefix ---
   {
     files: ['packages/components/**/*.ts'],

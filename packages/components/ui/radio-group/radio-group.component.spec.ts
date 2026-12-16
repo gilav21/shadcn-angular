@@ -250,7 +250,7 @@ describe('RadioGroup - a pick the form had since written over', () => {
         fixture.detectChanges();
         control.selectValue('a');
 
-        expect(heard).toEqual(['a', undefined, 'a']);
+        expect(heard).toEqual(['a', 'a']);
     });
 });
 

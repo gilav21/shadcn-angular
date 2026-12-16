@@ -9,7 +9,7 @@ import {
     inject,
     InjectionToken,
     input,
-    model,
+    output,
     computed,
     signal,
     Signal,
@@ -19,7 +19,7 @@ import { DOCUMENT } from '@angular/common';
 import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn, isRtl } from '../../lib/utils';
-import { publishPick } from '../../lib/publish-pick';
+import { pickableValue } from '../../lib/publish-pick';
 import { isOutsideClick, listenForDocumentClicks } from '../../lib/outside-click';
 import { createLocaleBindings, localeForChild, type LocaleInput } from '../../lib/i18n';
 import { SPINNER_LOCALES } from '../spinner';
@@ -230,17 +230,20 @@ export class SelectComponent<T = string> implements ControlValueAccessor {
      * Object]`.
      */
     readonly displayWith = input<(option: T) => string>(String);
+    /** Bound as `[value]`. Read {@link value}, which also holds what the user picked or code wrote since. */
+    readonly valueInput = input<T | undefined>(undefined, { alias: 'value' });
+    /** A user's pick, or a write to {@link value} from code: the other half of `[(value)]`. */
+    readonly valueChange = output<T | undefined>();
     /**
-     * The selection, as a two-way `model()`. Any defined value written from
+     * The selection, two-way bound as `[(value)]`. Any defined value written from
      * outside is pushed into the internal signal; `undefined` is ignored, so it
      * cannot be used to clear the selection. A write from outside does not emit
      * {@link valueChange} — only a user pick does.
      *
-     * Being a `ModelSignal` is what makes this component a valid Signal Forms
-     * `FormValueControl`, and it is also the `valueChange` output: Angular
-     * derives the output from the model, so there is no separate declaration.
+     * It has the type and the members of a `model()`, so the component is still
+     * assignable to Signal Forms' `FormValueControl`.
      */
-    readonly value = model<T | undefined>(undefined);
+    readonly value = pickableValue(this.valueInput, this.valueChange);
     /**
      * Property name to read the option's value from when options are objects
      * (e.g. `'id'`). When unset the whole option object is the value, and
@@ -510,7 +513,7 @@ export class SelectComponent<T = string> implements ControlValueAccessor {
     private pick(val: T): void {
         const shown = this.internalValue();
         this.internalValue.set(val);
-        publishPick(this.value, val, shown);
+        this.value.pick(val, shown);
         this._onChange(val);
     }
 
