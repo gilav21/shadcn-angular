@@ -5,7 +5,7 @@ import { registry, type BreakingChange, type ComponentName } from '../registry/i
 import {
     collectAppComponents, collectAppScripts, readSource, type AppComponent, type OnUnreadable,
 } from './app-components.js';
-import { loadTypeScript, parses } from './component-source.js';
+import { commentScope, loadTypeScript, parses, type Range } from './component-source.js';
 import { DEFAULT_PREFIX } from '../utils/prefix.js';
 
 /**
@@ -221,20 +221,22 @@ function parseTag(src: string, at: number): Tag | null {
 }
 
 /**
- * Where the `<!-- … -->` starting at `at` ends, or -1 when there is none to skip. In a script, one
- * that would hold a backtick may be a `<!--` in a string running into a real template.
+ * Where the `<!-- … -->` starting at `at` ends, or -1 when there is none to skip. `literals`, given
+ * for a script (see {@link commentScope}), holds the only stretches a comment can lie in: a `<!--`
+ * in one string and a `-->` further on would otherwise hide the real template between them.
  */
-function commentEnd(src: string, at: number, inScript: boolean): number {
+function commentEnd(src: string, at: number, literals?: readonly Range[]): number {
     if (!src.startsWith('<!--', at)) return -1;
     const close = src.indexOf('-->', at + 4);
-    if (close < 0 || (inScript && src.slice(at, close).includes('`'))) return -1;
-    return close + 3;
+    if (close < 0) return -1;
+    const end = close + 3;
+    return !literals || literals.some((literal) => literal.start <= at && end <= literal.end) ? end : -1;
 }
 
 /** Whether `at` lies in commented-out markup. */
-export function isCommented(src: string, at: number, inScript: boolean): boolean {
+export function isCommented(src: string, at: number, literals?: readonly Range[]): boolean {
     for (let open = src.lastIndexOf('<!--', at); open >= 0; open = src.lastIndexOf('<!--', open - 1)) {
-        const end = commentEnd(src, open, inScript);
+        const end = commentEnd(src, open, literals);
         if (end > at) return true;
         if (end > 0 || open === 0) return false;
     }
@@ -243,12 +245,12 @@ export function isCommented(src: string, at: number, inScript: boolean): boolean
 
 /**
  * Every start tag in `template` outside its comments, in order; the rewrite and the usage report
- * walk the same ones. `inScript`: the template is held in a `.ts` file.
+ * walk the same ones. `literals`: as for {@link isCommented}.
  */
-export function* startTags(template: string, inScript = false): Generator<Tag> {
+export function* startTags(template: string, literals?: readonly Range[]): Generator<Tag> {
     let i = template.indexOf('<');
     while (i >= 0) {
-        const past = commentEnd(template, i, inScript);
+        const past = commentEnd(template, i, literals);
         const tag = past < 0 ? parseTag(template, i) : null;
         if (tag) yield tag;
         i = template.indexOf('<', tag?.end ?? Math.max(past, i + 1));
@@ -475,11 +477,11 @@ function offsetsOf(text: string, needle: string): number[] {
  * tag before them. `read` is where the parsed attributes start.
  */
 function cutOff(
-    template: string, rules: readonly Rule[], read: ReadonlySet<number>, inScript: boolean,
+    template: string, rules: readonly Rule[], read: ReadonlySet<number>, literals?: readonly Range[],
 ): TemplateRewrite['manual'] {
     return renamedForms(rules).flatMap(({ form, to }) =>
         offsetsOf(template, `${form}=\\`)
-            .filter((at) => !read.has(at) && !isCommented(template, at, inScript))
+            .filter((at) => !read.has(at) && !isCommented(template, at, literals))
             .map((at) => ({ line: lineAt(template, at), from: form, to: `rename to ${to} by hand` })));
 }
 
@@ -500,11 +502,11 @@ function rewriteTag(tag: Tag, rules: readonly Rule[]): TagOutcome {
 
 /**
  * Applies the tag rules to the start tags in `template`: each rule to its own element, or to every
- * one when it names none. `prefix` is the consumer's component prefix; `inScript`, that the
- * template is held in a `.ts` file. Pure.
+ * one when it names none. `prefix` is the consumer's component prefix; `literals`, given when the
+ * template is held in a `.ts` file, as for {@link isCommented}. Pure.
  */
 export function rewriteTemplate(
-    template: string, rules: readonly Rule[], prefix = DEFAULT_PREFIX, inScript = false,
+    template: string, rules: readonly Rule[], prefix = DEFAULT_PREFIX, literals?: readonly Range[],
 ): TemplateRewrite {
     const edits: TemplateRewrite['edits'] = [];
     const manual: TemplateRewrite['manual'] = [];
@@ -512,7 +514,7 @@ export function rewriteTemplate(
     let cursor = 0;
     const read = new Set<number>();
     const located = ({ at, from, to }: TagOutcome['edits'][number]) => ({ line: lineAt(template, at), from, to });
-    for (const tag of startTags(template, inScript)) {
+    for (const tag of startTags(template, literals)) {
         for (const attr of tag.attrs) read.add(attr.at);
         const result = rewriteTag(tag, rules.filter(r => isElement(r.on, tag.open, prefix)));
         edits.push(...result.edits.map(located));
@@ -521,7 +523,7 @@ export function rewriteTemplate(
         out += template.slice(cursor, tag.start) + renderTag({ ...tag, attrs: result.attrs });
         cursor = tag.end;
     }
-    manual.push(...cutOff(template, rules, read, inScript));
+    manual.push(...cutOff(template, rules, read, literals));
     return { content: out + template.slice(cursor), edits, manual };
 }
 
@@ -607,7 +609,7 @@ async function rewriteFile(
 ): Promise<void> {
     const source = await readSource(file, run.onUnreadable);
     if (source === null) return;
-    const tags = rewriteTemplate(source, rules, run.prefix, file.endsWith('.ts'));
+    const tags = rewriteTemplate(source, rules, run.prefix, commentScope(run.root, file, source));
     const edits = tags.edits.map((e) => ({ file, ...e }));
     found.manual.push(...tags.manual.map((m) => ({ file, ...m })));
 

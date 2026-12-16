@@ -386,6 +386,20 @@ describe('Chat Components', () => {
             expect(fromBottom()).toBeLessThanOrEqual(2);
         });
 
+        it('keeps following when rows above the view are removed as new ones arrive', async () => {
+            const { f, grow, fromBottom, jumpButton } = await scrollingList(true);
+            const above = await grow(200);
+            await grow(200);
+
+            // As much goes as arrives: no resize follows, only the scroll the browser makes by itself.
+            above.remove();
+            await grow(200);
+            f.detectChanges();
+
+            expect(fromBottom()).toBeLessThanOrEqual(2);
+            expect(jumpButton()).toBeNull();
+        });
+
         it('stays where a reader scrolled up to, and follows again from the jump button', async () => {
             const { f, viewport, grow, fromBottom, jumpButton, scrollTo } = await scrollingList(true);
 

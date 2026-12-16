@@ -6,6 +6,7 @@ import {
   ViewChild,
   ElementRef,
   effect,
+  afterRenderEffect,
   signal,
   AfterViewInit,
   OnDestroy,
@@ -83,6 +84,13 @@ export class ChatListComponent implements AfterViewInit, OnDestroy {
   constructor() {
     effect(() => {
       this.updateObserver();
+    });
+    // While following, keeping the end in view is this list's job: the browser's scroll anchoring
+    // moves the view up when rows above it are removed, which reads as the reader scrolling away.
+    afterRenderEffect(() => {
+      const following = this.autoScroll() && this.pinned();
+      const viewport = this.scrollArea?.viewportRef?.nativeElement;
+      if (viewport) viewport.style.overflowAnchor = following ? 'none' : '';
     });
   }
 

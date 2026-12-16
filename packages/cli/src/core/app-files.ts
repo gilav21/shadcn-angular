@@ -7,22 +7,20 @@ const APP_SKIP_DIRS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Whether `pointer`, a nested `.git`, is a submodule's: a file naming a folder under the repository's
- * `modules`. A worktree's names one under `worktrees`, and a clone's is a directory.
+ * Whether `pointer`, a nested `.git`, is a worktree's: a file naming a folder under a repository's
+ * `worktrees`. A clone's is a directory and a submodule's names a folder under `modules`.
  */
-async function isSubmodule(pointer: string): Promise<boolean> {
+async function isWorktree(pointer: string): Promise<boolean> {
     try {
-        const gitdir = (await fs.readFile(pointer, 'utf-8')).trim().replaceAll('\\', '/');
-        return /\.git\/(?:worktrees\/[^/]+\/)?modules\//.test(gitdir) && !/\/worktrees\/[^/]+$/.test(gitdir);
+        return /[\\/]worktrees[\\/][^\\/]+$/.test((await fs.readFile(pointer, 'utf-8')).trim());
     } catch {
         return false;
     }
 }
 
 /**
- * Every file under `root` whose name `accept` takes. A directory below it with a `.git` of its own
- * is another checkout (a worktree, a clone), not this app's to read or rewrite, unless it is a
- * submodule, which is part of the app.
+ * Every file under `root` whose name `accept` takes. A git worktree below it is a second copy of a
+ * repository, not this app's to read or rewrite.
  */
 export async function walkAppFiles(
     root: string, accept: (name: string) => boolean, skip: (dir: string) => boolean = () => false,
@@ -36,7 +34,7 @@ export async function walkAppFiles(
             return; // unreadable dir — skip
         }
         const nestedGit = dir !== root && entries.some((entry) => entry.name === '.git');
-        if (nestedGit && !await isSubmodule(path.join(dir, '.git'))) return;
+        if (nestedGit && await isWorktree(path.join(dir, '.git'))) return;
         for (const entry of entries) {
             const full = path.join(dir, entry.name);
             if (entry.isDirectory()) {

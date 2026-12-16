@@ -145,6 +145,31 @@ export function readComponentSource(ts: Ts, fileName: string, source: string): C
     };
 }
 
+/** Every string and template literal of a script, quotes included. */
+function literalRanges(ts: Ts, fileName: string, source: string): Range[] {
+    const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true);
+    const ranges: Range[] = [];
+    const visit = (node: TypeScript.Node): void => {
+        if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) {
+            ranges.push({ start: node.getStart(file), end: node.getEnd() });
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(file);
+    return ranges;
+}
+
+/**
+ * Where a `<!-- … -->` in `file` can be a comment of its markup: anywhere in a markup file
+ * (undefined), and in a script only inside one literal. A script read without TypeScript has no
+ * such place, so nothing in it is skipped.
+ */
+export function commentScope(root: string, file: string, source: string): readonly Range[] | undefined {
+    if (!file.endsWith('.ts')) return undefined;
+    const ts = loadTypeScript(root);
+    return ts ? literalRanges(ts, file, source) : [];
+}
+
 /** Whether `source` has no syntax error: the last check before a rewritten file is saved. */
 export function parses(ts: Ts, fileName: string, source: string): boolean {
     const { diagnostics } = ts.transpileModule(source, {

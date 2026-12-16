@@ -13,6 +13,7 @@ import {
     ruleTokens,
     rulesFor,
 } from './binding-codemod.js';
+import { commentScope } from './component-source.js';
 
 const rename = (map: Record<string, string>): BreakingChange =>
     ({ kind: 'input', from: 'x', note: '', codemod: 'input-rename', rename: map });
@@ -194,18 +195,27 @@ describe('rewriteTemplate — what it leaves alone', () => {
         expect(out.manual).toEqual([]);
     });
 
-    it('does not take a `<!--` held in a string for the start of a comment', () => {
-        const script = "const open = '<!--';\nconst view = `<ui-file-viewer (error)=\"a()\" />`;\nconst close = '-->';";
+    it('takes a comment in a script only inside one literal, never from a `<!--` in a string', () => {
+        const comment = '<!-- `old` <ui-file-viewer (error)="a()" /> -->';
+        const script = [
+            "const open = '<!--';",
+            "const view = '<ui-file-viewer (error)=\"b()\" />';",
+            'while (i-->0) {}',
+            `const rest = \`${comment.replaceAll('`', '\\`')}\`;`,
+        ].join('\n');
 
-        const out = rewriteTemplate(script, viewer(), 'ui', true);
+        const out = rewriteTemplate(script, viewer(), 'ui', commentScope(process.cwd(), 'a.ts', script));
 
-        expect(out.content).toContain('(loadError)="a()"');
+        expect(out.content).toContain("'<ui-file-viewer (loadError)=\"b()\" />'");
+        expect(out.content).toContain('<ui-file-viewer (error)="a()" /> -->');
+        expect(out.edits).toHaveLength(1);
+        expect(out.manual).toEqual([]);
     });
 
     it('renames inside an escaped string, but merges and drops nothing there', () => {
         const source = String.raw`template: "<ui-rich-text-editor [showCount]=\"a && b\" (remoteResource)=\"f()\" />",`;
 
-        const out = rewriteTemplate(source, editor(), 'ui', true);
+        const out = rewriteTemplate(source, editor(), 'ui', []);
 
         expect(out.content).toBe(source.replace('remoteResource', 'imageBlocked'));
         expect(out.manual).toEqual([
@@ -216,7 +226,7 @@ describe('rewriteTemplate — what it leaves alone', () => {
     it('lists a rename that a `>` in an earlier escaped value hid from the parser', () => {
         const source = String.raw`template: "<ui-file-viewer [x]=\"i > 0\" (error)=\"f()\" />",`;
 
-        const out = rewriteTemplate(source, viewer(), 'ui', true);
+        const out = rewriteTemplate(source, viewer(), 'ui', []);
 
         expect(out.content).toBe(source);
         expect(out.manual).toEqual([{ line: 1, from: '(error)', to: 'rename to loadError by hand' }]);
@@ -450,7 +460,7 @@ describe('rewriteBreakingBindings', () => {
         const quoted = `@Component({ template: '<ui-rich-text-editor historyLimit="ten" />' })\nclass Quoted {}`;
         await put('quoted.component.ts', quoted);
         const other = '@Component({ template: `<ui-rich-text-editor [showCount]="true" />` })\nclass Other {}';
-        await put('worktrees/next/.git', 'gitdir: elsewhere');
+        await put('worktrees/next/.git', 'gitdir: /repo/.git/worktrees/next');
         await put('worktrees/next/other.component.ts', other);
 
         const report = await rewriteBreakingBindings(['rich-text-editor'] as ComponentName[], root, [], { write: true });

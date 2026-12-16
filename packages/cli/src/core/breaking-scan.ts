@@ -9,6 +9,7 @@ import path from 'node:path';
 import chalk from 'chalk';
 import { type BreakingChange, type ComponentName } from '../registry/index.js';
 import { collectBreakingChanges } from './plan.js';
+import { commentScope, type Range } from './component-source.js';
 import { bindingOf, isCommented, isElement, lineAt, ruleTokens, startTags, type Attr } from './binding-codemod.js';
 import { collectAppComponents, readSource } from './app-components.js';
 import { DEFAULT_PREFIX } from '../utils/prefix.js';
@@ -111,13 +112,13 @@ function bindingForms({ token, event }: ScanTarget): string[] {
  * quote in a comment) is still listed.
  */
 function textBindings(
-    content: string, read: ReadonlySet<number>, target: ScanTarget, inScript: boolean,
+    content: string, read: ReadonlySet<number>, target: ScanTarget, literals?: readonly Range[],
 ): { at: number; binding: string }[] {
     const found: { at: number; binding: string }[] = [];
     for (const binding of bindingForms(target)) {
         for (let at = content.indexOf(binding); at >= 0; at = content.indexOf(binding, at + 1)) {
             ASSIGNED.lastIndex = at + binding.length;
-            if (ASSIGNED.test(content) && !read.has(at) && !isCommented(content, at, inScript)) found.push({ at, binding });
+            if (ASSIGNED.test(content) && !read.has(at) && !isCommented(content, at, literals)) found.push({ at, binding });
         }
     }
     return found;
@@ -132,16 +133,20 @@ function isKept({ keptWith }: ScanTarget, attrs: readonly Attr[]): boolean {
 /** A tag holding the start of another may have swallowed it, so its attributes may be that one's. */
 const TAG_START = /<[a-zA-Z]/;
 
-function scanFile(
-    file: { path: string; content: string }, targets: readonly ScanTarget[], prefix: string,
-): TokenUsage[] {
+/** A file to scan; `literals` as {@link commentScope} gives them. */
+interface ScannedFile {
+    readonly path: string;
+    readonly content: string;
+    readonly literals?: readonly Range[];
+}
+
+function scanFile(file: ScannedFile, targets: readonly ScanTarget[], prefix: string): TokenUsage[] {
     const found = new Map<string, TokenUsage>();
     const report = (at: number, token: string, binding: string): void => {
         const line = lineAt(file.content, at);
         found.set(`${line}:${token}`, { path: file.path, line, token, binding });
     };
-    const inScript = file.path.endsWith('.ts');
-    const tags = [...startTags(file.content, inScript)];
+    const tags = [...startTags(file.content, file.literals)];
     for (const tag of tags) {
         for (const { token } of targets.filter(t => isRemovedElement(tag.open, t, prefix))) {
             report(tag.start, token, `${tag.open}>`);
@@ -155,7 +160,7 @@ function scanFile(
     const whole = tags.filter(tag => !TAG_START.test(file.content.slice(tag.start + 1, tag.end)));
     const read = new Set(whole.flatMap(tag => tag.attrs.map(a => a.at)));
     for (const target of targets) {
-        for (const { at, binding } of textBindings(file.content, read, target, inScript)) report(at, target.token, binding);
+        for (const { at, binding } of textBindings(file.content, read, target, file.literals)) report(at, target.token, binding);
     }
     return [...found.values()].sort((a, b) => a.line - b.line);
 }
@@ -166,7 +171,7 @@ function scanFile(
  * per (file, line, name).
  */
 export function scanFilesForTokens(
-    files: readonly { path: string; content: string }[], targets: readonly ScanTarget[], prefix = DEFAULT_PREFIX,
+    files: readonly ScannedFile[], targets: readonly ScanTarget[], prefix = DEFAULT_PREFIX,
 ): TokenUsage[] {
     return files.flatMap(file => scanFile(file, targets, prefix));
 }
@@ -175,12 +180,12 @@ export function scanFilesForTokens(
  * Every template of the app's own components (an inline one → the `.ts` body), so a
  * match's `path`+`line` point at the exact file the user edits.
  */
-async function collectAppTemplates(root: string, managed: string[]): Promise<{ path: string; content: string }[]> {
-    const out: { path: string; content: string }[] = [];
+async function collectAppTemplates(root: string, managed: string[]): Promise<ScannedFile[]> {
+    const out: ScannedFile[] = [];
     for (const { tsPath, inline, templatePaths } of await collectAppComponents(root, managed)) {
         for (const file of inline ? [tsPath, ...templatePaths] : templatePaths) {
             const content = await readSource(file);
-            if (content !== null) out.push({ path: file, content });
+            if (content !== null) out.push({ path: file, content, literals: commentScope(root, file, content) });
         }
     }
     return out;
