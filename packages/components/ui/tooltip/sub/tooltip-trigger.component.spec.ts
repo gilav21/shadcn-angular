@@ -148,6 +148,12 @@ describe('TooltipTriggerComponent', () => {
             expect(button.hasAttribute('aria-describedby')).toBe(false);
             expect(document.activeElement).toBe(button);
 
+            // A pointer crossing the dismissed trigger before the delay ran out opens nothing after it left.
+            fire('mouseenter');
+            fire('mouseleave');
+            vi.advanceTimersByTime(200);
+            expect(tooltip().open()).toBe(false);
+
             button.blur();
             button.focus();
             expect(tooltip().open()).toBe(true);

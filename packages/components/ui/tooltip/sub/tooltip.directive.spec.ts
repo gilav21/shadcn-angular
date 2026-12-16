@@ -92,6 +92,12 @@ describe('TooltipDirective', () => {
         expect(tooltipNode()).toBeNull();
         expect(buttonEl().hasAttribute('aria-describedby')).toBe(false);
 
+        // A pointer crossing the dismissed host before the delay ran out opens nothing after it left.
+        fire('mouseenter');
+        fire('mouseleave');
+        vi.advanceTimersByTime(200);
+        expect(tooltipNode()).toBeNull();
+
         buttonEl().blur();
         buttonEl().focus();
         buttonEl().blur();

@@ -186,14 +186,24 @@ export async function saveTargetEdit({ files }: TargetEdit): Promise<void> {
     for (const [file, content] of files) await fs.writeFile(file, content);
 }
 
-export async function componentsUsingTag(ts: Ts, files: string[], tag: string): Promise<{ target: Target; count: number }[]> {
-    const result: { target: Target; count: number }[] = [];
+export interface TagScan {
+    readonly usages: { readonly target: Target; readonly count: number }[];
+    /** Components whose template could not be read: whether they use the tag is not known. */
+    readonly unread: Target[];
+}
+
+export async function componentsUsingTag(ts: Ts, files: string[], tag: string): Promise<TagScan> {
+    const scan: TagScan = { usages: [], unread: [] };
     for (const target of await allTargets(ts, files)) {
         const template = (await openTarget(ts, target))?.template;
-        const count = template ? findTemplateInstances(template, tag).length : 0;
-        if (count > 0) result.push({ target, count });
+        if (template === undefined) {
+            scan.unread.push(target);
+            continue;
+        }
+        const count = findTemplateInstances(template, tag).length;
+        if (count > 0) scan.usages.push({ target, count });
     }
-    return result;
+    return scan;
 }
 
 /** The targets whose class is one of `names`. */
@@ -203,14 +213,16 @@ export async function targetsNamed(ts: Ts, files: string[], names: ReadonlySet<s
 
 /**
  * Select target files non-interactively: explicit class names if given, else
- * every app-code component that uses the base tag (the `--yes`/scan-all path).
+ * every app-code component that uses the base tag (the `--yes`/scan-all path), and every one whose
+ * template cannot be read, so its outcome says to wire it by hand.
  */
 async function selectTargetsSilent(
     ts: Ts, addon: AddonInfo, components: string[], root: string, managed: string[],
 ): Promise<Target[]> {
     const files = await collectComponentFiles(root, managed);
     if (components.length > 0) return targetsNamed(ts, files, new Set(components));
-    return (await componentsUsingTag(ts, files, addon.tag)).map(u => u.target);
+    const { usages, unread } = await componentsUsingTag(ts, files, addon.tag);
+    return [...usages.map(u => u.target), ...unread];
 }
 
 /** Wire one target silently; returns its outcome (0 wired + snippet on ambiguity). */

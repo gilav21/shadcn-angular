@@ -63,7 +63,10 @@ export class RichTextActionsBindDirective {
     constructor() {
         effect(() => {
             this.latestOptions = {
-                handlers: this.inZone(this.uiRichTextActions()),
+                handlers: this.uiRichTextActions(),
+                // A re-bind after a mutation adds its listeners outside Angular, so each call enters it
+                // by itself: a zone.js app then renders what the handler changed.
+                runHandlers: (call) => this.zone.run(call),
                 touchHoverBehavior: this.touchHoverBehavior(),
                 a11yAffordances: this.a11yAffordances(),
                 decorateClass: this.decorateClass(),
@@ -81,17 +84,6 @@ export class RichTextActionsBindDirective {
             this.observer?.disconnect();
             unregisterRules();
         });
-    }
-
-    /**
-     * A re-bind after a mutation adds its listeners outside Angular, so each handler enters it by
-     * itself: a zone.js app then renders what the handler changed.
-     */
-    private inZone(handlers: Record<string, RichTextActionHandler>): Record<string, RichTextActionHandler> {
-        return Object.fromEntries(Object.entries(handlers).map(([id, handler]) => [
-            id,
-            (event: Parameters<RichTextActionHandler>[0]) => this.zone.run(() => handler(event)),
-        ]));
     }
 
     private rebind(): void {

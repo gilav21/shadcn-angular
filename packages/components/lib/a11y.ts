@@ -299,7 +299,10 @@ const slotIds = new WeakMap<HTMLElement, Map<string, string>>();
 function slotIdFor(panel: HTMLElement, slot: string): string {
     const ids = slotIds.get(panel) ?? new Map<string, string>();
     slotIds.set(panel, ids);
-    const id = ids.get(slot) ?? `${slot}-${++slotIdSeq}`;
+    const last = ids.get(slot);
+    // Taken while another element of the panel still has it: a second title added ahead of the first.
+    if (last && !panel.querySelector(`#${last}`)) return last;
+    const id = `${slot}-${++slotIdSeq}`;
     ids.set(slot, id);
     return id;
 }

@@ -86,8 +86,9 @@ export class TooltipDirective implements OnDestroy {
     onMouseLeave(): void {
         if (isTouchDevice()) return;
         this.hovered = false;
-        if (this.focused) return;
+        // A hover can still be waiting to open a bubble that Escape closed under a focused host.
         this.clearDelayTimeout();
+        if (this.focused) return;
         this.hideTooltip();
     }
 

@@ -304,7 +304,8 @@ npx @gilav21/shadcn-angular update --fix       # also rewrite your code for rena
 `--fix` writes `.html` templates, inline templates in `*.component.ts` files, and
 any `.ts` file that imports a renamed export. Whatever it cannot rewrite safely
 is listed with its file and line. Editor history (`.history`) and other checkouts
-inside the project (a directory with its own `.git`) are left alone.
+inside the project (a worktree or a clone; a submodule is part of the app) are
+left alone.
 
 By default `update` performs a **3-way merge**, so your local edits survive and
 only the upstream changes are layered on top. When an upstream change collides

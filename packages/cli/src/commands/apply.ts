@@ -77,7 +77,12 @@ async function matchByClassName(ts: Ts, files: string[], components: string[]): 
 async function selectByScan(
     ts: Ts, addon: AddonInfo, files: string[], options: ApplyOptions, root: string,
 ): Promise<Target[]> {
-    const usages = await componentsUsingTag(ts, files, addon.tag);
+    const { usages, unread } = await componentsUsingTag(ts, files, addon.tag);
+    for (const { className, tsPath } of unread) {
+        console.log(chalk.yellow(
+            `Could not read the template of ${className} (${path.relative(root, tsPath)}): if it has a <${addon.tag}>, add ${addon.selector} there by hand.`,
+        ));
+    }
     if (usages.length === 0) {
         console.log(chalk.dim(`No <${addon.tag}> usages found in your app code.`));
         return [];

@@ -27,6 +27,13 @@ export class Shared {}
 
 @Component({ template: build() })
 export class Built {}
+
+const template = '<ui-data-table />';
+@Component({ template })
+export class Short {}
+
+@Component({ templateUrl: url() })
+export class Far {}
 `;
 
 const textOf = (range?: { start: number; end: number }) => range && APP.slice(range.start, range.end);
@@ -40,6 +47,8 @@ describe('readComponentSource', () => {
             ['Grid', undefined, '<ui-data-table />', false],
             ['Shared', undefined, '<ui-data-table />', false],
             ['Built', undefined, undefined, true],
+            ['Short', undefined, '<ui-data-table />', false],
+            ['Far', undefined, undefined, true],
         ]);
         expect([...imported]).toEqual(['Component', 'Table', 'Card']);
     });

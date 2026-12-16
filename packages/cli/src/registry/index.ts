@@ -1407,7 +1407,7 @@ export const registry = defineRegistry({
     dependencies: ['alert-dialog', 'autocomplete', 'avatar', 'badge', 'button', 'chip-list', 'context-menu', 'dialog', 'input', 'label', 'scroll-area', 'separator', 'textarea'],
     testFiles: ['kanban/kanban.component.spec.ts', 'kanban/kanban.swimlanes.spec.ts'],
     breaking: [
-      { kind: 'type', from: 'the third argument of KanbanComponent.moveCard, an order value', to: 'a position among the cards shown', note: 'moveCard now places the card at that position in the column and renumbers the column from 0. Pass a position, not a card order.', codemod: 'none' },
+      { kind: 'type', from: 'the third argument of KanbanComponent.moveCard, an order value', to: 'an index among the cards shown', note: 'moveCard now inserts the card before the one at that index, counting the card itself when it is already in the column, and renumbers the column from 0. Pass an index, not a card order.', codemod: 'none' },
     ],
   },
   'shortcut-bindings-dialog': {

@@ -20,7 +20,7 @@ export interface SourceComponent {
     readonly templateUrl?: string;
     /** The inline template's text, between its quotes. */
     readonly template?: Range;
-    /** A `template:` whose text is not a literal in this file, so where it is cannot be told. */
+    /** A `template` or `templateUrl` that is not a literal in this file, so its text cannot be told. */
     readonly opaqueTemplate: boolean;
     /** The decorator's `imports` array: between its brackets, and each entry as written. */
     readonly imports?: Range & { readonly names: readonly string[] };
@@ -91,6 +91,7 @@ function readComponent(
     const values = new Map<string, TypeScript.Expression>();
     for (const property of metadata.properties) {
         if (ts.isPropertyAssignment(property)) values.set(property.name.getText(file), property.initializer);
+        else if (ts.isShorthandPropertyAssignment(property)) values.set(property.name.text, property.name);
     }
 
     const url = values.get('templateUrl');
@@ -98,11 +99,12 @@ function readComponent(
     const named = written && ts.isIdentifier(written) ? constants.get(written.text) : written;
     const template = named ? literalRange(ts, file, named) : undefined;
     const imports = values.get('imports');
+    const templateUrl = url && ts.isStringLiteralLike(url) ? url.text : undefined;
     return {
         className: node.name?.text ?? '',
-        templateUrl: url && ts.isStringLiteralLike(url) ? url.text : undefined,
+        templateUrl,
         template,
-        opaqueTemplate: written !== undefined && template === undefined,
+        opaqueTemplate: (written !== undefined && template === undefined) || (url !== undefined && templateUrl === undefined),
         imports: imports && ts.isArrayLiteralExpression(imports)
             ? {
                 start: imports.getStart(file) + 1,

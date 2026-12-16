@@ -105,13 +105,13 @@ export class ${className} {}
     expect(await fs.readFile(path.join(dir, 'app.spec.ts'), 'utf-8')).toBe(spec);
   });
 
-  it('asks for a hand where a named component keeps its template out of reach', async () => {
+  it('asks for a hand where a scan cannot read a component\'s template', async () => {
     const file = path.join(dir, 'app.ts');
     const source = '@Component({ imports: [], template: build() })\nexport class Built {}\n';
     await fs.writeFile(file, source);
 
     const addon = resolveAddonInfo('data-table/context-menu', 'src/app/ui');
-    const result = await wireAddonCore(addon, ['Built'], { branch: 'master' }, dir, []);
+    const result = await wireAddonCore(addon, [], { branch: 'master' }, dir, []);
 
     expect(result.targets).toEqual([{ className: 'Built', wired: 0, snippet: true }]);
     expect(await fs.readFile(file, 'utf-8')).toBe(source);
