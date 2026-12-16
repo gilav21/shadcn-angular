@@ -1792,8 +1792,8 @@ Text input with a filtered suggestion dropdown and highlighted matches as you ty
 - Category: form
 - Depends on: `badge`, `command`, `popover`
 - npm dependencies: none
-- Inputs: `class: string = ''`, `debounceTime: number = 0`, `disabled: boolean = false`, `displayWith: (option: T) => string = String`, `filter: boolean = true`, `locale: LocaleInput<CommonLocale>`, `multiple: boolean = false`, `options: T[] = []`, `placeholder: string`, `searchTerm: string = ''`, `value: AutocompleteValue<T> | undefined`, `valueAttribute: string | undefined`
-- Outputs: `searchChange: string`, `searchTerm: string`, `value: AutocompleteValue<T> | undefined`
+- Inputs: `class: string = ''`, `debounceTime: number = 0`, `disabled: boolean = false`, `displayWith: (option: T) => string = String`, `filter: boolean = true`, `locale: LocaleInput<CommonLocale>`, `multiple: boolean = false`, `options: T[] = []`, `placeholder: string`, `searchTerm: string = ''`, `valueAttribute: string | undefined`, `valueInput: AutocompleteValue<T> | undefined = undefined, { alias: 'value' }`
+- Outputs: `searchChange: string`, `searchTerm: string`, `valueChange: AutocompleteValue<T> | undefined`
 
 ```html
 <ui-autocomplete />
@@ -2127,8 +2127,8 @@ Set of radio buttons for selecting exactly one option from a list.
 - Category: form
 - Depends on: none
 - npm dependencies: none
-- Inputs: `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `class: string = ''`, `disabled: boolean = false`, `disabledWith: (option: T) => boolean = () => false`, `displayWith: (option: T) => string = String`, `options: T[] = []`, `orientation: "horizontal" | "vertical" = 'vertical'`, `value: string | undefined`, `valueAttribute: string | undefined`
-- Outputs: `value: string | undefined`
+- Inputs: `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `class: string = ''`, `disabled: boolean = false`, `disabledWith: (option: T) => boolean = () => false`, `displayWith: (option: T) => string = String`, `options: T[] = []`, `orientation: "horizontal" | "vertical" = 'vertical'`, `valueAttribute: string | undefined`, `valueInput: string | undefined = undefined, { alias: 'value' }`
+- Outputs: `valueChange: string | undefined`
 
 ```html
 <ui-radio-group>Content</ui-radio-group>
@@ -2161,8 +2161,8 @@ Custom dropdown select with grouped, searchable, keyboard-navigable options.
 - Category: form
 - Depends on: `skeleton`, `spinner`
 - npm dependencies: none
-- Inputs: `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `class: string = ''`, `defaultValue: T | undefined`, `disabled: boolean = false`, `disabledWith: (option: T) => boolean = () => false`, `displayWith: (option: T) => string = String`, `locale: LocaleInput<CommonLocale>`, `options: T[] = []`, `placeholder: string`, `position: "popper" | "item-aligned" = 'item-aligned'`, `value: T | undefined`, `valueAttribute: string | undefined`
-- Outputs: `value: T | undefined`
+- Inputs: `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `class: string = ''`, `defaultValue: T | undefined`, `disabled: boolean = false`, `disabledWith: (option: T) => boolean = () => false`, `displayWith: (option: T) => string = String`, `locale: LocaleInput<CommonLocale>`, `options: T[] = []`, `placeholder: string`, `position: "popper" | "item-aligned" = 'item-aligned'`, `valueAttribute: string | undefined`, `valueInput: T | undefined = undefined, { alias: 'value' }`
+- Outputs: `valueChange: T | undefined`
 
 ```html
 <ui-select />
@@ -2280,8 +2280,8 @@ Group of toggle buttons supporting single or multiple selection.
 - Category: form
 - Depends on: none
 - npm dependencies: none
-- Inputs: `class: string = ''`, `defaultValue: string | string[] | undefined`, `disabled: boolean = false`, `items: ToggleGroupItem[] = []`, `size: ToggleGroupSize = 'default'`, `type: ToggleGroupType = 'single'`, `value: string | string[] | undefined`, `variant: ToggleGroupVariant = 'default'`
-- Outputs: `value: string | string[] | undefined`
+- Inputs: `class: string = ''`, `defaultValue: ToggleGroupValue`, `disabled: boolean = false`, `items: ToggleGroupItem[] = []`, `size: ToggleGroupSize = 'default'`, `type: ToggleGroupType = 'single'`, `valueInput: ToggleGroupValue = undefined, { alias: 'value' }`, `variant: ToggleGroupVariant = 'default'`
+- Outputs: `valueChange: ToggleGroupValue`
 
 ```html
 <ui-toggle-group>Content</ui-toggle-group>

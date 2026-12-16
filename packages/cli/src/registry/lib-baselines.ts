@@ -668,6 +668,7 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "d5b6652af29d44c89a7306c90d41612a4c78234b9e774ab424d6053568ffabc3"
   ],
   "publish-pick.ts": [
+    "08051bda9d956bd320f646c6ca869ba1121d769e7edfc6daa7b5570e39e3260c",
     "76f26e19c60722cb881a07000ceac51a5986290c93b469b7049e13e6f4850a88"
   ],
   "query-export.ts": [

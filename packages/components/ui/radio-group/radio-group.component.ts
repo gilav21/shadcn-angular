@@ -65,10 +65,6 @@ export class RadioGroupComponent<T = unknown> implements ControlValueAccessor {
   readonly valueAttribute = input<string | undefined>(undefined);
   /** Predicate deciding per option whether its item is disabled. Defaults to always enabled. See {@link isOptionDisabled}. */
   readonly disabledWith = input<(option: T) => boolean>(() => false);
-  /** Bound as `[value]`. Read {@link value}, which also holds what the user picked or code wrote since. */
-  readonly valueInput = input<string | undefined>(undefined, { alias: 'value' });
-  /** A user's pick, or a write to {@link value} from code: the other half of `[(value)]`. */
-  readonly valueChange = output<string | undefined>();
   /**
    * The selection, two-way bound as `[(value)]`. A write from outside is applied to
    * {@link internalValue} whenever it is not `null`/`undefined`, so it can never
@@ -76,9 +72,13 @@ export class RadioGroupComponent<T = unknown> implements ControlValueAccessor {
    *
    * It has the type and the members of a `model()`, so the component is still
    * assignable to Signal Forms' `FormValueControl`.
-   * Note that after a `writeValue` from a reactive form this still reads the
+   * Note that after a `writeValue` from a reactive form {@link value} still reads the
    * pre-write value — {@link internalValue} is the rendered selection.
    */
+  readonly valueInput = input<string | undefined>(undefined, { alias: 'value' });
+  /** A user's pick, or a write to {@link value} from code: the other half of `[(value)]`. */
+  readonly valueChange = output<string | undefined>();
+  /** The {@link valueInput | value} bound, then what the user picked or code wrote since. */
   readonly value = pickableValue(this.valueInput, this.valueChange);
 
   private readonly formDisabled = signal(false);

@@ -230,10 +230,6 @@ export class SelectComponent<T = string> implements ControlValueAccessor {
      * Object]`.
      */
     readonly displayWith = input<(option: T) => string>(String);
-    /** Bound as `[value]`. Read {@link value}, which also holds what the user picked or code wrote since. */
-    readonly valueInput = input<T | undefined>(undefined, { alias: 'value' });
-    /** A user's pick, or a write to {@link value} from code: the other half of `[(value)]`. */
-    readonly valueChange = output<T | undefined>();
     /**
      * The selection, two-way bound as `[(value)]`. Any defined value written from
      * outside is pushed into the internal signal; `undefined` is ignored, so it
@@ -243,6 +239,10 @@ export class SelectComponent<T = string> implements ControlValueAccessor {
      * It has the type and the members of a `model()`, so the component is still
      * assignable to Signal Forms' `FormValueControl`.
      */
+    readonly valueInput = input<T | undefined>(undefined, { alias: 'value' });
+    /** A user's pick, or a write to {@link value} from code: the other half of `[(value)]`. */
+    readonly valueChange = output<T | undefined>();
+    /** The {@link valueInput | value} bound, then what the user picked or code wrote since. */
     readonly value = pickableValue(this.valueInput, this.valueChange);
     /**
      * Property name to read the option's value from when options are objects

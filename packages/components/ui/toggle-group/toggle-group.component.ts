@@ -88,10 +88,6 @@ export class ToggleGroupComponent implements OnInit, ControlValueAccessor {
     items = input<ToggleGroupItem[]>([]);
     readonly isDataDriven = computed(() => this.items().length > 0);
 
-    /** Bound as `[value]`. Read {@link value}, which also holds what the user picked or code wrote since. */
-    readonly valueInput = input<ToggleGroupValue>(undefined, { alias: 'value' });
-    /** A user's pick, or a write to {@link value} from code: the other half of `[(value)]`. */
-    readonly valueChange = output<ToggleGroupValue>();
     /**
      * The selection, two-way bound as `[(value)]`, in the shape this component has
      * always emitted: the single selected value (`''` when cleared) in `single`
@@ -104,12 +100,16 @@ export class ToggleGroupComponent implements OnInit, ControlValueAccessor {
      * so that "nobody has written this yet" is distinguishable from "written
      * empty" — otherwise the sync effect, which runs after `ngOnInit`, would
      * clobber the {@link defaultValue} seed. Read {@link selection} for the
-     * current selection; this member is the published surface. A write from a
+     * current selection; {@link value} is the published surface. A write from a
      * form (`formControlName`, `ngModel`) lands in {@link selection} through
-     * {@link writeValue} and leaves this member at its pre-write value, so read
+     * {@link writeValue} and leaves {@link value} at its pre-write value, so read
      * {@link selection} — or the DOM — for what is rendered. A user toggle emits
-     * even when it lands on the string this member still holds.
+     * even when it lands on the string {@link value} still holds.
      */
+    readonly valueInput = input<ToggleGroupValue>(undefined, { alias: 'value' });
+    /** A user's pick, or a write to {@link value} from code: the other half of `[(value)]`. */
+    readonly valueChange = output<ToggleGroupValue>();
+    /** The {@link valueInput | value} bound, then what the user picked or code wrote since. */
     readonly value = pickableValue(this.valueInput, this.valueChange);
 
     /**

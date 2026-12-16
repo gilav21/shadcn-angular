@@ -133,10 +133,6 @@ export class AutocompleteComponent<T = unknown> implements ControlValueAccessor 
      * the next one.
      */
     debounceTime = input(0);
-    /** Bound as `[value]`. Read {@link value}, which also holds what the user picked or code wrote since. */
-    readonly valueInput = input<AutocompleteValue<T> | undefined>(undefined, { alias: 'value' });
-    /** A user's pick, or a write to {@link value} from code: the other half of `[(value)]`. */
-    readonly valueChange = output<AutocompleteValue<T> | undefined>();
     /**
      * Uncontrolled-style seed for the selection, applied by an `effect` whenever
      * it changes: an array replaces the whole selection, a non-array becomes a
@@ -146,9 +142,13 @@ export class AutocompleteComponent<T = unknown> implements ControlValueAccessor 
      *
      * It has the type and the members of a `model()`, so the component is still
      * assignable to Signal Forms' `FormValueControl`.
-     * Note that after a `writeValue` from a reactive form this still reads the
+     * Note that after a `writeValue` from a reactive form {@link value} still reads the
      * pre-write value — {@link internalValue} is the rendered selection.
      */
+    readonly valueInput = input<AutocompleteValue<T> | undefined>(undefined, { alias: 'value' });
+    /** A user's pick, or a write to {@link value} from code: the other half of `[(value)]`. */
+    readonly valueChange = output<AutocompleteValue<T> | undefined>();
+    /** The {@link valueInput | value} bound, then what the user picked or code wrote since. */
     readonly value = pickableValue(this.valueInput, this.valueChange);
 
     /** Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set. */

@@ -142,7 +142,21 @@ export function inferType(member: RawMember): string {
     return 'unknown';
 }
 
-function toMember(member: RawMember): ApiMember {
+/** The options object ending a signal input's initializer arguments, when it renames the input. */
+const ALIAS_OPTIONS = /(?:,\s*)?\{[^{}]*\balias:\s*['"]([^'"]+)['"][^{}]*\}$/;
+
+/**
+ * compodoc names an aliased input after its property and leaves the options in the default, so the
+ * name a template binds is read back out of it.
+ */
+function unaliased(member: RawMember): RawMember {
+    const options = ALIAS_OPTIONS.exec(member.defaultValue ?? '');
+    if (!options) return member;
+    return { ...member, name: options[1], defaultValue: member.defaultValue?.slice(0, options.index) };
+}
+
+function toMember(raw: RawMember): ApiMember {
+    const member = unaliased(raw);
     const base = {
         name: member.name,
         type: inferType(member),
