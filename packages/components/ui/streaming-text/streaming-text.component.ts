@@ -51,10 +51,15 @@ export class StreamingTextComponent implements OnDestroy {
     displayedText = signal('');
     isTyping = signal(false);
     /**
-     * Whether screen readers get the text. It is hidden from them while it types,
-     * so a finished message is announced once instead of character by character.
+     * The text already offered to screen readers, one part per pause in the stream: a live region
+     * announces what is added to it, so a finished part is never read again.
      */
-    protected readonly settled = signal(true);
+    protected readonly announced = signal<readonly string[]>([]);
+    /** What has been typed since. Hidden from screen readers, so it is not read character by character. */
+    protected readonly pending = computed(() => {
+        const offered = this.announced().reduce((length, part) => length + part.length, 0);
+        return this.displayedText().slice(offered);
+    });
 
     classes = computed(() => cn('whitespace-pre-wrap', this.class()));
 
@@ -69,6 +74,7 @@ export class StreamingTextComponent implements OnDestroy {
             // If new text doesn't start with what we already knew, it's a new message -> reset
             if (!current.startsWith(this.lastInput)) {
                 this.displayedText.set('');
+                this.announced.set([]);
                 this.lastInput = '';
             }
 
@@ -79,7 +85,6 @@ export class StreamingTextComponent implements OnDestroy {
                 } else {
                     this.stopTyping();
                     this.clearSettle();
-                    this.settled.set(true);
                 }
             });
         });
@@ -87,7 +92,6 @@ export class StreamingTextComponent implements OnDestroy {
 
     private startTyping(): void {
         this.clearSettle();
-        this.settled.set(false);
         if (this.intervalId) return; // Already typing
 
         if (prefersReducedMotion()) {
@@ -122,8 +126,13 @@ export class StreamingTextComponent implements OnDestroy {
     }
 
     private finish(): void {
-        this.settleId = setTimeout(() => this.settled.set(true), ANNOUNCE_AFTER_MS);
+        this.settleId = setTimeout(() => this.announce(), ANNOUNCE_AFTER_MS);
         this.complete.emit();
+    }
+
+    private announce(): void {
+        const part = this.pending();
+        if (part) this.announced.update(parts => [...parts, part]);
     }
 
     private clearSettle(): void {

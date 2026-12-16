@@ -691,6 +691,15 @@
     ],
     "testFiles": [
       "chat/chat.component.spec.ts"
+    ],
+    "breaking": [
+      {
+        "kind": "type",
+        "from": "ChatLocale",
+        "to": "ChatLocale with jumpToLatest",
+        "note": "ChatLocale has a new required field, jumpToLatest, the label of the button that returns a scrolled-up list to the newest message. Add it to a dictionary of your own.",
+        "codemod": "none"
+      }
     ]
   },
   "field-mapper": {
@@ -2360,6 +2369,15 @@
     ],
     "testFiles": [
       "sheet/sheet.component.spec.ts"
+    ],
+    "breaking": [
+      {
+        "kind": "type",
+        "from": "SheetComponent.openChange output",
+        "to": "the change event of the open model",
+        "note": "open is now a model, so [(open)] works. openChange fires whenever the sheet changes open itself, and no longer for hide() on a sheet that is already closed.",
+        "codemod": "none"
+      }
     ]
   },
   "sidebar": {
@@ -2607,6 +2625,15 @@
     "testFiles": [
       "tabs/tabs-simple.component.spec.ts",
       "tabs/tabs.component.spec.ts"
+    ],
+    "breaking": [
+      {
+        "kind": "type",
+        "from": "TabsComponent.activeTab (a writable signal of string)",
+        "to": "a read-only signal of string | undefined",
+        "note": "activeTab can no longer be set; call selectTab(value). It is undefined while no tab is selected.",
+        "codemod": "none"
+      }
     ]
   },
   "textarea": {
@@ -2667,6 +2694,15 @@
     ],
     "testFiles": [
       "timeline/timeline.component.spec.ts"
+    ],
+    "breaking": [
+      {
+        "kind": "removal",
+        "from": "TimelineItemComponent.dotClasses",
+        "to": "ui-timeline-dot",
+        "note": "Simple mode renders ui-timeline-dot, so dotClasses is gone. Style the dot through the parts in custom mode.",
+        "codemod": "none"
+      }
     ]
   },
   "toast": {
@@ -3354,6 +3390,15 @@
     ],
     "testFiles": [
       "pie-chart/pie-chart.component.spec.ts"
+    ],
+    "breaking": [
+      {
+        "kind": "removal",
+        "from": "PieChartComponent.isLightColor",
+        "to": "readableForeground in lib/color",
+        "note": "Percentage labels are black or white by the slice luminance. A reference to isLightColor can use readableForeground.",
+        "codemod": "none"
+      }
     ]
   },
   "pie-chart-drilldown": {
@@ -4171,6 +4216,15 @@
     "testFiles": [
       "kanban/kanban.component.spec.ts",
       "kanban/kanban.swimlanes.spec.ts"
+    ],
+    "breaking": [
+      {
+        "kind": "type",
+        "from": "the third argument of KanbanComponent.moveCard, an order value",
+        "to": "a position among the cards shown",
+        "note": "moveCard now places the card at that position in the column and renumbers the column from 0. Pass a position, not a card order.",
+        "codemod": "none"
+      }
     ]
   },
   "shortcut-bindings-dialog": {

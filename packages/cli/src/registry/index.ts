@@ -407,6 +407,9 @@ export const registry = defineRegistry({
     libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'observers.ts'],
     dependencies: ['avatar', 'button', 'scroll-area', 'textarea'],
     testFiles: ['chat/chat.component.spec.ts'],
+    breaking: [
+      { kind: 'type', from: 'ChatLocale', to: 'ChatLocale with jumpToLatest', note: 'ChatLocale has a new required field, jumpToLatest, the label of the button that returns a scrolled-up list to the newest message. Add it to a dictionary of your own.', codemod: 'none' },
+    ],
   },
   'field-mapper': {
     name: 'field-mapper',
@@ -878,6 +881,9 @@ export const registry = defineRegistry({
     files: ['sheet/index.ts', 'sheet/sheet.component.ts', 'sheet/sub/sheet-close.component.ts', 'sheet/sub/sheet-content.component.css', 'sheet/sub/sheet-content.component.ts', 'sheet/sub/sheet-description.component.ts', 'sheet/sub/sheet-footer.component.ts', 'sheet/sub/sheet-header.component.ts', 'sheet/sub/sheet-title.component.ts', 'sheet/sub/sheet-trigger.component.ts'],
     libFiles: ['a11y.ts', 'i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'observers.ts', 'overlay-stack.service.ts'],
     testFiles: ['sheet/sheet.component.spec.ts'],
+    breaking: [
+      { kind: 'type', from: 'SheetComponent.openChange output', to: 'the change event of the open model', note: 'open is now a model, so [(open)] works. openChange fires whenever the sheet changes open itself, and no longer for hide() on a sheet that is already closed.', codemod: 'none' },
+    ],
   },
   sidebar: {
     name: 'sidebar',
@@ -949,6 +955,9 @@ export const registry = defineRegistry({
     files: ['tabs/index.ts', 'tabs/sub/tabs-content.component.ts', 'tabs/sub/tabs-list.component.ts', 'tabs/sub/tabs-trigger.component.css', 'tabs/sub/tabs-trigger.component.ts', 'tabs/tabs.component.css', 'tabs/tabs.component.ts'],
     dependencies: ['skeleton'],
     testFiles: ['tabs/tabs-simple.component.spec.ts', 'tabs/tabs.component.spec.ts'],
+    breaking: [
+      { kind: 'type', from: 'TabsComponent.activeTab (a writable signal of string)', to: 'a read-only signal of string | undefined', note: 'activeTab can no longer be set; call selectTab(value). It is undefined while no tab is selected.', codemod: 'none' },
+    ],
   },
   textarea: {
     name: 'textarea',
@@ -968,6 +977,9 @@ export const registry = defineRegistry({
     files: ['timeline/index.ts', 'timeline/sub/timeline-connector.component.css', 'timeline/sub/timeline-connector.component.ts', 'timeline/sub/timeline-content.component.ts', 'timeline/sub/timeline-description.component.ts', 'timeline/sub/timeline-dot.component.ts', 'timeline/sub/timeline-header.component.ts', 'timeline/sub/timeline-item.component.css', 'timeline/sub/timeline-item.component.ts', 'timeline/sub/timeline-time.component.ts', 'timeline/sub/timeline-title.component.ts', 'timeline/timeline.component.css', 'timeline/timeline.component.ts'],
     libFiles: ['custom-mode.ts'],
     testFiles: ['timeline/timeline.component.spec.ts'],
+    breaking: [
+      { kind: 'removal', from: 'TimelineItemComponent.dotClasses', to: 'ui-timeline-dot', note: 'Simple mode renders ui-timeline-dot, so dotClasses is gone. Style the dot through the parts in custom mode.', codemod: 'none' },
+    ],
   },
   toast: {
     name: 'toast',
@@ -1121,6 +1133,9 @@ export const registry = defineRegistry({
     files: ['pie-chart/index.ts', 'pie-chart/pie-chart.component.html', 'pie-chart/pie-chart.component.ts', 'pie-chart/pie-chart.locales.ts'],
     libFiles: ['chart-interaction.ts', 'chart.types.ts', 'chart.utils.ts', 'color.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
     testFiles: ['pie-chart/pie-chart.component.spec.ts'],
+    breaking: [
+      { kind: 'removal', from: 'PieChartComponent.isLightColor', to: 'readableForeground in lib/color', note: 'Percentage labels are black or white by the slice luminance. A reference to isLightColor can use readableForeground.', codemod: 'none' },
+    ],
   },
   'pie-chart-drilldown': {
     name: 'pie-chart-drilldown',
@@ -1391,6 +1406,9 @@ export const registry = defineRegistry({
     libFiles: ['color.ts', 'custom-mode.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'shortcut-binding.service.ts', 'touch.ts'],
     dependencies: ['alert-dialog', 'autocomplete', 'avatar', 'badge', 'button', 'chip-list', 'context-menu', 'dialog', 'input', 'label', 'scroll-area', 'separator', 'textarea'],
     testFiles: ['kanban/kanban.component.spec.ts', 'kanban/kanban.swimlanes.spec.ts'],
+    breaking: [
+      { kind: 'type', from: 'the third argument of KanbanComponent.moveCard, an order value', to: 'a position among the cards shown', note: 'moveCard now places the card at that position in the column and renumbers the column from 0. Pass a position, not a card order.', codemod: 'none' },
+    ],
   },
   'shortcut-bindings-dialog': {
     name: 'shortcut-bindings-dialog',

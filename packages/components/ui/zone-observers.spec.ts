@@ -7,6 +7,7 @@ import { BreadcrumbSeparatorComponent } from './breadcrumb';
 import { CarouselComponent, CarouselContentComponent, CarouselItemComponent } from './carousel';
 import { ChatListComponent, ChatMessageComponent } from './chat';
 import { ContextMenuComponent, ContextMenuContentComponent, ContextMenuItemComponent } from './context-menu';
+import { DialogComponent, DialogContentComponent, DialogTitleComponent, DialogTriggerComponent } from './dialog';
 import { DockComponent, DockItemComponent } from './dock';
 import { MasonryComponent } from './masonry';
 import { RichTextActionsBindDirective } from './rich-text-editor/addons/actions/rich-text-actions-bind.directive';
@@ -91,6 +92,22 @@ class ContextMenu extends Rebuilding {
 class Actions extends Rebuilding {}
 
 @Component({
+    template: `<ui-dialog><ui-dialog-trigger>
+        @for (row of rows; track row) { <span>{{ row.id }}</span> }
+    </ui-dialog-trigger></ui-dialog>`,
+    imports: [DialogComponent, DialogTriggerComponent],
+})
+class TriggerContent extends Rebuilding {}
+
+@Component({
+    template: `<ui-dialog [open]="true"><ui-dialog-content>
+        @for (row of rows; track row) { <ui-dialog-title>{{ row.id }}</ui-dialog-title> }
+    </ui-dialog-content></ui-dialog>`,
+    imports: [DialogComponent, DialogContentComponent, DialogTitleComponent],
+})
+class DialogPanel extends Rebuilding {}
+
+@Component({
     template: `<ui-chat-message content="Waiting">@if (ready()) { <b>Alpha</b> }</ui-chat-message>`,
     imports: [ChatMessageComponent],
 })
@@ -144,6 +161,8 @@ describe('a zone.js app', () => {
         ['dock', Dock],
         ['context menu', ContextMenu],
         ['rich text actions', Actions],
+        ['dialog trigger', TriggerContent],
+        ['dialog panel with a rebuilt title', DialogPanel],
     ])('settles when watched content is rebuilt on every pass: %s', async (...[, host]) => {
         TestBed.configureTestingModule({ providers: [provideZoneChangeDetection()] });
         const fixture = TestBed.createComponent(host);

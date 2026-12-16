@@ -117,6 +117,18 @@ export class ${className} {}
     expect(await fs.readFile(file, 'utf-8')).toBe(source);
   });
 
+  it('leaves a named component that has no usage of the base as it was', async () => {
+    const file = path.join(dir, 'foo.component.ts');
+    const original = COMPONENT('<p>no table here</p>');
+    await fs.writeFile(file, original);
+
+    const addon = resolveAddonInfo('data-table/context-menu', 'src/app/ui');
+    const result = await wireAddonCore(addon, ['FooComponent'], { branch: 'master' }, dir, []);
+
+    expect(result.totalWired).toBe(0);
+    expect(await fs.readFile(file, 'utf-8')).toBe(original);
+  });
+
   it('dry-run reports the wiring count without touching the file', async () => {
     const file = path.join(dir, 'foo.component.ts');
     const original = COMPONENT('<ui-data-table></ui-data-table>');

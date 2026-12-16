@@ -384,6 +384,23 @@ describe('HoverCard integration', () => {
         expect(document.activeElement).toBe(triggerEl(fixture));
     });
 
+    it('closes on blur after Escape took the card from under the pointer', () => {
+        triggerEl(fixture).dispatchEvent(new MouseEvent('mouseenter'));
+        settle(OPEN_DELAY + 10);
+        triggerEl(fixture).dispatchEvent(new MouseEvent('mouseleave'));
+        contentEl(fixture)!.dispatchEvent(new MouseEvent('mouseenter'));
+        triggerEl(fixture).focus();
+        pressEscape();
+        triggerEl(fixture).blur();
+
+        triggerEl(fixture).focus();
+        settle(OPEN_DELAY + 10);
+        triggerEl(fixture).blur();
+        settle(CLOSE_DELAY + 10);
+
+        expect(contentEl(fixture)).toBeNull();
+    });
+
     it('hides content after mouse leave and the close delay', () => {
         openViaTrigger();
         triggerEl(fixture).dispatchEvent(new MouseEvent('mouseleave', { bubbles: true }));

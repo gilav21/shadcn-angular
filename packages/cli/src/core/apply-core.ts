@@ -228,7 +228,8 @@ async function wireOneTarget(ts: Ts, addon: AddonInfo, target: Target, options: 
 
     const edit = editTarget(addon, target, open, decision.instances);
     if (!edit) return byHand;
-    if (!options.dryRun) await saveTargetEdit(edit);
+    // No instance of the tag means the directive would be imported for nothing.
+    if (!options.dryRun && instances.length > 0) await saveTargetEdit(edit);
     return { className: target.className, wired: edit.wired, snippet: false };
 }
 

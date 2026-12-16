@@ -155,33 +155,34 @@ describe('StreamingTextComponent', () => {
         expect(done).not.toHaveBeenCalled();
     });
 
-    it('keeps the text from screen readers until the stream has paused, then offers it as one new node', () => {
+    it('offers screen readers only what a pause in the stream has added, never the part read before', () => {
         create();
-        fixture.componentRef.setInput('text', 'Hi');
-        fixture.componentRef.setInput('speed', 5);
-        fixture.detectChanges();
         const host = fixture.nativeElement as HTMLElement;
-        const shown = () => {
+        const stream = (text: string, ms: number) => {
+            fixture.componentRef.setInput('text', text);
             fixture.detectChanges();
-            return host.querySelector('[data-slot="streaming-text"]')!;
+            vi.advanceTimersByTime(ms);
+            fixture.detectChanges();
         };
+        const read = () => Array.from(host.querySelectorAll('[data-slot="streaming-text"] > :not([aria-hidden])'));
+        fixture.componentRef.setInput('speed', 5);
         expect(host.getAttribute('aria-live')).toBe('polite');
 
-        vi.advanceTimersByTime(15);
-        const typed = shown();
-        expect(typed.getAttribute('aria-hidden')).toBe('true');
+        stream('Hi', 15);
+        expect(read()).toEqual([]);
+        // More text before the pause is over: still nothing announced.
+        stream('Hi there', 1000);
+        expect(read()).toEqual([]);
+        stream('Hi there', 100);
+        const [first] = read();
 
-        // More text before the pause is over: still one unannounced message.
-        fixture.componentRef.setInput('text', 'Hi there');
-        fixture.detectChanges();
-        vi.advanceTimersByTime(1000);
-        expect(shown().getAttribute('aria-hidden')).toBe('true');
+        stream('Hi there, you', 2000);
+        expect(read().map(part => part.textContent)).toEqual(['Hi there', ', you']);
+        expect(read()[0]).toBe(first);
+        expect(host.textContent!.trim()).toBe('Hi there, you');
 
-        vi.advanceTimersByTime(100);
-        const announced = shown();
-        expect(announced.hasAttribute('aria-hidden')).toBe(false);
-        expect(announced).not.toBe(typed);
-        expect(host.textContent!.trim()).toBe('Hi there');
+        stream('Bye', 2000);
+        expect(read().map(part => part.textContent)).toEqual(['Bye']);
     });
 
     it('types a character outside the Basic Multilingual Plane in one step', () => {

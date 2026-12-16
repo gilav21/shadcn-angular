@@ -1,9 +1,5 @@
-<!-- Two elements, not a toggled attribute: inserting the finished text is what a live region announces. -->
-@if (settled()) {
-    <span [class]="classes()" [attr.data-slot]="'streaming-text'">{{ displayedText() }}</span>
-} @else {
-    <span [class]="classes()" [attr.data-slot]="'streaming-text'" aria-hidden="true">{{ displayedText() }}</span>
-}
+<!-- Parts are added, never rewritten: adding is what a live region announces. -->
+<span [class]="classes()" [attr.data-slot]="'streaming-text'">@for (part of announced(); track $index) {<span>{{ part }}</span>}<span aria-hidden="true">{{ pending() }}</span></span>
 @if (showCursor() && isTyping()) {
     <span class="animate-pulse font-bold ms-0.5" aria-hidden="true">|</span>
 }

@@ -293,6 +293,16 @@ export function focusFirstTabbable(container: HTMLElement): void {
 }
 
 let slotIdSeq = 0;
+const slotIds = new WeakMap<HTMLElement, Map<string, string>>();
+
+/** One id per panel and slot: a title rebuilt on a later pass takes its predecessor's, so the panel sees no change. */
+function slotIdFor(panel: HTMLElement, slot: string): string {
+    const ids = slotIds.get(panel) ?? new Map<string, string>();
+    slotIds.set(panel, ids);
+    const id = ids.get(slot) ?? `${slot}-${++slotIdSeq}`;
+    ids.set(slot, id);
+    return id;
+}
 
 /**
  * The id of the `data-slot="{slot}"` element that belongs to `panel` itself, giving it one if it has none;
@@ -305,7 +315,7 @@ export function ownSlotId(panel: HTMLElement, slot: string): string | null {
     const own = Array.from(panel.querySelectorAll<HTMLElement>(`[data-slot="${slot}"]`))
         .find(el => el.closest(panels) === panel);
     if (!own) return null;
-    own.id ||= `${slot}-${++slotIdSeq}`;
+    own.id ||= slotIdFor(panel, slot);
     return own.id;
 }
 

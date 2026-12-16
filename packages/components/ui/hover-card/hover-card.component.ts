@@ -184,6 +184,8 @@ export class HoverCardComponent {
             clearTimeout(this.openTimeout);
             this.openTimeout = undefined;
         }
+        // The card goes from under the pointer, so no mouseleave will report it gone.
+        this.hovered = false;
         this.open.set(false);
         this.touchOpen.set(false);
         this.touchCleanup?.();
