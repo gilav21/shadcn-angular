@@ -4746,8 +4746,8 @@
       "lines": 233
     },
     "rich-text-editor/addons/actions/actions-runtime.ts": {
-      "bytes": 8876,
-      "lines": 199
+      "bytes": 9156,
+      "lines": 205
     },
     "rich-text-editor/addons/actions/index.ts": {
       "bytes": 252,
@@ -4790,12 +4790,12 @@
       "lines": 88
     },
     "rich-text-editor/addons/actions/rich-text-actions-bind.directive.spec.ts": {
-      "bytes": 4797,
-      "lines": 114
+      "bytes": 5499,
+      "lines": 129
     },
     "rich-text-editor/addons/actions/rich-text-actions-bind.directive.ts": {
-      "bytes": 4995,
-      "lines": 110
+      "bytes": 4720,
+      "lines": 102
     },
     "rich-text-editor/addons/actions/rich-text-actions-dialog.component.html": {
       "bytes": 4279,
@@ -6914,20 +6914,20 @@
       "lines": 41
     },
     "tooltip/sub/tooltip-trigger.component.spec.ts": {
-      "bytes": 11741,
-      "lines": 316
+      "bytes": 12007,
+      "lines": 322
     },
     "tooltip/sub/tooltip-trigger.component.ts": {
-      "bytes": 5134,
-      "lines": 164
+      "bytes": 5232,
+      "lines": 165
     },
     "tooltip/sub/tooltip.directive.spec.ts": {
-      "bytes": 15692,
-      "lines": 411
+      "bytes": 15931,
+      "lines": 417
     },
     "tooltip/sub/tooltip.directive.ts": {
-      "bytes": 10780,
-      "lines": 294
+      "bytes": 10878,
+      "lines": 295
     },
     "tooltip/tooltip.component.browser.spec.ts": {
       "bytes": 2660,
@@ -7268,12 +7268,12 @@
   },
   "lib": {
     "a11y.spec.ts": {
-      "bytes": 5061,
-      "lines": 118
+      "bytes": 5974,
+      "lines": 147
     },
     "a11y.ts": {
-      "bytes": 13572,
-      "lines": 337
+      "bytes": 13753,
+      "lines": 340
     },
     "addon-slots.spec.ts": {
       "bytes": 926,
