@@ -5,6 +5,7 @@ import {
     computed,
     signal,
     inject,
+    NgZone,
     ElementRef,
     OnDestroy,
     ViewChild,
@@ -78,6 +79,7 @@ export class ContextMenuContentComponent implements OnDestroy {
     private portalHost: HTMLElement | null = null;
     private returnFocusTo: HTMLElement | null = null;
     private unwatchPanel: (() => void) | null = null;
+    private readonly zone = inject(NgZone);
 
     adjustedPosition = signal({ x: 0, y: 0 });
 
@@ -140,7 +142,10 @@ export class ContextMenuContentComponent implements OnDestroy {
     private watch(): void {
         const panel = this.panel();
         if (!panel) return;
-        this.unwatchPanel = watchPanel(panel, () => this.calculatePosition(), () => this.contextMenu?.followFlyouts());
+        // Outside Angular: the panel holds consumer content, and one rebuilt on every pass would loop.
+        this.unwatchPanel = this.zone.runOutsideAngular(() =>
+            watchPanel(panel, () => this.calculatePosition(), () => this.contextMenu?.followFlyouts()),
+        );
     }
 
     /**

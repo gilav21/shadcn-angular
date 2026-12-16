@@ -139,7 +139,8 @@ export class DockComponent implements OnInit, OnDestroy, AfterViewInit {
         if (!bar) return;
         // Neither fires when items are added to a column already at max-h (same box size), hence both.
         this.resizeObserver = createResizeObserver(() => this.measureScroll(bar));
-        this.mutationObserver = createMutationObserver(() => this.measureScroll(bar));
+        // Outside Angular: see ui/zone-observers.spec.ts.
+        this.mutationObserver = this._ngZone.runOutsideAngular(() => createMutationObserver(() => this.measureScroll(bar)));
         this.resizeObserver?.observe(bar);
         this.mutationObserver?.observe(bar, { childList: true });
         this.measureScroll(bar);
