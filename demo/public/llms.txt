@@ -242,7 +242,7 @@ Before/after slider that wipes between two overlaid images via a handle.
 - Depends on: none
 - npm dependencies: none
 - Inputs: `afterAlt: string = ''`, `afterLabel: string`, `afterSrc: string` (required), `beforeAlt: string = ''`, `beforeLabel: string`, `beforeSrc: string` (required), `class: string = ''`, `locale: LocaleInput<ComparisonSliderLocale>`, `orientation: ComparisonSliderOrientation = 'horizontal'`, `position: number = 50`
-- Outputs: `position: number`
+- Outputs: `positionChange: number`
 
 ```html
 <ui-comparison-slider afterSrc="text" beforeSrc="text" />
@@ -803,7 +803,7 @@ Dialog that visualizes a data table's selected range as a bar, pie, or stacked b
 - Depends on: `bar-chart`, `button`, `dialog`, `pie-chart`, `stacked-bar-chart`
 - npm dependencies: none
 - Inputs: `chartType: RangeChartType = 'bar'`, `class: string = ''`, `locale: LocaleInput<DataTableRangeChartLocale>`, `open: boolean = false`, `payload: RangeChartData | null = null`, `title: string`
-- Outputs: `chartType: RangeChartType`, `open: boolean`
+- Outputs: `chartTypeChange: RangeChartType`, `openChange: boolean`
 
 ```html
 <ui-data-table-range-chart />
@@ -1042,7 +1042,7 @@ Month-grid date calendar for selecting single dates with localized weekdays.
 - Depends on: `button`, `select`
 - npm dependencies: none
 - Inputs: `class: string = ''`, `disabledDate: (date: Date) => boolean`, `locale: LocaleInput<CalendarLocale>`, `max: CalendarDateValue = null`, `min: CalendarDateValue = null`, `mode: CalendarMode = 'single'`, `rtl: boolean = false`, `selected: Date | DateRange | Date[] | string | string[] | null = null`, `showMonthSelect: boolean = false`, `showTimeSelect: boolean = false`, `showYearSelect: boolean = false`, `time: CalendarTime = { start: '', end: '' }`, `timeMode: CalendarTimeMode = 'single'`, `weekStartsOn: CalendarWeekStart = 0`, `yearRange: CalendarYearRange`
-- Outputs: `rtl: boolean`, `selected: Date | DateRange | Date[] | string | string[] | null`, `time: CalendarTime`
+- Outputs: `rtlChange: boolean`, `selectedChange: Date | DateRange | Date[] | string | string[] | null`, `timeChange: CalendarTime`
 
 ```html
 <ui-calendar />
@@ -1075,7 +1075,7 @@ Feature-rich table with sorting, filtering, pagination, and column tools.
 - Depends on: `badge`, `button`, `calendar`, `checkbox`, `command`, `component-outlet`, `date-picker`, `icon`, `input`, `pagination`, `popover`, `query-builder`, `select`, `skeleton`, `table`
 - npm dependencies: none
 - Inputs: `advancedFilter: QueryGroup | null = null`, `aiProvider: AiProvider | undefined`, `cellFlashDuration: number = 500`, `class: string = ''`, `collapsedGroups: Record<string, boolean> = {}`, `columnFilters: Record<string, unknown> = {}`, `columnOrder: string[] = []`, `columns: ColumnDef<T>[]` (required), `columnVisibility: Record<string, boolean> = {}`, `columnWidths: Record<string, string> = {}`, `data: T[]` (required), `disabledRowIds: ReadonlySet<string> | readonly string[] = []`, `emptyStateComponent: Type<unknown>`, `emptyStateComponentInputs: Record<string, unknown> = {}`, `enableAdvancedFilter: boolean = false`, `enableCellFlash: boolean = false`, `enableCellRangeSelection: boolean = false`, `enableClipboardPaste: boolean = false`, `enableColumnReorder: boolean = false`, `enableColumnResize: boolean = false`, `enableCopy: boolean = true`, `enableEditHistory: boolean = false`, `enableFillHandle: boolean = false`, `enableFloatingFilters: boolean = false`, `enableMultiSort: boolean = false`, `enableNlFilter: boolean = true`, `enableRangeActions: boolean = false`, `enableRowDrag: boolean = false`, `enableRowExpansion: boolean = false`, `enableRowSelection: boolean = false`, `enableSubRows: boolean = false`, `enableSubRowSorting: boolean = true`, `enableVirtualScroll: boolean | "auto" = false`, `expandedRows: Record<string, boolean> = {}`, `filterDebounce: number = 0`, `fullWidthRowComponent: Type<unknown>`, `fullWidthRowTemplate: TemplateRef<unknown>`, `getChildren: (row: T) => T[] | undefined = (row: T) => (row as Record<string, unknown>)['children'] as T[] | undefined`, `getRowId: (row: T) => string = DEFAULT_GET_ROW_ID`, `globalFilter: string = ""`, `groupAggregates: boolean = true`, `groupBy: string | undefined`, `loaderComponent: Type<unknown>`, `loaderComponentInputs: Record<string, unknown> = {}`, `loaderTemplate: TemplateRef<unknown>`, `loading: boolean = false`, `loadingVisibility: DataTableLoadingVisibility = {    initial: true,    pagination: true,    sorting: true,    filtering: true,  }`, `locale: LocaleInput<DataTableLocale>`, `localFiltering: boolean = true`, `localPagination: boolean = true`, `localReorder: boolean = true`, `localSorting: boolean = true`, `maxMultiSortColumns: number = 3`, `multiSortState: SortState[] = []`, `pageSizeOptions: number[] = [10, 20, 30, 40, 50]`, `paginationState: PaginationState = { pageIndex: 0, pageSize: 10 }`, `rowDetailComponent: Type<unknown>`, `rowDetailTemplate: TemplateRef<unknown>`, `rowDragMode: "flat" | "tree" = 'flat'`, `rowSelection: Record<string, boolean> = {}`, `setChildren: (row: T, children: T[]) => T =     (row: T, children: T[]) => ({ ...row, children }),  `, `showColumnBorders: boolean = true`, `showColumnVisibilityToggle: boolean = true`, `showFooter: boolean | "auto" = "auto"`, `showPageSizeSelector: boolean = true`, `showPagination: boolean = true`, `showRowBorders: boolean = true`, `showToolbar: boolean = true`, `skeleton: boolean = false`, `skeletonRows: number = 5`, `sortState: SortState = { column: "", direction: null }`, `subRowDefaultExpanded: number = 0`, `subRowExpandedRows: Record<string, boolean> = {}`, `subRowFilterMode: SubRowFilterMode = "includeParentOnChildMatch"`, `subRowIndentSize: number = 20`, `subRowSelectionMode: SubRowSelectionMode = "self"`, `subRowsPaginated: boolean = false`, `theme: ThemeName`, `total: number = 0`, `virtualAutoColumnWidth: number = 150`, `virtualAutoThreshold: VirtualAutoThreshold = {    rows: 500,    columns: 20,  }`, `virtualColumnBuffer: number = 3`, `virtualRecycleComponents: boolean = false`, `virtualRowBuffer: number = 5`, `virtualRowHeight: number | undefined`, `virtualVariableRowHeight: boolean = false`
-- Outputs: `advancedFilter: QueryGroup | null`, `aiFillComplete: { columnKey: string; count: number }`, `cellEdit: CellEditEvent<T>`, `cellsPaste: CellsPasteEvent`, `collapsedGroups: Record<string, boolean>`, `columnFilters: Record<string, unknown>`, `columnOrder: string[]`, `columnResize: ColumnResizeEvent`, `columnVisibility: Record<string, boolean>`, `columnWidths: Record<string, string>`, `data: T[]`, `editError: CellEditErrorEvent<T>`, `editRedo: void`, `editUndo: void`, `expandedRows: Record<string, boolean>`, `fillSeries: FillSeriesEvent`, `filterChange: string`, `globalFilter: string`, `multiSortChange: SortState[]`, `multiSortState: SortState[]`, `nlFilter: { query: string; spec: NlFilterSpec }`, `pageChange: PaginationState`, `paginationState: PaginationState`, `query: DataTableQuery`, `rangeChartOpen: RangeChartPayload`, `rowReorder: RowReorderEvent<T>`, `rowSelection: Record<string, boolean>`, `sortChange: SortState`, `sortState: SortState`, `subRowExpandedRows: Record<string, boolean>`
+- Outputs: `advancedFilterChange: QueryGroup | null`, `aiFillComplete: { columnKey: string; count: number }`, `cellEdit: CellEditEvent<T>`, `cellsPaste: CellsPasteEvent`, `collapsedGroupsChange: Record<string, boolean>`, `columnFiltersChange: Record<string, unknown>`, `columnOrderChange: string[]`, `columnResize: ColumnResizeEvent`, `columnVisibilityChange: Record<string, boolean>`, `columnWidthsChange: Record<string, string>`, `dataChange: T[]`, `editError: CellEditErrorEvent<T>`, `editRedo: void`, `editUndo: void`, `expandedRowsChange: Record<string, boolean>`, `fillSeries: FillSeriesEvent`, `filterChange: string`, `globalFilterChange: string`, `multiSortChange: SortState[]`, `multiSortStateChange: SortState[]`, `nlFilter: { query: string; spec: NlFilterSpec }`, `pageChange: PaginationState`, `paginationStateChange: PaginationState`, `query: DataTableQuery`, `rangeChartOpen: RangeChartPayload`, `rowReorder: RowReorderEvent<T>`, `rowSelectionChange: Record<string, boolean>`, `sortChange: SortState`, `sortStateChange: SortState`, `subRowExpandedRowsChange: Record<string, boolean>`
 
 ```html
 <ui-data-table [columns]="[]" [data]="[]" />
@@ -1270,7 +1270,7 @@ Side-by-side or unified text diff with word emphasis, collapsed unchanged runs, 
 - Depends on: `badge`, `button`, `checkbox`, `icon`, `toggle-group`, `tooltip`, `virtual-scroll`
 - npm dependencies: none
 - Inputs: `autoUnifiedBelow: number = 640`, `class: string = ''`, `collapsed: unknown = false, { transform: booleanAttribute }`, `collapseUnchanged: unknown = true, { transform: booleanAttribute }`, `context: number = 3`, `diff: TextDiff | undefined`, `ignoreCase: unknown = false, { transform: booleanAttribute }`, `ignoreWhitespace: unknown = false, { transform: booleanAttribute }`, `language: string | undefined`, `lineNumbers: unknown = true, { transform: booleanAttribute }`, `locale: LocaleInput<DiffViewerLocale>`, `maxCost: unknown = DEFAULT_MAX_COST`, `mode: DiffViewerMode = 'split'`, `newLabel: string`, `newText: string = ''`, `oldLabel: string`, `oldText: string = ''`, `reviewable: unknown = false, { transform: booleanAttribute }`, `reviewed: boolean = false`, `wordDiff: unknown = true, { transform: booleanAttribute }`, `wrap: unknown = false, { transform: booleanAttribute }`
-- Outputs: `changeFocus: DiffChangeFocus`, `collapsedChange: boolean`, `mode: DiffViewerMode`, `reviewed: boolean`, `wrapChange: boolean`
+- Outputs: `changeFocus: DiffChangeFocus`, `collapsedChange: boolean`, `modeChange: DiffViewerMode`, `reviewedChange: boolean`, `wrapChange: boolean`
 
 ```html
 <ui-diff-viewer>Content</ui-diff-viewer>
@@ -1287,7 +1287,7 @@ Drag-and-drop kanban board with columns, cards, and edit dialogs.
 - Depends on: `alert-dialog`, `autocomplete`, `avatar`, `badge`, `button`, `chip-list`, `context-menu`, `dialog`, `input`, `label`, `scroll-area`, `separator`, `textarea`
 - npm dependencies: none
 - Inputs: `assigneeOptions: { name: string; avatar?: string }[] = []`, `cards: KanbanCard[] = []`, `class: string = ''`, `columns: KanbanColumn[] = []`, `haveAssignees: boolean = true`, `haveLabels: boolean = true`, `initiallyCollapsedSwimlanes: readonly string[] = []`, `locale: LocaleInput<KanbanLocale>`, `rtl: boolean = false`, `searchTerm: string = ''`, `swimlaneBy: KanbanSwimlaneBy = null`
-- Outputs: `cardAdded: KanbanCardAddEvent`, `cardDeleted: string`, `cardMoved: KanbanCardMoveEvent`, `cardsChange: KanbanCard[]`, `cardUpdated: KanbanCard`, `columnAdded: Omit<KanbanColumn, 'id'>`, `columnDeleted: KanbanColumnDeleteEvent`, `columnsChange: KanbanColumn[]`, `columnUpdated: KanbanColumn`, `historyChange: KanbanHistoryState`, `rtl: boolean`
+- Outputs: `cardAdded: KanbanCardAddEvent`, `cardDeleted: string`, `cardMoved: KanbanCardMoveEvent`, `cardsChange: KanbanCard[]`, `cardUpdated: KanbanCard`, `columnAdded: Omit<KanbanColumn, 'id'>`, `columnDeleted: KanbanColumnDeleteEvent`, `columnsChange: KanbanColumn[]`, `columnUpdated: KanbanColumn`, `historyChange: KanbanHistoryState`, `rtlChange: boolean`
 
 ```html
 <ui-kanban />
@@ -1592,7 +1592,7 @@ Drag-and-drop sortable list with reordering, auto-scroll, and FLIP animation.
 - Depends on: none
 - npm dependencies: none
 - Inputs: `accepts: SortableAccepts<T> = true`, `ariaItemLabel: (item: T, index: number) => string = (...[, i]) => this.currentLocale().item(i + 1)`, `ariaLabel: string`, `autoScroll: boolean = true`, `class: string = ''`, `disabled: boolean = false`, `group: string = ''`, `handleOnly: boolean = false`, `items: T[]` (required), `landEffect: SortableLandEffectFn<T> = () => null`, `listId: string = ''`, `locale: LocaleInput<SortableLocale>`, `orientation: SortableOrientation = 'vertical'`, `positionClass: SortablePositionClassFn<T> = () => ''`, `trackBy: SortableTrackByFn<T> = (item) => item`
-- Outputs: `dropRejected: SortableDropRejectedEvent<T>`, `itemEnter: SortableForeignHoverEvent<T>`, `itemLeave: SortableForeignHoverEvent<T>`, `items: T[]`, `reorder: SortableReorderEvent<T>`
+- Outputs: `dropRejected: SortableDropRejectedEvent<T>`, `itemEnter: SortableForeignHoverEvent<T>`, `itemLeave: SortableForeignHoverEvent<T>`, `itemsChange: T[]`, `reorder: SortableReorderEvent<T>`
 
 ```html
 <ui-sortable [items]="[]">Content</ui-sortable>
@@ -1609,7 +1609,7 @@ Guided product tour highlighting elements with step-by-step popovers.
 - Depends on: `button`
 - npm dependencies: none
 - Inputs: `active: boolean = false`, `class: string = ''`, `finishLabel: string`, `locale: LocaleInput<CommonLocale>`, `nextLabel: string`, `prevLabel: string`, `showSkip: boolean = true`, `skipLabel: string`, `steps: TourStep[] = []`, `storageKey: string | null = null`, `targetTimeout: number = 0`
-- Outputs: `active: boolean`, `done: TourEndReason`, `stepChange: number`, `stepSkipped: TourSkippedEvent`
+- Outputs: `activeChange: boolean`, `done: TourEndReason`, `stepChange: number`, `stepSkipped: TourSkippedEvent`
 
 ```html
 <ui-tour />
@@ -1793,7 +1793,7 @@ Text input with a filtered suggestion dropdown and highlighted matches as you ty
 - Depends on: `badge`, `command`, `popover`
 - npm dependencies: none
 - Inputs: `class: string = ''`, `debounceTime: number = 0`, `disabled: boolean = false`, `displayWith: (option: T) => string = String`, `filter: boolean = true`, `locale: LocaleInput<CommonLocale>`, `multiple: boolean = false`, `options: T[] = []`, `placeholder: string`, `searchTerm: string = ''`, `value: AutocompleteValue<T> | undefined`, `valueAttribute: string | undefined`
-- Outputs: `searchChange: string`, `searchTerm: string`, `valueChange: AutocompleteValue<T> | undefined`
+- Outputs: `searchChange: string`, `searchTermChange: string`, `valueChange: AutocompleteValue<T> | undefined`
 
 ```html
 <ui-autocomplete />
@@ -1810,7 +1810,7 @@ Toggleable checkbox input with checked, unchecked, and indeterminate states.
 - Depends on: `skeleton`
 - npm dependencies: none
 - Inputs: `ariaDescribedby: string | undefined`, `ariaInvalid: boolean | undefined`, `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `checked: boolean = false`, `class: string = ''`, `disabled: boolean = false`, `elementId: string | undefined`, `indeterminate: boolean = false`, `label: string | undefined`, `skeleton: boolean = false`
-- Outputs: `checked: boolean`
+- Outputs: `checkedChange: boolean`
 
 ```html
 <ui-checkbox />
@@ -1844,7 +1844,7 @@ Interactive picker for choosing colors via swatches, sliders, and hex/rgb inputs
 - Depends on: `eyedropper`, `icon`, `input`, `popover`, `tabs`, `tooltip`
 - npm dependencies: none
 - Inputs: `alpha: boolean = false`, `class: string = ''`, `contrastBackground: string = '#ffffff'`, `disabled: boolean = false`, `enableEyedropper: boolean = true`, `enableImagePick: boolean = false`, `fallbackTarget: HTMLImageElement | HTMLCanvasElement | HTMLVideoElement | null = null`, `formats: readonly ColorFormat[] = ['hex', 'rgb', 'hsl']`, `imageExtractAlgorithm: ExtractAlgorithm = 'median-cut'`, `imageExtractCount: number = 6`, `inline: boolean = false`, `locale: LocaleInput<ColorPickerLocale>`, `maxRecent: number = 8`, `presets: string[] = []`, `recentColors: string[] | null = null`, `showContrast: boolean = false`, `showHarmonies: boolean = false`, `showRecent: boolean = true`, `storageKey: string | null = null`, `value: string = ''`
-- Outputs: `colorChange: string`, `recentColorsChange: string[]`, `value: string`
+- Outputs: `colorChange: string`, `recentColorsChange: string[]`, `valueChange: string`
 
 ```html
 <ui-color-picker>Content</ui-color-picker>
@@ -1861,7 +1861,7 @@ Money input that formats and parses for any locale and currency, including non-A
 - Depends on: `input`
 - npm dependencies: none
 - Inputs: `ariaLabel: string`, `class: string = ''`, `currency: string = 'USD'`, `disabled: boolean = false`, `locale: string`, `max: number | undefined`, `min: number | undefined`, `placeholder: string = ''`, `value: number | null = null`, `variant: CurrencyInputVariant = 'outline'`
-- Outputs: `value: number | null`
+- Outputs: `valueChange: number | null`
 
 ```html
 <ui-currency-input />
@@ -1895,7 +1895,7 @@ A length of time edited one unit at a time; the value is seconds.
 - Depends on: none
 - npm dependencies: none
 - Inputs: `ariaLabel: string`, `class: string = ''`, `disabled: boolean = false`, `locale: string`, `units: readonly DurationUnit[] = ['hours', 'minutes']`, `value: number | null = null`, `variant: DurationInputVariant = 'outline'`
-- Outputs: `value: number | null`
+- Outputs: `valueChange: number | null`
 
 ```html
 <ui-duration-input />
@@ -1945,7 +1945,7 @@ Two lists side by side joined by lines: map import fields, schemas, or columns a
 - Depends on: `button`, `icon`, `input`, `native-select`
 - npm dependencies: none
 - Inputs: `align: boolean = true`, `class: string = ''`, `end: readonly FieldMapperItem[] = []`, `endHeading: string`, `layout: FieldMapperLayout = 'auto'`, `links: readonly FieldMapperLink[] = []`, `locale: LocaleInput<FieldMapperLocale>`, `maxLinks: FieldMapperMaxLinks = { start: 1, end: 1 }`, `searchable: boolean = false`, `start: readonly FieldMapperItem[] = []`, `startHeading: string`
-- Outputs: `links: readonly FieldMapperLink[]`, `linkSelect: FieldMapperLink | null`
+- Outputs: `linksChange: readonly FieldMapperLink[]`, `linkSelect: FieldMapperLink | null`
 
 ```html
 <ui-field-mapper />
@@ -1979,7 +1979,7 @@ Renders a JSON form schema as a working form: library controls per field type, v
 - Depends on: `button`, `checkbox`, `chip-list`, `color-picker`, `component-outlet`, `currency-input`, `date-picker`, `duration-input`, `field`, `file-upload`, `input`, `input-otp`, `number-input`, `phone-input`, `radio-group`, `rating`, `select`, `separator`, `signature-pad`, `slider`, `stepper`, `switch`, `textarea`, `time-picker`, `toggle-group`
 - npm dependencies: none
 - Inputs: `class: string = ''`, `disabled: boolean = false`, `fieldTypes: readonly FormFieldTypeDefinition[] = NO_FIELD_TYPES`, `keepHiddenValues: boolean = false`, `locale: LocaleInput<FormRendererLocale>`, `schema: FormSchema` (required), `showReset: boolean = false`, `submitLabel: string`, `validators: Readonly<Record<string, FormCustomValidator>> = NO_VALIDATORS`, `value: FormValue = {}`
-- Outputs: `formSubmit: FormValue`, `validityChange: boolean`, `value: FormValue`
+- Outputs: `formSubmit: FormValue`, `validityChange: boolean`, `valueChange: FormValue`
 
 _No generated snippet: required input `schema: FormSchema` needs application data._
 
@@ -1994,7 +1994,7 @@ Single-line text input with variants and add-on support for forms.
 - Depends on: `icon`, `skeleton`, `spinner`
 - npm dependencies: none
 - Inputs: `ariaDescribedby: string | undefined`, `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `autofocus: boolean = false`, `class: string = ''`, `clearable: boolean = false`, `disabled: boolean = false`, `elementId: string | undefined`, `floating: boolean = false`, `inputMode: string | undefined`, `label: string`, `labelClass: string = ''`, `lang: string | undefined`, `loading: boolean = false`, `locale: LocaleInput<InputLocale>`, `max: string | number | undefined`, `min: string | number | undefined`, `name: string | undefined`, `placeholder: string = ''`, `prefix: string`, `skeleton: boolean = false`, `suffix: string`, `type: string = 'text'`, `value: string = ''`, `variant: InputVariant = 'outline'`
-- Outputs: `value: string`
+- Outputs: `valueChange: string`
 
 ```html
 <ui-input />
@@ -2044,7 +2044,7 @@ Segmented one-time-password input with individual slots and auto-advance.
 - Depends on: none
 - npm dependencies: none
 - Inputs: `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `characters: InputOtpCharacters`, `class: string = ''`, `disabled: boolean = false`, `locale: LocaleInput<InputOtpLocale>`, `maxLength: number | undefined = DEFAULT_OTP_LENGTH`, `separator: number[] = [2]`, `value: string = ''`
-- Outputs: `completed: string`, `value: string`
+- Outputs: `completed: string`, `valueChange: string`
 
 ```html
 <ui-input-otp />
@@ -2077,7 +2077,7 @@ Numeric input with stepper buttons, min/max, and locale-aware formatting.
 - Depends on: `input`
 - npm dependencies: none
 - Inputs: `ariaLabel: string | undefined`, `class: string = ''`, `disabled: boolean = false`, `elementId: string | undefined`, `locale: string`, `max: number | undefined`, `min: number | undefined`, `placeholder: string = '0'`, `step: number = 1`, `value: number | null = null`, `variant: NumberInputVariant = 'outline'`
-- Outputs: `value: number | null`
+- Outputs: `valueChange: number | null`
 
 ```html
 <ui-number-input />
@@ -2094,7 +2094,7 @@ International phone number input with country selector and format masking.
 - Depends on: `input`, `input-group`, `input-mask`, `popover`
 - npm dependencies: none
 - Inputs: `ariaLabel: string | undefined`, `class: string = ''`, `countries: PhoneCountry[] = DEFAULT_COUNTRIES`, `defaultCountry: string = 'US'`, `disabled: boolean = false`, `elementId: string | undefined`, `locale: LocaleInput<PhoneInputLocale>`, `placeholder: string | undefined`, `value: string | null = null`, `variant: PhoneInputVariant = 'outline'`
-- Outputs: `value: string | null`
+- Outputs: `valueChange: string | null`
 
 ```html
 <ui-phone-input />
@@ -2111,7 +2111,7 @@ Nested AND/OR/NOT query editor over typed fields, with an evaluator and safe SQL
 - Depends on: `autocomplete`, `button`, `chip-list`, `date-picker`, `icon`, `input`, `number-input`, `select`
 - npm dependencies: none
 - Inputs: `allowGroups: unknown = true, { transform: booleanAttribute }`, `allowNot: unknown = true, { transform: booleanAttribute }`, `class: string = ''`, `combinators: readonly QueryCombinator[] = ['and', 'or']`, `disabled: unknown = false, { transform: booleanAttribute }`, `fields: readonly QueryField[]` (required), `locale: LocaleInput<QueryBuilderLocale>`, `maxDepth: number = 3`, `query: QueryGroup = this.unbound`
-- Outputs: `query: QueryGroup`
+- Outputs: `queryChange: QueryGroup`
 
 ```html
 <ui-query-builder [fields]="[]" />
@@ -2145,7 +2145,7 @@ Star rating input for capturing or displaying a score with half-step support.
 - Depends on: none
 - npm dependencies: none
 - Inputs: `ariaLabel: string`, `class: string = ''`, `disabled: boolean = false`, `locale: LocaleInput<RatingLocale>`, `max: number | undefined = DEFAULT_MAX_RATING`, `precision: 0.5 | 1 = 1`, `readonly: boolean = false`, `size: "sm" | "md" | "lg" = 'md'`, `value: number = 0`
-- Outputs: `ratingChange: number`, `value: number`
+- Outputs: `ratingChange: number`, `valueChange: number`
 
 ```html
 <ui-rating />
@@ -2179,7 +2179,7 @@ Hand-drawn signature on a canvas. Strokes are the source of truth; the value is 
 - Depends on: `button`
 - npm dependencies: none
 - Inputs: `ariaLabel: string`, `class: string = ''`, `clearLabel: string`, `disabled: boolean = false`, `height: number = 180`, `hideControls: boolean = false`, `locale: LocaleInput<SignaturePadLocale>`, `penColor: string = 'currentColor'`, `penWidth: number = 2`, `undoLabel: string`, `value: string | null = null`, `variant: SignaturePadVariant = 'outline'`
-- Outputs: `strokeEnd: void`, `value: string | null`
+- Outputs: `strokeEnd: void`, `valueChange: string | null`
 
 ```html
 <ui-signature-pad />
@@ -2196,7 +2196,7 @@ Draggable slider for selecting a value or range from a numeric scale.
 - Depends on: none
 - npm dependencies: none
 - Inputs: `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `class: string = ''`, `defaultValue: number | undefined`, `disabled: boolean = false`, `locale: string`, `max: number | undefined = DEFAULT_MAX`, `min: number | undefined = DEFAULT_MIN`, `step: number = 1`, `value: number = 0`
-- Outputs: `value: number`
+- Outputs: `valueChange: number`
 
 ```html
 <ui-slider />
@@ -2213,7 +2213,7 @@ On/off toggle switch for binary settings, an alternative to a checkbox.
 - Depends on: `skeleton`
 - npm dependencies: none
 - Inputs: `ariaDescribedby: string | undefined`, `ariaInvalid: boolean | undefined`, `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `checked: boolean = false`, `class: string = ''`, `disabled: boolean = false`, `elementId: string | undefined`, `label: string | undefined`, `skeleton: boolean = false`
-- Outputs: `checked: boolean`
+- Outputs: `checkedChange: boolean`
 
 ```html
 <ui-switch />
@@ -2230,7 +2230,7 @@ Multi-line text input for longer free-form content, with add-on support.
 - Depends on: `skeleton`
 - npm dependencies: none
 - Inputs: `ariaDescribedby: string | undefined`, `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `class: string = ''`, `disabled: boolean = false`, `elementId: string | undefined`, `name: string | undefined`, `placeholder: string = ''`, `rows: number = 3`, `skeleton: boolean = false`, `value: string = ''`, `variant: TextareaVariant = 'outline'`
-- Outputs: `value: string`
+- Outputs: `valueChange: string`
 
 ```html
 <ui-textarea />
@@ -2247,7 +2247,7 @@ Time-of-day field whose segment order, meridiem and digits all come from the loc
 - Depends on: none
 - npm dependencies: none
 - Inputs: `ariaLabel: string`, `class: string = ''`, `disabled: boolean = false`, `locale: string`, `value: string | null = null`, `variant: TimePickerVariant = 'outline'`, `withSeconds: boolean = false`
-- Outputs: `value: string | null`
+- Outputs: `valueChange: string | null`
 
 ```html
 <ui-time-picker />
@@ -2400,7 +2400,7 @@ The infinite canvas's edit mode: a runnable graph of typed ports, with live data
 - Depends on: `infinite-canvas`
 - npm dependencies: none
 - Inputs: `a11yTreeLimit: number = 500`, `allowCycles: boolean = true`, `ariaLabel: string`, `class: string = ''`, `connections: readonly NodeConnection[] = []`, `definitions: readonly NodeTypeDefinition[] = []`, `executeRemote: RemoteExecutor | null = null`, `gridSnap: number = 0`, `live: boolean = true`, `nodes: readonly EditorNode[] = []`, `readonlyGraph: boolean = false`, `replay: ReplayFrame | null = null`, `selection: EditorSelection = EMPTY_SELECTION`, `showGrid: boolean = true`
-- Outputs: `addNodeRequested: CanvasPoint`, `connectionRejected: ConnectionRejectedEvent`, `connections: readonly NodeConnection[]`, `nodeExecute: readonly RemoteRequest[]`, `nodeOpened: NodeId`, `nodes: readonly EditorNode[]`, `nodeSettled: NodeSettledEvent`, `runFinished: RunFinishedEvent`, `runStarted: RunStartedEvent`, `selection: EditorSelection`, `viewportChange: CanvasViewport`
+- Outputs: `addNodeRequested: CanvasPoint`, `connectionRejected: ConnectionRejectedEvent`, `connectionsChange: readonly NodeConnection[]`, `nodeExecute: readonly RemoteRequest[]`, `nodeOpened: NodeId`, `nodesChange: readonly EditorNode[]`, `nodeSettled: NodeSettledEvent`, `runFinished: RunFinishedEvent`, `runStarted: RunStartedEvent`, `selectionChange: EditorSelection`, `viewportChange: CanvasViewport`
 
 ```html
 <ui-node-editor>Content</ui-node-editor>
@@ -2432,7 +2432,7 @@ Titled frames behind the nodes and freestanding comments, both purely visual.
 - Depends on: `infinite-canvas`, `infinite-canvas/node-editor`
 - npm dependencies: none
 - Inputs: `class: string = ''`, `comments: readonly NodeComment[] = []`, `groups: readonly NodeGroup[] = []`, `nodes: readonly EditorNode[] = []`, `readonlyGroups: boolean = false`, `viewport: CanvasRect | null = null`
-- Outputs: `comments: readonly NodeComment[]`, `groupActivated: NodeGroup`, `groupMoved: GroupMoveEvent`, `groups: readonly NodeGroup[]`
+- Outputs: `commentsChange: readonly NodeComment[]`, `groupActivated: NodeGroup`, `groupMoved: GroupMoveEvent`, `groupsChange: readonly NodeGroup[]`
 
 ```html
 <ui-node-editor-groups />
@@ -2449,7 +2449,7 @@ Records every run with its values and timings, and replays a past run in the edi
 - Depends on: `infinite-canvas/node-editor`
 - npm dependencies: none
 - Inputs: `class: string = ''`, `heading: boolean = true`, `replaying: boolean = false`, `runs: readonly RunRecord[] = []`, `selectedRun: number | null = null`
-- Outputs: `clearRequested: void`, `nodeSelected: NodeId`, `replayChange: RunRecord | null`, `replaying: boolean`, `runExported: RunExportEvent`, `selectedRun: number | null`
+- Outputs: `clearRequested: void`, `nodeSelected: NodeId`, `replayChange: RunRecord | null`, `replayingChange: boolean`, `runExported: RunExportEvent`, `selectedRunChange: number | null`
 
 ```html
 <ui-node-editor-history />
@@ -2478,7 +2478,7 @@ Canvas overview of the whole graph, with a draggable viewport rectangle for navi
 - Depends on: `infinite-canvas/node-editor`
 - npm dependencies: none
 - Inputs: `ariaLabel: string`, `class: string = ''`, `collapsed: boolean = false`, `collapsible: boolean = true`, `connections: readonly NodeConnection[] = []`, `height: number = 140`, `nodes: readonly EditorNode[] = []`, `viewport: CanvasRect | null = null`, `width: number = 200`
-- Outputs: `collapsed: boolean`, `navigate: CanvasPoint`
+- Outputs: `collapsedChange: boolean`, `navigate: CanvasPoint`
 
 ```html
 <ui-node-editor-minimap />
@@ -2495,7 +2495,7 @@ Searchable picker over the registered node types, filterable by what a port acce
 - Depends on: `command`, `infinite-canvas/node-editor`
 - npm dependencies: none
 - Inputs: `acceptsType: string | undefined`, `class: string = ''`, `definitions: readonly NodeTypeDefinition[] = []`, `open: boolean = false`, `producesType: string | undefined`, `shortcut: string = 'Mod+K'`
-- Outputs: `open: boolean`, `picked: NodeTypePicked`
+- Outputs: `openChange: boolean`, `picked: NodeTypePicked`
 
 ```html
 <ui-node-editor-palette />
@@ -2804,7 +2804,7 @@ Button-triggered menu of actions with labels, separators, and submenus.
 - Depends on: none
 - npm dependencies: none
 - Inputs: `class: string = ''`, `items: DropdownItem[] = []`, `open: boolean = false`
-- Outputs: `open: boolean`
+- Outputs: `openChange: boolean`
 
 ```html
 <ui-dropdown-menu />
@@ -2920,7 +2920,7 @@ Multi-step progress indicator for wizards and sequential flows.
 - Depends on: none
 - npm dependencies: none
 - Inputs: `activeStep: number = 0`, `canLeave: StepGuard | null = null`, `class: string = ''`, `linear: boolean = false`, `orientation: "horizontal" | "vertical" = 'horizontal'`, `steps: StepConfig[] = []`
-- Outputs: `activeStep: number`, `stepBlocked: StepBlockedEvent`, `stepChange: number`
+- Outputs: `activeStepChange: number`, `stepBlocked: StepBlockedEvent`, `stepChange: number`
 
 ```html
 <ui-stepper>Content</ui-stepper>
@@ -2956,7 +2956,7 @@ Modal dialog that interrupts the user to confirm or cancel a destructive action.
 - Depends on: none
 - npm dependencies: none
 - Inputs: `open: boolean = false`
-- Outputs: `open: boolean`
+- Outputs: `openChange: boolean`
 
 ```html
 <ui-alert-dialog />
@@ -2973,7 +2973,7 @@ Modal dialog overlay with header, content, and footer for focused tasks.
 - Depends on: none
 - npm dependencies: none
 - Inputs: `open: boolean = false`
-- Outputs: `open: boolean`
+- Outputs: `openChange: boolean`
 
 ```html
 <ui-dialog />
@@ -2990,7 +2990,7 @@ Bottom-anchored sliding panel with drag-to-dismiss, ideal for mobile.
 - Depends on: none
 - npm dependencies: none
 - Inputs: `direction: DrawerDirection = 'bottom'`, `open: boolean = false`
-- Outputs: `open: boolean`
+- Outputs: `openChange: boolean`
 
 ```html
 <ui-drawer />
@@ -3023,7 +3023,7 @@ Floating panel anchored to a trigger for showing rich, non-modal content.
 - Depends on: none
 - npm dependencies: none
 - Inputs: `class: string = ''`, `closeOnScroll: boolean = false`, `open: boolean = false`
-- Outputs: `open: boolean`
+- Outputs: `openChange: boolean`
 
 ```html
 <ui-popover />
@@ -3040,7 +3040,7 @@ Panel that slides in from a screen edge for secondary content or forms.
 - Depends on: none
 - npm dependencies: none
 - Inputs: `open: boolean = false`
-- Outputs: `open: boolean`
+- Outputs: `openChange: boolean`
 
 ```html
 <ui-sheet />
@@ -3057,7 +3057,7 @@ Dialog listing keyboard shortcuts grouped by category for reference.
 - Depends on: `accordion`, `badge`, `button`, `dialog`, `scroll-area`
 - npm dependencies: none
 - Inputs: `allowSaveMapping: boolean = false`, `class: string = ''`, `locale: LocaleInput<ShortcutBindingsDialogLocale>`, `mappingSchema: ShortcutOverrideSchema | null = null`, `open: boolean = false`, `replaceOnSchemaLoad: boolean = true`
-- Outputs: `mappingSave: ShortcutOverrideSchema`, `open: boolean`
+- Outputs: `mappingSave: ShortcutOverrideSchema`, `openChange: boolean`
 
 ```html
 <ui-shortcut-bindings-dialog />
@@ -3171,7 +3171,7 @@ Searchable emoji selector with categories and a popover trigger.
 - Depends on: `input`, `input-group`, `scroll-area`, `tooltip`
 - npm dependencies: none
 - Inputs: `class: string = ''`, `closeOnScroll: boolean = false`, `closeOnSelect: boolean = true`, `open: boolean = false`
-- Outputs: `emojiSelect: string`, `open: boolean`
+- Outputs: `emojiSelect: string`, `openChange: boolean`
 
 ```html
 <ui-emoji-picker />

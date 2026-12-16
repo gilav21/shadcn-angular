@@ -657,6 +657,9 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
   "pdf-pixel-perfect.ts": [
     "6c072ad35e8ba84db78b963d53bf3c8b0fa9484f454036e5073d2b6f7779a3b3"
   ],
+  "pickable-value.ts": [
+    "fafd97f3abae90fae474c6b41eadad1f1e3cf547555aa345ee949d44717060e4"
+  ],
   "ppt-parser.ts": [
     "1612309baabf9e9a6732c507590a4c25a0a27a272fe93d260951aa105d3e7d4d"
   ],
