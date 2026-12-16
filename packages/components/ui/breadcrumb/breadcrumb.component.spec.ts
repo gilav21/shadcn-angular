@@ -39,9 +39,10 @@ describe('Breadcrumb Integration', () => {
         fixture.detectChanges();
     });
 
-    it('should render breadcrumb list', () => {
-        const list = fixture.debugElement.query(By.css('[data-slot="breadcrumb-list"]'));
-        expect(list).toBeTruthy();
+    it('is a list whose entries are the crumbs, not the separators', () => {
+        const list = fixture.nativeElement.querySelector('[role="list"]');
+        expect(list.dataset.slot).toBe('breadcrumb-list');
+        expect(list.querySelectorAll('[role="listitem"]')).toHaveLength(3);
     });
 
     it('should render breadcrumb items', () => {
@@ -104,6 +105,11 @@ describe('Breadcrumb Simple Mode (Data-Driven)', () => {
         const page = fixture.debugElement.query(By.css('[data-slot="breadcrumb-page"]'));
         expect(page).toBeTruthy();
         expect(page.nativeElement.getAttribute('aria-current')).toBe('page');
+    });
+
+    it('is a list with one entry per item', () => {
+        const list = fixture.nativeElement.querySelector('[role="list"]');
+        expect(list.querySelectorAll('[role="listitem"]')).toHaveLength(3);
     });
 
     it('should auto-insert separators between items', () => {

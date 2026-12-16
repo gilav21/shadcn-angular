@@ -23,7 +23,7 @@ import { SkeletonComponent } from '../../skeleton';
     } @else if (items().length > 0) {
       <!-- Simple mode: render from items array with auto-separators -->
       @for (item of items(); track $index; let isLast = $last) {
-        <span class="inline-flex items-center gap-1.5" data-slot="breadcrumb-item">
+        <span role="listitem" class="inline-flex items-center gap-1.5" data-slot="breadcrumb-item">
           @if (item.isCurrentPage) {
             <span
               role="link"
@@ -56,6 +56,8 @@ import { SkeletonComponent } from '../../skeleton';
     }
   `,
   host: {
+    // The skeleton has no items, and a list that holds none is a broken one.
+    '[attr.role]': 'skeleton() ? null : "list"',
     '[class]': 'classes()',
     '[attr.data-slot]': '"breadcrumb-list"',
   },

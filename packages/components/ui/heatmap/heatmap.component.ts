@@ -116,6 +116,8 @@ export class HeatmapComponent {
 
     /** Emits the cell on hover/focus and `null` on mouse-leave/blur, so a consumer can mirror the highlight elsewhere. */
     readonly cellHover = output<HeatmapCell | null>();
+    /** Emits the cell that was clicked, or activated with Enter or Space while focused. */
+    readonly cellClick = output<HeatmapCell>();
 
     private readonly _hover = signal<HeatmapCell | null>(null);
     private readonly _tooltipPos = signal({ x: 0, y: 0 });

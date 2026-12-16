@@ -11,6 +11,7 @@ import { cn } from '../../../lib/utils';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<ng-content />`,
   host: {
+    role: 'listitem',
     '[class]': 'classes()',
     '[attr.data-slot]': '"breadcrumb-item"',
   },

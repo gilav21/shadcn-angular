@@ -181,9 +181,16 @@ export function describeBy(host: HTMLElement, id: string): () => void {
  * would leave that button nested inside its own `role="button"`. Call from a constructor.
  */
 export function followInteractiveContent(host: Element, wrapsInteractive: WritableSignal<boolean>): void {
+    followContent(host, () => wrapsInteractive.set(hasInteractiveContent(host)));
+}
+
+/**
+ * Runs `check` after the first render and again whenever what `host` holds changes in a way that can
+ * make an element interactive or stop being so. Call from a constructor.
+ */
+export function followContent(host: Element, check: () => void): void {
     const destroyRef = inject(DestroyRef);
     afterNextRender(() => {
-        const check = (): void => wrapsInteractive.set(hasInteractiveContent(host));
         check();
         const observer = createMutationObserver(check);
         observer?.observe(host, {
