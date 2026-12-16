@@ -15,7 +15,6 @@ import { performInstall, type InstallFailure } from './install.js';
 import type { UncheckedComponent } from './plan.js';
 import { resolveTestInstall } from '../utils/test-runner.js';
 import { emptyMergeReport, type MergeReport } from './merge.js';
-import type { ApplyOptions } from './apply-wire.js';
 import {
     parseAttachSymbol,
     addonImportModule,
@@ -23,6 +22,7 @@ import {
     findTemplateInstances,
     insertSelectorAtInstances,
     decideInstances,
+    type ApplyOptions,
     type TemplateInstance,
 } from './apply-wire.js';
 import { collectAppScripts, readSource } from './app-components.js';
@@ -141,8 +141,8 @@ export interface OpenTarget {
     readonly source: string;
     readonly parsed: ComponentSource;
     readonly component: SourceComponent;
-    /** Null when the template's text cannot be told or read. */
-    readonly template: string | null;
+    /** Undefined when the template's text cannot be told or read. */
+    readonly template: string | undefined;
 }
 
 export async function openTarget(ts: Ts, target: Target): Promise<OpenTarget | null> {
@@ -152,8 +152,8 @@ export async function openTarget(ts: Ts, target: Target): Promise<OpenTarget | n
     const component = parsed.components.find(c => c.className === target.className);
     if (!component) return null;
 
-    let template: string | null = null;
-    if (!target.inline) template = await readSource(target.templatePath);
+    let template: string | undefined;
+    if (!target.inline) template = await readSource(target.templatePath) ?? undefined;
     else if (component.template) template = source.slice(component.template.start, component.template.end);
     return { source, parsed, component, template };
 }
@@ -169,7 +169,7 @@ export function editTarget(
     addon: AddonInfo, target: Target, open: OpenTarget, instances: TemplateInstance[],
 ): TargetEdit | null {
     const { source, parsed, component, template } = open;
-    if (template === null) return null;
+    if (template === undefined) return null;
     const edited = insertSelectorAtInstances(template, instances, addon.selector);
     const wiredSource = wireComponent(source, parsed, component, {
         symbol: addon.symbol, module: addon.module, template: target.inline ? edited.content : undefined,
@@ -217,7 +217,7 @@ async function selectTargetsSilent(
 async function wireOneTarget(ts: Ts, addon: AddonInfo, target: Target, options: ApplyOptions): Promise<WiredTarget> {
     const byHand = { className: target.className, wired: 0, snippet: true };
     const open = await openTarget(ts, target);
-    if (!open || open.template === null) return byHand;
+    if (open?.template === undefined) return byHand;
     const instances = findTemplateInstances(open.template, addon.tag);
 
     // Non-interactive (`yes: true`): an explicit flag filters; otherwise every

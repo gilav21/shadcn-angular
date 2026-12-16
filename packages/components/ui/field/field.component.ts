@@ -113,7 +113,7 @@ export class FieldComponent implements AfterContentChecked {
   /** The one already reported stays while it is there: a control appearing above it is not the field's. */
   private reportedDirective(): NgControl | null {
     const published = this.publishedDirective;
-    if (published && this.controls?.some(control => control === published)) return published;
+    if (published && this.controls?.toArray().includes(published)) return published;
     return this.ngControl ?? null;
   }
 

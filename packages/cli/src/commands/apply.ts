@@ -139,7 +139,7 @@ async function chooseInstances(
 
 async function wireTarget(ts: Ts, addon: AddonInfo, target: Target, options: ApplyOptions): Promise<number> {
     const open = await openTarget(ts, target);
-    if (!open || open.template === null) { printSnippet(addon, target.className); return 0; }
+    if (open?.template === undefined) { printSnippet(addon, target.className); return 0; }
 
     const chosen = await chooseInstances(addon, findTemplateInstances(open.template, addon.tag), options);
     if (chosen === 'snippet') { printSnippet(addon, target.className); return 0; }

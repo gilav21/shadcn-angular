@@ -2466,7 +2466,7 @@
       "lines": 367
     },
     "field/field.component.ts": {
-      "bytes": 4400,
+      "bytes": 4391,
       "lines": 134
     },
     "field/field.locales.ts": {
@@ -7324,7 +7324,7 @@
       "lines": 125
     },
     "chart-invariants.browser.spec.ts": {
-      "bytes": 40666,
+      "bytes": 40706,
       "lines": 778
     },
     "chart-path.spec.ts": {
