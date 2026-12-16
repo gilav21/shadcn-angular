@@ -226,7 +226,7 @@
       "lines": 873
     },
     "autocomplete/autocomplete.component.ts": {
-      "bytes": 27972,
+      "bytes": 27967,
       "lines": 669
     },
     "autocomplete/autocomplete.coverage.spec.ts": {
@@ -4618,7 +4618,7 @@
       "lines": 286
     },
     "radio-group/radio-group.component.ts": {
-      "bytes": 6701,
+      "bytes": 6696,
       "lines": 167
     },
     "radio-group/radio-group.coverage.spec.ts": {
@@ -5742,7 +5742,7 @@
       "lines": 1361
     },
     "select/select.component.ts": {
-      "bytes": 32233,
+      "bytes": 32219,
       "lines": 758
     },
     "select/select.coverage.spec.ts": {
@@ -6866,7 +6866,7 @@
       "lines": 371
     },
     "toggle-group/toggle-group.component.ts": {
-      "bytes": 11093,
+      "bytes": 11085,
       "lines": 228
     },
     "toggle-group/toggle-group.stories.ts": {

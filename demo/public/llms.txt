@@ -1792,7 +1792,7 @@ Text input with a filtered suggestion dropdown and highlighted matches as you ty
 - Category: form
 - Depends on: `badge`, `command`, `popover`
 - npm dependencies: none
-- Inputs: `class: string = ''`, `debounceTime: number = 0`, `disabled: boolean = false`, `displayWith: (option: T) => string = String`, `filter: boolean = true`, `locale: LocaleInput<CommonLocale>`, `multiple: boolean = false`, `options: T[] = []`, `placeholder: string`, `searchTerm: string = ''`, `valueAttribute: string | undefined`, `valueInput: AutocompleteValue<T> | undefined = undefined, { alias: 'value' }`
+- Inputs: `class: string = ''`, `debounceTime: number = 0`, `disabled: boolean = false`, `displayWith: (option: T) => string = String`, `filter: boolean = true`, `locale: LocaleInput<CommonLocale>`, `multiple: boolean = false`, `options: T[] = []`, `placeholder: string`, `searchTerm: string = ''`, `value: AutocompleteValue<T> | undefined`, `valueAttribute: string | undefined`
 - Outputs: `searchChange: string`, `searchTerm: string`, `valueChange: AutocompleteValue<T> | undefined`
 
 ```html
@@ -1993,7 +1993,7 @@ Single-line text input with variants and add-on support for forms.
 - Category: form
 - Depends on: `icon`, `skeleton`, `spinner`
 - npm dependencies: none
-- Inputs: `ariaDescribedby: string | undefined`, `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `autofocus: boolean = false`, `class: string = ''`, `clearable: boolean = false`, `disabled: boolean = false`, `elementId: string | undefined`, `floating: boolean = false`, `inputMode: string | undefined`, `label: string`, `labelClass: string = ''`, `lang: string | undefined`, `loading: boolean = false`, `locale: LocaleInput<InputLocale>`, `lowerBound: string | number | undefined = undefined, { alias: 'min' }`, `name: string | undefined`, `placeholder: string = ''`, `prefix: string`, `skeleton: boolean = false`, `suffix: string`, `type: string = 'text'`, `upperBound: string | number | undefined = undefined, { alias: 'max' }`, `value: string = ''`, `variant: InputVariant = 'outline'`
+- Inputs: `ariaDescribedby: string | undefined`, `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `autofocus: boolean = false`, `class: string = ''`, `clearable: boolean = false`, `disabled: boolean = false`, `elementId: string | undefined`, `floating: boolean = false`, `inputMode: string | undefined`, `label: string`, `labelClass: string = ''`, `lang: string | undefined`, `loading: boolean = false`, `locale: LocaleInput<InputLocale>`, `max: string | number | undefined`, `min: string | number | undefined`, `name: string | undefined`, `placeholder: string = ''`, `prefix: string`, `skeleton: boolean = false`, `suffix: string`, `type: string = 'text'`, `value: string = ''`, `variant: InputVariant = 'outline'`
 - Outputs: `value: string`
 
 ```html
@@ -2026,7 +2026,7 @@ Directive that formats input text against a pattern (phone, date, card numbers).
 - Category: form
 - Depends on: `input`
 - npm dependencies: none
-- Inputs: `mask: unknown = '', { alias: 'uiInputMask' }`, `requireComplete: boolean = false`, `showMaskTyped: boolean = false`, `slotChar: string = '_'`
+- Inputs: `requireComplete: boolean = false`, `showMaskTyped: boolean = false`, `slotChar: string = '_'`, `uiInputMask: string = ''`
 - Outputs: `unmaskedChange: string`
 
 ```html
@@ -2127,7 +2127,7 @@ Set of radio buttons for selecting exactly one option from a list.
 - Category: form
 - Depends on: none
 - npm dependencies: none
-- Inputs: `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `class: string = ''`, `disabled: boolean = false`, `disabledWith: (option: T) => boolean = () => false`, `displayWith: (option: T) => string = String`, `options: T[] = []`, `orientation: "horizontal" | "vertical" = 'vertical'`, `valueAttribute: string | undefined`, `valueInput: string | undefined = undefined, { alias: 'value' }`
+- Inputs: `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `class: string = ''`, `disabled: boolean = false`, `disabledWith: (option: T) => boolean = () => false`, `displayWith: (option: T) => string = String`, `options: T[] = []`, `orientation: "horizontal" | "vertical" = 'vertical'`, `value: string | undefined`, `valueAttribute: string | undefined`
 - Outputs: `valueChange: string | undefined`
 
 ```html
@@ -2161,7 +2161,7 @@ Custom dropdown select with grouped, searchable, keyboard-navigable options.
 - Category: form
 - Depends on: `skeleton`, `spinner`
 - npm dependencies: none
-- Inputs: `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `class: string = ''`, `defaultValue: T | undefined`, `disabled: boolean = false`, `disabledWith: (option: T) => boolean = () => false`, `displayWith: (option: T) => string = String`, `locale: LocaleInput<CommonLocale>`, `options: T[] = []`, `placeholder: string`, `position: "popper" | "item-aligned" = 'item-aligned'`, `valueAttribute: string | undefined`, `valueInput: T | undefined = undefined, { alias: 'value' }`
+- Inputs: `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `class: string = ''`, `defaultValue: T | undefined`, `disabled: boolean = false`, `disabledWith: (option: T) => boolean = () => false`, `displayWith: (option: T) => string = String`, `locale: LocaleInput<CommonLocale>`, `options: T[] = []`, `placeholder: string`, `position: "popper" | "item-aligned" = 'item-aligned'`, `value: T | undefined`, `valueAttribute: string | undefined`
 - Outputs: `valueChange: T | undefined`
 
 ```html
@@ -2280,7 +2280,7 @@ Group of toggle buttons supporting single or multiple selection.
 - Category: form
 - Depends on: none
 - npm dependencies: none
-- Inputs: `class: string = ''`, `defaultValue: ToggleGroupValue`, `disabled: boolean = false`, `items: ToggleGroupItem[] = []`, `size: ToggleGroupSize = 'default'`, `type: ToggleGroupType = 'single'`, `valueInput: ToggleGroupValue = undefined, { alias: 'value' }`, `variant: ToggleGroupVariant = 'default'`
+- Inputs: `class: string = ''`, `defaultValue: ToggleGroupValue`, `disabled: boolean = false`, `items: ToggleGroupItem[] = []`, `size: ToggleGroupSize = 'default'`, `type: ToggleGroupType = 'single'`, `value: ToggleGroupValue`, `variant: ToggleGroupVariant = 'default'`
 - Outputs: `valueChange: ToggleGroupValue`
 
 ```html
@@ -2722,7 +2722,7 @@ Clickable button with variants (default, destructive, outline, ghost, link) and 
 - Category: navigation
 - Depends on: `alert-dialog`, `ripple`, `skeleton`, `spinner`
 - npm dependencies: none
-- Inputs: `ariaControls: string | undefined = undefined, { alias: 'aria-controls' }`, `ariaExpanded: boolean | 'true' | 'false' | undefined = undefined, { alias: 'aria-expanded' }`, `ariaHaspopup: ButtonAriaHaspopup | undefined = undefined, { alias: 'aria-haspopup' }`, `ariaLabel: string | undefined`, `ariaPressed: boolean | 'true' | 'false' | 'mixed' | undefined = undefined, { alias: 'aria-pressed' }`, `class: string = ''`, `disabled: boolean = false`, `label: string = ''`, `loading: boolean = false`, `ripple: boolean = false`, `rippleColor: string = 'color-mix(in srgb, currentColor 35%, transparent)'`, `size: ButtonSize = 'default'`, `skeleton: boolean = false`, `type: "button" | "submit" | "reset" = 'button'`, `variant: ButtonVariant = 'default'`
+- Inputs: `aria-controls: string | undefined`, `aria-expanded: boolean | 'true' | 'false' | undefined`, `aria-haspopup: ButtonAriaHaspopup | undefined`, `aria-pressed: boolean | 'true' | 'false' | 'mixed' | undefined`, `ariaLabel: string | undefined`, `class: string = ''`, `disabled: boolean = false`, `label: string = ''`, `loading: boolean = false`, `ripple: boolean = false`, `rippleColor: string = 'color-mix(in srgb, currentColor 35%, transparent)'`, `size: ButtonSize = 'default'`, `skeleton: boolean = false`, `type: "button" | "submit" | "reset" = 'button'`, `variant: ButtonVariant = 'default'`
 - Outputs: `clicked: MouseEvent`
 
 ```html
@@ -3123,10 +3123,10 @@ Directive that dynamically renders a component by reference into the DOM.
 - Category: utility
 - Depends on: none
 - npm dependencies: none
-- Inputs: `component: Type<unknown> = { alias: 'uiComponentOutlet' }` (required), `inputs: Record<string, unknown> = {}`, `outputs: Record<string, OutputHandler> = {}`, `recycle: boolean = false`
+- Inputs: `inputs: Record<string, unknown> = {}`, `outputs: Record<string, OutputHandler> = {}`, `recycle: boolean = false`, `uiComponentOutlet: Type<unknown>` (required)
 - Outputs: `initialized: ComponentRef<unknown>`
 
-_No generated snippet: required input `component: Type<unknown>` needs application data._
+_No generated snippet: required input `uiComponentOutlet: Type<unknown>` needs application data._
 
 ### context-menu-attach
 

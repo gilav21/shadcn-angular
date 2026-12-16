@@ -671,15 +671,14 @@
               "default": "''"
             },
             {
+              "name": "value",
+              "type": "AutocompleteValue<T> | undefined",
+              "description": "Uncontrolled-style seed for the selection, applied by an `effect` whenever it changes: an array replaces the whole selection, a non-array becomes a single-item selection, `undefined` leaves the current selection alone. Setting it from outside does *not* emit `valueChange`. Prefer `ngModel` / `formControl` ({@link writeValue}) — mixing both means the last writer wins. It has the type and the members of a `model()`, so the component is still assignable to Signal Forms' `FormValueControl`. Note that after a `writeValue` from a reactive form {@link value} still reads the pre-write value — {@link internalValue} is the rendered selection."
+            },
+            {
               "name": "valueAttribute",
               "type": "string | undefined",
               "description": "Name of the property that identifies an option, e.g. `'id'`. When set, selection, de-duplication and {@link writeValue} compare `option[valueAttribute]` and the control emits… still the whole option object (see {@link updateValue}) — this input only changes *comparison*, not the emitted shape. When omitted, options are compared by reference, so a form value that is a structurally-equal-but-distinct object will not match any option and renders via `String(value)`."
-            },
-            {
-              "name": "valueInput",
-              "type": "AutocompleteValue<T> | undefined",
-              "description": "Bound as `[value]`. Read {@link value}, which also holds what the user picked or code wrote since.",
-              "default": "undefined, { alias: 'value' }"
             }
           ],
           "outputs": [
@@ -2055,33 +2054,29 @@
           "description": "",
           "inputs": [
             {
-              "name": "ariaControls",
+              "name": "aria-controls",
               "type": "string | undefined",
-              "description": "Id of the element this button shows, hides or drives: `aria-controls=\"panel-id\"`. Lands on the inner `<button>`.",
-              "default": "undefined, { alias: 'aria-controls' }"
+              "description": "Id of the element this button shows, hides or drives: `aria-controls=\"panel-id\"`. Lands on the inner `<button>`."
             },
             {
-              "name": "ariaExpanded",
+              "name": "aria-expanded",
               "type": "boolean | 'true' | 'false' | undefined",
-              "description": "Disclosure state for a button that shows and hides something: `[aria-expanded]=\"open()\"`. Lands on the inner `<button>`, where assistive technology reads it. Unset leaves the attribute off.",
-              "default": "undefined, { alias: 'aria-expanded' }"
+              "description": "Disclosure state for a button that shows and hides something: `[aria-expanded]=\"open()\"`. Lands on the inner `<button>`, where assistive technology reads it. Unset leaves the attribute off."
             },
             {
-              "name": "ariaHaspopup",
+              "name": "aria-haspopup",
               "type": "ButtonAriaHaspopup | undefined",
-              "description": "Kind of popup a menu button opens: `aria-haspopup=\"menu\"`. Lands on the inner `<button>`.",
-              "default": "undefined, { alias: 'aria-haspopup' }"
+              "description": "Kind of popup a menu button opens: `aria-haspopup=\"menu\"`. Lands on the inner `<button>`."
+            },
+            {
+              "name": "aria-pressed",
+              "type": "boolean | 'true' | 'false' | 'mixed' | undefined",
+              "description": "Toggle state for a button that stays pressed: `[aria-pressed]=\"on()\"`, or `'mixed'`. Lands on the inner `<button>`. Unset leaves it off."
             },
             {
               "name": "ariaLabel",
               "type": "string | undefined",
               "description": "Accessible name, camelCase form: `[ariaLabel]=\"'Copy'\"`."
-            },
-            {
-              "name": "ariaPressed",
-              "type": "boolean | 'true' | 'false' | 'mixed' | undefined",
-              "description": "Toggle state for a button that stays pressed: `[aria-pressed]=\"on()\"`, or `'mixed'`. Lands on the inner `<button>`. Unset leaves it off.",
-              "default": "undefined, { alias: 'aria-pressed' }"
             },
             {
               "name": "class",
@@ -4602,7 +4597,7 @@
       "dependencies": [],
       "npmDependencies": [],
       "snippet": null,
-      "snippetSkipReason": "required input `component: Type<unknown>` needs application data",
+      "snippetSkipReason": "required input `uiComponentOutlet: Type<unknown>` needs application data",
       "demoRoute": "component-outlet",
       "demoFile": "demo/src/app/demos/data-display/component-outlet-demo.component.ts",
       "api": [
@@ -4613,13 +4608,6 @@
           "selector": "[uiComponentOutlet]",
           "description": "",
           "inputs": [
-            {
-              "name": "component",
-              "type": "Type<unknown>",
-              "description": "The component class to render. Bound through the `uiComponentOutlet` alias.",
-              "required": true,
-              "default": "{ alias: 'uiComponentOutlet' }"
-            },
             {
               "name": "inputs",
               "type": "Record<string, unknown>",
@@ -4637,6 +4625,12 @@
               "type": "boolean",
               "description": "Reuse the existing instance when the class has not changed, instead of destroying and recreating it.",
               "default": "false"
+            },
+            {
+              "name": "uiComponentOutlet",
+              "type": "Type<unknown>",
+              "description": "The component class to render. Bound through the `uiComponentOutlet` alias.",
+              "required": true
             }
           ],
           "outputs": [
@@ -5943,10 +5937,10 @@
           "description": "Shows a data table cell's flash: its direction as `data-flash`, which the stylesheet tints, and a bright pulse settling into that tint. The pulse is placed by the flash's start, so a cell that moves, or is created while the flash runs, shows what is left of it, and every new flash pulses from the beginning. Lifecycle hooks rather than an effect: every data cell carries this, flashing or not.",
           "inputs": [
             {
-              "name": "flash",
+              "name": "uiDataTableCellFlash",
               "type": "CellFlash | null",
               "description": "The cell's flash as {@link DataTableComponent.getCellFlash} gives it: `null` while the cell is not flashing.",
-              "default": "null, { alias: 'uiDataTableCellFlash' }"
+              "default": "null"
             }
           ],
           "outputs": [],
@@ -8825,11 +8819,10 @@
           "description": "Renders every field of one type with your template instead of the built-in control. The renderer keeps the label, description and error; the template draws the control and wires it through `ctx`. ```html <ng-template uiFormField=\"text\" let-ctx> <input [id]=\"ctx.id\" [value]=\"ctx.value\" [attr.aria-describedby]=\"ctx.describedBy\" [attr.aria-invalid]=\"ctx.invalid\" (input)=\"ctx.setValue($any($event.target).value)\" /> </ng-template> ```",
           "inputs": [
             {
-              "name": "type",
+              "name": "uiFormField",
               "type": "string",
               "description": "The field type this template renders, built-in or custom.",
-              "required": true,
-              "default": "{ alias: 'uiFormField' }"
+              "required": true
             }
           ],
           "outputs": [],
@@ -10813,10 +10806,14 @@
               "description": "Locale dictionary or registry key for the clear button's label. Falls back to `UI_LOCALE_ID` when not set."
             },
             {
-              "name": "lowerBound",
+              "name": "max",
               "type": "string | number | undefined",
-              "description": "Forwarded to the inner <input>'s `min`: a number for a number field, a string such as `'2024-01-01'` or `'09:00'` for a date or time one. The property is not called `min` because Signal Forms reserves that name for a numeric input.",
-              "default": "undefined, { alias: 'min' }"
+              "description": "Forwarded to the inner <input>'s `max`, like {@link lowerBound}."
+            },
+            {
+              "name": "min",
+              "type": "string | number | undefined",
+              "description": "Forwarded to the inner <input>'s `min`: a number for a number field, a string such as `'2024-01-01'` or `'09:00'` for a date or time one. The property is not called `min` because Signal Forms reserves that name for a numeric input."
             },
             {
               "name": "name",
@@ -10850,12 +10847,6 @@
               "type": "string",
               "description": "Native `type` of the inner `<input>` (`'text'`, `'email'`, `'password'`, …).",
               "default": "'text'"
-            },
-            {
-              "name": "upperBound",
-              "type": "string | number | undefined",
-              "description": "Forwarded to the inner <input>'s `max`, like {@link lowerBound}.",
-              "default": "undefined, { alias: 'max' }"
             },
             {
               "name": "value",
@@ -11039,12 +11030,6 @@
           "description": "",
           "inputs": [
             {
-              "name": "mask",
-              "type": "unknown",
-              "description": "The mask pattern, where `9` (or `0`) accepts a digit, `a` a letter and `*` either — for example `(999) 999-9999`. Every other character is a literal. A `?` ends the required part: what follows it may be left empty (`(999) 999-9999? x99999`).",
-              "default": "'', { alias: 'uiInputMask' }"
-            },
-            {
               "name": "requireComplete",
               "type": "boolean",
               "description": "Make the control invalid (`maskIncomplete`) while the field holds some input but not every required slot is filled. An empty field stays valid: that is for `required` to judge.",
@@ -11061,6 +11046,12 @@
               "type": "string",
               "description": "Placeholder character shown for a slot that has not been filled yet. Use one the slots do not accept: a `0` on a digit mask reads back as a typed zero.",
               "default": "'_'"
+            },
+            {
+              "name": "uiInputMask",
+              "type": "string",
+              "description": "The mask pattern, where `9` (or `0`) accepts a digit, `a` a letter and `*` either — for example `(999) 999-9999`. Every other character is a literal. A `?` ends the required part: what follows it may be left empty (`(999) 999-9999? x99999`).",
+              "default": "''"
             }
           ],
           "outputs": [
@@ -13931,11 +13922,10 @@
           "description": "Registers the value editor for every field of one type — typically a custom type such as `'rating'`. Wins over the built-in editor for that type. ```html <ui-query-builder [fields]=\"fields\" [(query)]=\"query\"> <ng-template uiQueryValueEditor=\"rating\" let-ctx> <ui-rating [value]=\"ctx.value\" (valueChange)=\"ctx.setValue($event)\" /> </ng-template> </ui-query-builder> ```",
           "inputs": [
             {
-              "name": "type",
+              "name": "uiQueryValueEditor",
               "type": "string",
               "description": "The field type this template edits.",
-              "required": true,
-              "default": "{ alias: 'uiQueryValueEditor' }"
+              "required": true
             }
           ],
           "outputs": [],
@@ -13978,10 +13968,10 @@
           "description": "Ties a condition's issue message to the focusable controls inside the host (a select trigger's combobox, a text box, a picker's popup button): sets `aria-invalid` and `aria-describedby` there, so a screen reader voices the message when the control is focused. Re-applied when a control replaces its inner element; it removes only what it set, never a description the control set itself.",
           "inputs": [
             {
-              "name": "issueId",
+              "name": "uiQueryControlIssue",
               "type": "string | null",
               "description": "The id of the element holding the issue message, or `null` when the control is valid.",
-              "default": "null, { alias: 'uiQueryControlIssue' }"
+              "default": "null"
             }
           ],
           "outputs": [],
@@ -13995,11 +13985,10 @@
           "description": "Names the focusable element inside a library control that takes no `ariaLabel` of its own (`ui-number-input`, `ui-date-picker`, `ui-autocomplete`, `ui-chip-list`): its text box, or else its popup button. A popup button's name keeps its visible text — the picked date — after the label (\"Value for condition 3, Mar 14, 2027\"), so the value is announced and the visible text stays in the name (WCAG 2.5.3). Where a control binds its own `aria-label` (`ui-chip-list` names its text box after its placeholder), this one is re-applied over it.",
           "inputs": [
             {
-              "name": "name",
+              "name": "uiQueryControlName",
               "type": "string",
               "description": "",
-              "required": true,
-              "default": "{ alias: 'uiQueryControlName' }"
+              "required": true
             }
           ],
           "outputs": [],
@@ -14237,15 +14226,14 @@
               "default": "'vertical'"
             },
             {
+              "name": "value",
+              "type": "string | undefined",
+              "description": "The selection, two-way bound as `[(value)]`. A write from outside is applied to {@link internalValue} whenever it is not `null`/`undefined`, so it can never clear a selection, and it stays silent — only a user pick emits. It has the type and the members of a `model()`, so the component is still assignable to Signal Forms' `FormValueControl`. Note that after a `writeValue` from a reactive form {@link value} still reads the pre-write value — {@link internalValue} is the rendered selection."
+            },
+            {
               "name": "valueAttribute",
               "type": "string | undefined",
               "description": "Property name to read an option's value from when options are objects; without it the whole option is stringified. See {@link getValue}."
-            },
-            {
-              "name": "valueInput",
-              "type": "string | undefined",
-              "description": "Bound as `[value]`. Read {@link value}, which also holds what the user picked or code wrote since.",
-              "default": "undefined, { alias: 'value' }"
             }
           ],
           "outputs": [
@@ -17115,15 +17103,14 @@
               "default": "'item-aligned'"
             },
             {
+              "name": "value",
+              "type": "T | undefined",
+              "description": "The selection, two-way bound as `[(value)]`. Any defined value written from outside is pushed into the internal signal; `undefined` is ignored, so it cannot be used to clear the selection. A write from outside does not emit {@link valueChange} — only a user pick does. It has the type and the members of a `model()`, so the component is still assignable to Signal Forms' `FormValueControl`."
+            },
+            {
               "name": "valueAttribute",
               "type": "string | undefined",
               "description": "Property name to read the option's value from when options are objects (e.g. `'id'`). When unset the whole option object is the value, and matching relies on referential equality."
-            },
-            {
-              "name": "valueInput",
-              "type": "T | undefined",
-              "description": "Bound as `[value]`. Read {@link value}, which also holds what the user picked or code wrote since.",
-              "default": "undefined, { alias: 'value' }"
             }
           ],
           "outputs": [
@@ -20927,10 +20914,9 @@
               "default": "'single'"
             },
             {
-              "name": "valueInput",
+              "name": "value",
               "type": "ToggleGroupValue",
-              "description": "Bound as `[value]`. Read {@link value}, which also holds what the user picked or code wrote since.",
-              "default": "undefined, { alias: 'value' }"
+              "description": "The selection, two-way bound as `[(value)]`, in the shape this component has always emitted: the single selected value (`''` when cleared) in `single` mode, the full array in `multiple` mode. It has the type and the members of a `model()`, so the component is still assignable to Signal Forms' `FormValueControl`. A write from outside is normalised into {@link selection} and stays silent; only a user toggle emits. It starts `undefined` rather than empty so that \"nobody has written this yet\" is distinguishable from \"written empty\" — otherwise the sync effect, which runs after `ngOnInit`, would clobber the {@link defaultValue} seed. Read {@link selection} for the current selection; {@link value} is the published surface. A write from a form (`formControlName`, `ngModel`) lands in {@link selection} through {@link writeValue} and leaves {@link value} at its pre-write value, so read {@link selection} — or the DOM — for what is rendered. A user toggle emits even when it lands on the string {@link value} still holds."
             },
             {
               "name": "variant",
