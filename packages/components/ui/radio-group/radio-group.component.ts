@@ -2,7 +2,7 @@ import {
   Component,
   ChangeDetectionStrategy,
   input,
-  output,
+  model,
   computed,
   signal,
   forwardRef,
@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn } from '../../lib/utils';
-import { pickableValue } from '../../lib/pickable-value';
+import { pickPublisher } from '../../lib/pick-publisher';
 import { RadioGroupItemComponent } from './sub/radio-group-item.component';
 
 export const RADIO_GROUP = new InjectionToken<RadioGroupComponent>('RADIO_GROUP');
@@ -66,20 +66,18 @@ export class RadioGroupComponent<T = unknown> implements ControlValueAccessor {
   /** Predicate deciding per option whether its item is disabled. Defaults to always enabled. See {@link isOptionDisabled}. */
   readonly disabledWith = input<(option: T) => boolean>(() => false);
   /**
-   * The selection, two-way bound as `[(value)]`. A write from outside is applied to
+   * The selection, as a two-way `model()`. A write from outside is applied to
    * {@link internalValue} whenever it is not `null`/`undefined`, so it can never
    * clear a selection, and it stays silent — only a user pick emits.
    *
-   * It has the type and the members of a `model()`, so the component is still
-   * assignable to Signal Forms' `FormValueControl`.
-   * Note that after a `writeValue` from a reactive form {@link value} still reads the
+   * Being a `ModelSignal` is what makes this component a valid Signal Forms
+   * `FormValueControl`, and it doubles as the `valueChange` output: Angular
+   * derives the output from the model, so there is no separate declaration.
+   * Note that after a `writeValue` from a reactive form this still reads the
    * pre-write value — {@link internalValue} is the rendered selection.
    */
-  readonly valueInput = input<string | undefined>(undefined, { alias: 'value' });
-  /** A user's pick, or a write to {@link value} from code: the other half of `[(value)]`. */
-  readonly valueChange = output<string | undefined>();
-  /** The {@link valueInput | value} bound, then what the user picked or code wrote since. */
-  readonly value = pickableValue(this.valueInput, this.valueChange);
+  readonly value = model<string | undefined>(undefined);
+  private readonly publishPick = pickPublisher(this.value);
 
   private readonly formDisabled = signal(false);
   isDisabled = computed(() => this.disabled() || this.formDisabled());
@@ -133,7 +131,7 @@ export class RadioGroupComponent<T = unknown> implements ControlValueAccessor {
     const shown = this.internalValue();
     this.internalValue.set(val);
     this.onChange(val);
-    this.value.pick(val, shown);
+    this.publishPick(val, shown);
     this.onTouched();
   }
 

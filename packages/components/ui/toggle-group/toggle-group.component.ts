@@ -2,7 +2,7 @@ import {
     Component,
     ChangeDetectionStrategy,
     input,
-    output,
+    model,
     computed,
     effect,
     signal,
@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn } from '../../lib/utils';
-import { pickableValue } from '../../lib/pickable-value';
+import { pickPublisher } from '../../lib/pick-publisher';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { ToggleGroupItemComponent } from './sub/toggle-group-item.component';
 
@@ -49,7 +49,6 @@ export const toggleVariants = cva(
 export type ToggleGroupVariant = VariantProps<typeof toggleVariants>['variant'];
 export type ToggleGroupSize = VariantProps<typeof toggleVariants>['size'];
 export type ToggleGroupType = 'single' | 'multiple';
-export type ToggleGroupValue = string | string[] | undefined;
 
 export const TOGGLE_GROUP = new InjectionToken<ToggleGroupComponent>('TOGGLE_GROUP');
 
@@ -80,7 +79,7 @@ export class ToggleGroupComponent implements OnInit, ControlValueAccessor {
     /** Disables every item in the group; an item may also disable itself independently. A reactive-forms `disable()` disables it too — see {@link isDisabled}. */
     disabled = input(false);
     /** Initially pressed value(s), read once in `ngOnInit` — a bare string is wrapped into an array. Later changes are ignored. A value written by a form afterwards — `null` included, which clears — replaces it. */
-    defaultValue = input<ToggleGroupValue>(undefined);
+    defaultValue = input<string | string[] | undefined>(undefined);
     /** Extra classes merged onto the `<fieldset>` that wraps the items. */
     class = input('');
     /** Data-driven mode: a non-empty array renders one item per entry and makes projected content be ignored. */
@@ -88,28 +87,26 @@ export class ToggleGroupComponent implements OnInit, ControlValueAccessor {
     readonly isDataDriven = computed(() => this.items().length > 0);
 
     /**
-     * The selection, two-way bound as `[(value)]`, in the shape this component has
+     * The selection, as a two-way `model()`, in the shape this component has
      * always emitted: the single selected value (`''` when cleared) in `single`
      * mode, the full array in `multiple` mode.
      *
-     * It has the type and the members of a `model()`, so the component is still
-     * assignable to Signal Forms' `FormValueControl`.
+     * Being a `ModelSignal` is what makes this component a valid Signal Forms
+     * `FormValueControl`, and it doubles as the `valueChange` output: Angular
+     * derives the output from the model, so there is no separate declaration.
      * A write from outside is normalised into {@link selection} and stays
      * silent; only a user toggle emits. It starts `undefined` rather than empty
      * so that "nobody has written this yet" is distinguishable from "written
      * empty" — otherwise the sync effect, which runs after `ngOnInit`, would
      * clobber the {@link defaultValue} seed. Read {@link selection} for the
-     * current selection; {@link value} is the published surface. A write from a
+     * current selection; this member is the published surface. A write from a
      * form (`formControlName`, `ngModel`) lands in {@link selection} through
-     * {@link writeValue} and leaves {@link value} at its pre-write value, so read
+     * {@link writeValue} and leaves this member at its pre-write value, so read
      * {@link selection} — or the DOM — for what is rendered. A user toggle emits
-     * even when it lands on the string {@link value} still holds.
+     * even when it lands on the string this member still holds.
      */
-    readonly valueInput = input<ToggleGroupValue>(undefined, { alias: 'value' });
-    /** A user's pick, or a write to {@link value} from code: the other half of `[(value)]`. */
-    readonly valueChange = output<ToggleGroupValue>();
-    /** The {@link valueInput | value} bound, then what the user picked or code wrote since. */
-    readonly value = pickableValue(this.valueInput, this.valueChange);
+    readonly value = model<string | string[] | undefined>(undefined);
+    private readonly publishPick = pickPublisher(this.value);
 
     /**
      * The pressed values as an array, whatever the mode — the shape every
@@ -194,7 +191,7 @@ export class ToggleGroupComponent implements OnInit, ControlValueAccessor {
         const shown = single ? this.selection()[0] ?? '' : this.selection();
         this.selection.set(next);
         this.onChange(published);
-        this.value.pick(published, shown);
+        this.publishPick(published, shown);
     }
 
     /** Marks the control touched when focus leaves the group, not when it moves between two items of it. */

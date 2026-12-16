@@ -10,8 +10,7 @@
  * against.
  *
  * The guarantee: satisfying `FormValueControl` is *structural*. `model()` has
- * existed since Angular 17.2, and the `linkedSignal` behind `pickableValue`
- * since 19, so every converted component compiles unchanged
+ * existed since Angular 17.2, so every converted component compiles unchanged
  * on Angular 20 — provided no shipped file imports `@angular/forms/signals`,
  * which exists only on 21. That import is the single thing that would break an
  * Angular 20 consumer, and it is what this test forbids.
@@ -81,7 +80,7 @@ describe('T-7: the library still builds on Angular 20', () => {
         expect(importers.every(path => !path.includes('/ui/'))).toBe(true);
     });
 
-    it('the converted controls build `value` from APIs that predate Angular 21', () => {
+    it('the converted controls use only `model()`, which predates Angular 21', () => {
         const converted = [
             'select/select.component.ts',
             'autocomplete/autocomplete.component.ts',
@@ -101,7 +100,7 @@ describe('T-7: the library still builds on Angular 20', () => {
             const entry = Object.entries(shippedSources).find(([path]) => path.endsWith(suffix));
             expect(entry, `no source found for ${suffix}`).toBeDefined();
             const source = shippedSources[(entry as [string, string])[0]];
-            expect(source, `${suffix} should declare a value model`).toMatch(/value = (?:model[<(]|pickableValue\()/);
+            expect(source, `${suffix} should declare a value model`).toMatch(/value = model[<(]/);
             expect(importsSignals(source)).toBe(false);
         }
     });

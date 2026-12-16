@@ -17,7 +17,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR, FormsModule } from '@angular/forms';
 import { Subject, debounce, timer } from 'rxjs';
 import { cn, getClippingRect } from '../../lib/utils';
-import { pickableValue } from '../../lib/pickable-value';
+import { pickPublisher } from '../../lib/pick-publisher';
 import { anchorToTopLayer, type TopLayerHandle } from '../../lib/top-layer';
 import { createLocaleBindings, type LocaleInput } from '../../lib/i18n';
 import { COMMON_LOCALES, type CommonLocale } from '../../lib/i18n/common.locales';
@@ -140,16 +140,14 @@ export class AutocompleteComponent<T = unknown> implements ControlValueAccessor 
      * Setting it from outside does *not* emit `valueChange`. Prefer `ngModel` /
      * `formControl` ({@link writeValue}) — mixing both means the last writer wins.
      *
-     * It has the type and the members of a `model()`, so the component is still
-     * assignable to Signal Forms' `FormValueControl`.
-     * Note that after a `writeValue` from a reactive form {@link value} still reads the
+     * Being a `ModelSignal` is what makes this component a valid Signal Forms
+     * `FormValueControl`, and it doubles as the `valueChange` output: Angular
+     * derives the output from the model, so there is no separate declaration.
+     * Note that after a `writeValue` from a reactive form this still reads the
      * pre-write value — {@link internalValue} is the rendered selection.
      */
-    readonly valueInput = input<AutocompleteValue<T> | undefined>(undefined, { alias: 'value' });
-    /** A user's pick, or a write to {@link value} from code: the other half of `[(value)]`. */
-    readonly valueChange = output<AutocompleteValue<T> | undefined>();
-    /** The {@link valueInput | value} bound, then what the user picked or code wrote since. */
-    readonly value = pickableValue(this.valueInput, this.valueChange);
+    readonly value = model<AutocompleteValue<T> | undefined>(undefined);
+    private readonly publishPick = pickPublisher(this.value);
 
     /** Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set. */
     readonly locale = input<LocaleInput<CommonLocale>>();
@@ -615,7 +613,7 @@ export class AutocompleteComponent<T = unknown> implements ControlValueAccessor 
         }
 
         this.onChange(emitValue);
-        this.value.pick(emitValue, shown);
+        this.publishPick(emitValue, shown);
         this.onTouched();
     }
 

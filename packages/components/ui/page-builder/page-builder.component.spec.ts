@@ -34,6 +34,11 @@ class MockProgressComponent {
     readonly disabled = input<boolean>(false);
 }
 
+@Component({ selector: 'mock-aliased', template: '', standalone: true })
+class MockAliasedComponent {
+    readonly sizeInput = input(3, { alias: 'size' });
+}
+
 /**
  * jsdom's `File`/`Blob` does not implement `.text()`, so build a minimal
  * file-like object whose `.text()` resolves the given string. This keeps the
@@ -473,6 +478,19 @@ describe('PageBuilderComponent — editor behavior', () => {
             const meta = component.getComponentMeta(item);
             const valueInput = meta!.inputs!.find(i => i.name === 'value');
             expect(valueInput?.type).toBe('boolean');
+        });
+
+        it('offers an aliased input by the name it is set by, typed from what the widget holds', () => {
+            const aliased: ComponentMeta = { ...progressMeta, component: MockAliasedComponent, defaultInputs: {} };
+            const f = TestBed.createComponent(PageBuilderComponent);
+            f.componentRef.setInput('components', [aliased]);
+            f.detectChanges();
+            const cmp = f.componentInstance;
+            cmp.addItem(aliased);
+            const item = cmp.items()[0];
+            cmp.onComponentInit({ id: item.id, ref: { instance: { sizeInput: () => 3 } } as never });
+
+            expect(cmp.getComponentMeta(item)!.inputs).toEqual([{ name: 'size', type: 'number', defaultValue: undefined }]);
         });
 
         it('returns undefined for an item whose component is not registered', () => {
