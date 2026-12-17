@@ -104,16 +104,26 @@ describe('anchorThread', () => {
         if (start === thread.anchor.startLine && !outdated) expect(result).toBe(thread);
     });
 
-    /** Accept's patch, or any edit of a thread's own lines, leaves the other copies of them where they were. */
-    it('follows lines only to a place the text before did not already hold them', () => {
-        // Two services compute the same total; the review is on the cart's (lines 17-19).
+    /** Given the text before (Accept's patch), a thread follows its own lines through the change, never their text. */
+    it('follows its own lines through the change, never a copy that was already elsewhere', () => {
+        // Two services compute the same total: one thread on the cart's (lines 17-19), one on the wishlist's.
+        const wishlistStart = duplicated.lastIndexOf(CART[14]) + 1;
         const onCart = { ...TOTAL, anchor: { ...TOTAL.anchor, startLine: 17, endLine: 19 } };
-        const cartEdited = duplicated.map((line, i) => (i === 17 ? line.replace('price', 'priceCents') : line));
-        const [result] = anchorThreads([onCart], { newText: text(cartEdited) }, { newText: text(duplicated) });
-        expect(result.outdated).toBe(true);
-        expect(result.anchor).toEqual(onCart.anchor);
-        // A block that was there once and moved is still followed.
+        const onWishlist = { ...TOTAL, id: 't-wishlist', anchor: { ...TOTAL.anchor, startLine: wishlistStart, endLine: wishlistStart + 2 } };
+        // The cart's suggestion is accepted: its sum, in integer cents, now takes two lines; the first and last stay.
+        const patched = [
+            ...duplicated.slice(0, 17),
+            '        this.lines().reduce(',
+            '            (sum, line) => sum + line.product.priceCents * line.quantity, 0),',
+            ...duplicated.slice(18),
+        ];
+        const [cart, wishlist] = anchorThreads([onCart, onWishlist], { newText: text(patched) }, { newText: text(duplicated) });
+        expect(cart).toEqual({ ...onCart, outdated: true });
+        expect(wishlist).toEqual({ ...onWishlist, anchor: { ...onWishlist.anchor, startLine: wishlistStart + 1, endLine: wishlistStart + 3 } });
+        // A block the change moved is written anew where it went, and followed there.
         expect(anchorThread(TOTAL, text(moved), text(CART)).anchor.startLine).toBe(19);
+        // A thread the text before does not hold where it points is anchored by its text alone.
+        expect(anchorThread(TOTAL, text(inserted), text(inserted)).anchor.startLine).toBe(17);
     });
 
     it('keeps an outdated thread where it was written, even when its text reappears elsewhere', () => {

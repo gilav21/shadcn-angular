@@ -14,7 +14,7 @@
  * worker, or in a host-format converter (`diff-review-format.ts`).
  */
 
-import { splitLines } from './text-diff';
+import { computeTextDiff, splitLines } from './text-diff';
 
 /** How urgent a thread is; colours its edge, its anchored line and the header count. */
 export type DiffSeverity = 'error' | 'warning' | 'info';
@@ -190,11 +190,15 @@ function exactMatches(index: DiffTextIndex, lines: readonly string[]): number[] 
  *   or the anchor's range does not span as many lines as its text) → marked `outdated`, still pointing where it was written. Never a fuzzy
  *   guess: two exact copies are as unknown as none.
  *
- * Pass `before`, the text the thread was last anchored against, whenever you
- * have it (Accept's patch, an app's own edit): one copy left elsewhere only
- * shows the lines moved if `before` held them once. A copy that was already
- * there (a second `return null;`, a class with the same method) is another
- * place's code, and the thread whose own lines changed reads as `outdated`.
+ * Pass `before`, the text the thread was anchored against, whenever you have
+ * it (Accept's patch, an app's own edit): the thread then follows its own
+ * lines through a diff of the two texts, as a host does, instead of looking
+ * for their text. Lines the diff keeps move with it; lines it rewrote leave
+ * the thread `outdated` unless the change wrote them anew at exactly one place
+ * (the block moved). A copy that was already elsewhere (a second
+ * `return null;`, a class with the same method) is never taken for its lines.
+ * A thread whose text `before` does not hold where it points is anchored as
+ * without it.
  *
  * `state` is never touched: an open thread stays open, a resolved one stays
  * resolved. A thread already outdated is returned as it is, since its anchor
@@ -204,55 +208,85 @@ function exactMatches(index: DiffTextIndex, lines: readonly string[]): number[] 
  * Pass a {@link DiffTextIndex} when anchoring many threads: a string is
  * indexed on every call. {@link anchorThreads} does that for you.
  */
-export function anchorThread(thread: DiffThread, current: string | DiffTextIndex, before?: string | DiffTextIndex): DiffThread {
-    if (thread.outdated) return thread;
+export function anchorThread(thread: DiffThread, current: string | DiffTextIndex, before?: string): DiffThread {
     const index = typeof current === 'string' ? indexText(current) : current;
+    return anchorAgainst(thread, index, before === undefined ? undefined : revisionOf(before, index));
+}
+
+/** How the lines of the text before map into the current one: an exact diff of the two. */
+interface Revision {
+    readonly before: DiffTextIndex;
+    /** A line before → its line now, for every line the diff keeps. */
+    readonly kept: ReadonlyMap<number, number>;
+    /** The lines now that the diff adds or rewrites. */
+    readonly written: ReadonlySet<number>;
+}
+
+function revisionOf(before: string, current: DiffTextIndex): Revision {
+    const kept = new Map<number, number>();
+    const written = new Set<number>();
+    // The index's lines joined with a break after each: splitLines reads back the same lines.
+    const currentText = current.lines.map((line) => `${line}\n`).join('');
+    for (const row of computeTextDiff(before, currentText, { wordDiff: false }).rows) {
+        if (row.newNo === undefined) continue;
+        if (row.kind === 'equal' && row.oldNo !== undefined) kept.set(row.oldNo, row.newNo);
+        else written.add(row.newNo);
+    }
+    return { before: indexText(before), kept, written };
+}
+
+function anchorAgainst(thread: DiffThread, index: DiffTextIndex, revision: Revision | undefined): DiffThread {
+    if (thread.outdated) return thread;
     const { anchor } = thread;
     const lines = anchorLines(anchor);
     // A range that does not span its own text cannot be trusted anywhere: applySuggestion refuses it too.
     if (lines.length !== anchor.endLine - anchor.startLine + 1) return { ...thread, outdated: true };
+    if (revision && holdsAt(revision.before, lines, anchor.startLine)) return followed(thread, lines, index, revision);
     if (holdsAt(index, lines, anchor.startLine)) return thread;
     const starts = exactMatches(index, lines);
-    if (starts.length !== 1 || !heldOnce(before, lines)) return { ...thread, outdated: true };
-    const startLine = starts[0];
-    return { ...thread, anchor: { ...anchor, startLine, endLine: startLine + lines.length - 1 } };
+    return starts.length === 1 ? movedTo(thread, starts[0]) : { ...thread, outdated: true };
 }
 
-/** Whether `before` held `lines` exactly once; with no `before` there is nothing to tell a copy by. */
-function heldOnce(before: string | DiffTextIndex | undefined, lines: readonly string[]): boolean {
-    if (before === undefined) return true;
-    return exactMatches(typeof before === 'string' ? indexText(before) : before, lines).length === 1;
+/** A thread whose lines `revision.before` holds: where the diff keeps them, or their one new copy. */
+function followed(thread: DiffThread, lines: readonly string[], index: DiffTextIndex, revision: Revision): DiffThread {
+    const { startLine } = thread.anchor;
+    const start = revision.kept.get(startLine);
+    if (start !== undefined && lines.every((...[, i]) => revision.kept.get(startLine + i) === start + i)) return movedTo(thread, start);
+    const starts = exactMatches(index, lines);
+    const rewritten = starts.length === 1 && lines.every((...[, i]) => revision.written.has(starts[0] + i));
+    return rewritten ? movedTo(thread, starts[0]) : { ...thread, outdated: true };
 }
 
-/** Each side's text indexed once, on first use; a side whose text is not given has none. */
-function sideIndexes(texts: DiffReviewTexts): (side: DiffAnchorSide) => DiffTextIndex | undefined {
-    const indexes = new Map<DiffAnchorSide, DiffTextIndex>();
-    return (side) => {
-        const text = side === 'old' ? texts.oldText : texts.newText;
-        if (text === undefined) return undefined;
-        let index = indexes.get(side);
-        if (!index) {
-            index = indexText(text);
-            indexes.set(side, index);
-        }
-        return index;
-    };
+/** The thread starting at `startLine`, itself when it already does. */
+function movedTo(thread: DiffThread, startLine: number): DiffThread {
+    const { anchor } = thread;
+    if (startLine === anchor.startLine) return thread;
+    return { ...thread, anchor: { ...anchor, startLine, endLine: startLine + anchor.endLine - anchor.startLine } };
 }
 
 /**
  * Re-anchor every thread (see {@link anchorThread}), indexing each side's text
  * once. Threads on a side whose text is not given are returned untouched. The
  * array keeps its order; unchanged threads keep their identity. `before`
- * holds the texts the threads were last anchored against: pass them whenever
- * you have them, as after Accept, so a thread whose own lines changed is not
- * moved onto a copy that was already elsewhere.
+ * holds the texts the threads were anchored against: pass them whenever you
+ * have them, as after Accept, so each thread follows its own lines through
+ * the change rather than any copy of their text.
  */
 export function anchorThreads(threads: readonly DiffThread[], texts: DiffReviewTexts, before: DiffReviewTexts = {}): DiffThread[] {
-    const indexFor = sideIndexes(texts);
-    const beforeFor = sideIndexes(before);
+    type Side = { readonly index: DiffTextIndex; readonly revision: Revision | undefined } | undefined;
+    const indexes = new Map<DiffAnchorSide, Side>();
+    const sideOf = (side: DiffAnchorSide): Side => {
+        if (!indexes.has(side)) {
+            const text = side === 'old' ? texts.oldText : texts.newText;
+            const was = side === 'old' ? before.oldText : before.newText;
+            const index = text === undefined ? undefined : indexText(text);
+            indexes.set(side, index && { index, revision: was === undefined ? undefined : revisionOf(was, index) });
+        }
+        return indexes.get(side);
+    };
     return threads.map((thread) => {
-        const index = indexFor(thread.anchor.side);
-        return index ? anchorThread(thread, index, beforeFor(thread.anchor.side)) : thread;
+        const side = sideOf(thread.anchor.side);
+        return side ? anchorAgainst(thread, side.index, side.revision) : thread;
     });
 }
 

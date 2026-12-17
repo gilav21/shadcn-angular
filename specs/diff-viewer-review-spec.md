@@ -2020,3 +2020,26 @@ a bot of type `User` fails it.
 
 **Mutation:** 3 mutants (ignore the text before, drop it in `anchorThreads`, "held at least
 once"), all killed.
+
+**Round 20** (on b08f6e87, Sonar OK, 0 new issues):
+1. **Round 19's count of copies before was the wrong rule** (regression, fixed). A thread whose
+   lines only moved was marked outdated when the patch removed the other copy, since the text
+   before held its text twice. Rule, as a host does it: given the text before, a thread follows
+   its own lines through an exact diff of the two texts. Lines the diff keeps move with it (all
+   of them, in order); lines it rewrote leave it outdated unless the change wrote them anew at
+   exactly one place (a moved block). A copy that was already there is never its lines. A
+   thread the text before does not hold where it points is anchored by its text alone.
+2. **The selection's Comment over a collapsed placeholder opened nothing** and cleared the
+   selection (fixed). Rule: Comment is offered only for a range a thread can start on
+   (`anchorOf` holds it), the same test `startThread` makes.
+3. **A keydown with no `key` (autofill) threw in the find shortcut** (fixed; nit).
+4. **Ctrl+F in a comment field is the browser's** (doc narrowed; nit). **Accept's JSDoc** now
+   says the accepted thread reads as outdated when the patch rewrote its lines (nit).
+5. **The demo's edit handler keeps only the agents the event lists** (left; nit): its threads
+   mention no people, and `DiffMessageEditEvent.mentions` says how an app keeps them.
+6. **Publish order** (repeat; #474).
+
+**Mutation:** 7 mutants (ignore the text before, drop the holds-before guard, never follow kept
+lines, follow any copy, never follow a moved block, check only the first kept line, offer Comment
+over a placeholder), all killed; the first-line one survived until the test's patch kept the
+thread's first line.

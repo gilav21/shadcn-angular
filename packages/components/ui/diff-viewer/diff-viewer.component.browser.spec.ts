@@ -550,6 +550,7 @@ describe('DiffViewerComponent (browser)', () => {
             <ui-diff-viewer
                 [oldText]="oldText()"
                 [newText]="newText()"
+                [diff]="diff()"
                 [language]="language()"
                 [collapseUnchanged]="false"
                 [mode]="mode()"
@@ -568,6 +569,7 @@ class CommentHost {
     readonly width = signal<number | null>(null);
     readonly oldText = signal(LONG_OLD.slice(0, 6).join('\n'));
     readonly newText = signal(LONG_NEW.slice(0, 6).join('\n'));
+    readonly diff = signal<TextDiff | undefined>(undefined);
     readonly language = signal<string | undefined>('typescript');
     readonly mode = signal<DiffViewerMode>('unified');
     readonly commentable = signal(true);
@@ -672,6 +674,19 @@ describe('DiffViewerComponent new threads (browser)', () => {
             if (showPopover) Object.defineProperty(HTMLElement.prototype, 'showPopover', showPopover);
         });
         expect(await select(line('new', 3), 0, line('new', 3), 5)).not.toBeNull();
+    });
+
+    /** A server's `collapsed` placeholder stands for lines the diff does not hold: no thread can take them in. */
+    it('offers "Comment" only on a selection a thread can start on, never across a collapsed placeholder', async () => {
+        const lines = Array.from({ length: 8 }, (...[, i]) => `export const step${i + 1} = ${i + 1};`);
+        const sent = computeTextDiff(lines.join('\n'), lines.map((text, i) => (i === 1 ? text.replace(';', ' * 2;') : text)).join('\n'));
+        const folded = sent.rows.findIndex((row) => row.newNo === 4);
+        const placeholder = { kind: 'collapsed' as const, oldLine: '⋯ 3 lines', newLine: '⋯ 3 lines', oldNo: 4, newNo: 4, count: 3 };
+        const { line, select } = await renderComments((setup) => {
+            setup.diff.set({ ...sent, rows: [...sent.rows.slice(0, folded), placeholder, ...sent.rows.slice(folded + 3)] });
+        });
+        expect(await select(line('new', 3), 0, line('new', 3), 6)).not.toBeNull();
+        expect(await select(line('new', 3), 0, line('new', 7), 6)).toBeNull();
     });
 
     it('anchors a thread to exactly the selected text: columns from the line\'s text, across lines, in one split column, and in RTL prose', async () => {

@@ -117,7 +117,8 @@ const COPIED_MS = 2000;
  * Copying a selection gives the code alone (no signs, numbers or screen-reader prefixes), and in
  * split mode only the column the selection started in. Each change has Copy original / Copy
  * modified; the header copies either whole text or a unified patch. Find (the header's search
- * button, or Ctrl/⌘+F while focus is inside the viewer) searches the diff's rows, so it reaches
+ * button, or Ctrl/⌘+F while focus is inside the viewer and not in a text field such as a
+ * comment's) searches the diff's rows, so it reaches
  * lines the virtual body has not rendered and lines folded in an unchanged run, which it opens.
  *
  * Project a `<ui-diff-viewer-header>` to replace the header; pass a
@@ -273,7 +274,8 @@ export class DiffViewerComponent implements DiffViewerHost {
      * Accept was pressed on the actionable suggestion; carries the whole new text with it applied.
      * Set it as `newText` and re-anchor `[threads]` against it, `anchorThreads(threads, { newText:
      * event.text }, { newText: previousNewText })`: the patch moves the lines below it. The accepted
-     * thread itself then reads as outdated, as on a host: the text it was written against is gone. Needs the texts: with only
+     * thread itself then reads as outdated when the patch rewrote its lines, as on a host: the text
+     * it was written against is gone. Needs the texts: with only
      * a precomputed {@link diff} there is no exact text to patch, so Accept is not offered.
      */
     readonly suggestionAccept = output<DiffSuggestionAcceptEvent>();
@@ -1199,8 +1201,10 @@ export class DiffViewerComponent implements DiffViewerHost {
         if (ranges.some((range) => inRail(range.startContainer) || inRail(range.endContainer))) return null;
         const column = this.effectiveMode() === 'split' ? selectionColumn(selection.anchorNode, body.dataset['selectSide']) : null;
         const range = selectionAnchor(ranges, body, column, (side, line) => this.lineText(side, line));
-        const place = range ? buttonPlace(body, ranges) : null;
-        return range && place ? { range, ...place } : null;
+        // Offered only where a thread can start: not over a placeholder, whose lines the diff does not hold.
+        if (!range || !anchorOf(this.result().rows, range)) return null;
+        const place = buttonPlace(body, ranges);
+        return place ? { range, ...place } : null;
     }
 
     /** The text of line `line` on `side` as the diff holds it. */
@@ -2275,7 +2279,7 @@ const APPLE = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(na
  */
 function isFindShortcut(event: KeyboardEvent): boolean {
     const modifier = APPLE ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-    if (!modifier || event.altKey || event.shiftKey) return false;
+    if (!modifier || event.altKey || event.shiftKey || typeof event.key !== 'string') return false;
     return event.key.toLowerCase() === 'f' || (event.code === 'KeyF' && !/^[a-z]$/i.test(event.key));
 }
 
