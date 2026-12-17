@@ -33,6 +33,7 @@ import {
     listOf,
     isObject,
     textOf,
+    validRead,
 } from './diff-review-format';
 
 /** A GitLab user as notes carry it. `bot` is set on bot users (project, group and service accounts). */
@@ -293,7 +294,7 @@ function writeDiscussion(thread: DiffThread, numbers: ReadonlyMap<string, number
  */
 export function gitlabReviewFormat(options: GitLabFormatOptions = {}): DiffReviewFormat<readonly GitLabDiscussion[]> {
     const agentOf = options.agent ?? defaultAgent;
-    const read = (data: readonly GitLabDiscussion[], ctx: DiffReviewContext): DiffReviewRead => readDiscussions(data, ctx, agentOf);
+    const read = (data: readonly GitLabDiscussion[], ctx: DiffReviewContext): DiffReviewRead => validRead(readDiscussions(data, ctx, agentOf));
     const write = (threads: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<readonly GitLabDiscussion[]> => {
         requireTexts(ctx, 'GitLab');
         const numbers = hostNumbers(threads);

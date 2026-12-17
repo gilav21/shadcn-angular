@@ -47,6 +47,7 @@ import {
     isObject,
     listOf,
     textOf,
+    validRead,
 } from './diff-review-format';
 import { splitLines } from './text-diff';
 
@@ -273,5 +274,5 @@ function read(data: RdjsonInput, ctx: DiffReviewContext, options: RdjsonFormatOp
 
 /** The reviewdog rdjson / rdjsonl import format: every diagnostic about the file becomes an agent's thread. */
 export function rdjsonFormat(options: RdjsonFormatOptions = {}): DiffReviewFormat<RdjsonInput> {
-    return { id: 'rdjson', read: (data, ctx) => read(data, ctx, options) };
+    return { id: 'rdjson', read: (data, ctx) => validRead(read(data, ctx, options)) };
 }

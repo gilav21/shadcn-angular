@@ -33,6 +33,7 @@ import {
     type DiffReviewWrite,
     objectsOf,
     textOf,
+    validRead,
 } from './diff-review-format';
 
 /** An `account` (a `user`, or an `app_user` for an app's bot). */
@@ -242,7 +243,7 @@ function writeComments(thread: DiffThread, numbers: ReadonlyMap<string, number>,
  */
 export function bitbucketCloudReviewFormat(options: BitbucketCloudFormatOptions = {}): DiffReviewFormat<readonly BitbucketCloudComment[]> {
     const agentOf = options.agent ?? defaultAgent;
-    const read = (data: readonly BitbucketCloudComment[], ctx: DiffReviewContext): DiffReviewRead => readComments(data, ctx, agentOf);
+    const read = (data: readonly BitbucketCloudComment[], ctx: DiffReviewContext): DiffReviewRead => validRead(readComments(data, ctx, agentOf));
     const write = (threads: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<readonly BitbucketCloudComment[]> => {
         requireTexts(ctx, 'Bitbucket Cloud');
         const numbers = hostNumbers(threads);

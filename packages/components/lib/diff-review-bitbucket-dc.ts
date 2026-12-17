@@ -42,6 +42,7 @@ import {
     listOf,
     isObject,
     textOf,
+    validRead,
 } from './diff-review-format';
 
 /** A `RestApplicationUser`. `SERVICE` is an account for an app, not a person. */
@@ -292,7 +293,7 @@ function writeComment(message: DiffMessage, numbers: ReadonlyMap<string, number>
  */
 export function bitbucketDcReviewFormat(options: BitbucketDcFormatOptions = {}): DiffReviewFormat<readonly BitbucketDcComment[]> {
     const agentOf = options.agent ?? defaultAgent;
-    const read = (data: readonly BitbucketDcComment[], ctx: DiffReviewContext): DiffReviewRead => readComments(data, ctx, agentOf);
+    const read = (data: readonly BitbucketDcComment[], ctx: DiffReviewContext): DiffReviewRead => validRead(readComments(data, ctx, agentOf));
     const write = (threads: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<readonly BitbucketDcComment[]> => {
         requireTexts(ctx, 'Bitbucket Data Center');
         const numbers = hostNumbers(threads);

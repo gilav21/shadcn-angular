@@ -53,6 +53,7 @@ import {
     listOf,
     isObject,
     textOf,
+    validRead,
 } from './diff-review-format';
 
 /** `CommentPosition`: a 1-based line and a character offset in it. */
@@ -340,7 +341,7 @@ function write(threads: readonly DiffThread[], ctx: DiffReviewContext, options: 
 export function azureDevOpsFormat(options: AzureDevOpsFormatOptions = {}): DiffReviewFormat<AzureDevOpsThreads> {
     return {
         id: 'azure-devops',
-        read: (data, ctx) => read(data, ctx, options),
+        read: (data, ctx) => validRead(read(data, ctx, options)),
         write: (threads, ctx) => write(threads, ctx, options),
     };
 }

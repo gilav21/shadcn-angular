@@ -59,6 +59,8 @@ import {
     isObject,
     listOf,
     objectsOf,
+    validRead,
+    textOf,
 } from './diff-review-format';
 import { splitLines } from './text-diff';
 
@@ -221,7 +223,7 @@ function readMessage(comment: PublishedComment, replyTo: string | undefined, sug
     return {
         id: comment.id,
         author: buildAuthor({ id: account._account_id, name: accountName(account), avatarUrl: account.avatars?.[0]?.url, agent: agentOf(account) }),
-        body: comment.message ?? '',
+        body: textOf(comment.message),
         createdAt: isoTime(comment.updated) ?? comment.updated,
         ...(replyTo ? { replyTo } : {}),
         ...(suggestion === undefined ? {} : { suggestion: { text: suggestion, state: 'open' as const } }),
@@ -379,7 +381,7 @@ function write(threads: readonly DiffThread[], ctx: DiffReviewContext, options: 
 export function gerritFormat(options: GerritFormatOptions = {}): DiffReviewFormat<GerritComments> {
     return {
         id: 'gerrit',
-        read: (data, ctx) => read(data, ctx, options),
+        read: (data, ctx) => validRead(read(data, ctx, options)),
         write: (threads, ctx) => write(threads, ctx, options),
     };
 }

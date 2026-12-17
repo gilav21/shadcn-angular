@@ -104,7 +104,8 @@ export interface DiffReviewWrite<T> {
  * silently lost. The contract covers the fields in {@link DIFF_REVIEW_FIELDS};
  * an author's `avatarUrl` and a message's `status` and `meta` are the app's
  * presentation and data, which hosts are not expected to keep. Import-only
- * formats (SARIF, rdjson) leave `write` out.
+ * formats (SARIF, rdjson) leave `write` out. `read` answers any input without
+ * throwing; ending it with {@link validRead} skips what the viewer could not render.
  */
 export interface DiffReviewFormat<TIn, TOut = TIn> {
     /** A short stable name: `'github'`, `'acme-review'`. */
@@ -1177,6 +1178,25 @@ function messageProblems(message: DiffMessage, earlier: ReadonlySet<string>): st
     return problems;
 }
 
+/**
+ * `read` as the viewer can render it: a thread the reader built from fields of the wrong kind
+ * (an author name that is a number, a time that is not one, a repeated id) moves to `skipped`
+ * with what is wrong with it. Every format's `read` ends here, whatever the host sent.
+ */
+export function validRead(read: DiffReviewRead): DiffReviewRead {
+    const threads: DiffThread[] = [];
+    const skipped = [...read.skipped];
+    const ids = new Set<string>();
+    for (const thread of read.threads) {
+        const [problem] = threadProblems(thread);
+        const reason = problem ?? (ids.has(thread.id) ? `thread ${thread.id} repeats the id of an earlier thread` : undefined);
+        if (reason) skipped.push({ item: thread, reason });
+        else threads.push(thread);
+        if (!problem) ids.add(thread.id);
+    }
+    return { threads, skipped };
+}
+
 /** Everything structurally wrong with one thread, each prefixed with its id. */
 function threadProblems(thread: DiffThread): string[] {
     if (!isObject(thread)) return ['a thread is not an object'];
@@ -1383,7 +1403,10 @@ function roundTripProblems<TIn, TOut>(
     const { read: reread, problem } = safeRead(format, input, ctx);
     if (!reread) return [`after write, ${problem}`];
     // The written threads, all of them, each once: nothing duplicated, added or skipped.
-    const invalid = readProblems({ threads: threads.length, skipped: 0 }, reread);
+    const invalid = [
+        ...readProblems({ threads: threads.length, skipped: 0 }, reread),
+        ...reread.skipped.map((skip) => `it skipped what it wrote: ${String(skip?.reason)}`),
+    ];
     if (invalid.length > 0) return invalid.map((found) => `after write, ${found}`);
     const dropped = new Map<string, Set<DiffReviewField>>();
     const fields: ReadonlySet<unknown> = new Set(DIFF_REVIEW_FIELDS);
@@ -1412,7 +1435,7 @@ function roundTripProblems<TIn, TOut>(
  * line), a state, a known severity,
  * and messages with unique ids, a valid author, an ISO time, and a `replyTo`
  * naming an earlier message; every skip has a reason; the counts match the
- * sample's `threads` / `skipped`. `read` also answers, without throwing, input
+ * sample's `threads` / `skipped`. `read` also answers, without throwing and as validly, input
  * no host sends: other JSON types, and copies of the sample broken in one place
  * at any depth (a value set to `null` or to another JSON type, a `null` first or
  * last in a list). When the format has `write`,
@@ -1458,12 +1481,17 @@ interface Malformed {
 /** Input no host sends: other JSON types, and lists of nothing. */
 const MALFORMED: readonly Malformed[] = [null, {}, [], 'text', 42, [null], [42]].map((data) => ({ data, what: JSON.stringify(data) }));
 
-/** What `read` makes of malformed input: it must answer, never throw (the {@link DiffReviewRead} contract). */
+/**
+ * What `read` makes of malformed input: it must answer, never throw (the {@link DiffReviewRead}
+ * contract), and what it answers must be as valid as any read: the viewer renders it.
+ */
 function malformedProblems<T>(format: Pick<DiffReviewFormat<T>, 'read'>, sample: DiffReviewSample<T>): string[] {
     const inputs = [...MALFORMED, ...brokenCopies(sample.data, 'the sample')];
-    return inputs
-        .filter(({ data }) => safeRead(format, data as T, sample.ctx).problem !== undefined)
-        .map(({ what }) => `read threw or answered no { threads, skipped } on ${what}`);
+    return inputs.flatMap(({ data, what }) => {
+        const { read } = safeRead(format, data as T, sample.ctx);
+        if (!read) return [`read threw or answered no { threads, skipped } on ${what}`];
+        return readProblems({}, read).map((problem) => `${problem}, on ${what}`);
+    });
 }
 
 /**

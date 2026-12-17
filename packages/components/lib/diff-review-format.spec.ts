@@ -34,6 +34,7 @@ import {
     type DiffReviewSample,
     type DiffReviewSkip,
     type DiffReviewWrite,
+    validRead,
 } from './diff-review-format';
 
 const CART = [
@@ -169,7 +170,7 @@ function acmeWrite(threads: readonly DiffThread[], ctx: DiffReviewContext): Diff
     };
 }
 
-const ACME: DiffReviewFormat<AcmeReview> = { id: 'acme-review', read: acmeRead, write: acmeWrite };
+const ACME: DiffReviewFormat<AcmeReview> = { id: 'acme-review', read: (data, ctx) => validRead(acmeRead(data, ctx)), write: acmeWrite };
 
 /** A comment without one of its fields. */
 const without =
@@ -206,8 +207,13 @@ const SAMPLES: DiffReviewSample<AcmeReview>[] = [{ name: 'cart review', data: RE
 /** Threads as their own JSON: the format that holds every field, to break one field at a time. */
 const JSON_FORMAT: DiffReviewFormat<DiffThread[]> = {
     id: 'json',
-    read: (data) => ({ threads: Array.isArray(data) ? structuredClone(data) : [], skipped: [] }),
+    read: (data) => validRead({ threads: Array.isArray(data) ? structuredClone(data) : [], skipped: [] }),
     write: (threads) => ({ data: structuredClone([...threads]), dropped: [] }),
+};
+/** The same, reading threads as they are: what the checker reports when a format skips no check. */
+const LAX_JSON_FORMAT: DiffReviewFormat<DiffThread[]> = {
+    ...JSON_FORMAT,
+    read: (data) => ({ threads: Array.isArray(data) ? structuredClone(data) : [], skipped: [] }),
 };
 const AGENT_THREAD: DiffThread = {
     id: 't-total',
@@ -361,6 +367,11 @@ describe('checkReviewFormat', () => {
             format: { ...ACME, read: (data: AcmeReview, ctx: DiffReviewContext) => acmeRead({ comments: data.comments.map((c) => c && { ...c, body: c.body.trimEnd() }) }, ctx) },
             problem: 'read threw or answered no { threads, skipped } on the sample.comments[0].body set to 42',
         },
+        {
+            broken: 'a read that answers malformed input with threads the viewer cannot render',
+            format: { ...ACME, read: acmeRead },
+            problem: 'thread 101: message 101 createdAt null is not an ISO 8601 time, on the sample.comments[0].created_at set to null',
+        },
     ])('reports $broken', ({ format, problem }) => {
         expect(checkReviewFormat(format, SAMPLES)).toContain(`acme-review sample cart review: ${problem}`);
     });
@@ -405,7 +416,7 @@ describe('checkReviewFormat on invalid threads', () => {
         { name: 'outdated as a string', data: [{ ...AGENT_THREAD, outdated: 'false' as unknown as boolean }], problem: 'thread t-total: outdated is not a boolean' },
         { name: 'a time that is not ISO 8601', data: [withMessage({ createdAt: 'Dec 11 2026 10:04' })], problem: 'thread t-total: message m1 createdAt Dec 11 2026 10:04 is not an ISO 8601 time' },
     ])('reports $name', ({ data, problem }) => {
-        expect(checkReviewFormat(JSON_FORMAT, [{ data, ctx: CTX }])).toContain(`json sample 1: ${problem}`);
+        expect(checkReviewFormat(LAX_JSON_FORMAT, [{ data, ctx: CTX }])).toContain(`json sample 1: ${problem}`);
     });
 
     it('reports a write whose threads come back invalid, instead of throwing', () => {
@@ -414,13 +425,14 @@ describe('checkReviewFormat on invalid threads', () => {
             write: (list) => ({ data: list.map((t) => ({ ...t, messages: t.messages.map((m) => ({ ...m, author: undefined as unknown as DiffAuthor })) })), dropped: [] }),
         };
         expect(checkReviewFormat(authorless, JSON_SAMPLES)).toEqual([
-            'json sample 1: after write, thread t-total: message m1 has no valid author (id, name, person or agent)',
-            'json sample 1: after write, thread t-total: message m2 has no valid author (id, name, person or agent)',
+            'json sample 1: after write, read 0 threads, expected 1',
+            'json sample 1: after write, skipped 1 items, expected 0 (malformed items belong in skipped)',
+            'json sample 1: after write, it skipped what it wrote: thread t-total: message m1 has no valid author (id, name, person or agent)',
         ]);
         const twice: DiffReviewFormat<DiffThread[]> = { ...JSON_FORMAT, write: (list) => ({ data: [...list, ...list], dropped: [] }) };
         expect(checkReviewFormat(twice, JSON_SAMPLES)).toEqual([
-            'json sample 1: after write, thread ids repeat: t-total',
-            'json sample 1: after write, read 2 threads, expected 1',
+            'json sample 1: after write, skipped 1 items, expected 0 (malformed items belong in skipped)',
+            'json sample 1: after write, it skipped what it wrote: thread t-total repeats the id of an earlier thread',
         ]);
         for (const drop of [null, { threadId: 't-total', field: 'avatar' }]) {
             const badDrop: DiffReviewFormat<DiffThread[]> = { ...JSON_FORMAT, write: (list) => ({ data: [...list], dropped: [drop as unknown as DiffReviewDrop] }) };

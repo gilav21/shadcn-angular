@@ -30,7 +30,7 @@
  *   format's `createdAt` option, else the time of reading.
  */
 
-import { SARIF_SEVERITY, buildAuthor, isObject, listOf, objectsOf, textOf, findingThread, rangeAnchor, sameFile, utf16Column, type DiffColumnUnit, type DiffFindingFix, type DiffReviewContext, type DiffReviewFormat, type DiffReviewRead, type DiffReviewSkip, type DiffTextRange } from './diff-review-format';
+import { SARIF_SEVERITY, buildAuthor, isObject, listOf, objectsOf, textOf, validRead, findingThread, rangeAnchor, sameFile, utf16Column, type DiffColumnUnit, type DiffFindingFix, type DiffReviewContext, type DiffReviewFormat, type DiffReviewRead, type DiffReviewSkip, type DiffTextRange } from './diff-review-format';
 import type { DiffAuthor, DiffThread } from './diff-review';
 import { splitLines } from './text-diff';
 
@@ -355,5 +355,5 @@ function read(data: SarifLog, ctx: DiffReviewContext, options: SarifFormatOption
 
 /** The SARIF 2.1.0 import format: every result about the file becomes an agent's thread. */
 export function sarifFormat(options: SarifFormatOptions = {}): DiffReviewFormat<SarifLog> {
-    return { id: 'sarif', read: (data, ctx) => read(data, ctx, options) };
+    return { id: 'sarif', read: (data, ctx) => validRead(read(data, ctx, options)) };
 }

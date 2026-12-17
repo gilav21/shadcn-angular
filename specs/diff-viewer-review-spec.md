@@ -1902,3 +1902,29 @@ mutants survived the first run; the Azure and Bitbucket DC lines above kill them
 a number for text; the reply test posts a leading blank line and an indent; the custom-template
 test expects the indent kept. **Mutation:** 22 mutants, all killed (one equivalent mutant
 rewritten; the two probe mutants needed the new checker cases).
+
+### 2026-12-17 — Review round 13 (lead)
+
+**Sonar gate** on a39579d9: quality gate OK, 0 new issues.
+
+**Review round 13** (on a39579d9):
+1. **The probe checked only that `read` answered, never what it answered** (important). Readers
+   built threads from fields of the wrong kind (an author name that is a number, a `createdAt`
+   of `null`) and handed them on; the viewer then threw while rendering them (`initialsOf`).
+   Invariant: whatever the host sent, a read is as valid as any read, since the viewer renders
+   it. The probe now runs the checker's own thread checks on every broken copy's read, and every
+   format's `read` ends in the shared `validRead`: a thread the viewer could not render, or one
+   repeating an earlier id, moves to `skipped` with what is wrong with it. 123 distinct problems
+   in all ten formats (the spec's example formats included) are now skipped with a reason. An
+   app's own format gets the same guard by ending its `read` there (`DiffReviewFormat` says so).
+   After a write, the checker now names why the re-read skipped what was written.
+2. **Gerrit's `message` was not read through `textOf`** (important, round 12's class): a number
+   message now reads as an empty body instead of skipping the thread.
+3. **Publish order** (repeat; #474).
+4. **`diff-review-format.ts` in the base `libFiles`** (nit, known): kept, as spec 0.5 decided.
+
+**Tests:** the checker table gained a read that answers malformed input with threads the viewer
+cannot render; the after-write tests expect the re-read's skip reasons; the Gerrit test gained a
+number message. The test's identity format reads through `validRead`; a lax copy of it keeps
+feeding broken threads to the checker's own thread checks. **Mutation:** 17 mutants, all killed
+(the probe-output and Gerrit mutants needed the two new lines above).

@@ -84,6 +84,7 @@ describe('gerritFormat', () => {
         const { message, ...silent } = REVIEW[PATH][0];
         expect(message).not.toBe('');
         expect(FORMAT.read({ [PATH]: [silent] }, CART_CTX).threads[0]?.messages[0]?.body).toBe('');
+        expect(FORMAT.read({ [PATH]: [{ ...silent, message: 42 }] } as never, CART_CTX).threads[0]?.messages[0]?.body).toBe('');
     });
 
     it('reads a conversation, its state from its last comment', () => {

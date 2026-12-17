@@ -32,6 +32,7 @@ import {
     objectsOf,
     listOf,
     textOf,
+    validRead,
 } from './diff-review-format';
 import { splitLines } from './text-diff';
 
@@ -285,7 +286,7 @@ function writeReview(threads: readonly DiffThread[], ctx: DiffReviewContext): Gi
  */
 export function githubReviewFormat(options: GitHubFormatOptions = {}): DiffReviewFormat<GitHubReview> {
     const agentOf = options.agent ?? defaultAgent;
-    const read = (data: GitHubReview, ctx: DiffReviewContext): DiffReviewRead => readReview(data, ctx, agentOf);
+    const read = (data: GitHubReview, ctx: DiffReviewContext): DiffReviewRead => validRead(readReview(data, ctx, agentOf));
     const write = (threads: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<GitHubReview> => {
         const data = writeReview(threads, ctx);
         return { data, dropped: roundTripDrops(threads, read(data, ctx).threads) };

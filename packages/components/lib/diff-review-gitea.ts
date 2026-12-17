@@ -37,6 +37,7 @@ import {
     type DiffReviewWrite,
     objectsOf,
     textOf,
+    validRead,
 } from './diff-review-format';
 
 /** The fields of a Gitea / Forgejo user a review uses. */
@@ -227,7 +228,7 @@ function writeComments(thread: DiffThread, numbers: ReadonlyMap<string, number>,
 export function giteaReviewFormat(options: GiteaFormatOptions = {}): DiffReviewFormat<readonly GiteaReviewComment[]> {
     const agentOf: AgentOf = options.agent ?? (() => undefined);
     const ranges = options.ranges ?? false;
-    const read = (data: readonly GiteaReviewComment[], ctx: DiffReviewContext): DiffReviewRead => readComments(data, ctx, agentOf);
+    const read = (data: readonly GiteaReviewComment[], ctx: DiffReviewContext): DiffReviewRead => validRead(readComments(data, ctx, agentOf));
     const write = (threads: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<readonly GiteaReviewComment[]> => {
         requireTexts(ctx, ranges ? 'Forgejo' : 'Gitea');
         const numbers = hostNumbers(threads);
