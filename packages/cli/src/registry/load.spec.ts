@@ -304,6 +304,22 @@ describe('isValidRegistryShape', () => {
         expect(isValidRegistryShape(manifest)).toBe(false);
     });
 
+    it.each([
+        ['a non-string kind', { kind: null }],
+        ['a non-string snippet', { kind: 'import', snippet: 42 }],
+    ])('rejects an addon entry whose attach has %s', (...[, extra]) => {
+        const manifest = {
+            'data-table/csv': {
+                name: 'data-table/csv',
+                files: ['data-table/addons/csv/index.ts'],
+                type: 'addon',
+                parent: 'data-table',
+                attach: { import: "toCsv from './x'", selector: 'toCsv', ...extra },
+            },
+        };
+        expect(isValidRegistryShape(manifest)).toBe(false);
+    });
+
     it('rejects an addon entry missing attach', () => {
         const manifest = {
             'data-table/export': {

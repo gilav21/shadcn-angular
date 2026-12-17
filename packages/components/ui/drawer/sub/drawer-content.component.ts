@@ -7,10 +7,12 @@ import {
     effect,
     ElementRef,
     AfterViewInit,
+    afterRenderEffect,
+    signal,
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { cn } from '../../../lib/utils';
-import { focusFirstTabbable, trapTabKey } from '../../../lib/a11y';
+import { focusFirstTabbable, trapTabKey, watchPanelNames } from '../../../lib/a11y';
 import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
 import { COMMON_LOCALES, type CommonLocale } from '../../../lib/i18n/common.locales';
 import { DRAWER, drawerVariants } from '../drawer.component';
@@ -53,6 +55,11 @@ export class DrawerContentComponent implements AfterViewInit {
     readonly locale = input<LocaleInput<CommonLocale>>();
     protected readonly t = createLocaleSelector(this.locale, COMMON_LOCALES);
 
+    /** `id` of this panel's own title, for `aria-labelledby`; null while it has none. */
+    protected readonly titleId = signal<string | null>(null);
+    /** `id` of this panel's own description, for `aria-describedby`; null while it has none. */
+    protected readonly descriptionId = signal<string | null>(null);
+
     private contentEl?: HTMLElement;
     private previousActiveElement?: Element | null;
 
@@ -64,6 +71,16 @@ export class DrawerContentComponent implements AfterViewInit {
             } else if (this.previousActiveElement instanceof HTMLElement) {
                 this.previousActiveElement.focus();
             }
+        });
+
+        afterRenderEffect(onCleanup => {
+            if (!this.drawer?.open()) return;
+            const panel = this.el.nativeElement.querySelector('[data-slot="drawer-content"]') as HTMLElement | null;
+            if (!panel) return;
+            onCleanup(watchPanelNames(panel, 'drawer', (titleId, descriptionId) => {
+                this.titleId.set(titleId);
+                this.descriptionId.set(descriptionId);
+            }));
         });
     }
 

@@ -606,7 +606,7 @@ export interface MergePreviewResult {
 }
 
 /**
- * Predict per-file merge outcomes for the given (conflicting) components exactly
+ * Predict per-file merge outcomes for the given (conflicting or missing) components exactly
  * as {@link performInstall} would decide them — same THEIRS (from the conflict
  * scan's content cache or a fresh fetch), same BASE resolution, same
  * force-overwrite gate, same write order, and a file two components share is

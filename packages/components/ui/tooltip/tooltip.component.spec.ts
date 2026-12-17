@@ -66,7 +66,8 @@ describe('Tooltip Integration', () => {
         await fixture.whenStable();
 
         const content = fixture.debugElement.query(By.css('[data-slot="tooltip-content"]'));
-        expect(content).toBeTruthy();
+        expect(content.nativeElement.getAttribute('role')).toBe('tooltip');
+        expect(content.nativeElement.id).toBe(tooltipComp.componentInstance.contentId);
     });
 });
 

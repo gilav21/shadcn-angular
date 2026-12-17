@@ -22,7 +22,7 @@ import { SPEED_DIAL } from '../speed-dial.component';
         [attr.aria-label]="t().close"
         (click)="onClick()"
         (keydown.enter)="onClick()"
-        (keydown.space)="onClick()"
+        (keydown.space)="$event.preventDefault(); onClick()"
         [attr.data-slot]="'speed-dial-mask'"
       ></div>
     }

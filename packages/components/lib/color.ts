@@ -52,6 +52,14 @@ const NAMED_COLORS: Record<string, RGBA> = {
     blue: { r: 0, g: 0, b: 255, a: 1 },
     gray: { r: 128, g: 128, b: 128, a: 1 },
     grey: { r: 128, g: 128, b: 128, a: 1 },
+    // Light names a chart or badge is likely to be given: unread, they would be taken for dark ones.
+    yellow: { r: 255, g: 255, b: 0, a: 1 },
+    gold: { r: 255, g: 215, b: 0, a: 1 },
+    orange: { r: 255, g: 165, b: 0, a: 1 },
+    lime: { r: 0, g: 255, b: 0, a: 1 },
+    cyan: { r: 0, g: 255, b: 255, a: 1 },
+    pink: { r: 255, g: 192, b: 203, a: 1 },
+    silver: { r: 192, g: 192, b: 192, a: 1 },
 };
 
 function clamp(v: number, min: number, max: number): number {

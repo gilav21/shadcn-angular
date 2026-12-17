@@ -11,6 +11,7 @@ import { performInstall, type InstallResult } from './install.js';
 import { detectConflicts, resolveInstallTargets, type AddOptions } from './plan.js';
 import { readManifest, writeManifest, removeFiles, fileStatus, type Manifest } from './manifest.js';
 import { loadBaselines, isPristine } from './baseline.js';
+import { walkAppFiles } from './app-files.js';
 
 export interface MigrationPlan {
     /** Legacy (flat) components to convert to folder form (pristine closure). */
@@ -68,27 +69,10 @@ export function planMigration(
     };
 }
 
-const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', '.angular', 'coverage']);
 // Only TS/JS carry ES import specifiers. HTML templates never do, so rewriting
 // them is pure risk (a template string like `from './x.component'` could be
 // mangled) for no benefit.
 const SOURCE_EXT = new Set(['.ts', '.mts', '.cts', '.js', '.mjs']);
-
-async function collectSourceFiles(root: string): Promise<string[]> {
-    const out: string[] = [];
-    const walk = async (dir: string): Promise<void> => {
-        for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
-            const full = path.join(dir, entry.name);
-            if (entry.isDirectory()) {
-                if (!SKIP_DIRS.has(entry.name)) await walk(full);
-            } else if (SOURCE_EXT.has(path.extname(entry.name))) {
-                out.push(full);
-            }
-        }
-    };
-    await walk(root);
-    return out;
-}
 
 /**
  * Rewrite migrated imports across project source files; return changed paths.
@@ -109,7 +93,7 @@ export async function rewriteProjectImports(
     const resolvedUiDir = path.resolve(uiDir);
     const alias = uiAlias.replace(/\/{1,256}$/, '');
     const changed: string[] = [];
-    for (const file of await collectSourceFiles(projectRoot)) {
+    for (const file of await walkAppFiles(projectRoot, (name) => SOURCE_EXT.has(path.extname(name)))) {
         const source = await fs.readFile(file, 'utf-8');
         const result = rewriteImports(source, {
             migrated: migratedNames,

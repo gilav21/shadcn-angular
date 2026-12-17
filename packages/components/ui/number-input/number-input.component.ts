@@ -19,6 +19,7 @@ import { UI_LOCALE_ID } from '../../lib/i18n';
 import { InputComponent } from '../input';
 import { UI_INPUT_GROUP } from '../../lib/input-group.token';
 import { stepFrom } from '../../lib/numeric-step';
+import { isImeKey } from '../../lib/ime';
 
 const numberInputWrapperVariants = cva(
     'relative flex items-center border-input bg-transparent transition-colors focus-within:border-ring focus-within:ring-ring/50 focus-within:ring-[3px] aria-disabled:pointer-events-none aria-disabled:opacity-50',
@@ -213,7 +214,7 @@ export class NumberInputComponent implements ControlValueAccessor {
         } else if (event.key === 'ArrowDown') {
             event.preventDefault();
             this.decrement();
-        } else if (event.key === 'Enter' && !event.isComposing) {
+        } else if (event.key === 'Enter' && !isImeKey(event)) {
             this.settle();
         }
     }

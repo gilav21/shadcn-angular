@@ -220,3 +220,75 @@ describe('TabsComponent template mode trigger/panel linking', () => {
     expect(root.querySelectorAll(`[id="${sets[0].trigger}"]`)).toHaveLength(1);
   });
 });
+
+describe('TabsComponent - selection that arrives late, disabled, numeric or unknown', () => {
+    async function render(tabs: unknown, inputs: Record<string, unknown> = {}) {
+        await TestBed.configureTestingModule({ imports: [TabsComponent] }).compileComponents();
+        const fixture = TestBed.createComponent(TabsComponent);
+        fixture.componentRef.setInput('tabs', tabs);
+        for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+        fixture.detectChanges();
+        return fixture;
+    }
+    const buttons = (root: HTMLElement) => Array.from(root.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    const selected = (root: HTMLElement) => buttons(root).map(button => button.getAttribute('aria-selected') === 'true');
+
+    it('selects the first enabled tab once there is one, an empty value included, and keeps it', async () => {
+        const off = { value: '', label: 'All', content: 'all', disabled: true };
+        const fixture = await render([]);
+        const root: HTMLElement = fixture.nativeElement;
+
+        fixture.componentRef.setInput('tabs', [off]);
+        fixture.detectChanges();
+        expect(selected(root)).toEqual([false]);
+
+        fixture.componentRef.setInput('tabs', [off, { value: 'mine', label: 'Mine' }]);
+        fixture.detectChanges();
+        expect(selected(root)).toEqual([false, true]);
+
+        fixture.componentRef.setInput('tabs', [{ ...off, disabled: false }, { value: 'mine', label: 'Mine' }]);
+        fixture.detectChanges();
+        expect(selected(root)).toEqual([false, true]);
+    });
+
+    it('selects a numeric value by arrow key', async () => {
+        const fixture = await render([
+            { value: 1, label: 'One', content: 'first' },
+            { value: 2, label: 'Two', content: 'second' },
+        ]);
+        const root: HTMLElement = fixture.nativeElement;
+
+        buttons(root)[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+        fixture.detectChanges();
+
+        expect(selected(root)).toEqual([false, true]);
+        expect(root.querySelector('[role="tabpanel"]')!.textContent).toContain('second');
+    });
+});
+
+describe('TabsComponent - template mode with a selection no trigger has', () => {
+    @Component({
+        imports: [TabsComponent, TabsListComponent, TabsTriggerComponent],
+        template: `
+            <ui-tabs defaultValue="gone">
+                <ui-tabs-list>
+                    <ui-tabs-trigger value="a">A</ui-tabs-trigger>
+                    <ui-tabs-trigger value="b">B</ui-tabs-trigger>
+                </ui-tabs-list>
+            </ui-tabs>
+        `,
+    })
+    class StaleHost {}
+
+    it('keeps every trigger reachable by Tab until one of them is selected', async () => {
+        await TestBed.configureTestingModule({ imports: [StaleHost] }).compileComponents();
+        const fixture = TestBed.createComponent(StaleHost);
+        await fixture.whenStable();
+        const tabStops = () => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('[role="tab"]'), tab => tab.getAttribute('tabindex'));
+        expect(tabStops()).toEqual(['0', '0']);
+
+        fixture.debugElement.query(By.directive(TabsComponent)).componentInstance.selectTab('b');
+        await fixture.whenStable();
+        expect(tabStops()).toEqual(['-1', '0']);
+    });
+});

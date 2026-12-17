@@ -3,15 +3,13 @@ import {
     ChangeDetectionStrategy,
     input,
     computed,
-    signal,
-    ContentChildren,
-    QueryList,
-    AfterContentInit,
     inject,
     effect,
     viewChild,
     ElementRef,
+    contentChildren,
 } from '@angular/core';
+import { customMode } from '../../../lib/custom-mode';
 import { cn } from '../../../lib/utils';
 import { onContextGesture, type ContextGesture } from '../../../lib/touch';
 import { readableForeground } from '../../../lib/color';
@@ -42,7 +40,7 @@ import { type KanbanCard } from '../kanban.component';
                 <div class="p-3 space-y-2">
                     @if (card()?.labels?.length) {
                         <div class="flex flex-wrap gap-1">
-                            @for (label of card()!.labels!; track label.text) {
+                            @for (label of card()!.labels!; track $index) {
                                 <ui-badge
                                     class="text-[10px] px-1.5 py-0"
                                     [label]="label.text"
@@ -60,7 +58,7 @@ import { type KanbanCard } from '../kanban.component';
                     }
                     @if (card()?.assignees?.length) {
                         <div class="flex items-center -space-x-1 pt-1">
-                            @for (assignee of card()!.assignees!; track assignee.name) {
+                            @for (assignee of card()!.assignees!; track $index) {
                                 <ui-avatar
                                     class="h-6 w-6 border-2 border-background"
                                     [src]="assignee.avatar ?? ''"
@@ -76,7 +74,7 @@ import { type KanbanCard } from '../kanban.component';
     `,
     host: { class: 'contents' },
 })
-export class KanbanCardComponent implements AfterContentInit {
+export class KanbanCardComponent {
     private readonly kanban = inject(KANBAN, { optional: true });
     private readonly column = inject(KANBAN_COLUMN, { optional: true });
     private readonly surface = viewChild.required<ElementRef<HTMLElement>>('surface');
@@ -100,14 +98,9 @@ export class KanbanCardComponent implements AfterContentInit {
     /** Overrides the drag/menu identity that otherwise comes from `card().id` — set it only in custom mode when no {@link card} is bound. With neither, the card renders but cannot be dragged. */
     cardId = input('');
 
-    @ContentChildren(KanbanCardContentComponent) customContentChildren!: QueryList<KanbanCardContentComponent>;
+    private readonly customContentChildren = contentChildren(KanbanCardContentComponent);
 
-    private readonly _hasCustomContent = signal(false);
-    hasCustomContent = this._hasCustomContent.asReadonly();
-
-    ngAfterContentInit(): void {
-        this._hasCustomContent.set(this.customContentChildren.length > 0);
-    }
+    readonly hasCustomContent = customMode(() => this.customContentChildren().length > 0);
 
     private readonly priorityBorder = computed(() => {
         const p = this.card()?.priority;

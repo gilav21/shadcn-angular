@@ -16,6 +16,9 @@
  * modes.
  */
 
+import { DestroyRef, afterNextRender, inject, type WritableSignal } from '@angular/core';
+import { createMutationObserver } from './observers';
+
 /** An editing host; `contenteditable="false"` is an island inside one, not a field. */
 const EDITABLE_SELECTOR = '[contenteditable]:not([contenteditable="false"])';
 
@@ -142,6 +145,65 @@ export function hasInteractiveContent(host: Element | null | undefined): boolean
 }
 
 /**
+ * Whether focus arrived in a way the browser marks as the keyboard's (`:focus-visible`): a pointer
+ * click on a button is not, so a hint that opens on focus does not stick to what was just clicked.
+ */
+export function isKeyboardFocus(event: Event): boolean {
+    try {
+        return (event.target as Element).matches(':focus-visible');
+    } catch {
+        // An engine without the selector (an older jsdom) cannot tell: take focus to be the keyboard's.
+        return true;
+    }
+}
+
+/**
+ * Names the element with id `id` as a description of the control inside `host` (or of `host` itself,
+ * when it is the control), keeping any description it already has.
+ *
+ * @returns removes it again
+ */
+export function describeBy(host: HTMLElement, id: string): () => void {
+    const target = host.tabIndex >= 0 ? host : tabbableElements(host)[0] ?? (host.firstElementChild as HTMLElement | null) ?? host;
+    const others = (): string[] =>
+        (target.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((token) => token && token !== id);
+    target.setAttribute('aria-describedby', [...others(), id].join(' '));
+    return () => {
+        const rest = others();
+        if (rest.length > 0) target.setAttribute('aria-describedby', rest.join(' '));
+        else target.removeAttribute('aria-describedby');
+    };
+}
+
+/**
+ * Keeps `wrapsInteractive` equal to {@link hasInteractiveContent} of `host` from the first render on:
+ * an `@if` or a late `@for` can put a button where a spinner was, and a wrapper that decided once
+ * would leave that button nested inside its own `role="button"`. Call from a constructor.
+ */
+export function followInteractiveContent(host: Element, wrapsInteractive: WritableSignal<boolean>): void {
+    followContent(host, () => wrapsInteractive.set(hasInteractiveContent(host)));
+}
+
+/**
+ * Runs `check` after the first render and again whenever what `host` holds changes in a way that can
+ * make an element interactive or stop being so. Call from a constructor.
+ */
+export function followContent(host: Element, check: () => void): void {
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => {
+        check();
+        const observer = createMutationObserver(check);
+        observer?.observe(host, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['href', 'tabindex', 'role', 'contenteditable'],
+        });
+        destroyRef.onDestroy(() => observer?.disconnect());
+    });
+}
+
+/**
  * Elements Tab can land on, before filtering. `[tabindex]` is here for the
  * explicit stops; the negative ones are dropped by {@link tabbableElements}.
  */
@@ -228,4 +290,51 @@ export function trapTabKey(event: KeyboardEvent, container: HTMLElement): void {
 /** Moves focus to the first tabbable element in `container`, or to `container` itself when there is none. */
 export function focusFirstTabbable(container: HTMLElement): void {
     (tabbableElements(container)[0] ?? container).focus();
+}
+
+let slotIdSeq = 0;
+const slotIds = new WeakMap<HTMLElement, Map<string, string>>();
+
+/** One id per panel and slot: a title rebuilt on a later pass takes its predecessor's, so the panel sees no change. */
+function slotIdFor(panel: HTMLElement, slot: string): string {
+    const ids = slotIds.get(panel) ?? new Map<string, string>();
+    slotIds.set(panel, ids);
+    const last = ids.get(slot);
+    // Taken while another element of the panel still has it: a second title added ahead of the first.
+    if (last && !panel.querySelector(`#${last}`)) return last;
+    const id = `${slot}-${++slotIdSeq}`;
+    ids.set(slot, id);
+    return id;
+}
+
+/**
+ * The id of the `data-slot="{slot}"` element that belongs to `panel` itself, giving it one if it has none;
+ * null while there is none. For `aria-labelledby` / `aria-describedby`: a panel nested inside this one has a
+ * title of its own that this one must never take, so only an element whose nearest panel is this one counts.
+ */
+export function ownSlotId(panel: HTMLElement, slot: string): string | null {
+    const panels = `[data-slot="${panel.dataset['slot']}"]`;
+    // Array.from, not a spread: a consumer's `lib` may omit dom.iterable, and a NodeList needs it to iterate.
+    const own = Array.from(panel.querySelectorAll<HTMLElement>(`[data-slot="${slot}"]`))
+        .find(el => el.closest(panels) === panel);
+    if (!own) return null;
+    own.id ||= slotIdFor(panel, slot);
+    return own.id;
+}
+
+/**
+ * Keeps `report` told of the ids of `panel`'s own `{prefix}-title` and `{prefix}-description`, now and whenever
+ * the panel's content changes: a title can appear late inside the consumer's own component, where no content
+ * query sees it. Returns the function that stops watching.
+ */
+export function watchPanelNames(
+    panel: HTMLElement,
+    prefix: string,
+    report: (titleId: string | null, descriptionId: string | null) => void,
+): () => void {
+    const read = (): void => report(ownSlotId(panel, `${prefix}-title`), ownSlotId(panel, `${prefix}-description`));
+    read();
+    const observer = typeof globalThis.MutationObserver === 'function' ? new MutationObserver(read) : null;
+    observer?.observe(panel, { childList: true, subtree: true });
+    return () => observer?.disconnect();
 }

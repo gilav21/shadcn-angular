@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { placeTooltip } from '../../lib/chart-interaction';
+import { readableForeground } from '../../lib/color';
 import {
   ChartDataPoint,
   ChartClickEvent,
@@ -245,14 +246,8 @@ export class PieChartComponent {
     return formatPercentage(value, 1);
   }
 
-  /**
-   * Whether a slice colour is too light for white label text, in which case
-   * the in-slice percentage is drawn in `fill-foreground` instead. This is a
-   * string heuristic, not a luminance calculation: it only matches colours
-   * containing `yellow` or an HSL lightness of `50%)`, so a light custom
-   * colour in another notation still gets white text.
-   */
-  isLightColor(color: string): boolean {
-    return color.includes('yellow') || color.includes('50%)');
+  /** Black or white, whichever reads better on the slice; white for a colour that cannot be read, such as a CSS variable. */
+  labelColor(color: string): string {
+    return readableForeground(color);
   }
 }

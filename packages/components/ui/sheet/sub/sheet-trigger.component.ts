@@ -2,13 +2,12 @@ import {
     ChangeDetectionStrategy,
     Component,
     ElementRef,
-    afterNextRender,
     inject,
     signal,
     input,
 } from '@angular/core';
 import { SHEET } from '../sheet.component';
-import { hasInteractiveContent } from '../../../lib/a11y';
+import { followInteractiveContent } from '../../../lib/a11y';
 
 @Component({
     selector: 'ui-sheet-trigger',
@@ -39,9 +38,7 @@ export class SheetTriggerComponent {
     readonly wrapsInteractive = signal(false);
 
     constructor() {
-        afterNextRender(() => {
-            this.wrapsInteractive.set(hasInteractiveContent(this.host.nativeElement));
-        });
+        followInteractiveContent(this.host.nativeElement, this.wrapsInteractive);
     }
 
     /** Toggles the owning `ui-sheet`; a no-op when rendered outside one. */

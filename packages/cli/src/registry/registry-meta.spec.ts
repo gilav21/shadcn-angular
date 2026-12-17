@@ -247,7 +247,7 @@ describe('addon attach kind matches what the addon ships', () => {
       const symbol = parseAttachSymbol(def.attach.import);
       const declaring = def.files.filter(f => f.endsWith('.ts'))
         .map(f => fs.readFileSync(path.join(REPO_ROOT, 'packages/components/ui', f), 'utf-8'))
-        .find(src => src.includes(`export class ${symbol} `));
+        .find(src => new RegExp(String.raw`export class ${symbol}\b`).test(src));
       const isAngularClass = declaring !== undefined && /@(?:Component|Directive)\(/.test(declaring);
       expect(Boolean(def.attach.snippet), `${def.name}: attach.snippet`).toBe(isAngularClass);
     }

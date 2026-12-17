@@ -9,10 +9,19 @@ import {
 } from '@angular/core';
 import { TooltipContentComponent } from './sub/tooltip-content.component';
 import { cn } from '../../lib/utils';
+import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 
 export const TOUCH_AUTO_DISMISS_MS = 2500;
 
 export const TOOLTIP = new InjectionToken<TooltipComponent>('TOOLTIP');
+
+let tooltipCount = 0;
+
+/** A document-unique id for a bubble, so its trigger can name it in `aria-describedby`. */
+export function nextTooltipId(): string {
+    tooltipCount += 1;
+    return `ui-tooltip-${tooltipCount}`;
+}
 
 @Component({
     selector: 'ui-tooltip',
@@ -52,6 +61,14 @@ export class TooltipComponent {
      */
     delayDuration = input(200);
 
+    /** Id of this tooltip's bubble. */
+    readonly contentId = nextTooltipId();
+
+    constructor() {
+        // The stack gives Escape to the innermost open layer, wherever focus is.
+        bindOverlayLayer(() => this.open(), { modal: false, dismiss: () => this.hide() });
+    }
+
     /**
      * Opens the tooltip. Called by `ui-tooltip-trigger` after
      * {@link delayDuration} on hover, and immediately on focus or touch tap.
@@ -62,7 +79,7 @@ export class TooltipComponent {
 
     /**
      * Closes the tooltip — on pointer leave, blur, a second tap, or the touch
-     * auto-dismiss timeout. Tooltips never trap focus and Escape is not handled.
+     * auto-dismiss timeout, and by Escape. Tooltips never trap focus.
      */
     hide(): void {
         this.open.set(false);

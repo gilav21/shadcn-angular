@@ -6,8 +6,12 @@ import {
     signal,
     computed,
     input,
+    effect,
+    inject,
+    Injector,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
+import { DROPDOWN_MENU } from '../dropdown-menu.component';
 
 export const DROPDOWN_MENU_SUB = new InjectionToken<DropdownMenuSubComponent>('DROPDOWN_MENU_SUB');
 
@@ -25,11 +29,28 @@ export class DropdownMenuSubComponent {
     readonly class = input('');
     readonly classes = computed(() => cn('relative block w-full', this.class()));
 
+    /** This sub-menu's injector, for content stamped from a template declared outside it. */
+    readonly injector = inject(Injector);
+
     isOpen = signal(false);
     private timeoutId: ReturnType<typeof setTimeout> | undefined;
 
     private trigger: { focus(): void } | null = null;
     private content: { focusFirst(): void } | null = null;
+    private readonly menu = inject(DROPDOWN_MENU, { optional: true });
+
+    private readonly parent = inject<DropdownMenuSubComponent>(DROPDOWN_MENU_SUB, { optional: true, skipSelf: true });
+
+    constructor() {
+        // The sub outlives the panel it is shown in, so it has to close with the menu, or the submenu holding it,
+        // or it reappears already open.
+        effect(() => {
+            if (this.menu?.open() === false || this.parent?.isOpen() === false) {
+                clearTimeout(this.timeoutId);
+                this.isOpen.set(false);
+            }
+        });
+    }
 
     /** Called by the child `<ui-dropdown-menu-sub-trigger>` so {@link focusTrigger} has a target. */
     registerTrigger(t: { focus(): void }): void { this.trigger = t; }

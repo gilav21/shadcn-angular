@@ -320,6 +320,8 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
     /** Enter and Space select only when the widget itself has focus, never a control inside it. */
     protected onItemKeydown(event: Event, id: string): void {
         if (event.target !== event.currentTarget) return;
+        // Space would otherwise scroll the page as well as select.
+        event.preventDefault();
         this.toggleSelection(id, false);
     }
 

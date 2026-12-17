@@ -12,8 +12,8 @@ import {
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { cn, getClippingRect } from '../../../lib/utils';
-import { jumpIndex } from '../../../lib/typeahead';
-import { isSelectItemDisabled, SELECT, revealSelectOption, selectItemText } from '../select.component';
+import { jumpIndex, spokenText } from '../../../lib/typeahead';
+import { isSelectItemDisabled, SELECT, revealSelectOption } from '../select.component';
 
 @Component({
     selector: 'ui-select-content',
@@ -235,7 +235,7 @@ export class SelectContentComponent implements AfterViewInit {
     private focusByKey(event: KeyboardEvent, rows: readonly HTMLElement[]): boolean {
         const current = rows.indexOf(this.document.activeElement as HTMLElement);
         const isEnabled = (i: number): boolean => !isSelectItemDisabled(rows[i]);
-        const target = this.select?.typeahead.handle(event, rows.map(selectItemText), current, isEnabled)
+        const target = this.select?.typeahead.handle(event, rows.map(spokenText), current, isEnabled)
             ?? jumpIndex(event, current, rows.length, isEnabled);
         if (target === null) return false;
         event.preventDefault();

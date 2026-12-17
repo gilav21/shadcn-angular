@@ -2,6 +2,7 @@ import fs from 'fs-extra';
 import path from 'node:path';
 import { registry, type ComponentName } from '../registry/index.js';
 import { isPublishedComponentFile } from './published-files.js';
+import { walkAppFiles } from './app-files.js';
 
 /**
  * Clean-reinstall reconciliation. `update`/`doctor` write a component's new
@@ -18,7 +19,6 @@ import { isPublishedComponentFile } from './published-files.js';
  */
 
 const SCAN_EXT = new Set(['.ts', '.html', '.css', '.mts', '.cts', '.js', '.mjs']);
-const SOURCE_SKIP_DIRS = new Set(['node_modules', 'dist', '.git', '.angular', 'coverage']);
 
 /** A file extracted from one component into its own component across a refactor. */
 export interface ComponentMove {
@@ -60,23 +60,10 @@ function shippedUiFiles(): Set<string> {
 const isScannable = (rel: string): boolean =>
     SCAN_EXT.has(path.extname(rel)) && !/\.(spec|stories)\.[mc]?[tj]s$/.test(rel);
 
-async function walkRel(root: string, rel = ''): Promise<string[]> {
-    let entries: import('node:fs').Dirent[];
-    try {
-        entries = await fs.readdir(path.join(root, rel), { withFileTypes: true });
-    } catch {
-        return [];
-    }
-    const out: string[] = [];
-    for (const entry of entries) {
-        const childRel = rel ? `${rel}/${entry.name}` : entry.name;
-        if (entry.isDirectory()) {
-            if (!SOURCE_SKIP_DIRS.has(entry.name)) out.push(...await walkRel(root, childRel));
-        } else if (SCAN_EXT.has(path.extname(entry.name))) {
-            out.push(childRel);
-        }
-    }
-    return out;
+/** The scannable files under `root`, as paths from it. */
+async function walkRel(root: string): Promise<string[]> {
+    const files = await walkAppFiles(root, (name) => SCAN_EXT.has(path.extname(name)));
+    return files.map((file) => path.relative(root, file).replaceAll('\\', '/'));
 }
 
 function escapeRegExp(s: string): string {

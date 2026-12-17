@@ -186,20 +186,32 @@ describe('apply', () => {
         expect(await read(bar)).not.toContain(addonInfo.selector);
     });
 
+    const STDLIB = 'infinite-canvas/node-editor-stdlib';
+
     it('installs an import-only addon and prints its import, editing no component that uses the parent', async () => {
         await scaffold();
-        const file = appFile('review.component.ts');
-        const original = inlineComponent('<ui-diff-viewer [oldText]="before" [newText]="after" />', 'ReviewComponent');
+        const file = appFile('graph.component.ts');
+        const original = inlineComponent('<ui-infinite-canvas class="h-96" />', 'GraphComponent');
         await fs.outputFile(file, original);
         writeSpy.mockClear();
 
-        await apply('diff-viewer/github', ['ReviewComponent'], { ...OPTS, yes: true, all: true });
+        await apply(STDLIB, ['GraphComponent'], { ...OPTS, yes: true, all: true });
 
         expect(installMock).toHaveBeenCalledOnce();
         expect(writeSpy).not.toHaveBeenCalled();
         expect(await read(file)).toBe(original);
-        expect(out()).toContain("import { GITHUB_REVIEW_FORMAT } from '@/components/ui/diff-viewer/addons/github';");
-        expect(out()).toContain('diff-viewer/github is not wired into components; ignoring: ReviewComponent, --all');
+        expect(out()).toContain("import { STDLIB_NODE_TYPES } from '@/components/ui/infinite-canvas/addons/node-editor-stdlib';");
+        expect(out()).toContain(`${STDLIB} is not wired into components; ignoring: GraphComponent, --all`);
+        expect(out()).not.toContain('[dry-run]');
+    });
+
+    it('--dry-run of an import-only addon installs nothing and marks the import it prints', async () => {
+        await scaffold();
+
+        await apply(STDLIB, [], { ...OPTS, dryRun: true });
+
+        expect(installMock).not.toHaveBeenCalled();
+        expect(out()).toContain(`[dry-run] would install if missing; ${STDLIB} is imported where you use it`);
     });
 
     it('prints how to use an import-only directive, escaping control characters from the manifest', async () => {
@@ -216,7 +228,7 @@ describe('apply', () => {
         }
 
         expect(out()).toContain('import { NodeEditorContextMenuDirective } from');
-        expect(out()).toContain(String.raw`// add NodeEditorContextMenuDirective to @Component imports, then put [uiNodeEditorContextMenu]="menu" on <ui-node-editor>\u001b[2J`);
+        expect(out()).toContain(String.raw`// add NodeEditorContextMenuDirective to @Component imports, then add a <ui-context-menu #menu> (ContextMenuComponent and its parts in imports too) and put [uiNodeEditorContextMenu]="menu" on <ui-node-editor>\u001b[2J`);
         expect(out()).not.toContain('\u001b');
     });
 
@@ -236,10 +248,12 @@ describe('apply', () => {
         const file = appFile('foo.component.ts');
         const original = inlineComponent('<div>no addon here</div>', 'FooComponent');
         await fs.outputFile(file, original);
+        await fs.outputFile(appFile('built.component.ts'), '@Component({ template: build() })\nexport class BuiltComponent {}\n');
         writeSpy.mockClear();
 
         await apply(ADDON, [], { ...OPTS, yes: true });
 
+        expect(out()).toContain('Could not read the template of BuiltComponent');
         expect(out()).toContain(`No <${addonInfo.tag}> usages found`);
         expect(out()).toContain('Nothing to wire.');
         expect(writeSpy).not.toHaveBeenCalled();

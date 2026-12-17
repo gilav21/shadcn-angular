@@ -24,14 +24,13 @@ describe('PieChartComponent', () => {
         fixture.detectChanges();
     });
 
-    it('draws a light slice label in the foreground colour and a dark slice label in white', () => {
-        fixture.componentRef.setInput('data', [{ name: 'Lemons', value: 50, color: 'yellow' }, { name: 'Plums', value: 50, color: 'hsl(270 60% 30%)' }]);
+    it('labels each slice in black or white, whichever reads on its colour', () => {
+        // The palette's amber, a light hex, a light name, and a dark one; a variable cannot be read.
+        const colors = ['hsl(48, 96%, 53%)', '#fde047', 'yellow', 'hsl(270 60% 30%)', 'var(--chart-1)'];
+        fixture.componentRef.setInput('data', colors.map(color => ({ name: color, value: 20, color })));
         fixture.detectChanges();
-        const [light, dark] = Array.from(fixture.nativeElement.querySelectorAll('text.font-medium')) as SVGTextElement[];
-        expect([...light.classList]).toContain('fill-foreground');
-        expect([...light.classList]).not.toContain('fill-white');
-        expect([...dark.classList]).toContain('fill-white');
-        expect([...dark.classList]).not.toContain('fill-foreground');
+        const labels = Array.from(fixture.nativeElement.querySelectorAll('text.font-medium')) as SVGTextElement[];
+        expect(labels.map(label => label.getAttribute('fill'))).toEqual(['#000000', '#000000', '#000000', '#ffffff', '#ffffff']);
     });
 
     it('should set aria-label on container', () => {

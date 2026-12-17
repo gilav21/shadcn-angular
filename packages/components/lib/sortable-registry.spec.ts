@@ -15,6 +15,7 @@ function makeEntry(listId: string, group: string): SortableRegistryEntry {
         element: document.createElement('div'),
         orientation: 'vertical',
         getItemRects: (): DOMRect[] => [],
+        isRtl: (): boolean => false,
         canAccept: (): AcceptResult => true,
         onForeignEnter: (): void => undefined,
         onForeignLeave: (): void => undefined,

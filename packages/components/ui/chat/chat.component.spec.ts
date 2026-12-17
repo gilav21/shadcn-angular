@@ -1,9 +1,8 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ChatMessageComponent, ChatInputComponent, ChatListComponent } from './index';
-import { ScrollAreaComponent } from '../scroll-area';
 
 type Role = 'user' | 'assistant' | 'system';
 
@@ -44,7 +43,10 @@ class ListHostComponent {
     messages: string[] = ['first'];
 }
 
-const flushMicrotasks = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+/** Resize observations and scroll events are delivered with the rendering steps of a frame. */
+const frames = async () => {
+    for (let i = 0; i < 3; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+};
 
 describe('Chat Components', () => {
     describe('ChatMessageComponent', () => {
@@ -214,11 +216,14 @@ describe('Chat Components', () => {
             component.send.subscribe(() => (emitted = true));
 
             component.inputValue.set('にほん');
-            const event = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, cancelable: true });
-            component.onEnter(event);
+            // Mid-composition, and Safari's keydown after compositionend.
+            for (const ime of [{ isComposing: true }, { keyCode: 229 }]) {
+                const event = new KeyboardEvent('keydown', { key: 'Enter', ...ime, cancelable: true });
+                component.onEnter(event);
 
-            expect(emitted).toBe(false);
-            expect(event.defaultPrevented).toBe(false);
+                expect(emitted).toBe(false);
+                expect(event.defaultPrevented).toBe(false);
+            }
             expect(component.inputValue()).toBe('にほん');
         });
 
@@ -332,55 +337,83 @@ describe('Chat Components', () => {
             expect(f.nativeElement.querySelectorAll('[data-slot="chat-message"]')).toHaveLength(1);
         });
 
-        const spyOnScroll = (f: ComponentFixture<ListHostComponent>) => {
-            const scrollArea = f.debugElement.query(By.directive(ScrollAreaComponent))
-                .componentInstance as ScrollAreaComponent;
-            const content = (f.nativeElement as HTMLElement).querySelector('ui-chat-message')!
-                .parentElement!;
-            return { content, scroll: vi.spyOn(scrollArea, 'scrollToBottom') };
+        const scrollingList = async (autoScroll: boolean) => {
+            const f = await createList();
+            f.componentInstance.autoScroll = autoScroll;
+            document.body.appendChild(f.nativeElement);
+            f.detectChanges();
+            const host = f.nativeElement as HTMLElement;
+            const viewport = host.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
+            // The utility classes carry no CSS here: bound the viewport by hand.
+            Object.assign(viewport.style, { height: '150px', overflow: 'auto' });
+            const content = host.querySelector('[role="log"]') as HTMLElement;
+            const grow = async (px = 100) => {
+                const added = document.createElement('div');
+                added.style.height = `${px}px`;
+                content.appendChild(added);
+                await frames();
+                return added;
+            };
+            const fromBottom = () => viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
+            const jumpButton = () => host.querySelector<HTMLButtonElement>('button[aria-label="Jump to latest message"]');
+            const scrollTo = async (top: number) => {
+                viewport.scrollTop = top;
+                await frames();
+                f.detectChanges();
+            };
+            await grow(400);
+            return { f, viewport, grow, fromBottom, jumpButton, scrollTo };
         };
 
-        const appendStreamed = (content: HTMLElement) => {
-            const added = document.createElement('div');
-            added.textContent = 'streamed';
-            content.appendChild(added);
-        };
+        it('leaves the scroll position alone when autoScroll is disabled', async () => {
+            const { viewport, grow, jumpButton, scrollTo } = await scrollingList(false);
+            await scrollTo(20);
 
-        it('should not scroll to bottom on new content when autoScroll is disabled', async () => {
-            const f = await createList();
-            f.detectChanges();
-            const { content, scroll } = spyOnScroll(f);
+            await grow();
 
-            appendStreamed(content);
-            await flushMicrotasks();
-
-            expect(scroll).not.toHaveBeenCalled();
+            expect(viewport.scrollTop).toBe(20);
+            expect(jumpButton()).toBeNull();
         });
 
-        it('should scroll to bottom on new content when autoScroll is enabled', async () => {
-            const f = await createList();
-            f.componentInstance.autoScroll = true;
-            f.detectChanges();
-            const { content, scroll } = spyOnScroll(f);
+        it('follows content that grows, including a node that only changes size later', async () => {
+            const { grow, fromBottom } = await scrollingList(true);
 
-            appendStreamed(content);
-            await flushMicrotasks();
+            const image = await grow();
+            expect(fromBottom()).toBeLessThanOrEqual(2);
 
-            expect(scroll).toHaveBeenCalled();
+            image.style.height = '300px';
+            await frames();
+            expect(fromBottom()).toBeLessThanOrEqual(2);
         });
 
-        it('should stop following new content after destroy', async () => {
-            const f = await createList();
-            f.componentInstance.autoScroll = true;
+        it('keeps following when rows above the view are removed as new ones arrive', async () => {
+            const { f, grow, fromBottom, jumpButton } = await scrollingList(true);
+            const above = await grow(200);
+            await grow(200);
+
+            // As much goes as arrives: no resize follows, only the scroll the browser makes by itself.
+            above.remove();
+            await grow(200);
             f.detectChanges();
-            const { content, scroll } = spyOnScroll(f);
 
-            f.destroy();
-            fixture = undefined;
-            appendStreamed(content);
-            await flushMicrotasks();
+            expect(fromBottom()).toBeLessThanOrEqual(2);
+            expect(jumpButton()).toBeNull();
+        });
 
-            expect(scroll).not.toHaveBeenCalled();
+        it('stays where a reader scrolled up to, and follows again from the jump button', async () => {
+            const { f, viewport, grow, fromBottom, jumpButton, scrollTo } = await scrollingList(true);
+
+            await scrollTo(40);
+            await grow();
+            expect(viewport.scrollTop).toBe(40);
+
+            jumpButton()!.click();
+            await frames();
+            f.detectChanges();
+            expect(jumpButton()).toBeNull();
+            expect(document.activeElement).toBe(viewport);
+            await grow();
+            expect(fromBottom()).toBeLessThanOrEqual(2);
         });
     });
 });

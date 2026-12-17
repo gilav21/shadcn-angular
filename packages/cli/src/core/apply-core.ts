@@ -9,28 +9,34 @@ import path from 'node:path';
 import fs from 'fs-extra';
 import { registry, type AddonAttachKind, type ComponentName } from '../registry/index.js';
 import { getPrefix, type Config } from '../utils/config.js';
-import { DEFAULT_PREFIX } from '../utils/prefix.js';
+import { DEFAULT_PREFIX, rewriteTemplateTags } from '../utils/prefix.js';
+import { printable } from '../registry/load.js';
 import { aliasToProjectPath, resolveProjectPath } from '../utils/paths.js';
 import { performInstall, type InstallFailure } from './install.js';
 import type { UncheckedComponent } from './plan.js';
 import { resolveTestInstall } from '../utils/test-runner.js';
 import { emptyMergeReport, type MergeReport } from './merge.js';
-import type { ApplyOptions } from './apply-wire.js';
 import {
     parseAttachSymbol,
     addonImportModule,
     missingBaseFiles,
     findTemplateInstances,
     insertSelectorAtInstances,
-    wireDirectiveImport,
-    resolveTemplateLocation,
     decideInstances,
+    type ApplyOptions,
+    type TemplateInstance,
 } from './apply-wire.js';
+import { collectAppScripts, readSource } from './app-components.js';
+import {
+    loadTypeScript,
+    readComponentSource,
+    wireComponent,
+    type ComponentSource,
+    type SourceComponent,
+} from './component-source.js';
 
 /** Hard failure in the apply pipeline (bad addon, incompatible base). */
 export class ApplyError extends Error {}
-
-const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', '.angular', 'coverage', '.vscode']);
 
 export interface AddonInfo {
     readonly name: ComponentName;
@@ -46,7 +52,7 @@ export interface AddonInfo {
     readonly requiresBaseFiles: readonly string[];
 }
 
-/** A component file targeted for wiring + its resolved template source. */
+/** A component targeted for wiring + where its template is. A file can hold more than one. */
 export interface Target {
     readonly className: string;
     readonly tsPath: string;
@@ -82,7 +88,8 @@ export function resolveAddonInfo(addonName: string, uiAlias: string, prefix: str
     }
     return {
         kind: attachKind(addonName, entry.attach.kind),
-        usage: entry.attach.snippet,
+        // The installed files' tags carry the prefix; the manifest's usage text names `<ui-…>`.
+        usage: entry.attach.snippet === undefined ? undefined : rewriteTemplateTags(entry.attach.snippet, prefix),
         name: addonName as ComponentName,
         parent: entry.parent,
         tag: `${prefix}-${entry.parent}`,
@@ -102,9 +109,21 @@ function attachKind(addonName: string, kind: string | undefined): AddonAttachKin
     if (kind === undefined || kind === 'directive') return 'directive';
     if (kind === 'import') return 'import';
     throw new ApplyError(
-        `"${addonName}" needs a newer CLI: this version does not know how to apply an addon of kind "${kind}". ` +
-        'Run `npx @gilav21/shadcn-angular@latest apply` instead.',
+        `"${addonName}" needs a newer CLI: this version does not know how to apply an addon of kind "${printable(kind)}". ` +
+        `Run \`npx @gilav21/shadcn-angular@latest apply ${addonName}\` instead.`,
     );
+}
+
+/** An apply option that only selects where a directive addon is wired. */
+export type TargetingOption = 'scan' | 'all' | 'class' | 'id';
+
+/**
+ * The targeting options an import-only addon ignores: it is wired into no
+ * component, so setting one is a mistake worth reporting rather than silently
+ * dropping. Bare option names; the CLI prints them as `--flag`s.
+ */
+export function ignoredOptions(options: Pick<ApplyOptions, TargetingOption>): TargetingOption[] {
+    return (['scan', 'all', 'class', 'id'] as const).filter(f => options[f]);
 }
 
 /** The line a consumer adds to use the addon's exported symbol. */
@@ -121,124 +140,162 @@ export function missingBaseFilesFor(addon: AddonInfo, uiDir: string): string[] {
     return missingBaseFiles(addon.requiresBaseFiles, f => fs.existsSync(path.join(uiDir, f)));
 }
 
+type Ts = NonNullable<ReturnType<typeof loadTypeScript>>;
+
+/** The TypeScript that reads the app's components; {@link ApplyError} when there is none. */
+export function requireTypeScript(root: string): Ts {
+    const ts = loadTypeScript(root);
+    if (ts) return ts;
+    throw new ApplyError('apply reads your components with TypeScript, and none could be loaded. Install it (npm i -D typescript) and re-run.');
+}
+
+/** Every file that may declare an app component, whatever it is named (Angular 20 writes `app.ts`). */
 export async function collectComponentFiles(root: string, managed: string[]): Promise<string[]> {
-    const out: string[] = [];
-    const walk = async (dir: string): Promise<void> => {
-        let entries: fs.Dirent[];
-        try {
-            entries = await fs.readdir(dir, { withFileTypes: true });
-        } catch {
-            return; // unreadable dir — skip
+    const files = await collectAppScripts(root, managed);
+    return files.filter(file => !/\.(spec|stories|d)\.ts$/.test(file));
+}
+
+/** Every component `tsPath` declares that has a template; none for a file that cannot be read. */
+export async function toTargets(ts: Ts, tsPath: string): Promise<Target[]> {
+    const source = await readSource(tsPath);
+    if (!source?.includes('Component')) return [];
+    const targets: Target[] = [];
+    for (const component of readComponentSource(ts, tsPath, source).components) {
+        const { className, templateUrl } = component;
+        if (!templateUrl && !component.template && !component.opaqueTemplate) continue;
+        const templatePath = templateUrl ? path.resolve(path.dirname(tsPath), templateUrl) : tsPath;
+        targets.push({ className, tsPath, templatePath, inline: !templateUrl });
+    }
+    return targets;
+}
+
+async function allTargets(ts: Ts, files: string[]): Promise<Target[]> {
+    const targets: Target[] = [];
+    for (const file of files) targets.push(...await toTargets(ts, file));
+    return targets;
+}
+
+/** A target as its files read now: an earlier one in the same file may have rewritten it. */
+export interface OpenTarget {
+    readonly source: string;
+    readonly parsed: ComponentSource;
+    readonly component: SourceComponent;
+    /** Undefined when the template's text cannot be told or read. */
+    readonly template: string | undefined;
+}
+
+export async function openTarget(ts: Ts, target: Target): Promise<OpenTarget | null> {
+    const source = await readSource(target.tsPath);
+    if (source === null) return null;
+    const parsed = readComponentSource(ts, target.tsPath, source);
+    const component = parsed.components.find(c => c.className === target.className);
+    if (!component) return null;
+
+    let template: string | undefined;
+    if (!target.inline) template = await readSource(target.templatePath) ?? undefined;
+    else if (component.template) template = source.slice(component.template.start, component.template.end);
+    return { source, parsed, component, template };
+}
+
+/** What wiring one target writes: nothing when it is already wired. */
+export interface TargetEdit {
+    readonly files: readonly (readonly [file: string, content: string])[];
+    readonly wired: number;
+}
+
+/** Null when it cannot be wired: no readable template, or no `imports` array to add the directive to. */
+export function editTarget(
+    addon: AddonInfo, target: Target, open: OpenTarget, instances: TemplateInstance[],
+): TargetEdit | null {
+    const { source, parsed, component, template } = open;
+    if (template === undefined) return null;
+    const edited = insertSelectorAtInstances(template, instances, addon.selector);
+    const wiredSource = wireComponent(source, parsed, component, {
+        symbol: addon.symbol, module: addon.module, template: target.inline ? edited.content : undefined,
+    });
+    if (wiredSource === null) return null;
+
+    const files: (readonly [string, string])[] = [];
+    if (!target.inline && edited.content !== template) files.push([target.templatePath, edited.content]);
+    if (wiredSource !== source) files.push([target.tsPath, wiredSource]);
+    return { files, wired: edited.wired };
+}
+
+export async function saveTargetEdit({ files }: TargetEdit): Promise<void> {
+    for (const [file, content] of files) await fs.writeFile(file, content);
+}
+
+export interface TagScan {
+    readonly usages: { readonly target: Target; readonly count: number }[];
+    /** Components whose template could not be read: whether they use the tag is not known. */
+    readonly unread: Target[];
+}
+
+export async function componentsUsingTag(ts: Ts, files: string[], tag: string): Promise<TagScan> {
+    const scan: TagScan = { usages: [], unread: [] };
+    for (const target of await allTargets(ts, files)) {
+        const template = (await openTarget(ts, target))?.template;
+        if (template === undefined) {
+            scan.unread.push(target);
+            continue;
         }
-        for (const entry of entries) {
-            const full = path.join(dir, entry.name);
-            if (entry.isDirectory()) {
-                if (SKIP_DIRS.has(entry.name) || managed.includes(full)) continue;
-                await walk(full);
-            } else if (entry.name.endsWith('.component.ts')) {
-                out.push(full);
-            }
-        }
-    };
-    await walk(root);
-    return out;
-}
-
-function classNameOf(source: string): string | null {
-    return /export\s+class\s+([A-Za-z_$][\w$]*)/.exec(source)?.[1] ?? null;
-}
-
-function templatePathFor(tsPath: string, source: string): { templatePath: string; inline: boolean } | null {
-    const loc = resolveTemplateLocation(source);
-    if (!loc) return null;
-    if (loc.inline) return { templatePath: tsPath, inline: true };
-    return { templatePath: path.resolve(path.dirname(tsPath), loc.templateUrl), inline: false };
-}
-
-/** Build a Target from a component .ts path, or null if it has no template. */
-export async function toTarget(tsPath: string): Promise<Target | null> {
-    const source = await fs.readFile(tsPath, 'utf-8');
-    const className = classNameOf(source);
-    const tpl = templatePathFor(tsPath, source);
-    if (!className || !tpl) return null;
-    return { className, tsPath, templatePath: tpl.templatePath, inline: tpl.inline };
-}
-
-export async function readTemplate(target: Target, tsSource: string): Promise<string> {
-    return target.inline ? tsSource : fs.readFile(target.templatePath, 'utf-8');
-}
-
-export async function componentsUsingTag(files: string[], tag: string): Promise<{ target: Target; count: number }[]> {
-    const result: { target: Target; count: number }[] = [];
-    for (const file of files) {
-        const target = await toTarget(file);
-        if (!target) continue;
-        const source = await fs.readFile(target.tsPath, 'utf-8');
-        const template = await readTemplate(target, source);
         const count = findTemplateInstances(template, tag).length;
-        if (count > 0) result.push({ target, count });
+        if (count > 0) scan.usages.push({ target, count });
     }
-    return result;
+    return scan;
 }
 
-/** Silent file selection by explicit component class name(s). */
-async function matchByClassName(files: string[], components: string[]): Promise<Target[]> {
-    const wanted = new Set(components);
-    const matched: Target[] = [];
-    for (const file of files) {
-        const t = await toTarget(file);
-        if (t && wanted.has(t.className)) matched.push(t);
-    }
-    return matched;
+/** The targets whose class is one of `names`. */
+export async function targetsNamed(ts: Ts, files: string[], names: ReadonlySet<string>): Promise<Target[]> {
+    return (await allTargets(ts, files)).filter(target => names.has(target.className));
 }
 
 /**
  * Select target files non-interactively: explicit class names if given, else
- * every app-code component that uses the base tag (the `--yes`/scan-all path).
+ * every app-code component that uses the base tag (the `--yes`/scan-all path), and every one whose
+ * template cannot be read, so its outcome says to wire it by hand.
  */
-async function selectTargetsSilent(addon: AddonInfo, components: string[], root: string, managed: string[]): Promise<Target[]> {
+async function selectTargetsSilent(
+    ts: Ts, addon: AddonInfo, components: string[], root: string, managed: string[],
+): Promise<Target[]> {
     const files = await collectComponentFiles(root, managed);
-    if (components.length > 0) return matchByClassName(files, components);
-    return (await componentsUsingTag(files, addon.tag)).map(u => u.target);
+    if (components.length > 0) return targetsNamed(ts, files, new Set(components));
+    const { usages, unread } = await componentsUsingTag(ts, files, addon.tag);
+    return [...usages.map(u => u.target), ...unread];
 }
 
 /** Wire one target silently; returns its outcome (0 wired + snippet on ambiguity). */
-async function wireOneTarget(addon: AddonInfo, target: Target, options: ApplyOptions): Promise<WiredTarget> {
-    const tsSource = await fs.readFile(target.tsPath, 'utf-8');
-    const template = await readTemplate(target, tsSource);
-    const instances = findTemplateInstances(template, addon.tag);
+async function wireOneTarget(ts: Ts, addon: AddonInfo, target: Target, options: ApplyOptions): Promise<WiredTarget> {
+    const byHand = { className: target.className, wired: 0, snippet: true };
+    const open = await openTarget(ts, target);
+    if (open?.template === undefined) return byHand;
+    const instances = findTemplateInstances(open.template, addon.tag);
 
     // Non-interactive (`yes: true`): an explicit flag filters; otherwise every
     // unwired instance is wired (never a prompt). Snippet only when a filter
-    // matched nothing or the .ts has no imports[] to edit.
+    // matched nothing or the component has no imports[] to edit.
     const decision = decideInstances(addon.selector, instances, { ...options, yes: true });
-    if (decision.kind !== 'instances') return { className: target.className, wired: 0, snippet: true };
+    if (decision.kind !== 'instances') return byHand;
 
-    const edited = insertSelectorAtInstances(template, decision.instances, addon.selector);
-    const tsForImport = target.inline ? edited.content : tsSource;
-    const wiredTs = wireDirectiveImport(tsForImport, addon.symbol, addon.module);
-    if (!wiredTs) return { className: target.className, wired: 0, snippet: true };
-
-    if (!options.dryRun && edited.wired > 0) {
-        if (target.inline) {
-            await fs.writeFile(target.tsPath, wiredTs.content);
-        } else {
-            await fs.writeFile(target.templatePath, edited.content);
-            await fs.writeFile(target.tsPath, wiredTs.content);
-        }
-    }
-    return { className: target.className, wired: edited.wired, snippet: false };
+    const edit = editTarget(addon, target, open, decision.instances);
+    if (!edit) return byHand;
+    // No instance of the tag means the directive would be imported for nothing.
+    if (!options.dryRun && instances.length > 0) await saveTargetEdit(edit);
+    return { className: target.className, wired: edit.wired, snippet: false };
 }
 
 /** Select and wire targets silently (no prompts, no stdout). */
 export async function wireAddonCore(
     addon: AddonInfo, components: string[], options: ApplyOptions, root: string, managed: string[],
 ): Promise<WireResult> {
-    const targets = await selectTargetsSilent(addon, components, root, managed);
+    // Whatever the caller: an import-only symbol on the parent tag breaks the build.
+    if (addon.kind === 'import') return { targets: [], totalWired: 0 };
+    const ts = requireTypeScript(root);
+    const targets = await selectTargetsSilent(ts, addon, components, root, managed);
     const wired: WiredTarget[] = [];
     let totalWired = 0;
     for (const target of targets) {
-        const outcome = await wireOneTarget(addon, target, options);
+        const outcome = await wireOneTarget(ts, addon, target, options);
         wired.push(outcome);
         totalWired += outcome.wired;
     }
@@ -249,6 +306,8 @@ export interface ApplyCoreResult {
     readonly addon: string;
     /** `'import'`: nothing was wired (by design); `snippet.import` is the line to add. */
     readonly kind: AddonAttachKind;
+    /** Import-only addons: the component names, then the `all` / `class` / `id` option names, that were ignored, if any. */
+    readonly ignored?: readonly string[];
     readonly installed: boolean;
     readonly targets: WiredTarget[];
     readonly totalWired: number;
@@ -287,9 +346,7 @@ export async function applyCore(
 
     // An import-only addon's selector is no attribute: handing it out with the
     // tag would invite the very template edit apply refuses to make.
-    const snippet: ApplySnippet = addon.kind === 'import'
-        ? { import: addonImportLine(addon), ...(addon.usage === undefined ? {} : { usage: addon.usage }) }
-        : { import: addonImportLine(addon), selector: addon.selector, tag: addon.tag };
+    const snippet = applySnippet(addon);
     let installed = false;
     let mergeReport = emptyMergeReport();
     let failures: InstallFailure[] = [];
@@ -320,11 +377,26 @@ export async function applyCore(
     }
 
     // An import-only addon has no tag to wire; snippet.import is the whole answer.
-    const result: WireResult = addon.kind === 'import'
-        ? { targets: [], totalWired: 0 }
-        : await wireAddonCore(addon, components, options, cwd, managedDirs(config, cwd));
-
+    if (addon.kind === 'import') {
+        const ignored = [...components, ...ignoredOptions(options)];
+        return {
+            addon: addon.name, kind: addon.kind, ...(ignored.length > 0 ? { ignored } : {}),
+            installed, targets: [], totalWired: 0, mergeReport, failures, unchecked, snippet,
+        };
+    }
+    const result = await wireAddonCore(addon, components, options, cwd, managedDirs(config, cwd));
     return { addon: addon.name, kind: addon.kind, installed, ...result, mergeReport, failures, unchecked, snippet };
+}
+
+/**
+ * The manual-wiring snippet. An import-only addon's selector is no attribute:
+ * handing it out with the tag would invite the very template edit apply
+ * refuses to make.
+ */
+function applySnippet(addon: AddonInfo): ApplySnippet {
+    const line = addonImportLine(addon);
+    if (addon.kind === 'directive') return { import: line, selector: addon.selector, tag: addon.tag };
+    return addon.usage === undefined ? { import: line } : { import: line, usage: addon.usage };
 }
 
 /** The ui/blocks folders the CLI manages, which are never wiring targets. */

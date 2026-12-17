@@ -1882,22 +1882,24 @@ describe('RichTextEditorComponent', () => {
             }
         });
 
-        it('an outside click closes the context menu and detaches the document listeners it armed', () => {
+        it('an outside click closes the context menu, one that something stops included', () => {
             vi.useFakeTimers();
             const added = vi.spyOn(document, 'addEventListener');
             const removed = vi.spyOn(document, 'removeEventListener');
             try {
                 rightClickOn(create3x3Table().querySelector<HTMLTableRowElement>('tbody tr')!.cells[0]);
                 vi.runAllTimers();
-                const armed = added.mock.calls.filter(([type]) => type === 'click' || type === 'contextmenu');
-                expect(armed.map(([type]) => type)).toEqual(['click', 'contextmenu']);
+                const armed = added.mock.calls.filter(([type]) => type === 'contextmenu');
+                const stopping = document.body.appendChild(document.createElement('button'));
+                stopping.addEventListener('click', event => event.stopPropagation());
 
-                document.body.click();
+                stopping.click();
+                vi.runAllTimers();
+                stopping.remove();
 
                 expect(component.tableContextMenuOpen()).toBe(false);
-                for (const [type, listener] of armed) {
-                    expect(removed).toHaveBeenCalledWith(type, listener);
-                }
+                expect(armed).toHaveLength(1);
+                expect(removed).toHaveBeenCalledWith('contextmenu', armed[0][1]);
             } finally {
                 added.mockRestore();
                 removed.mockRestore();

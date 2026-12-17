@@ -1,6 +1,9 @@
 <div
   role="radiogroup"
   [attr.aria-orientation]="orientation()"
+  [attr.aria-label]="ariaLabel()"
+  [attr.aria-labelledby]="ariaLabelledby()"
+  (focusout)="onFocusOut($event)"
   [class]="classes()"
   [attr.data-slot]="'radio-group'"
 >

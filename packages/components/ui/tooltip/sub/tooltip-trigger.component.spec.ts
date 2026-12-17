@@ -29,7 +29,7 @@ function setTouchDevice(isTouch: boolean): () => void {
     template: `
         <ui-tooltip [delayDuration]="delay()">
             @if (showTrigger()) {
-                <ui-tooltip-trigger>Hover me</ui-tooltip-trigger>
+                <ui-tooltip-trigger><button type="button">Hover me</button></ui-tooltip-trigger>
             }
         </ui-tooltip>
     `,
@@ -130,10 +130,34 @@ describe('TooltipTriggerComponent', () => {
     });
 
     describe('focus interactions', () => {
-        it('hides on blur', () => {
-            fire('focus');
+        it('opens on keyboard focus of the wrapped control, describes it, and closes on Escape or blur', () => {
+            const button = spanEl().querySelector('button')!;
+            button.focus();
+            fixture.detectChanges();
             expect(tooltip().open()).toBe(true);
-            fire('blur');
+            expect(button.getAttribute('aria-describedby')).toBe(tooltip().contentId);
+
+            // A pointer passing over does not take the hint from the keyboard user.
+            fire('mouseenter');
+            fire('mouseleave');
+            expect(tooltip().open()).toBe(true);
+
+            button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+            fixture.detectChanges();
+            expect(tooltip().open()).toBe(false);
+            expect(button.hasAttribute('aria-describedby')).toBe(false);
+            expect(document.activeElement).toBe(button);
+
+            // A pointer crossing the dismissed trigger before the delay ran out opens nothing after it left.
+            fire('mouseenter');
+            fire('mouseleave');
+            vi.advanceTimersByTime(200);
+            expect(tooltip().open()).toBe(false);
+
+            button.blur();
+            button.focus();
+            expect(tooltip().open()).toBe(true);
+            button.blur();
             expect(tooltip().open()).toBe(false);
         });
     });

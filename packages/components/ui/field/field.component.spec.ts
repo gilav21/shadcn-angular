@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { FormControl, ReactiveFormsModule, Validators, type ValidatorFn } from '@angular/forms';
@@ -166,6 +166,24 @@ class ExplicitControlHostComponent {
     ctrl = new FormControl('', [Validators.required]);
 }
 
+@Component({
+    template: `
+        <ui-field>
+            @if (extra()) { <input [formControl]="other" /> }
+            @if (loaded()) { <input [formControl]="control()" /> }
+            <ui-field-auto-errors />
+        </ui-field>
+    `,
+    imports: [FieldComponent, FieldAutoErrorsComponent, ReactiveFormsModule],
+})
+class LateControlHostComponent {
+    readonly loaded = signal(false);
+    readonly email = new FormControl('', [Validators.required]);
+    readonly control = signal(this.email);
+    readonly extra = signal(false);
+    readonly other = new FormControl('');
+}
+
 function errorText(fixture: ComponentFixture<unknown>): string | null {
     const el = fixture.debugElement.query(By.css('[data-slot="field-error"]'));
     return el ? el.nativeElement.textContent.trim() : null;
@@ -182,6 +200,41 @@ describe('FieldAutoErrorsComponent', () => {
 
         fixture = TestBed.createComponent(AutoErrorsHostComponent);
         host = fixture.componentInstance;
+    });
+
+    it('reports on a control that appears after the field rendered', async () => {
+        const late = TestBed.createComponent(LateControlHostComponent);
+        await late.whenStable();
+        late.componentInstance.loaded.set(true);
+        late.componentInstance.email.markAsTouched();
+        await late.whenStable();
+
+        expect(errorText(late)).toBe('This field is required');
+    });
+
+    it('keeps reporting its control when another appears above it', async () => {
+        const late = TestBed.createComponent(LateControlHostComponent);
+        late.componentInstance.loaded.set(true);
+        late.componentInstance.email.markAsTouched();
+        await late.whenStable();
+        late.componentInstance.extra.set(true);
+        await late.whenStable();
+
+        expect(errorText(late)).toBe('This field is required');
+    });
+
+    it('follows a control swapped under the same input', async () => {
+        const swapped = TestBed.createComponent(LateControlHostComponent);
+        swapped.componentInstance.loaded.set(true);
+        swapped.componentInstance.email.markAsTouched();
+        await swapped.whenStable();
+
+        const next = new FormControl('abc', [Validators.minLength(5)]);
+        next.markAsTouched();
+        swapped.componentInstance.control.set(next);
+        await swapped.whenStable();
+
+        expect(errorText(swapped)).toBe('Minimum 5 characters');
     });
 
     it('renders nothing while the control is pristine and untouched', () => {

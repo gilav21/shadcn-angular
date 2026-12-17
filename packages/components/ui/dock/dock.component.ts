@@ -9,12 +9,12 @@ import {
     NgZone,
     OnInit,
     OnDestroy,
-    ContentChildren,
     QueryList,
-    AfterContentInit,
     AfterViewInit,
-    ViewChildren
+    ViewChildren,
+    contentChildren,
 } from '@angular/core';
+import { customMode } from '../../lib/custom-mode';
 import { cva } from 'class-variance-authority';
 import { cn } from '../../lib/utils';
 import { createMutationObserver, createResizeObserver } from '../../lib/observers';
@@ -67,7 +67,7 @@ export interface DockItemData {
     templateUrl: './dock.component.html',
     host: { class: 'contents' },
 })
-export class DockComponent implements OnInit, OnDestroy, AfterContentInit, AfterViewInit {
+export class DockComponent implements OnInit, OnDestroy, AfterViewInit {
     /** Extra classes merged onto the dock bar, after the position variant. The bar is already `max-w-[calc(100vw-2rem)]` with horizontal scroll, so it survives narrow phones. */
     class = input('');
     /** Peak icon width in px directly under the cursor; items rest at 40px. Values below 40 shrink icons on hover instead of growing them. */
@@ -82,8 +82,8 @@ export class DockComponent implements OnInit, OnDestroy, AfterContentInit, After
      */
     position = input<'bottom' | 'top' | 'left' | 'right'>('bottom');
     /**
-     * Simple mode: renders one item per entry. Ignored entirely once any
-     * `ui-dock-item` is projected — custom content wins. An entry with an `href`
+     * Simple mode: renders one item per entry. Ignored while a `ui-dock-item` is
+     * projected (for good, if one is there at the first render). An entry with an `href`
      * renders a link filling the item, one with only an `onClick` renders a
      * button, and an entry with neither stays decorative. Both are labelled from
      * `label` for screen readers.
@@ -98,15 +98,11 @@ export class DockComponent implements OnInit, OnDestroy, AfterContentInit, After
         item.onClick?.();
     }
 
-    @ContentChildren(DockItemComponent) private readonly projectedItems!: QueryList<DockItemComponent>;
+    private readonly projectedItems = contentChildren(DockItemComponent);
     @ViewChildren(DockItemComponent) private readonly viewItems!: QueryList<DockItemComponent>;
 
-    private readonly _hasCustomContent = signal(false);
-    hasCustomContent = this._hasCustomContent.asReadonly();
-
-    ngAfterContentInit(): void {
-        this._hasCustomContent.set(this.projectedItems.length > 0);
-    }
+    /** See `lib/custom-mode.ts`: content that first arrives after the first render does not hold custom mode once gone. */
+    readonly hasCustomContent = customMode(() => this.projectedItems().length > 0);
 
     /** True once a vertical dock's items are taller than the bar can grow, which is when it must scroll. */
     private readonly scrolls = signal(false);
@@ -134,7 +130,7 @@ export class DockComponent implements OnInit, OnDestroy, AfterContentInit, After
     private readonly onMouseEnterBound = this.onMouseEnter.bind(this);
 
     private get allItems(): DockItemComponent[] {
-        return [...(this.projectedItems?.toArray() || []), ...(this.viewItems?.toArray() || [])];
+        return [...this.projectedItems(), ...(this.viewItems?.toArray() || [])];
     }
 
     ngAfterViewInit(): void {
@@ -143,7 +139,8 @@ export class DockComponent implements OnInit, OnDestroy, AfterContentInit, After
         if (!bar) return;
         // Neither fires when items are added to a column already at max-h (same box size), hence both.
         this.resizeObserver = createResizeObserver(() => this.measureScroll(bar));
-        this.mutationObserver = createMutationObserver(() => this.measureScroll(bar));
+        // Outside Angular: see ui/zone-observers.spec.ts.
+        this.mutationObserver = this._ngZone.runOutsideAngular(() => createMutationObserver(() => this.measureScroll(bar)));
         this.resizeObserver?.observe(bar);
         this.mutationObserver?.observe(bar, { childList: true });
         this.measureScroll(bar);

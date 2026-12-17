@@ -5,6 +5,7 @@ import {
   output,
   computed,
   signal,
+  linkedSignal,
   InjectionToken,
   forwardRef,
   TemplateRef,
@@ -20,6 +21,11 @@ export interface TabConfig {
   content?: string | TemplateRef<unknown> | Type<unknown>;
   contentContext?: Record<string, unknown>;
   disabled?: boolean;
+}
+
+/** What the parent reads from a projected trigger. */
+export interface TabValue {
+  value: () => string;
 }
 
 export const TABS = new InjectionToken<TabsComponent>('TABS');
@@ -95,8 +101,8 @@ export class TabsComponent implements OnInit {
   /**
    * Value of the tab selected on init. Read once in `ngOnInit` — changing it later has no
    * effect; call {@link selectTab} instead. Left empty, simple mode falls back to the first
-   * entry of {@link tabs}, while template mode starts with no tab active and every
-   * `<ui-tabs-content>` hidden.
+   * enabled entry of {@link tabs}, also when they arrive after init, while template mode starts
+   * with no tab active and every `<ui-tabs-content>` hidden.
    */
   defaultValue = input<string>('');
   /** Extra classes merged onto the tabs wrapper, after the base `w-full` — not onto the tab list, which `<ui-tabs-list>` styles. */
@@ -111,7 +117,21 @@ export class TabsComponent implements OnInit {
   tabs = input<TabConfig[]>([]);
 
   readonly tabsId = `tabs-${++tabsIdCounter}`;
-  activeTab = signal<string>('');
+  /** What `defaultValue`, a click, a key or {@link selectTab} chose; `undefined` until one did (`''` is a tab value). */
+  private readonly picked = signal<string | undefined>(undefined);
+  /** Simple mode with nothing chosen: the first enabled tab, kept for as long as it is listed. */
+  private readonly fallback = linkedSignal<TabConfig[], string | undefined>({
+    source: () => this.tabs(),
+    computation: (tabs, previous) => {
+      const kept = previous?.value;
+      if (kept !== undefined && tabs.some(tab => tab.value === kept)) return kept;
+      return tabs.find(tab => !tab.disabled)?.value;
+    },
+  });
+  /** Value of the selected tab, or `undefined` while there is none. */
+  readonly activeTab = computed<string | undefined>(() => this.picked() ?? this.fallback());
+  /** The projected triggers, template mode's list of the values a selection can match. */
+  private readonly triggers = signal<readonly TabValue[]>([]);
   /**
    * Emits the newly selected tab's value on every {@link selectTab} call — from a click in
    * either mode, or programmatically — including when the same tab is re-selected. Not emitted
@@ -128,7 +148,7 @@ export class TabsComponent implements OnInit {
   protected readonly tabbableValue = computed(() => {
     const active = this.activeTab();
     const enabled = this.tabs().filter(tab => !tab.disabled).map(tab => tab.value);
-    return enabled.includes(active) ? active : enabled[0] ?? active;
+    return active !== undefined && enabled.includes(active) ? active : enabled[0];
   });
 
   /**
@@ -160,11 +180,19 @@ export class TabsComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    if (this.defaultValue()) {
-      this.activeTab.set(this.defaultValue());
-    } else if (this.tabs().length > 0) {
-      this.activeTab.set(this.tabs()[0].value);
-    }
+    if (this.defaultValue()) this.picked.set(this.defaultValue());
+  }
+
+  /** Called by a projected `<ui-tabs-trigger>`; the returned function takes it off again. */
+  registerTrigger(trigger: TabValue): () => void {
+    this.triggers.update(all => [...all, trigger]);
+    return () => this.triggers.update(all => all.filter(other => other !== trigger));
+  }
+
+  /** Whether a projected trigger stands for the current selection. */
+  hasActiveTrigger(): boolean {
+    const active = this.activeTab();
+    return this.triggers().some(trigger => trigger.value() === active);
   }
 
   /**
@@ -174,7 +202,7 @@ export class TabsComponent implements OnInit {
    * disabled instead), so an unknown value deactivates every panel.
    */
   selectTab(value: string): void {
-    this.activeTab.set(value);
+    this.picked.set(value);
     this.tabChange.emit(value);
   }
 
@@ -196,8 +224,14 @@ export class TabsComponent implements OnInit {
     if (from < 0 || target === null) return;
     event.preventDefault();
     enabled[target].focus();
-    const value = enabled[target].dataset['value'];
-    if (value !== undefined) this.selectTab(value);
+    const attribute = enabled[target].dataset['value'];
+    if (attribute !== undefined) this.selectTab(this.valueWrittenAs(attribute));
+  }
+
+  /** The tab value a `data-value` attribute stands for: untyped data hands over numbers, which read back as text. */
+  private valueWrittenAs(attribute: string): string {
+    const values = [...this.tabs().map(tab => tab.value), ...this.triggers().map(trigger => trigger.value())];
+    return values.find(value => String(value) === attribute) ?? attribute;
   }
 
   private keyTarget(key: string, from: number, count: number, rtl: boolean): number | null {

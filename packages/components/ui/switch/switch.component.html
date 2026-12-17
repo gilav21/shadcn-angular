@@ -17,7 +17,10 @@
       [disabled]="isDisabled()"
       [attr.data-slot]="'switch'"
       [attr.id]="computedId()"
+      [attr.aria-describedby]="ariaDescribedby()"
+      [attr.aria-invalid]="ariaInvalid()"
       (click)="toggle()"
+      (blur)="markTouched()"
     >
       <span [class]="thumbClasses()"></span>
     </button>
@@ -39,7 +42,10 @@
     [attr.id]="elementId()"
     [attr.aria-label]="ariaLabel()"
     [attr.aria-labelledby]="ariaLabelledby()"
+    [attr.aria-describedby]="ariaDescribedby()"
+    [attr.aria-invalid]="ariaInvalid()"
     (click)="toggle()"
+    (blur)="markTouched()"
   >
     <span [class]="thumbClasses()"></span>
   </button>

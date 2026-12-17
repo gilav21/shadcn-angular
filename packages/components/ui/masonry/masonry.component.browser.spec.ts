@@ -87,6 +87,7 @@ describe('MasonryComponent (browser)', () => {
     afterEach(() => {
         fixture.destroy();
         fixture.nativeElement.remove();
+        vi.restoreAllMocks();
     });
 
     it('re-balances after a removal and keeps the survivors', async () => {
@@ -108,21 +109,142 @@ describe('MasonryComponent (browser)', () => {
         }
     });
 
-    it('observes the container once, not once per item, and reports that count until teardown', async () => {
-        const observe = vi.spyOn(ResizeObserver.prototype, 'observe');
-        const second = TestBed.createComponent(MasonryHostComponent);
-        document.body.appendChild(second.nativeElement);
-        second.detectChanges();
-        await settle(second);
+    /** No two cards share any area, and the host is tall enough to hold them all. */
+    function expectTidy(root: HTMLElement): void {
+        const boxes = itemsOf(root).map((el) => el.getBoundingClientRect());
+        const overlapping = boxes.flatMap((a, i) =>
+            boxes.slice(i + 1).filter((b) => a.left < b.right && b.left < a.right && a.top < b.bottom - 1 && b.top < a.bottom - 1),
+        );
+        expect(overlapping).toEqual([]);
+        const bottom = root.getBoundingClientRect().bottom;
+        expect(Math.max(...boxes.map((box) => box.bottom))).toBeLessThanOrEqual(bottom + 1);
+    }
 
-        const masonryDebug = second.debugElement.query(By.directive(MasonryComponent));
-        const component = masonryDebug.componentInstance as MasonryComponent;
-        expect(observe.mock.calls.map((call) => call[0])).toEqual([masonryDebug.nativeElement]);
-        expect(component.observedElementCount).toBe(1);
+    const cardById = (id: number): HTMLElement => masonry.querySelector<HTMLElement>(`[data-card-id="${id}"]`)!;
 
-        observe.mockRestore();
-        second.destroy();
-        second.nativeElement.remove();
+    it('makes room when an item grows, as when its image arrives', async () => {
+        const card = cardById(2);
+        card.style.height = 'auto';
+        await settle(fixture);
+        const picture = document.createElement('div');
+        picture.style.height = '320px';
+        card.appendChild(picture);
+        await settle(fixture);
+
+        expectTidy(masonry);
+    });
+
+    it('makes room when an item added later grows by its padding alone', async () => {
+        fixture.componentInstance.cards.update((cards) => [{ id: 9, height: 50 }, ...cards]);
+        fixture.detectChanges();
+        await settle(fixture);
+
+        // Content-box sizing, so the padding grows the border box and leaves the content box alone.
+        cardById(9).style.boxSizing = 'content-box';
+        await settle(fixture);
+        cardById(9).style.paddingBlock = '150px';
+        await settle(fixture);
+
+        expectTidy(masonry);
+    });
+
+    it('gives a hidden item no room and no gap', async () => {
+        const placed = (): string[] =>
+            itemsOf(masonry)
+                .filter((el) => el.offsetHeight > 0)
+                .map((el) => `${el.dataset['cardId']} ${el.style.top} ${el.style.insetInlineStart}`);
+
+        cardById(2).style.display = 'none';
+        await settle(fixture);
+        const whileHidden = placed();
+
+        fixture.componentInstance.cards.update((cards) => cards.filter((card) => card.id !== 2));
+        fixture.detectChanges();
+        await settle(fixture);
+        expect(whileHidden).toEqual(placed());
+
+        for (const card of itemsOf(masonry)) card.style.display = 'none';
+        await settle(fixture);
+        expect(masonry.offsetHeight).toBe(0);
+    });
+
+    it('watches the host and each item, lets go of removed ones, and of all on teardown', async () => {
+        const component = fixture.debugElement.query(By.directive(MasonryComponent)).componentInstance as MasonryComponent;
+        const unobserve = vi.spyOn(ResizeObserver.prototype, 'unobserve');
+        const removed = cardById(3);
+        expect(component.observedElementCount).toBe(1 + UNEVEN.length);
+
+        fixture.componentInstance.cards.update((cards) => cards.filter((card) => card.id !== 3));
+        fixture.detectChanges();
+        await settle(fixture);
+
+        expect(unobserve.mock.calls.map((call) => call[0])).toEqual([removed]);
+        expect(component.observedElementCount).toBe(UNEVEN.length);
+
+        // A reorder reports each moved item as removed and then added.
+        fixture.componentInstance.cards.update((cards) => [...cards].reverse());
+        fixture.detectChanges();
+        await settle(fixture);
+        expect(component.observedElementCount).toBe(UNEVEN.length);
+
+        const disconnect = vi.spyOn(ResizeObserver.prototype, 'disconnect');
+        fixture.destroy();
+        expect(disconnect).toHaveBeenCalled();
         expect(component.observedElementCount).toBe(0);
+    });
+});
+
+describe('MasonryComponent - items and host that fight the layout (browser)', () => {
+    @Component({
+        template: `
+            <div style="width:600px;">
+                <ui-masonry [columns]="3" [gap]="10" style="padding:20px;">
+                    @for (id of ids; track id) {
+                        <div class="card" [style]="itemStyle()">{{ id }}</div>
+                    }
+                </ui-masonry>
+            </div>
+        `,
+        imports: [MasonryComponent],
+    })
+    class FightingHost {
+        readonly ids = [1, 2, 3, 4, 5, 6];
+        readonly itemStyle = signal('');
+    }
+
+    async function mount(itemStyle: string) {
+        await TestBed.configureTestingModule({ imports: [FightingHost] }).compileComponents();
+        const fixture = TestBed.createComponent(FightingHost);
+        fixture.componentInstance.itemStyle.set(itemStyle);
+        document.body.appendChild(fixture.nativeElement);
+        fixture.detectChanges();
+        await settle(fixture);
+        const masonry: HTMLElement = fixture.nativeElement.querySelector('ui-masonry');
+        const rects = () => itemsOf(masonry).map(item => item.getBoundingClientRect());
+        return { fixture, masonry, rects };
+    }
+
+    it('does not grow with an item whose height is a share of its own', async () => {
+        const { fixture, masonry } = await mount('height:100%; min-height:100%; padding:16px;');
+        const first = masonry.getBoundingClientRect().height;
+
+        await settle(fixture);
+        await settle(fixture);
+
+        expect(masonry.getBoundingClientRect().height).toBe(first);
+        expect(first).toBeLessThan(200);
+        fixture.nativeElement.remove();
+    });
+
+    it('keeps margins from overlapping items and padding around them', async () => {
+        const { fixture, masonry, rects } = await mount('height:50px; margin-top:30px;');
+        const outer = masonry.getBoundingClientRect();
+        const [first, , third, fourth] = rects();
+
+        expect([first.left - outer.left, first.top - outer.top]).toEqual([20, 20]);
+        expect(outer.right - third.right).toBeCloseTo(20, 0);
+        expect(fourth.top - first.bottom).toBeCloseTo(10, 0);
+        expect(outer.height).toBe(20 + 50 + 10 + 50 + 20);
+        fixture.nativeElement.remove();
     });
 });

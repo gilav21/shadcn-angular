@@ -7,8 +7,11 @@ import {
     ElementRef,
     OnDestroy,
     input,
+    effect,
+    untracked,
 } from '@angular/core';
 import { dismissOnOutsideTouch, isTouchDevice } from '../../../lib/touch';
+import { describeBy, isKeyboardFocus } from '../../../lib/a11y';
 import { TooltipComponent, TOUCH_AUTO_DISMISS_MS } from '../tooltip.component';
 
 @Component({
@@ -20,8 +23,8 @@ import { TooltipComponent, TOUCH_AUTO_DISMISS_MS } from '../tooltip.component';
       (mouseenter)="onMouseEnter()"
       (mouseleave)="onMouseLeave()"
       (touchstart)="onTouchStart()"
-      (focus)="onFocus()"
-      (blur)="onBlur()"
+      (focusin)="onFocus($event)"
+      (focusout)="onBlur($event)"
       [attr.data-slot]="'tooltip-trigger'"
     >
       <ng-content />
@@ -39,6 +42,19 @@ export class TooltipTriggerComponent implements OnDestroy {
     private delayTimeoutId: ReturnType<typeof setTimeout> | null = null;
     private dismissTimeoutId: ReturnType<typeof setTimeout> | null = null;
     private readonly removeDismissListener = signal<(() => void) | null>(null);
+    private hovered = false;
+    private focused = false;
+    private undescribe?: () => void;
+
+    constructor() {
+        effect(() => {
+            const open = this.tooltip?.open() ?? false;
+            untracked(() => {
+                this.undescribe?.();
+                this.undescribe = open && this.tooltip ? describeBy(this.host, this.tooltip.contentId) : undefined;
+            });
+        });
+    }
 
     /**
      * Starts the open timer, honouring the parent's `delayDuration`. Ignored on
@@ -47,6 +63,8 @@ export class TooltipTriggerComponent implements OnDestroy {
      */
     onMouseEnter(): void {
         if (isTouchDevice()) return;
+        this.hovered = true;
+        this.clearDelayTimeout();
         const delay = this.tooltip?.delayDuration() ?? 200;
         this.delayTimeoutId = setTimeout(() => {
             this.tooltip?.show();
@@ -54,12 +72,16 @@ export class TooltipTriggerComponent implements OnDestroy {
     }
 
     /**
-     * Cancels a pending open and hides the tooltip. Ignored on touch devices,
-     * where dismissal is handled by {@link onTouchStart} instead.
+     * Cancels a pending open and hides the tooltip, unless the keyboard is still
+     * on the trigger. Ignored on touch devices, where dismissal is handled by
+     * {@link onTouchStart} instead.
      */
     onMouseLeave(): void {
         if (isTouchDevice()) return;
+        this.hovered = false;
+        // A hover can still be waiting to open a bubble that Escape closed under a focused host.
         this.clearDelayTimeout();
+        if (this.focused) return;
         this.tooltip?.hide();
     }
 
@@ -74,17 +96,22 @@ export class TooltipTriggerComponent implements OnDestroy {
         this.toggleTouch();
     }
 
-    /** Keyboard path: focusing the trigger shows the tooltip with no delay. */
-    onFocus(): void {
+    /** Keyboard path: keyboard focus on the trigger, or on the control it wraps, shows the tooltip with no delay. */
+    onFocus(event: FocusEvent): void {
+        if (!isKeyboardFocus(event)) return;
+        this.focused = true;
         this.tooltip?.show();
     }
 
-    /** Hides the tooltip when focus leaves the trigger. */
-    onBlur(): void {
-        this.tooltip?.hide();
+    /** Hides the tooltip when focus leaves the trigger and the pointer is not on it. */
+    onBlur(event: FocusEvent): void {
+        if (this.host.contains(event.relatedTarget as Node | null)) return;
+        this.focused = false;
+        if (!this.hovered) this.tooltip?.hide();
     }
 
     ngOnDestroy(): void {
+        this.undescribe?.();
         this.clearDelayTimeout();
         this.clearDismiss();
     }

@@ -7,6 +7,7 @@ import {
     type ComponentDefinition,
 } from '../registry/index.js';
 import { parseAttachSymbol } from '../core/apply-wire.js';
+import { printable } from '../registry/load.js';
 import { buildComponentRecord } from '../core/why-core.js';
 import {
     formatBytes,
@@ -74,6 +75,17 @@ function formatPresets(presets: Readonly<Record<string, readonly string[]>>): st
 }
 
 /**
+ * How `apply` treats the addon, in words. A kind this CLI does not know is one
+ * `apply` refuses, so it must not read as an attribute to wire. The kind comes
+ * from the untrusted live manifest, hence `printable`.
+ */
+function attachDescription(kind: string | undefined, selector: string, symbol: string): string {
+    if (kind === undefined || kind === 'directive') return `${selector} (import ${symbol})`;
+    if (kind === 'import') return `import ${symbol} (no template wiring)`;
+    return `import ${symbol} (kind "${printable(kind)}" needs a newer CLI to apply)`;
+}
+
+/**
  * Addon-related lines for `why`, mirroring what MCP `get_component` surfaces: a
  * base lists its opt-in `addons` and any `presets` that bundle them; an `addon`
  * entry shows the parent it attaches to and how
@@ -90,10 +102,7 @@ export function formatAddonMeta(def: ComponentDefinition): AddonMetaLine[] {
         lines.push({ label: 'Addon of', value: def.parent });
         if (def.attach) {
             const symbol = parseAttachSymbol(def.attach.import);
-            const value = def.attach.kind === 'import'
-                ? `import ${symbol} (no template wiring)`
-                : `${def.attach.selector} (import ${symbol})`;
-            lines.push({ label: 'Attach', value });
+            lines.push({ label: 'Attach', value: attachDescription(def.attach.kind, def.attach.selector, symbol) });
         }
     }
     return lines;

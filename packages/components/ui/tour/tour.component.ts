@@ -786,7 +786,8 @@ export class TourComponent {
                 if (el) settle(el);
             };
 
-            const observer = new MutationObserver(check);
+            // Outside Angular: it watches the whole page, the consumer's content included.
+            const observer = this.zone.runOutsideAngular(() => new MutationObserver(check));
             observer.observe(this.document.documentElement, {
                 childList: true,
                 subtree: true,

@@ -2,13 +2,12 @@ import {
     Component,
     ChangeDetectionStrategy,
     ElementRef,
-    afterNextRender,
     inject,
     input,
     signal,
 } from '@angular/core';
 import { ALERT_DIALOG } from '../alert-dialog.component';
-import { hasInteractiveContent } from '../../../lib/a11y';
+import { followInteractiveContent } from '../../../lib/a11y';
 
 @Component({
     selector: 'ui-alert-dialog-trigger',
@@ -39,9 +38,7 @@ export class AlertDialogTriggerComponent {
     readonly wrapsInteractive = signal(false);
 
     constructor() {
-        afterNextRender(() => {
-            this.wrapsInteractive.set(hasInteractiveContent(this.host.nativeElement));
-        });
+        followInteractiveContent(this.host.nativeElement, this.wrapsInteractive);
     }
 
     /** Toggles the owning `ui-alert-dialog`; a no-op when rendered outside one. */

@@ -7,11 +7,13 @@ import {
     printBindingCodemodReport,
     rewriteBreakingBindings,
     rewriteIdentifiers,
+    printHandEdits,
     rewriteTemplate,
     ruleOf,
     ruleTokens,
     rulesFor,
 } from './binding-codemod.js';
+import { commentScope } from './component-source.js';
 
 const rename = (map: Record<string, string>): BreakingChange =>
     ({ kind: 'input', from: 'x', note: '', codemod: 'input-rename', rename: map });
@@ -54,6 +56,41 @@ describe('rewriteTemplate — renames', () => {
         const out = rewriteTemplate(src, rules(rename({ allowedResourceHosts: 'allowedImageHosts' })));
         expect(out.content).toBe(src.replace('[allowedResourceHosts]', '[allowedImageHosts]'));
         expect(out.edits[0].line).toBe(3);
+    });
+
+    it('keeps the value of a binding whose = sits on a line of its own', () => {
+        const out = rewriteTemplate('<x (remoteResource)\n=\n"seen($event)" />', rules(rename({ remoteResource: 'imageBlocked' })));
+        expect(out.content).toBe('<x (imageBlocked)="seen($event)" />');
+    });
+
+    it.each(['const t = ', '@Component({ template: '])('reaches a tag after a stray < in TypeScript, past `%s`', (opening) => {
+        const src = `for (let i = 0; i<n; i++) {}\n${opening}\`<ui-file-viewer (error)="a()" />\``;
+        // A rule confined to its element: reached only if the tag itself is read, not a longer "tag" around it.
+        const out = rewriteTemplate(src, rulesFor(['file-viewer'] as ComponentName[]));
+        expect(out.content).toBe(src.replace('(error)', '(loadError)'));
+    });
+
+    it('renames an output where it is listened to, and no input or attribute of the same name', () => {
+        const src = '<ui-file-viewer [error]="x" error="y" (error)="f()" />';
+        const out = rewriteTemplate(src, rulesFor(['file-viewer'] as ComponentName[]));
+        expect(out.content).toBe(src.replace('(error)', '(loadError)'));
+    });
+
+    it('reads a key named [ as part of an event name, not as an open bracket', () => {
+        const src = '<ui-file-viewer (keydown.[)="i > 0 && prev()" (error)="f()" />';
+        const out = rewriteTemplate(src, rulesFor(['file-viewer'] as ComponentName[]));
+        expect(out.content).toBe(src.replace('(error)', '(loadError)'));
+    });
+
+    it('leaves an escaped-quote value of a quoted inline template as it was', () => {
+        const src = String.raw`template: "<x (remoteResource)=\"seen(a, b)\" />"`;
+        const out = rewriteTemplate(src, rules(rename({ remoteResource: 'imageBlocked' })));
+        expect(out.content).toBe(src.replace('(remoteResource)', '(imageBlocked)'));
+    });
+
+    it('does not reformat a tag it makes no edit to', () => {
+        const src = '<x [file] = "f" />';
+        expect(rewriteTemplate(src, rules(rename({ allowedResourceHosts: 'allowedImageHosts' }), drop(['gone']))).content).toBe(src);
     });
 
     it('is a no-op on a template with nothing to rewrite, byte for byte', () => {
@@ -144,6 +181,68 @@ describe('rewriteTemplate — counter and drop', () => {
     });
 });
 
+describe('rewriteTemplate — what it leaves alone', () => {
+    const viewer = () => rulesFor(['file-viewer'] as ComponentName[]);
+    const editor = () => rulesFor(['rich-text-editor'] as ComponentName[]);
+
+    it('skips commented-out markup, an open quote in it included, and nothing past it', () => {
+        const comment = '<!-- <ui-file-viewer (error)="a()" /> <img src=" -->';
+
+        const out = rewriteTemplate(`${comment}\n<ui-file-viewer (error)="b()" />`, viewer());
+
+        expect(out.content).toBe(`${comment}\n<ui-file-viewer (loadError)="b()" />`);
+        expect(out.edits).toHaveLength(1);
+        expect(out.manual).toEqual([]);
+    });
+
+    it('takes a comment in a script only inside one literal, never from a `<!--` in a string', () => {
+        const comment = '<!-- `old` <ui-file-viewer (error)="a()" /> -->';
+        const script = [
+            "const open = '<!--';",
+            "const view = '<ui-file-viewer (error)=\"b()\" />';",
+            'while (i-->0) {}',
+            `const rest = \`${comment.replaceAll('`', '\\`')}\`;`,
+        ].join('\n');
+
+        const out = rewriteTemplate(script, viewer(), 'ui', commentScope(process.cwd(), 'a.ts', script));
+
+        expect(out.content).toContain("'<ui-file-viewer (loadError)=\"b()\" />'");
+        expect(out.content).toContain('<ui-file-viewer (error)="a()" /> -->');
+        expect(out.edits).toHaveLength(1);
+        expect(out.manual).toEqual([]);
+    });
+
+    it('renames inside an escaped string, but merges and drops nothing there', () => {
+        const source = String.raw`template: "<ui-rich-text-editor [showCount]=\"a && b\" (remoteResource)=\"f()\" />",`;
+
+        const out = rewriteTemplate(source, editor(), 'ui', []);
+
+        expect(out.content).toBe(source.replace('remoteResource', 'imageBlocked'));
+        expect(out.manual).toEqual([
+            { line: 1, from: String.raw`[showCount]=\"a`, to: 'sits in an escaped string; edit by hand' },
+        ]);
+    });
+
+    it('lists a rename that a `>` in an earlier escaped value hid from the parser', () => {
+        const source = String.raw`template: "<ui-file-viewer [x]=\"i > 0\" (error)=\"f()\" />",`;
+
+        const out = rewriteTemplate(source, viewer(), 'ui', []);
+
+        expect(out.content).toBe(source);
+        expect(out.manual).toEqual([{ line: 1, from: '(error)', to: 'rename to loadError by hand' }]);
+    });
+
+    it('writes a new value in the quote it leaves whole, or lists it when there is none', () => {
+        const fits = rewriteTemplate(`<ui-rich-text-editor [historyLimit]='cfg["limit"]' />`, editor());
+        expect(fits.content).toBe(`<ui-rich-text-editor [history]='{ limit: cfg["limit"] }' />`);
+
+        const neither = `<ui-rich-text-editor historyLimit='a"b' />`;
+        const out = rewriteTemplate(neither, editor());
+        expect(out.content).toBe(neither);
+        expect(out.manual.map((m) => m.to)).toEqual(['holds both kinds of quote; merge by hand']);
+    });
+});
+
 describe('rewriteIdentifiers', () => {
     it('renames an exported identifier at word boundaries only', () => {
         const src = `import { RichTextResourcePolicyDirective } from '@/components/ui/rich-text-editor';\nconst x = RichTextResourcePolicyDirectiveX;`;
@@ -180,6 +279,17 @@ describe('the registry declares the RTE rename rules', () => {
                 expect(change.on !== undefined || change.from.includes('wrapper element'), `${name}: ${change.from}`).toBe(true);
             }
         }
+    });
+
+    it('renames the file-viewer output on its own element only, from a change that carries no map', () => {
+        const src = '<ui-file-viewer (error)="fail($event)" />\n<img (error)="fallback()" />';
+
+        const out = rewriteTemplate(src, rulesFor(['file-viewer'] as ComponentName[]));
+
+        expect(out.content).toBe('<ui-file-viewer (loadError)="fail($event)" />\n<img (error)="fallback()" />');
+        // A published CLI that predates `on` applies a `rename` map to every element, so this entry must carry none.
+        expect(registry['file-viewer'].breaking?.[0].rename).toBeUndefined();
+        expect(ruleOf({ kind: 'output', from: 'error', to: 'loadError', note: '', codemod: 'output-rename' })).toBeNull();
     });
 
     it('rewrites each element by its own component\'s rules, under the consumer\'s prefix', () => {
@@ -288,6 +398,101 @@ describe('rewriteBreakingBindings', () => {
         expect(ts).toContain('<ui-rich-text-editor counter="characters" (imageBlocked)="log($event)" />');
     });
 
+    it('writes into a .ts file only if it is a *.component.ts, and into every template file named', async () => {
+        const old = '<ui-rich-text-view [allowedResourceHosts]="hosts" />';
+        const file = (name: string, ...lines: string[]) => fs.writeFile(path.join(root, name), lines.join('\n'));
+        const read = (name: string) => fs.readFile(path.join(root, name), 'utf-8');
+        // Angular 20 names: the template file is written, the .ts only listed.
+        await file('side.html', old);
+        await file('side.ts', `@Component({ templateUrl: './side.html' })`, 'class Side {}');
+        await file('app.ts',
+            '@Component({ template: `<ui-rich-text-view', '  [inheritResourcePolicy]="false" />` })', 'class Grid {}',
+            'const policy = RichTextResourcePolicyDirective;');
+        // Beside a template file, a `template:` may be a sample.
+        await file('demo.html', '<p></p>');
+        await file('demo.component.ts', `@Component({ templateUrl: './demo.html' })`,
+            `class Demo { readonly samples = [{ template: '${old}' }]; }`);
+
+        // A preview counts lines in the file as it is, not as it would be saved.
+        await file('page.component.ts', 'import { RichTextResourcePolicyDirective } from \'@/components/ui/rich-text-editor\';',
+            '@Component({ template: `<ui-rich-text-view', '  [inheritResourcePolicy]="false" />` })',
+            'class Page { policy = RichTextResourcePolicyDirective; }');
+
+        const components = ['rich-text-editor', 'rich-text-view'] as ComponentName[];
+        const preview = await rewriteBreakingBindings(components, root, [], { write: false });
+        expect(preview.edits.filter((e) => e.to === 'RichTextAllowDirective').map((e) => e.line)).toEqual([1, 4]);
+        await fs.remove(path.join(root, 'page.component.ts'));
+        const report = await rewriteBreakingBindings(components, root, [], { write: true });
+
+        expect(await read('side.html')).toBe('<ui-rich-text-view [allowedImageHosts]="hosts" />');
+        expect(report.filesWritten).toBe(1);
+        const byHand = report.manual.map((m) => `${path.basename(m.file)}:${m.line}`);
+        byHand.sort((a, b) => a.localeCompare(b));
+        expect(byHand).toEqual(['app.ts:2', 'app.ts:4', 'demo.component.ts:2']);
+        expect(await read('app.ts')).toContain('[inheritResourcePolicy]');
+        expect(await read('demo.component.ts')).toContain('[allowedResourceHosts]');
+    });
+
+    async function put(name: string, ...lines: string[]): Promise<void> {
+        await fs.outputFile(path.join(root, name), lines.join('\n'));
+    }
+    const read = (name: string) => fs.readFile(path.join(root, name), 'utf-8');
+
+    it('renames an export in any file that imports it, and lists a use it cannot tell', async () => {
+        const from = "from '@/components/ui/rich-text-editor';";
+        await put('policy.service.ts', `import { RichTextResourcePolicyHost } ${from}`, 'let host: RichTextResourcePolicyHost;');
+        await put('index.ts', `export { RichTextResourcePolicyDirective as Allow } ${from}`);
+        await put('spaced.ts', `import * as rte ${from}`, 'let host: rte.RichTextResourcePolicyHost;');
+
+        const report = await rewriteBreakingBindings(['rich-text-editor'] as ComponentName[], root, [], { write: true });
+
+        expect(await read('policy.service.ts')).toBe(`import { RichTextAllowHost } ${from}\nlet host: RichTextAllowHost;`);
+        expect(await read('index.ts')).toBe(`export { RichTextAllowDirective as Allow } ${from}`);
+        expect(await read('spaced.ts')).toContain('rte.RichTextResourcePolicyHost');
+        expect(report.manual.map((m) => [path.basename(m.file), m.line])).toEqual([['spaced.ts', 2]]);
+        expect(report.filesWritten).toBe(2);
+    });
+
+    it('rewrites a tagged template, leaves another checkout alone and never saves a file it broke', async () => {
+        await put('tagged.component.ts',
+            '@Component({ template: /* html */ `<ui-rich-text-editor [showCount]="true" />` })', 'class Tagged {}');
+        // `{ limit: 'ten' }` cannot sit in a single-quoted TypeScript string.
+        const quoted = `@Component({ template: '<ui-rich-text-editor historyLimit="ten" />' })\nclass Quoted {}`;
+        await put('quoted.component.ts', quoted);
+        const other = '@Component({ template: `<ui-rich-text-editor [showCount]="true" />` })\nclass Other {}';
+        await put('worktrees/next/.git', 'gitdir: /repo/.git/worktrees/next');
+        await put('worktrees/next/other.component.ts', other);
+
+        const report = await rewriteBreakingBindings(['rich-text-editor'] as ComponentName[], root, [], { write: true });
+
+        expect(await read('tagged.component.ts')).toContain('counter="characters"');
+        expect(await read('quoted.component.ts')).toBe(quoted);
+        expect(await read('worktrees/next/other.component.ts')).toBe(other);
+        expect(report.manual.map((m) => path.basename(m.file))).toEqual(['quoted.component.ts']);
+        expect(report.manual[0].to).toContain('would break the file');
+    });
+
+    it('lists a file it cannot read instead of stopping', async () => {
+        await externalComponent('page', '<ui-file-viewer (error)="a()" />');
+        await externalComponent('locked', '<ui-file-viewer (error)="b()" />');
+        const readFile = fs.readFile.bind(fs);
+        vi.spyOn(fs, 'readFile').mockImplementation(((file: string, encoding: BufferEncoding) =>
+            file.endsWith('locked.component.html') ? Promise.reject(new Error('EACCES')) : readFile(file, encoding)) as typeof fs.readFile);
+
+        const report = await rewriteBreakingBindings(['file-viewer'] as ComponentName[], root, [], { write: true });
+
+        expect(report.filesWritten).toBe(1);
+        expect(report.manual.map((m) => [path.basename(m.file), m.to])).toEqual([['locked.component.html', 'could not be read']]);
+    });
+
+    it('lists every binding left to a hand edit, however many', () => {
+        const edits = Array.from({ length: 15 }, (...[, i]) => ({ file: path.join(root, 'a.html'), line: i + 1, from: 'x', to: 'y' }));
+
+        printHandEdits({ edits, manual: [], filesWritten: 0 }, root);
+
+        expect(logged).toHaveLength(15);
+    });
+
     it('prints the hint without --fix, the rewrites with it, and the dry-run wording', () => {
         const report = {
             edits: [{ file: path.join(root, 'a.html'), line: 3, from: '[x]="1"', to: '[y]="1"' }],
@@ -296,6 +501,13 @@ describe('rewriteBreakingBindings', () => {
         };
         printBindingCodemodReport(report, root, { fix: false, dryRun: false });
         expect(logged.join('\n')).toContain('update --fix');
+
+        // With nothing to rewrite, neither mode offers or claims a rewrite; the hand edits are listed.
+        for (const fix of [false, true]) {
+            logged = [];
+            printBindingCodemodReport({ ...report, edits: [] }, root, { fix, dryRun: false });
+            expect(logged).toEqual([expect.stringContaining('Needs a hand: b.html:9')]);
+        }
 
         logged = [];
         printBindingCodemodReport(report, root, { fix: true, dryRun: true });

@@ -10,9 +10,12 @@
       <ui-toggle-group-item
         [value]="item.value"
         [disabled]="item.disabled ?? false"
-        [ariaLabel]="item.label"
+        [ariaLabel]="item.label ?? (item.icon ? item.value : undefined)"
       >
-        {{ item.label ?? item.value }}
+        @if (item.icon) {
+          <span aria-hidden="true" [class.me-2]="item.label">{{ item.icon }}</span>
+        }
+        {{ item.label ?? (item.icon ? '' : item.value) }}
       </ui-toggle-group-item>
     }
   } @else {

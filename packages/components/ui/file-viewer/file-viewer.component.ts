@@ -8,16 +8,16 @@ import {
     effect,
     inject,
     OnDestroy,
-    ContentChild,
-    AfterContentInit,
     Directive,
     ElementRef,
     model,
     viewChild,
     type Type,
     untracked,
+    contentChild,
 } from '@angular/core';
 import { NgComponentOutlet } from '@angular/common';
+import { customMode } from '../../lib/custom-mode';
 import { DomSanitizer, type SafeHtml, type SafeUrl } from '@angular/platform-browser';
 import type { PixelPerfectPage } from '../../lib/parsers/pdf-pixel-perfect';
 import { cn } from '../../lib/utils';
@@ -120,7 +120,7 @@ const HEADING_CLASSES: Record<number, string> = {
     templateUrl: './file-viewer.component.html',
     host: { class: 'contents' },
 })
-export class FileViewerComponent implements AfterContentInit, OnDestroy {
+export class FileViewerComponent implements OnDestroy {
     /**
      * Numbers every connector's arrowhead markers across all viewers. `url(#id)`
      * resolves against the whole document, so a marker id shared by two
@@ -210,11 +210,10 @@ export class FileViewerComponent implements AfterContentInit, OnDestroy {
     /** Emitted with the new clamped zoom factor after {@link zoomIn}/{@link zoomOut}. */
     readonly zoomChange = output<number>();
 
-    @ContentChild(FileViewerToolbarDirective) readonly customToolbar?: FileViewerToolbarDirective;
-    @ContentChild(FileViewerContentDirective) readonly customContent?: FileViewerContentDirective;
+    private readonly customToolbar = contentChild(FileViewerToolbarDirective);
+    private readonly customContent = contentChild(FileViewerContentDirective);
 
-    private readonly _hasCustomContent = signal(false);
-    readonly hasCustomContent = this._hasCustomContent.asReadonly();
+    readonly hasCustomContent = customMode(() => !!this.customToolbar() || !!this.customContent());
 
     readonly state = signal<ViewerState>('idle');
     readonly errorMessage = signal('');
@@ -401,10 +400,6 @@ export class FileViewerComponent implements AfterContentInit, OnDestroy {
                 this.state.set('idle');
             }
         });
-    }
-
-    ngAfterContentInit(): void {
-        this._hasCustomContent.set(!!this.customToolbar || !!this.customContent);
     }
 
     ngOnDestroy(): void {

@@ -3,6 +3,8 @@
     class="fixed inset-0 z-50"
     role="dialog"
     aria-modal="true"
+    [attr.aria-labelledby]="titleId()"
+    [attr.aria-describedby]="descriptionId()"
     (keydown)="onKeydown($event)"
   >
     <!-- Overlay -->

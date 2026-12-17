@@ -57,8 +57,11 @@
           (blur)="clearHover()"
           [attr.fill]="poly.color"
           tabindex="0"
-          role="img"
+          role="button"
           [attr.aria-label]="poly.name + ', ' + v.axis + ': ' + v.value"
+          (click)="onVertexClick(poly, v)"
+          (keydown.enter)="onVertexClick(poly, v)"
+          (keydown.space)="onVertexClick(poly, v); $event.preventDefault()"
         />
       }
     }

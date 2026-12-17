@@ -146,6 +146,8 @@ describe('Accordion Integration', () => {
         const contents = fixture.debugElement.queryAll(By.css('[data-slot="accordion-content"]'));
         expect(contents).toHaveLength(1);
         expect(contents[0].nativeElement.textContent).toContain('Content 1');
+        expect(contents[0].nativeElement.tagName).toBe('SECTION');
+        expect(contents[0].nativeElement.getAttribute('aria-labelledby')).toBe(triggers[0].nativeElement.id);
     });
 
     it('should update aria-expanded when opened', async () => {
@@ -215,6 +217,7 @@ describe('Accordion Simple Mode (Data-Driven)', () => {
         const contents = fixture.debugElement.queryAll(By.css('[data-slot="accordion-content"]'));
         expect(contents).toHaveLength(1);
         expect(contents[0].nativeElement.textContent).toContain('First answer content');
+        expect(contents[0].nativeElement.getAttribute('aria-labelledby')).toBe(triggers[0].nativeElement.id);
     });
 
     it('should update aria-expanded when opened', async () => {
