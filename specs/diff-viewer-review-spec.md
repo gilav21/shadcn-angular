@@ -1985,3 +1985,12 @@ a bot of type `User` fails it.
 3. **Publish order** (repeat; #474).
 
 **Mutation:** 3 mutants, all killed.
+
+**Round 17** (on 15b0b6b7):
+1. **Round 16's people rule matched ids as substrings** (reverted). `body.includes(id)` kept `ann`
+   for a body naming `@joanna`, missed a case change, and kept an id inside a code span. People
+   are named in their host's syntax, which the viewer does not read, so an edit's `mentions`
+   lists the agents its body names again, and `DiffMessageEditEvent.mentions` documents that an
+   app keeping people in `mentions` re-reads them from the new body with its format's
+   `parseMentions`. The Gerrit own-key fix stays.
+2. **Publish order** (repeat; #474).

@@ -153,8 +153,10 @@ export interface DiffMessageEditEvent {
     readonly message: DiffMessage;
     readonly body: string;
     /**
-     * Ids of the agents the new body mentions with `@`, and of the people `message` mentioned that
-     * the new body still names; it replaces `message.mentions`.
+     * Ids of the agents the new body mentions with `@`: the agents of `message.mentions` it
+     * replaces. People are named in the body in their host's syntax, which the viewer does not
+     * read; an app that keeps them in `mentions` reads them from the new body with its format's
+     * syntax (`parseMentions`).
      */
     readonly mentions: readonly string[];
 }
