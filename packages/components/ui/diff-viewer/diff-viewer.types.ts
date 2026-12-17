@@ -152,7 +152,10 @@ export interface DiffMessageEditEvent {
     readonly thread: DiffThread;
     readonly message: DiffMessage;
     readonly body: string;
-    /** Ids of the agents the new body mentions with `@`; it replaces `message.mentions`. */
+    /**
+     * Ids of the agents the new body mentions with `@`, and of the people `message` mentioned that
+     * the new body still names; it replaces `message.mentions`.
+     */
     readonly mentions: readonly string[];
 }
 

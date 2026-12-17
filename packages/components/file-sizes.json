@@ -2042,8 +2042,8 @@
       "lines": 957
     },
     "diff-viewer/diff-viewer.component.ts": {
-      "bytes": 123875,
-      "lines": 2393
+      "bytes": 124564,
+      "lines": 2404
     },
     "diff-viewer/diff-viewer.copy.spec.ts": {
       "bytes": 6487,
@@ -2082,8 +2082,8 @@
       "lines": 549
     },
     "diff-viewer/diff-viewer.review.spec.ts": {
-      "bytes": 75147,
-      "lines": 1224
+      "bytes": 75331,
+      "lines": 1225
     },
     "diff-viewer/diff-viewer.selection.ts": {
       "bytes": 6839,
@@ -2094,8 +2094,8 @@
       "lines": 667
     },
     "diff-viewer/diff-viewer.types.ts": {
-      "bytes": 11969,
-      "lines": 300
+      "bytes": 12057,
+      "lines": 303
     },
     "diff-viewer/diff-viewer.utils.ts": {
       "bytes": 10422,
@@ -7580,12 +7580,12 @@
       "lines": 1528
     },
     "diff-review-gerrit.spec.ts": {
-      "bytes": 15007,
-      "lines": 227
+      "bytes": 15120,
+      "lines": 228
     },
     "diff-review-gerrit.ts": {
-      "bytes": 18234,
-      "lines": 387
+      "bytes": 18371,
+      "lines": 388
     },
     "diff-review-gitea.spec.ts": {
       "bytes": 6881,

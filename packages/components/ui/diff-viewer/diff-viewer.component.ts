@@ -1572,7 +1572,7 @@ export class DiffViewerComponent implements DiffViewerHost {
             edit: (message, body, options) => {
                 const text = postedBody(body);
                 if (!this.ownMessage(message) || text === '') return;
-                const mentions = this.mentionsOf(text, options?.mentions);
+                const mentions = this.editMentions(message, text, options?.mentions);
                 this.messageEdit.emit({ thread, message, body: text, mentions });
                 this.requestNewlyMentioned(thread, agents, { ...message, body: text, mentions });
             },
@@ -1628,6 +1628,17 @@ export class DiffViewerComponent implements DiffViewerHost {
      */
     private mentionsOf(body: string, given: readonly string[] | undefined): string[] {
         return given ? [...given] : mentionedAgents(body, this.agents());
+    }
+
+    /**
+     * What an edit mentions: the agents its body names, and the people the message mentioned whose
+     * id the body still holds. The viewer reads only agents' names; every host's mention syntax
+     * (`@login`, `@{account}`, `@<guid>`) holds the id, so a person the edit keeps stays listed.
+     */
+    private editMentions(message: DiffMessage, body: string, given: readonly string[] | undefined): string[] {
+        const agents = new Set(this.agents().map((agent) => agent.id));
+        const people = (message.mentions ?? []).filter((id) => !agents.has(id) && body.includes(id));
+        return [...new Set([...this.mentionsOf(body, given), ...people])];
     }
 
     /**

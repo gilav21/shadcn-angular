@@ -323,7 +323,7 @@ describe('DiffViewerComponent review actions (controlled)', () => {
     it('edits and deletes only the reader\'s own messages', async () => {
         const { fixture, root, events } = app();
         // Bodies from an API often end in a newline.
-        const withNewline = DISCOUNT.messages.map((m) => (m.id === 'd4' ? { ...m, id: 'd"4', body: 'Good catch, applying it.\n' } : m));
+        const withNewline = DISCOUNT.messages.map((m) => (m.id === 'd4' ? { ...m, id: 'd"4', body: 'Good catch, applying it. cc @mona\n', mentions: ['mona', 'lee'] } : m));
         fixture.componentInstance.threads.set([{ ...DISCOUNT, messages: withNewline }]);
         fixture.detectChanges();
         const thread = threadEl(root, 'discount');
@@ -335,27 +335,28 @@ describe('DiffViewerComponent review actions (controlled)', () => {
         const own = Array.from(thread?.querySelectorAll<HTMLElement>('[data-message]') ?? []).find((msg) => msg.dataset['message'] === 'd"4');
         press(fixture, own, 'diff-viewer-edit');
         await settled(fixture);
-        expect(own?.querySelector('textarea')?.value).toBe('Good catch, applying it.\n');
+        expect(own?.querySelector('textarea')?.value).toBe('Good catch, applying it. cc @mona\n');
         // Saved untouched: no edit.
         own?.querySelector('textarea')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
         fixture.detectChanges();
         press(fixture, own, 'diff-viewer-edit');
         await settled(fixture);
-        write(fixture, own, 'Good catch, applied in 3f2c. @Review bot @Gemini review, agreed?');
+        write(fixture, own, 'Good catch, applied in 3f2c. cc @mona @Review bot @Gemini review, agreed?');
         await settled(fixture);
         // The editor closes: focus goes back to the message's Edit button.
         expect(document.activeElement).toBe(own?.querySelector('[data-slot="diff-viewer-edit"] button'));
         press(fixture, own, 'diff-viewer-delete');
         expect(events().map(([name, event]) => [name, (event as DiffMessageEditEvent).message.id, (event as DiffMessageEditEvent).body])).toEqual([
-            ['messageEdit', 'd"4', 'Good catch, applied in 3f2c. @Review bot @Gemini review, agreed?'],
+            ['messageEdit', 'd"4', 'Good catch, applied in 3f2c. cc @mona @Review bot @Gemini review, agreed?'],
             ['agentReplyRequest', 'd"4', undefined],
             ['messageDelete', 'd"4', undefined],
         ]);
         // The edit says whom its body mentions; only the agent it brings into the thread is asked,
         // not the thread's own agent, which answered the message when it was posted.
-        expect((events()[0][1] as DiffMessageEditEvent).mentions).toEqual(['review-bot', 'gemini']);
+        // The people it mentioned stay listed while the body still names them (mona), not after (lee).
+        expect((events()[0][1] as DiffMessageEditEvent).mentions).toEqual(['review-bot', 'gemini', 'mona']);
         expect((events()[1][1] as DiffAgentReplyRequest).agent.id).toBe('gemini');
-        expect(messagesOf(thread).at(-1)).toBe('Good catch, applying it.');
+        expect(messagesOf(thread).at(-1)).toBe('Good catch, applying it. cc @mona');
     });
 
 

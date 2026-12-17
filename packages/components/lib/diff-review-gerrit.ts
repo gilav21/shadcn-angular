@@ -251,7 +251,8 @@ function read(data: GerritComments, ctx: DiffReviewContext, options: GerritForma
     if (typeof given !== 'object' || given === null || Array.isArray(given)) {
         return { threads: [], skipped: [{ item: data, reason: 'not a Gerrit comments map' }] };
     }
-    const list: unknown = data[ctx.path] ?? [];
+    // A path named like an Object member (`constructor`) must not read the inherited one.
+    const list: unknown = (Object.hasOwn(data, ctx.path) ? data[ctx.path] : undefined) ?? [];
     if (!Array.isArray(list)) return { threads: [], skipped: [{ item: list, reason: `comments of ${ctx.path} are not a list` }] };
     const comments = placeable(list, skipped);
     const { chains, skipped: unplaced } = buildReplyChains(comments, {

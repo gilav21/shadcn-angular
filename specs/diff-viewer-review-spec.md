@@ -1958,3 +1958,30 @@ the find test sends Safari's order (`compositionend`, then Enter); the placehold
 "+" on the placeholder and one on a code row; the anchors test refuses the placeholder's text.
 **Mutation:** 11 mutants, all killed (GitLab's two redundant guards became one; the probe mutant
 needed the new checker case).
+
+### 2026-12-17 — Review rounds 15 and 16, e2e (lead)
+
+**Round 15** (on 20289fb1, Sonar OK, 0 new issues): only nits and the publish order (#474).
+Left: the CLI's `ignored` may list `scan` (the #474 follow-up); rdjson reads `null` as malformed
+as SARIF, Gerrit and Azure DevOps do; drafts of virtualized threads are not pruned when a thread
+leaves `[threads]`.
+
+**e2e, full suite** (impact: all): 215 of 221. Five specs failed on a cold first batch (`ng serve`
+not ready) or a page that never rendered (field-mapper), and passed on rerun. The sixth was this
+branch's: the `diff-viewer/github` harness did not compile under strict templates (Angular's
+template check does not short-circuit `written?.data.comments` past the optional link), and its
+spec looked for the agent badge, which only overlays an agent's photo, so it could not pass. The
+count now renders inside `@if (written)`, and the spec asserts the bot's avatar is an agent's;
+a bot of type `User` fails it.
+
+**Round 16** (on 52393f53, Sonar OK, 0 new issues):
+1. **Editing dropped the people a message mentioned** (fixed). `DiffMessage.mentions` lists every
+   author mentioned, but an edit's `mentions`, which replaces them, listed only agents. Rule: an
+   edit lists the agents its body names and keeps the people the message mentioned whose id the
+   body still holds (every host's mention syntax holds the id).
+2. **Gerrit read an inherited member for a path named like one** (`constructor`; fixed with
+   `Object.hasOwn`). SARIF's `messageStrings` and `originalUriBaseIds` lookups read the same as a
+   missing key there, so they are unobservable (as round 6 found).
+3. **Publish order** (repeat; #474).
+
+**Mutation:** 3 mutants, all killed.
