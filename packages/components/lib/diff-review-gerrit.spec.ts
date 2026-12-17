@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DiffThread } from './diff-review';
-import { buildAuthor, checkReviewFormat } from './diff-review-format';
+import { buildAuthor, checkReviewFormat, DIFF_REVIEW_FIELDS } from './diff-review-format';
 import { CART_CTX, CART_LINES, reviewTime } from './diff-review-fixtures';
 import { gerritFormat, type GerritAccount, type GerritComment, type GerritComments, type GerritFixReplacement } from './diff-review-gerrit';
 
@@ -163,7 +163,7 @@ describe('gerritFormat', () => {
                 unresolved: true,
             },
         ]);
-        expect(dropped.map((drop) => drop.field)).toEqual(['id', 'severity', 'messages.createdAt', 'messages.author', 'messages.replyTo', 'messages.mentions']);
+        expect(dropped.map((drop) => drop.field)).toEqual(['id', 'severity', 'messages.author', 'messages.createdAt', 'messages.replyTo', 'messages.mentions']);
         // A numeric id that reads back as other text (`007` → `7`) is an author not kept; `1000096` is kept.
         const person = (id: string): DiffThread => ({ ...lines, severity: undefined, messages: [{ ...lines.messages[1], author: buildAuthor({ id, name: 'Dana Levi' }), createdAt: reviewTime(2) }] });
         expect(FORMAT.write?.([person('007')], CART_CTX).dropped.map((drop) => drop.field)).toContain('messages.author');
@@ -176,6 +176,12 @@ describe('gerritFormat', () => {
         expect(FORMAT.write?.([toLineStart], CART_CTX).dropped.map((drop) => drop.field)).toEqual(
             expect.arrayContaining(['anchor.lines', 'anchor.columns', 'anchor.text']),
         );
+        // Gerrit keeps no anchored code: a thread written against older code reads back with today's
+        // text, and one past the end of the file does not read back at all.
+        const stale: DiffThread = { ...lines, anchor: { side: 'new', startLine: 3, endLine: 3, text: 'const total = a + b;' } };
+        expect(FORMAT.write?.([stale], CART_CTX).dropped.map((drop) => drop.field)).toContain('anchor.text');
+        const gone: DiffThread = { ...lines, anchor: { side: 'new', startLine: 120, endLine: 120, text: 'return total;' } };
+        expect(FORMAT.write?.([gone], CART_CTX).dropped.map((drop) => drop.field)).toEqual([...DIFF_REVIEW_FIELDS]);
 
         // A review's message ids are unique per thread, Gerrit's comment ids per file: a second
         // thread's `m2`/`m1` are written under ids no other comment has (a third thread holds

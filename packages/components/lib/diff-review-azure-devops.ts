@@ -38,17 +38,16 @@ import {
     buildAuthor,
     buildReplyChains,
     type DiffReviewContext,
-    type DiffReviewDrop,
     type DiffReviewFormat,
     type DiffReviewRead,
     type DiffReviewSkip,
     type DiffReviewWrite,
-    endsAtLineStart,
     fenceSuggestion,
     parseSuggestionFence,
     PLAIN_FENCE,
     rangeAnchor,
     rangeEndLine,
+    roundTripDrops,
 } from './diff-review-format';
 
 /** `CommentPosition`: a 1-based line and a character offset in it. */
@@ -305,68 +304,23 @@ function writeComment(message: DiffMessage, ids: ReadonlyMap<string, number>): A
     };
 }
 
-/** What `read` makes of a written comment's text: its body, and the suggestion it fences. */
-function readBack(comment: AzureDevOpsComment): ReturnType<typeof parseSuggestionFence> {
-    return parseSuggestionFence(comment.content ?? '', PLAIN_FENCE);
-}
-
-/** The text of a message's open suggestion, the only state Azure can hold. */
-function openSuggestion(message: DiffMessage): string | undefined {
-    return message.suggestion?.state === 'open' ? message.suggestion.text : undefined;
-}
-
-/** Whether `agentOf` reads the written identity back as the same author kind and agent. */
-function authorKept(message: DiffMessage, written: AzureDevOpsComment, options: AzureDevOpsFormatOptions): boolean {
-    const agent = options.agentOf?.(written.author);
-    const { author } = message;
-    return author.kind === (agent ? 'agent' : 'person') && author.agent?.product === agent?.product && author.agent?.model === agent?.model;
-}
-
-/** Every field of `thread` Azure DevOps cannot hold. */
-function drops(thread: DiffThread, written: AzureDevOpsThread, options: AzureDevOpsFormatOptions): DiffReviewDrop[] {
-    const { comments } = written;
-    const { anchor, messages } = thread;
-    const { startColumn, endColumn } = anchor;
-    const lastLength = anchorLastLine(anchor).length;
-    // Azure holds both offsets or none: one column alone, or columns over the whole lines, read back differently.
-    const oneSided = (startColumn === undefined) !== (endColumn === undefined);
-    // Offset 1 at both ends reads back as whole lines.
-    const whole = startColumn === 0 && (endColumn === lastLength || endColumn === 0);
-    const moved = endsAtLineStart(anchor) && (startColumn ?? 0) !== 0;
-    const lost = [
-        ['id', String(written.id) !== thread.id],
-        ['anchor.lines', moved],
-        ['anchor.columns', oneSided || whole || moved],
-        ['anchor.text', moved],
-        ['severity', thread.severity !== undefined],
-        ['outdated', thread.outdated === true],
-        ['messages.id', !messages.every((message) => isHostId(message.id))],
-        ['messages.author', !messages.every((message, i) => authorKept(message, comments[i], options))],
-        ['messages.body', messages.some((message, i) => readBack(comments[i]).body !== message.body)],
-        ['messages.mentions', messages.some((message) => message.mentions?.length)],
-        ['messages.suggestion', messages.some((message, i) => readBack(comments[i]).suggestion?.text !== openSuggestion(message))],
-    ] as const;
-    return lost.filter(([, gone]) => gone).map(([field]) => ({ threadId: thread.id, field }));
-}
-
 function write(threads: readonly DiffThread[], ctx: DiffReviewContext, options: AzureDevOpsFormatOptions): DiffReviewWrite<AzureDevOpsThreads> {
     const filePath = '/' + ctx.path.replace(/^\/+/, '');
-    const dropped: DiffReviewDrop[] = [];
     const threadId = threadIds(threads);
     const value = threads.map((thread, i): AzureDevOpsThread => {
         const ids = commentIds(thread);
         const { start, end } = anchorSpan(thread.anchor);
         const span = thread.anchor.side === 'new' ? { rightFileStart: start, rightFileEnd: end } : { leftFileStart: start, leftFileEnd: end };
-        const written: AzureDevOpsThread = {
+        return {
             id: threadId[i],
             status: thread.state === 'resolved' ? 'fixed' : 'active',
             threadContext: { filePath, ...span },
             comments: thread.messages.map((message) => writeComment(message, ids)),
         };
-        dropped.push(...drops(thread, written, options));
-        return written;
     });
-    return { data: { value, count: value.length }, dropped };
+    const data = { value, count: value.length };
+    // Azure keeps no anchored code: read takes it from ctx again, so only reading back sees what changed.
+    return { data, dropped: roundTripDrops(threads, read(data, ctx, options).threads) };
 }
 
 /**

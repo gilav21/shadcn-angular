@@ -1739,3 +1739,24 @@ thread whose id was its root's). The demo and story changes have no test leg.
   `replyTo` naming another thread's message as is.
 - Mutation: 23 mutants in all, all killed. This was the third and last review round; its fixes
   have had no review of their own.
+
+### 2026-12-17 — integration review round 5 (lead)
+
+Merged master and the CLI import-only PR (#474) first; the CLI files take #474's reviewed
+version (the integration carried an older copy of the same fix). The review found:
+
+1. **Gerrit and Azure DevOps `write` lost data unlisted.** Invariant: `dropped` lists exactly the
+   fields `read(write(threads))` does not give back. Both formats predicted their drops; neither
+   host stores the anchored code (`read` takes it from `ctx` again), so a thread written against
+   older code came back with today's text, and one past the end of the file came back as nothing,
+   neither listed. Both now measure with `roundTripDrops(threads, read(data, ctx).threads)`, as
+   GitHub, GitLab, Gitea and both Bitbuckets already did; the prediction code is gone.
+2. **Publish order** (repeat): the converter addons need the CLI that reads `attach.kind`. #474
+   carries it and must be merged and published before this branch merges.
+3. Nits fixed: the thread quote splits `anchor.text` on any line break, as the rest of the model
+   does; the renderer-loader JSDoc says when a failed loader is retried; `hostNumbers` takes the
+   maximum with a reduce, not a spread that overflows on a bulk export.
+
+**Tests:** the Gerrit and Azure write tests gained a stale-text thread and a past-the-end thread
+(both failed before the fix); one unit test for `selectedText` covers LF, CRLF and CR anchors.
+**Mutation:** 7 mutants, all killed.

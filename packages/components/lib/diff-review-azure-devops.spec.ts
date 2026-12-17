@@ -6,7 +6,7 @@ import {
     type AzureDevOpsIdentity,
     type AzureDevOpsThread,
 } from './diff-review-azure-devops';
-import { buildAuthor, checkReviewFormat } from './diff-review-format';
+import { buildAuthor, checkReviewFormat, DIFF_REVIEW_FIELDS } from './diff-review-format';
 import { CART_CTX, CART_LINES, OLD_CART_LINES, reviewTime } from './diff-review-fixtures';
 
 const DANA: AzureDevOpsIdentity = { id: 'd7a1c3e0-0000-4000-8000-00000000dana', displayName: 'Dana Levi', uniqueName: 'dana@contoso.com', imageUrl: 'https://dev.azure.com/_apis/GraphProfile/dana' };
@@ -194,6 +194,12 @@ describe('azureDevOpsFormat', () => {
         // A body that only gains a suggestion on the way back loses that suggestion's absence.
         const gains: DiffThread = { ...kept, messages: [{ ...kept.messages[0], body: 'See:\n\n```suggestion\nx\n```' }] };
         expect(FORMAT.write?.([gains], CART_CTX).dropped.map((drop) => drop.field)).toEqual(['messages.body', 'messages.suggestion']);
+        // Azure keeps no anchored code: a thread written against older code reads back with today's
+        // text, and one past the end of the file does not read back at all.
+        const stale: DiffThread = { ...kept, anchor: { side: 'new', startLine: 3, endLine: 3, text: 'const total = a + b;' } };
+        expect(FORMAT.write?.([stale], CART_CTX).dropped.map((drop) => drop.field)).toContain('anchor.text');
+        const gone: DiffThread = { ...kept, anchor: { side: 'new', startLine: 120, endLine: 120, text: 'return total;' } };
+        expect(FORMAT.write?.([gone], CART_CTX).dropped.map((drop) => drop.field)).toEqual([...DIFF_REVIEW_FIELDS]);
         // Anchors Azure's offsets read back differently: a point at column 0 (offset 1 at both ends is
         // whole lines), and a selection ending at the start of a later line (it ends on the line before).
         const point: DiffThread = { ...kept, anchor: { side: 'new', startLine: 16, endLine: 16, startColumn: 0, endColumn: 0, text: CART_LINES[15] } };

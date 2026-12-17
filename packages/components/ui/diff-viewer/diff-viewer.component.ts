@@ -858,7 +858,8 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     /**
      * Fetches {@link markdownRenderer} once per loader, and only when a thread shows. A loader
-     * that fails leaves bodies as text and is tried again by the next change of threads.
+     * that fails leaves bodies as text and is tried again when threads come back after there
+     * were none, or when a new loader is set.
      */
     private readonly hasThreads = computed(() => this.threads().length > 0);
     protected readonly markdownRendererLoad = effect(() => {

@@ -45,12 +45,11 @@ import {
     anchoredText,
     buildAuthor,
     buildReplyChains,
-    endsAtLineStart,
     editSuggestion,
     rangeAnchor,
     rangeEndLine,
+    roundTripDrops,
     type DiffReviewContext,
-    type DiffReviewDrop,
     type DiffReviewFormat,
     type DiffReviewRead,
     type DiffReviewSkip,
@@ -364,48 +363,12 @@ function writeComment(thread: DiffThread, ids: ReadonlyMap<string, string>, i: n
     };
 }
 
-function authorKept(message: DiffMessage, account: GerritAccount, agentOf: NonNullable<GerritFormatOptions['agentOf']>): boolean {
-    const agent = agentOf(account);
-    const { author } = message;
-    const kind = agent ? 'agent' : 'person';
-    // `007` and ids past 2^53 come back as other text, so they are not kept.
-    return account._account_id > 0 && String(account._account_id) === author.id && author.kind === kind && author.agent?.product === agent?.product && author.agent?.model === agent?.model;
-}
-
-function drops(thread: DiffThread, ids: ReadonlyMap<string, string>, options: GerritFormatOptions): DiffReviewDrop[] {
-    const { anchor, messages } = thread;
-    const renamed = (id: string): boolean => (ids.get(id) ?? id) !== id;
-    const agentOf = options.agentOf ?? gerritServiceUserAgent;
-    const lastLength = anchorLastLine(anchor).length;
-    const oneSided = (anchor.startColumn === undefined) !== (anchor.endColumn === undefined);
-    const whole = anchor.startColumn === 0 && anchor.endColumn === lastLength;
-    const moved = endsAtLineStart(anchor);
-    const lost = [
-        // The thread reads back with its first comment's id, as written.
-        ['id', thread.id !== messages[0]?.id || (messages[0] !== undefined && renamed(messages[0].id))],
-        ['messages.id', messages.some((message) => renamed(message.id))],
-        ['anchor.lines', moved],
-        ['anchor.columns', oneSided || whole || moved],
-        ['anchor.text', moved],
-        ['severity', thread.severity !== undefined],
-        ['outdated', thread.outdated === true],
-        ['messages.createdAt', messages.some((message) => Number.isNaN(Date.parse(message.createdAt)))],
-        ['messages.author', !messages.every((message) => authorKept(message, writeAccount(message), agentOf))],
-        ['messages.replyTo', messages.some((message, i) => i > 0 && message.replyTo === undefined)],
-        ['messages.mentions', messages.some((message) => message.mentions?.length)],
-        ['messages.suggestion', messages.some((message) => message.suggestion && message.suggestion.state !== 'open')],
-    ] as const;
-    return lost.filter(([, gone]) => gone).map(([field]) => ({ threadId: thread.id, field }));
-}
-
 function write(threads: readonly DiffThread[], ctx: DiffReviewContext, options: GerritFormatOptions): DiffReviewWrite<GerritComments> {
-    const dropped: DiffReviewDrop[] = [];
     const ids = commentIds(threads);
-    const comments = threads.flatMap((thread, t) => {
-        dropped.push(...drops(thread, ids[t], options));
-        return thread.messages.map((...[, i]) => writeComment(thread, ids[t], i, ctx.path));
-    });
-    return { data: { [ctx.path]: comments }, dropped };
+    const comments = threads.flatMap((thread, t) => thread.messages.map((...[, i]) => writeComment(thread, ids[t], i, ctx.path)));
+    const data = { [ctx.path]: comments };
+    // Gerrit keeps no anchored code: read takes it from ctx again, so only reading back sees what changed.
+    return { data, dropped: roundTripDrops(threads, read(data, ctx, options).threads) };
 }
 
 /** The Gerrit format. Pass `agentOf` to decide which accounts are agents (default: service users). */

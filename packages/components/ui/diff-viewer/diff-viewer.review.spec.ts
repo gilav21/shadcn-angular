@@ -8,6 +8,7 @@ import { DIFF_VIEWER_LOCALES } from './diff-viewer.locales';
 import { DiffAvatarTemplateDirective } from './sub/diff-viewer-avatar.directive';
 import { DiffThreadTemplateDirective } from './sub/diff-viewer-thread.directive';
 import { suggestionPreview } from './sub/diff-viewer-message.component';
+import { selectedText } from './sub/diff-viewer-thread.component';
 import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
 import type {
     DiffAgentReplyRequest,
@@ -256,6 +257,14 @@ describe('DiffViewerComponent review threads', () => {
             await settled(fixture);
             expect(firstBody()?.querySelector('strong')?.textContent).toBe('negative');
         });
+    });
+
+    it('quotes the columns a column anchor selects, whatever its line breaks', () => {
+        const columns = { side: 'new' as const, startLine: 4, endLine: 5, startColumn: 2, endColumn: 3 };
+        expect(selectedText({ ...columns, text: 'foo()\nbar()' })).toBe('o()\nbar');
+        expect(selectedText({ ...columns, text: 'foo()\r\nbar()' })).toBe('o()\nbar');
+        expect(selectedText({ ...columns, text: 'foo()\rbar()' })).toBe('o()\nbar');
+        expect(selectedText({ side: 'new', startLine: 4, endLine: 5, text: 'foo()\nbar()' })).toBe('');
     });
 });
 

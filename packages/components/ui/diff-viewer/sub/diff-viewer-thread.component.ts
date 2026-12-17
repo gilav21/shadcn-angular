@@ -303,7 +303,7 @@ export function anchorLabel(t: DiffViewerLocale, anchor: Pick<DiffAnchor, 'side'
 /** The text a column anchor selects inside its lines, or `''` for a whole-line anchor. */
 export function selectedText(anchor: DiffAnchor): string {
     if (anchor.startColumn === undefined && anchor.endColumn === undefined) return '';
-    const lines = anchor.text.split('\n');
+    const lines = anchor.text.split(/\r\n|\r|\n/);
     const last = lines.length - 1;
     return lines
         .map((line, i) => {

@@ -798,7 +798,8 @@ const DECIMAL_ID = /^[1-9]\d*$/;
 export function hostNumbers(threads: readonly DiffThread[]): Map<string, number>[] {
     const numeric = (id: string): boolean => DECIMAL_ID.test(id) && Number.isSafeInteger(Number(id));
     const ids = threads.flatMap((thread) => thread.messages.map((message) => message.id));
-    let next = Math.max(0, ...ids.filter(numeric).map(Number)) + 1;
+    // Not Math.max(...ids): spreading a bulk export's ids overflows the argument limit.
+    let next = ids.filter(numeric).reduce((max, id) => Math.max(max, Number(id)), 0) + 1;
     const taken = new Set<number>();
     return threads.map((thread) => {
         const numbers = new Map<string, number>();
