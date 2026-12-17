@@ -542,22 +542,37 @@ describe('NavigationMenu keyboard', () => {
 
     it('keeps Escape for an enclosing overlay unless a panel is open to close', () => {
         // What an enclosing dialog or sheet sees: it dismisses on an Escape nobody consumed.
-        const reachedDocument: boolean[] = [];
-        const onDocumentKeydown = (event: KeyboardEvent): void => {
-            reachedDocument.push(!event.defaultPrevented);
+        const leftForOverlay = (from: Element): boolean => {
+            let left = false;
+            const onDocumentKeydown = (event: KeyboardEvent): void => {
+                left = !event.defaultPrevented;
+            };
+            document.addEventListener('keydown', onDocumentKeydown);
+            try {
+                press(from, 'Escape');
+            } finally {
+                document.removeEventListener('keydown', onDocumentKeydown);
+            }
+            return left;
         };
-        document.addEventListener('keydown', onDocumentKeydown);
         const [first] = triggers();
-        try {
-            press(first, 'ArrowDown');
-            press(document.activeElement!, 'Escape');
-            press(first, 'Escape');
-        } finally {
-            document.removeEventListener('keydown', onDocumentKeydown);
-        }
+        press(first, 'ArrowDown');
 
+        expect(leftForOverlay(document.activeElement!)).toBe(false);
         expect(panelLinks()).toEqual([]);
-        expect(reachedDocument.slice(-2)).toEqual([false, true]);
+        expect(leftForOverlay(first)).toBe(true);
+
+        // Hovering a link-only item makes it active although no panel stands behind it.
+        const linkOnly = TestBed.createComponent(NavigationMenuComponent);
+        linkOnly.componentRef.setInput('items', [{ label: 'Pricing', href: '/pricing' }]);
+        linkOnly.detectChanges();
+        const item = linkOnly.nativeElement.querySelector('[data-slot="navigation-menu-item"]');
+        item.dispatchEvent(new MouseEvent('mouseenter'));
+        expect(linkOnly.debugElement.injector.get(NavigationMenuService).activeItem()).not.toBeNull();
+        const link = item.querySelector('a');
+        link.focus();
+        expect(leftForOverlay(link)).toBe(true);
+        linkOnly.destroy();
     });
 
     it('leaves Home and End to a text field inside an open panel', () => {

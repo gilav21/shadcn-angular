@@ -169,8 +169,9 @@ export class NavigationMenuComponent {
   private closeAndRefocus(event: KeyboardEvent, target: HTMLElement, panel: HTMLElement | null): void {
     const active = this.service.activeItem();
     if (!active) return;
-    // Consumed: an enclosing dialog or sheet must keep its own Escape for when no panel is open.
-    event.preventDefault();
+    // Hovering a link-only item makes it active with no panel behind it: nothing was closed, so an
+    // enclosing dialog or sheet keeps this Escape.
+    if (this.itemElement(active)?.querySelector('[data-slot="navigation-menu-content"]')) event.preventDefault();
     const trigger = (panel ?? target).closest('[data-item-id]')?.querySelector<HTMLElement>('[data-slot="navigation-menu-trigger"]');
     this.service.setActive(null);
     trigger?.focus();
