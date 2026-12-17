@@ -143,7 +143,7 @@ function placement(position: GitLabPosition): Placed {
 
 /** Whether a discussion is about `path` at all: general comments and other files are not this file's review. */
 function isOnPath(discussion: GitLabDiscussion, path: string): boolean {
-    const position = discussion?.notes?.[0]?.position;
+    const position = listOf(discussion?.notes)[0]?.position;
     return !!position && (position.new_path === path || position.old_path === path);
 }
 

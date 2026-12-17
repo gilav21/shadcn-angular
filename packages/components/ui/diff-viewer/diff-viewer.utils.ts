@@ -16,6 +16,29 @@ export function postedBody(body: string): string {
     return body.replace(/^(?:[ \t]*\r?\n)+/, '').trimEnd();
 }
 
+/**
+ * Whether a keydown belongs to an IME: one sent while composing, or the key that ended a
+ * composition, which Safari sends after `compositionend`, when `isComposing` is already false.
+ */
+export class ImeKeys {
+    private ended = false;
+
+    /** `compositionend`: the next key ended it. One ended by a click sends none, so this lapses a task later. */
+    end(): void {
+        this.ended = true;
+        setTimeout(() => (this.ended = false));
+    }
+
+    /** `keyup`: the key that ended the composition is handled. */
+    up(): void {
+        this.ended = false;
+    }
+
+    owns(event: KeyboardEvent): boolean {
+        return event.isComposing || this.ended;
+    }
+}
+
 /** Rows one "expand up" or "expand down" press reveals. */
 export const EXPAND_STEP = 20;
 

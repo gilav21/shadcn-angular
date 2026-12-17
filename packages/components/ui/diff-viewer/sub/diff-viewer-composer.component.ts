@@ -18,6 +18,7 @@ import { ButtonComponent } from '../../button';
 import { TextareaComponent } from '../../textarea';
 import type { DiffViewerLocale } from '../diff-viewer.locales';
 import { mentionedAgents, mentionOptions, mentionQuery, type DiffMentionQuery } from '../diff-viewer.mentions';
+import { ImeKeys } from '../diff-viewer.utils';
 
 /** Keys that move the caret without an input event. */
 const MOVES = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
@@ -60,7 +61,7 @@ export interface DiffComposerSubmit {
                 (click)="follow($event)"
                 (keyup)="onKeyup($event)"
                 (focusout)="closeList()"
-                (compositionend)="onCompositionEnd()"
+                (compositionend)="ime.end()"
             />
             @if (options().length > 0) {
                 <div data-slot="diff-viewer-mentions" role="listbox" [attr.aria-label]="t().mentionList" class="grid max-h-48 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground">
@@ -127,8 +128,7 @@ export class DiffViewerComposerComponent {
      * or Escape keeps the list shut, and erasing back past it opens it again.
      */
     private readonly settled = signal<CaretMention | null>(null);
-    /** A composition just ended, and the key that ended it (if any) has not yet been handled. */
-    private composed = false;
+    protected readonly ime = new ImeKeys();
     /** The agents picked from the list, by their `@`: where two names fit that `@`, the picked one is meant. */
     private readonly picks = new Map<number, { readonly id: string; readonly name: string; readonly lead: string }>();
     /** The option the arrows are on, as last moved. */
@@ -173,15 +173,6 @@ export class DiffViewerComposerComponent {
         this.mention.set(mention);
     }
 
-    /**
-     * A composition ended. Safari sends the key that ended it right after, no longer composing, so
-     * that one key is skipped; one ended by a click sends none, so the skip lapses a task later.
-     */
-    protected onCompositionEnd(): void {
-        this.composed = true;
-        setTimeout(() => (this.composed = false));
-    }
-
     /** Focus left the field: the list goes with it (a tap on an option keeps focus, so it still picks). */
     protected closeList(): void {
         this.mention.set(null);
@@ -189,7 +180,7 @@ export class DiffViewerComposerComponent {
 
     /** Arrows, Home/End and Page keys move the caret without an input event (Up/Down only when the list is shut). */
     protected onKeyup(event: KeyboardEvent): void {
-        this.composed = false;
+        this.ime.up();
         if (MOVES.has(event.key)) this.follow(event);
     }
 
@@ -233,9 +224,8 @@ export class DiffViewerComposerComponent {
     }
 
     protected onKeydown(event: KeyboardEvent): void {
-        // A key that ends an IME composition is the IME's, not the list's or the form's. Safari fires
-        // that keydown after compositionend, when isComposing is already false.
-        if (event.isComposing || this.composed) return;
+        // A key that ends an IME composition is the IME's, not the list's or the form's.
+        if (this.ime.owns(event)) return;
         // The caret may have moved with no key we follow (⌘←, Ctrl+A, a touch handle): read it again.
         if (this.mention() !== null) this.follow(event);
         if (this.options().length > 0 && this.onListKey(event)) {

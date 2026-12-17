@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DiffThread } from '../../lib/diff-review';
 import { computeTextDiff, type DiffRow } from '../../lib/text-diff';
 import { anchorRows, lineMarks, markKey, rowIndex, threadRow } from './diff-viewer.anchors';
+import { anchorOf } from './diff-viewer.selection';
 import { changeStarts, keepLines, viewLines, type DiffRowThreads } from './diff-viewer.utils';
 
 /** A cart service before and after a review round: a line modified, two inserted, one removed. */
@@ -71,6 +72,10 @@ describe('anchor → rows', () => {
             { kind: 'modify', oldNo: 8, newNo: 8, oldLine: 'h', newLine: 'H' },
         ];
         expect(anchorRows(rowIndex(folded), { side: 'new', startLine: 5, endLine: 8 })).toEqual({ start: 2, end: 3 });
+        // The bar's own text stands for the hidden lines: a thread never anchors on it.
+        const labelled = folded.map((row) => (row.kind === 'collapsed' ? { ...row, oldLine: '⋯ 5 lines', newLine: '⋯ 5 lines' } : row));
+        expect(anchorOf(labelled, { side: 'new', startLine: 3, endLine: 3 })).toBeNull();
+        expect(anchorOf(labelled, { side: 'new', startLine: 2, endLine: 2 })).toEqual({ side: 'new', startLine: 2, endLine: 2, text: 'b' });
     });
 
     it('places a thread whose lines are gone after its side\'s last line, and one on an empty side after the last row', () => {

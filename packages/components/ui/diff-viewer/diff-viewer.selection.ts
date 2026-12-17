@@ -98,7 +98,8 @@ function lineNumber(value: string | undefined): number | undefined {
  */
 export function anchorOf(rows: readonly DiffRow[], range: DiffAnchorRange): DiffAnchor | null {
     const lines: string[] = [];
-    for (const row of rows) {
+    // A collapsed placeholder row stands for lines it does not show: never anchor text.
+    for (const row of rows.filter((each) => each.kind !== 'collapsed')) {
         const number = range.side === 'old' ? row.oldNo : row.newNo;
         const text = range.side === 'old' ? row.oldLine : row.newLine;
         if (number !== undefined && number >= range.startLine && number <= range.endLine && text !== undefined) lines.push(text);

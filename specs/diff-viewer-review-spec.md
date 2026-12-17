@@ -1928,3 +1928,33 @@ cannot render; the after-write tests expect the re-read's skip reasons; the Gerr
 number message. The test's identity format reads through `validRead`; a lax copy of it keeps
 feeding broken threads to the checker's own thread checks. **Mutation:** 17 mutants, all killed
 (the probe-output and Gerrit mutants needed the two new lines above).
+
+### 2026-12-17 — Review round 14 (lead)
+
+**Sonar gate** on a927ac84: quality gate OK, 0 new issues.
+
+**Review round 14** (on a927ac84):
+1. **GitLab threw on `notes` given as an object with a `0` key** (important, the malformed-input
+   class): `isOnPath` read `notes?.[0]` and let it through to `notes.some`. The probe's object
+   for a list was `{}`, which has no `[0]`; it is now an object holding the list's entries by
+   index, so `list[0]` reads and `list.some` throws. GitLab reads `notes` through `listOf` where
+   every discussion first passes (`isOnPath`); no other reader failed the stronger probe.
+2. **Find bar: Safari's composition-ending Enter also moved to the next match** (important). The
+   composer had the guard; the find bar checked `isComposing` alone. Invariant: a key that ends
+   an IME composition is the IME's in every field the viewer acts on keys in (the composer and
+   the find bar; the host's keys are chords no IME ends). Both now use the shared `ImeKeys`.
+3. **A precomputed diff's `collapsed` placeholder row took threads** (important). Invariant: a
+   thread anchors only on code; a placeholder stands for lines it does not show. Its cells show
+   no "+" (`cellCommentAt`), and `anchorOf` never takes its text, so a selection across it
+   anchors nothing.
+4. **One malformed reply skips its whole thread** (nit, left): only host data the viewer could
+   not render; the thread is listed in `skipped` with the reason. Dropping just the message and
+   re-pointing replies is a later refinement.
+5. **SARIF/rdjson rule links are not escaped** (nit, known, left).
+6. **Publish order** (repeat; #474).
+
+**Tests:** the checker table gained a reader that takes an object with a first entry for a list;
+the find test sends Safari's order (`compositionend`, then Enter); the placeholder test shows no
+"+" on the placeholder and one on a code row; the anchors test refuses the placeholder's text.
+**Mutation:** 11 mutants, all killed (GitLab's two redundant guards became one; the probe mutant
+needed the new checker case).

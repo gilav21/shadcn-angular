@@ -186,12 +186,12 @@ export class DiffViewerRowComponent {
 
 /**
  * Where the "+" of a line's `side` cell starts a thread, or `null` when that cell has none (the
- * empty half of a one-sided split row). An unchanged line starts it on the current version's
+ * empty half of a one-sided split row, a collapsed placeholder row). An unchanged line starts it on the current version's
  * side, as hosts do.
  */
 export function cellCommentAt(line: DiffCodeLine, side: DiffLineSide): DiffLineAt | null {
     const row = line.row;
-    if ((side === 'old' ? row.oldLine : row.newLine) === undefined) return null;
+    if (row.kind === 'collapsed' || (side === 'old' ? row.oldLine : row.newLine) === undefined) return null;
     const newLine = side === 'old' ? undefined : row.newNo;
     if (newLine !== undefined) return { side: 'new', line: newLine };
     const oldLine = side === 'new' ? undefined : row.oldNo;

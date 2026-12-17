@@ -355,7 +355,12 @@ describe('checkReviewFormat', () => {
         {
             broken: 'a read that throws on a list field holding an object',
             format: { ...ACME, read: (data: AcmeReview, ctx: DiffReviewContext) => acmeRead({ comments: [...data.comments] }, ctx) },
-            problem: 'read threw or answered no { threads, skipped } on the sample.comments set to {}',
+            problem: 'read threw or answered no { threads, skipped } on the sample.comments set to an object of its entries',
+        },
+        {
+            broken: 'a read that takes an object with a first entry for a list',
+            format: { ...ACME, read: (data: AcmeReview, ctx: DiffReviewContext) => acmeRead({ comments: data.comments[0] ? [...data.comments] : [] }, ctx) },
+            problem: 'read threw or answered no { threads, skipped } on the sample.comments set to an object of its entries',
         },
         {
             broken: 'a read that throws on a null field',

@@ -1499,7 +1499,11 @@ function malformedProblems<T>(format: Pick<DiffReviewFormat<T>, 'read'>, sample:
  * value of another JSON type, or a `null` added first or last to a list.
  */
 function brokenCopies(data: unknown, path: string): Malformed[] {
-    const here: Malformed[] = [null, otherType(data)].map((other) => ({ data: other, what: `${path} set to ${JSON.stringify(other)}` }));
+    const other = otherType(data);
+    const here: Malformed[] = [
+        { data: null, what: `${path} set to null` },
+        { data: other, what: `${path} set to ${Array.isArray(data) ? 'an object of its entries' : JSON.stringify(other)}` },
+    ];
     if (Array.isArray(data)) {
         const inner = data.flatMap((item, i) =>
             brokenCopies(item, `${path}[${i}]`).map(({ data: copy, what }) => ({ data: data.map((other, j) => (j === i ? copy : other)), what })),
@@ -1513,9 +1517,12 @@ function brokenCopies(data: unknown, path: string): Malformed[] {
     return [...here, ...inner];
 }
 
-/** A value of another JSON type than `value`: text for an object or a number, a number for text, an object for a list. */
+/**
+ * A value of another JSON type than `value`: text for an object or a number, a number for text,
+ * for a list an object holding its entries by index (`list[0]` reads, `list.some` throws).
+ */
 function otherType(value: unknown): unknown {
-    if (Array.isArray(value)) return {};
+    if (Array.isArray(value)) return { ...value };
     return typeof value === 'string' ? 42 : 'text';
 }
 

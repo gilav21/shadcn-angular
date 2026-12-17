@@ -508,12 +508,19 @@ describe('DiffViewerComponent', () => {
 
         // A consumer's `collapsed` placeholder row in a precomputed diff is unchanged text: no prefix, no tint.
         const placeholder = { kind: 'collapsed' as const, oldLine: '…', newLine: '…', oldNo: 1, newNo: 1 };
-        const precomputed = create({ diff: { rows: [placeholder], hunks: [], summary: { added: 0, removed: 0, changes: 0 }, degraded: false } });
+        const unchanged = { kind: 'equal' as const, oldLine: 'a', newLine: 'a', oldNo: 6, newNo: 6 };
+        const rows = [placeholder, unchanged];
+        const writer = { id: 'dana', name: 'Dana', kind: 'person' as const };
+        const precomputed = create({ diff: { rows, hunks: [], summary: { added: 0, removed: 0, changes: 0 }, degraded: false }, commentable: true, currentUser: writer });
         const cells = (precomputed.nativeElement as HTMLElement).querySelectorAll('[data-slot="diff-viewer-cell"]');
         expect(Array.from(cells, (cell) => [cell.getAttribute('data-kind'), cell.querySelector('.sr-only')])).toEqual([
             ['equal', null],
             ['equal', null],
+            ['equal', null],
+            ['equal', null],
         ]);
+        // It stands for hidden lines, not code: no "+" starts a thread on it.
+        expect(Array.from(cells, (cell) => !!cell.querySelector('[data-slot="diff-viewer-add-comment"]'))).toEqual([false, false, true, true]);
     });
 
     /** UC-9 through the component: equal under the option, rendered as typed; unified shows the new spelling. */
@@ -747,6 +754,10 @@ describe('DiffViewerComponent', () => {
         // Enter that picks an IME candidate is the IME's.
         await press('Enter', { isComposing: true });
         expect(status()).toBe('2 of 2');
+        field()!.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+        await press('Enter');
+        expect(status()).toBe('2 of 2');
+        field()!.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
 
         // A mode switch (the toggle, or a resize across the breakpoint) reorders the list, not the reader's place.
         fixture.componentRef.setInput('mode', 'split');

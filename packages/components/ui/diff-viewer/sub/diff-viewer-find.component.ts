@@ -5,6 +5,7 @@ import { IconComponent } from '../../icon';
 import { InputComponent } from '../../input';
 import { TooltipDirective } from '../../tooltip';
 import type { DiffViewerLocale } from '../diff-viewer.locales';
+import { ImeKeys } from '../diff-viewer.utils';
 
 /**
  * The find bar of `ui-diff-viewer`: the search field, Match case and Whole word, the "3 of 17"
@@ -16,7 +17,7 @@ import type { DiffViewerLocale } from '../diff-viewer.locales';
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [ButtonComponent, IconComponent, InputComponent, TooltipDirective],
     template: `
-        <div role="search" class="flex flex-wrap items-center gap-1" (keydown)="onKeydown($event)">
+        <div role="search" class="flex flex-wrap items-center gap-1" (keydown)="onKeydown($event)" (keyup)="ime.up()" (compositionend)="ime.end()">
             <ui-input
                 data-slot="diff-viewer-find-input"
                 type="text"
@@ -128,6 +129,7 @@ export class DiffViewerFindComponent {
     readonly closed = output<void>();
 
     private readonly field = viewChild.required(InputComponent);
+    protected readonly ime = new ImeKeys();
 
     protected readonly classes = computed(() => cn('diff-viewer-find border-b border-border bg-muted/20', this.class()));
 
@@ -138,8 +140,8 @@ export class DiffViewerFindComponent {
     }
 
     protected onKeydown(event: KeyboardEvent): void {
-        // Enter and Escape during IME composition pick or drop a candidate: they are the IME's.
-        if (event.isComposing) return;
+        // Enter and Escape that pick or drop an IME candidate are the IME's.
+        if (this.ime.owns(event)) return;
         if (event.key === 'Escape') {
             // Escape is the bar's: a dialog around the viewer must not close with it.
             event.stopPropagation();
