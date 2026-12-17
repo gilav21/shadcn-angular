@@ -83,6 +83,9 @@ describe('GitHub review format', () => {
             ['301', 'old', 6, 6, 'resolved', false, undefined],
             ['401', 'new', 12, 13, 'open', true, undefined],
         ]);
+        // A level the host does not define is no severity, one named after an inherited member too.
+        const inherited = { comments: [comment({ id: 501, ...on(19), copilot_code_review_severity: 'constructor' as never, body: 'Hm.', user: BOT, created_at: at(9) })] };
+        expect(GITHUB_REVIEW_FORMAT.read(inherited, CART_CTX).threads.map((t) => t.severity)).toEqual([undefined]);
         const [talk, money, qty, count] = threads;
         expect(talk.messages.map((m) => [m.id, m.author.kind, m.replyTo, m.mentions])).toEqual([
             ['101', 'person', undefined, ['review-bot[bot]', 'mona_acme']],

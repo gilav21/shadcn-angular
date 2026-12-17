@@ -1760,3 +1760,20 @@ version (the integration carried an older copy of the same fix). The review foun
 **Tests:** the Gerrit and Azure write tests gained a stale-text thread and a past-the-end thread
 (both failed before the fix); one unit test for `selectedText` covers LF, CRLF and CR anchors.
 **Mutation:** 7 mutants, all killed.
+
+### 2026-12-17 — integration review round 6 (lead)
+
+1. **Selecting code threw on engines without the Popover API** (Safari 16, Firefox before 125).
+   Invariant: promoting the selection's button to the top layer never throws. The effect asked
+   for `:popover-open` before checking for `showPopover`; it now checks the API first.
+2. **Publish order** (repeat): carried by #474.
+3. Nits fixed as classes: a body that leaves a code fence open (a truncated or streamed message)
+   no longer swallows the suggestion block written after it: `withBlock` closes the fence first,
+   for `writeMarkdown` and Azure's comment text. Copilot's severity is a `Map`, so a level named
+   `constructor` is no severity. Azure's thread ids take their maximum with a reduce, like
+   `hostNumbers`. SARIF's own keyed lookups were checked too: an inherited member there carries
+   no `uri` or `text`, so they already read as missing; left unchanged.
+
+**Tests:** the T-10 browser test gained an engine without the Popover API; the markdown write
+test gained an unclosed and a closed fence; Azure's write test an unclosed fence; GitHub's read
+test a `constructor` severity. Each failed before its fix. **Mutation:** 7 mutants, all killed.

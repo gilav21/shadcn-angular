@@ -932,8 +932,9 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** The selection's button lives in the top layer, above whatever clips the viewer. */
     protected readonly showSelectionPopover = effect(() => {
         const popover = this.selectionPopover()?.nativeElement;
-        // Optional call: jsdom, where a consumer's tests run, has no popover API.
-        if (popover?.isConnected && !popover.matches(':popover-open')) popover.showPopover?.();
+        // An engine without the Popover API (jsdom, Safari 16, Firefox before 125) throws on ':popover-open'.
+        if (typeof popover?.showPopover !== 'function' || !popover.isConnected) return;
+        if (!popover.matches(':popover-open')) popover.showPopover();
     });
 /**
      * While the reader may write, the document's selection, presses and scrolls decide the

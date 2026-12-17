@@ -2026,8 +2026,8 @@
       "lines": 105
     },
     "diff-viewer/diff-viewer.component.browser.spec.ts": {
-      "bytes": 78111,
-      "lines": 1326
+      "bytes": 79126,
+      "lines": 1342
     },
     "diff-viewer/diff-viewer.component.css": {
       "bytes": 7863,
@@ -2042,8 +2042,8 @@
       "lines": 946
     },
     "diff-viewer/diff-viewer.component.ts": {
-      "bytes": 123609,
-      "lines": 2388
+      "bytes": 123750,
+      "lines": 2390
     },
     "diff-viewer/diff-viewer.copy.spec.ts": {
       "bytes": 6487,
@@ -2082,8 +2082,8 @@
       "lines": 549
     },
     "diff-viewer/diff-viewer.review.spec.ts": {
-      "bytes": 73866,
-      "lines": 1206
+      "bytes": 74496,
+      "lines": 1215
     },
     "diff-viewer/diff-viewer.selection.ts": {
       "bytes": 6706,
@@ -2170,7 +2170,7 @@
       "lines": 124
     },
     "diff-viewer/sub/diff-viewer-thread.component.ts": {
-      "bytes": 14414,
+      "bytes": 14422,
       "lines": 315
     },
     "diff-viewer/sub/diff-viewer-thread.directive.ts": {
@@ -7544,12 +7544,12 @@
       "lines": 16
     },
     "diff-review-azure-devops.spec.ts": {
-      "bytes": 12742,
-      "lines": 207
+      "bytes": 13776,
+      "lines": 216
     },
     "diff-review-azure-devops.ts": {
-      "bytes": 18604,
-      "lines": 382
+      "bytes": 16144,
+      "lines": 338
     },
     "diff-review-bitbucket-cloud.spec.ts": {
       "bytes": 8263,
@@ -7572,20 +7572,20 @@
       "lines": 46
     },
     "diff-review-format.spec.ts": {
-      "bytes": 41792,
-      "lines": 686
+      "bytes": 42461,
+      "lines": 692
     },
     "diff-review-format.ts": {
-      "bytes": 64030,
-      "lines": 1389
+      "bytes": 64995,
+      "lines": 1412
     },
     "diff-review-gerrit.spec.ts": {
-      "bytes": 13855,
-      "lines": 216
+      "bytes": 14535,
+      "lines": 222
     },
     "diff-review-gerrit.ts": {
-      "bytes": 20207,
-      "lines": 418
+      "bytes": 18031,
+      "lines": 381
     },
     "diff-review-gitea.spec.ts": {
       "bytes": 6728,
@@ -7596,12 +7596,12 @@
       "lines": 238
     },
     "diff-review-github.spec.ts": {
-      "bytes": 9400,
-      "lines": 164
+      "bytes": 9789,
+      "lines": 167
     },
     "diff-review-github.ts": {
-      "bytes": 14626,
-      "lines": 320
+      "bytes": 14732,
+      "lines": 321
     },
     "diff-review-gitlab.spec.ts": {
       "bytes": 10062,

@@ -48,6 +48,7 @@ import {
     rangeAnchor,
     rangeEndLine,
     roundTripDrops,
+    withBlock,
 } from './diff-review-format';
 
 /** `CommentPosition`: a 1-based line and a character offset in it. */
@@ -287,7 +288,8 @@ function threadIds(threads: readonly DiffThread[]): number[] {
         used.add(id);
         return id;
     });
-    let next = Math.max(0, ...used);
+    // Not Math.max(...used): spreading a bulk export's ids overflows the argument limit.
+    let next = [...used].reduce((max, id) => Math.max(max, id), 0);
     return own.map((id) => id ?? ++next);
 }
 
@@ -298,7 +300,7 @@ function writeComment(message: DiffMessage, ids: ReadonlyMap<string, number>): A
         id: ids.get(message.id) ?? 0,
         parentCommentId: message.replyTo === undefined ? 0 : ids.get(message.replyTo) ?? 0,
         author: { id: author.id, displayName: author.name, ...(author.avatarUrl ? { imageUrl: author.avatarUrl } : {}) },
-        content: [message.body, fence].filter((part) => part !== '').join('\n\n'),
+        content: fence === '' ? message.body : withBlock(message.body, fence),
         publishedDate: message.createdAt,
         commentType: 'text',
     };

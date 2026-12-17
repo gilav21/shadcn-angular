@@ -778,8 +778,30 @@ export function readMarkdown(markdown: string, syntax: DiffMentionSyntax, fence?
 export function writeMarkdown(message: DiffMessage, syntax: DiffMentionSyntax, fence?: DiffSuggestionFenceOptions): string {
     const body = withMentions(message.body, message.mentions, syntax);
     if (!message.suggestion) return body;
-    const block = fenceSuggestion(message.suggestion.text, fence);
-    return body === '' ? block : `${body}\n\n${block}`;
+    return withBlock(body, fenceSuggestion(message.suggestion.text, fence));
+}
+
+/**
+ * `markdown` followed by the fenced `block`, a blank line between. A fence the
+ * markdown leaves open (a truncated or streamed body) is closed first, or a
+ * reader would take the block for more of its code.
+ */
+export function withBlock(markdown: string, block: string): string {
+    if (markdown === '') return block;
+    const open = openFence(markdown);
+    const closed = open === undefined ? markdown : `${markdown}\n${open}`;
+    return `${closed}\n\n${block}`;
+}
+
+/** The marker of the fence `markdown` leaves open at its end, `undefined` when none is. */
+function openFence(markdown: string): string | undefined {
+    const lines = splitLines(markdown);
+    let marker: string | undefined;
+    for (const line of lines) {
+        if (marker === undefined) marker = fenceOpening(line)?.marker;
+        else if (closesFence(line, marker)) marker = undefined;
+    }
+    return marker;
 }
 
 // ---------------------------------------------------------------------------

@@ -194,6 +194,9 @@ describe('azureDevOpsFormat', () => {
         // A body that only gains a suggestion on the way back loses that suggestion's absence.
         const gains: DiffThread = { ...kept, messages: [{ ...kept.messages[0], body: 'See:\n\n```suggestion\nx\n```' }] };
         expect(FORMAT.write?.([gains], CART_CTX).dropped.map((drop) => drop.field)).toEqual(['messages.body', 'messages.suggestion']);
+        // A body cut off inside a code fence keeps its suggestion: the fence is closed first.
+        const cut: DiffThread = { ...kept, messages: [{ ...kept.messages[0], body: 'See:\n```ts\nfoo()', suggestion: { text: 'x', state: 'open' } }] };
+        expect(FORMAT.write?.([cut], CART_CTX).dropped.map((drop) => drop.field)).toEqual(['messages.body']);
         // Azure keeps no anchored code: a thread written against older code reads back with today's
         // text, and one past the end of the file does not read back at all.
         const stale: DiffThread = { ...kept, anchor: { side: 'new', startLine: 3, endLine: 3, text: 'const total = a + b;' } };

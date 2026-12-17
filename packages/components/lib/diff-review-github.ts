@@ -99,7 +99,8 @@ export const GITHUB_MENTION: DiffMentionSyntax = {
 };
 
 /** Copilot's levels: the only severity GitHub writes. */
-const COPILOT_SEVERITY: Readonly<Record<string, DiffSeverity>> = { high: 'error', medium: 'warning', low: 'info' };
+// A Map, not an object: a level named `constructor` must not read an inherited member.
+const COPILOT_SEVERITY: ReadonlyMap<string, DiffSeverity> = new Map([['high', 'error'], ['medium', 'warning'], ['low', 'info']]);
 
 /** A deleted account, as GitHub shows it. */
 const GHOST: GitHubUser = { login: 'ghost' };
@@ -219,7 +220,7 @@ function readReview(data: GitHubReview, ctx: DiffReviewContext, agentOf: AgentOf
             skipped.push(...items.map((link) => ({ item: link.item, reason: reason ?? 'unanchored' })));
             continue;
         }
-        const severity = COPILOT_SEVERITY[root.item.copilot_code_review_severity ?? ''];
+        const severity = COPILOT_SEVERITY.get(root.item.copilot_code_review_severity ?? '');
         threads.push({
             id: root.id,
             anchor: { side: anchor.side, startLine: anchor.startLine, endLine: anchor.endLine, text },

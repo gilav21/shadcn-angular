@@ -533,6 +533,12 @@ describe('mentions', () => {
             mentions: ['dana', 'gemini'],
         });
         expect(readMarkdown('No one.', AT_USERNAME)).toEqual({ body: 'No one.' });
+        // A body cut off inside a code fence: the suggestion still reads as one.
+        const cut = writeMarkdown({ ...message, body: 'See:\n~~~~ts\nfoo()', mentions: undefined }, AT_USERNAME);
+        expect(readMarkdown(cut, AT_USERNAME)).toEqual({ body: 'See:\n~~~~ts\nfoo()\n~~~~', suggestion: { text: 'const total = 0;', linesAbove: 0, linesBelow: 0 } });
+        // A fence the body closes (a closing run may be longer than the opening one) is left as it is.
+        const closed = 'Before:\n```ts\nfoo()\n````\nAfter.';
+        expect(readMarkdown(writeMarkdown({ ...message, body: closed, mentions: undefined }, AT_USERNAME), AT_USERNAME).body).toBe(closed);
     });
 });
 

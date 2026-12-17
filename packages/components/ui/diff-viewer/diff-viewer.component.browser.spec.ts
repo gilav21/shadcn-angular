@@ -656,6 +656,22 @@ describe('DiffViewerComponent new threads (browser)', () => {
         host.commentable.set(true);
         await settle(fixture);
         expect(await select(line('new', 2), 0, line('new', 2), 5)).not.toBeNull();
+
+        // An engine without the Popover API (Safari 16, Firefox before 125) knows no ':popover-open' either.
+        document.getSelection()?.removeAllRanges();
+        await settle(fixture);
+        const { matches } = Element.prototype;
+        const showPopover = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'showPopover');
+        Object.defineProperty(HTMLElement.prototype, 'showPopover', { value: undefined, configurable: true });
+        Element.prototype.matches = function (this: Element, selectors: string): boolean {
+            if (selectors.includes(':popover-open')) throw new DOMException(`'${selectors}' is not a valid selector`, 'SyntaxError');
+            return matches.call(this, selectors);
+        };
+        onTestFinished(() => {
+            Element.prototype.matches = matches;
+            if (showPopover) Object.defineProperty(HTMLElement.prototype, 'showPopover', showPopover);
+        });
+        expect(await select(line('new', 3), 0, line('new', 3), 5)).not.toBeNull();
     });
 
     it('anchors a thread to exactly the selected text: columns from the line\'s text, across lines, in one split column, and in RTL prose', async () => {
