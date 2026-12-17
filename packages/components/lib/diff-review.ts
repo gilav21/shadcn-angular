@@ -456,7 +456,7 @@ const HTML_BLOCKS: readonly HtmlBlock[] = [
 const CODE_INDENT = 4;
 /**
  * The most quotes and list items held one inside another, so a hostile body reads in linear
- * time. As in markdown-it, which caps nesting there, what would nest deeper renders nothing.
+ * time: no review comment nests deeper, so a body that would is not read past that line.
  */
 const MAX_NESTING = 100;
 
@@ -465,7 +465,9 @@ const MAX_NESTING = 100;
  * code spans, HTML comments and raw HTML blocks, and quotes are blanked to spaces, read by
  * CommonMark's block structure, quotes and list items included. An `@name` there shows or quotes
  * text rather than calls anyone, so the viewer's agent mentions and every format's
- * `parseMentions` read mentions from this.
+ * `parseMentions` read mentions from this. Raw HTML left open (a comment a quote or list item
+ * ends first, or one opened after an HTML block's end) hides the rest of the page, so the rest
+ * is blanked too.
  */
 export function proseOf(body: string): string {
     return readProse(body).text;
@@ -484,12 +486,8 @@ export function closeOpenBlock(markdown: string): string {
     // Read without the trailing breaks: the blank line they make would end a quote, and with it the block, which the page still leaves open.
     const open = readProse(markdown.slice(0, end)).openBlock;
     if (open === undefined) return markdown;
-    if (open.fence) {
-        // A body cut at a line's end already ends the code's last line: one more break would add a line.
-        const lineEnd = end < markdown.length ? '' : '\n';
-        return `${markdown}${lineEnd}${open.closing}`;
-    }
-    return `${markdown.slice(0, end)} ${open.closing}`;
+    const body = markdown.slice(0, end);
+    return open.fence ? `${body}\n${open.closing}` : `${body} ${open.closing}`;
 }
 
 function readProse(body: string): ProseReader {
@@ -546,6 +544,8 @@ class ProseReader {
     private end: string | RegExp = '';
     private closing = '';
     private paragraph: Piece[] = [];
+    /** Set once the rest of the body renders nothing: raw HTML left open, or nesting past the cap. */
+    private hidden = false;
 
     constructor(private readonly lines: readonly string[]) {
         this.out = [...lines];
@@ -555,11 +555,16 @@ class ProseReader {
         this.lines.forEach((line, index) => this.readLine(line, index));
         const fence = this.leaf === 'fence' && this.containers.length === 0;
         this.openBlock = fence || this.leaf === 'html' ? { fence, closing: this.closing } : undefined;
+        this.leaf = this.leaf === 'html' ? null : this.leaf;
         this.closeLeaf();
         this.text = this.out.join('\n');
     }
 
     private readLine(line: string, index: number): void {
+        if (this.hidden) {
+            this.blank(index);
+            return;
+        }
         const { matched, at } = this.continued(line);
         if (matched < this.containers.length) {
             if (this.lazy(line, at)) {
@@ -574,7 +579,7 @@ class ProseReader {
             this.rawLine(line, restOf(line, at), index);
         } else {
             const inner = this.opened(line, at);
-            if (this.containers.length >= MAX_NESTING && opensContainer(restOf(line, inner))) {
+            if (this.hidden) {
                 this.closeLeaf();
                 this.blank(index);
             } else {
@@ -618,12 +623,17 @@ class ProseReader {
     /** Opens the quote or list item that starts at `at`, if one does; returns where its content starts. */
     private containerAt(line: string, at: At): At | undefined {
         const rest = restOf(line, at);
-        if (rest.indent >= CODE_INDENT || this.containers.length >= MAX_NESTING) return undefined;
-        if (rest.text.startsWith('>')) return this.open({ quote: true, width: 0, filled: true }, afterQuote(line, rest));
-        const marker = opensContainer(rest) ? LIST_MARKER.exec(rest.text) : null;
+        if (rest.indent >= CODE_INDENT) return undefined;
+        const quote = rest.text.startsWith('>');
+        const marker = quote || OWN_BLOCK.test(rest.text) ? null : LIST_MARKER.exec(rest.text);
         // A list item interrupts paragraph text only as a bullet or the ordinal 1, with content.
-        if (!marker || (this.leaf === 'paragraph' && !INTERRUPTING_ITEM.test(rest.text))) return undefined;
-        const content = itemContent(line, rest, marker[0].length);
+        if (!quote && (!marker || (this.leaf === 'paragraph' && !INTERRUPTING_ITEM.test(rest.text)))) return undefined;
+        if (this.containers.length >= MAX_NESTING) {
+            this.hidden = true;
+            return undefined;
+        }
+        if (quote) return this.open({ quote: true, width: 0, filled: true }, afterQuote(line, rest));
+        const content = itemContent(line, rest, marker?.[0].length ?? 0);
         const filled = restOf(line, content).text !== '';
         return this.open({ quote: false, width: content.column - at.column, filled }, content);
     }
@@ -695,12 +705,21 @@ class ProseReader {
         }
         const after = rest.start + found.index + found[0].length;
         // The rest of the line is raw HTML too: no code spans there, but a comment still renders nothing.
-        this.out[index] = ' '.repeat(after) + blankComments(line.slice(after));
-        this.leaf = null;
+        const comments = blankComments(line.slice(after));
+        this.out[index] = ' '.repeat(after) + comments.text;
+        if (comments.open) {
+            // A comment opened there runs on as an HTML block of its own, to its `-->`.
+            this.end = HTML_BLOCKS[1].ends;
+            this.closing = '-->';
+        } else {
+            this.leaf = null;
+        }
     }
 
     /** Ends the open leaf block; paragraph text has its code spans and HTML comments blanked, which never cross it. */
     private closeLeaf(): void {
+        // An HTML block that ends before its end (its quote or list item ended) leaves raw HTML open in the page.
+        if (this.leaf === 'html') this.hidden = true;
         if (this.leaf === 'paragraph') {
             const pieces = this.paragraph;
             const read = blankInline(pieces.map((piece) => this.out[piece.line].slice(piece.from)).join('\n')).split('\n');
@@ -719,11 +738,6 @@ class ProseReader {
     private blank(index: number): void {
         this.out[index] = ' '.repeat(this.out[index].length);
     }
-}
-
-/** Whether `rest` starts a quote or a list item (a thematic break is no item). */
-function opensContainer(rest: Rest): boolean {
-    return rest.indent < CODE_INDENT && (rest.text.startsWith('>') || (LIST_MARKER.test(rest.text) && !OWN_BLOCK.test(rest.text)));
 }
 
 /** Whether text, not indented as code, opens a leaf block that interrupts paragraph text: a fence, an HTML block, a heading or a break. */
@@ -797,18 +811,18 @@ function blankInline(text: string): string {
     return new InlineScan(text).read();
 }
 
-/** The HTML comments in raw HTML blanked, up to one left open. */
-function blankComments(text: string): string {
+/** The HTML comments in raw HTML blanked; one left open runs to the end, and `open` says so. */
+function blankComments(text: string): { text: string; open: boolean } {
     const scan = new InlineScan(text);
     let out = '';
     let kept = 0;
     for (let open = text.indexOf('<!--'); open >= 0; open = text.indexOf('<!--', kept)) {
         const end = scan.commentEnd(open);
-        if (end < 0) break;
+        if (end < 0) return { text: out + text.slice(kept, open) + blankedRange(text, open, text.length), open: true };
         out += text.slice(kept, open) + blankedRange(text, open, end);
         kept = end;
     }
-    return out + text.slice(kept);
+    return { text: out + text.slice(kept), open: false };
 }
 
 /**

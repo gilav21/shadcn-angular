@@ -576,6 +576,9 @@ describe('mentions', () => {
         // It ends on its last line, so inside a quote too; the trailing break would end the quote first.
         expect(withMentions('<!-- template, cut off\nReview this', ['dana'], AT_USERNAME)).toBe('<!-- template, cut off\nReview this -->\n\n@dana');
         expect(withMentions('> <!-- note\n', ['dana'], AT_USERNAME)).toBe('> <!-- note -->\n\n@dana');
+        expect(withMentions('<!-- old --> <!-- new draft', ['dana'], AT_USERNAME)).toBe('<!-- old --> <!-- new draft -->\n\n@dana');
+        // A fence closes before the trailing breaks, which would add empty lines to its code.
+        expect(withMentions('```\ncode\n\n', ['dana'], AT_USERNAME)).toBe('```\ncode\n```\n\n@dana');
         expect(withMentions('Agreed.', ['dana', 'gemini', 'ops.lead'], AT_USERNAME)).toBe('Agreed.\n\n@dana @gemini @ops.lead');
         // Hosts match user names in any case: @Dana already mentions dana.
         expect(withMentions('Agreed, @Dana.', ['dana'], AT_USERNAME)).toBe('Agreed, @Dana.');

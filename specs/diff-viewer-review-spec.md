@@ -2233,3 +2233,27 @@ block never ending), all killed.
 **Mutation:** 9 mutants (raw lines not quote-blanked, no escapes, the remainder read as markdown,
 past the cap read as text, the cap off by one, a nested HTML block left open, trailing breaks
 read, the HTML end on its own line, a closing run not passed on), all killed.
+
+**Round 31** (on 7f74426d, Sonar OK, 0 new issues):
+1. **Raw HTML left open still let the rest read as prose** (fixed). A comment its quote or list
+   item ends first, or one opened after an HTML block's end on the same line, stays open in the
+   page and hides all that follows. Rule: raw HTML left open hides the rest of the body, so the
+   reader blanks it. A comment opened after a block's end runs on as an HTML block of its own,
+   to its `-->`, so `closeOpenBlock` closes it on the last line when the body ends inside it.
+2. **The nesting cap blanked only the line that went deeper, and claimed markdown-it's rule**
+   (fixed): a body that would nest past 100 quotes and items is not read past that line, a
+   bound of our own (no review comment nests so deep), and only a line that really opens a
+   container (a `2.` continuing paragraph text does not) reaches it.
+3. **An open fence was closed after the trailing breaks** (fixed; nit): it closes before them,
+   which would add empty lines to its code.
+4. **A kind-1 closer written on an unfinished tag (`<pre title="draft`)** (left; nit): a body
+   that cuts a tag mid-attribute is malformed past any closer the writer could add.
+5. **A mention appended after raw HTML a container left open is hidden in the page** (left;
+   nit): no markdown written after it can close raw HTML that its container already ended; the
+   reader no longer reads that tail as prose, so no agent is called on it.
+6. **Publish order** (repeat; #474).
+
+**Mutation:** 6 mutants (a dangling HTML block not hiding the rest, hidden lines read, a comment
+after an end not carried on, the cap not hiding, a fence closed after the trailing breaks, an
+open comment in raw HTML kept), 5 killed; hidden lines read again is equivalent (the line is
+blanked after its containers are opened as well).

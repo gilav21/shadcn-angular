@@ -78,13 +78,17 @@ describe('diff-viewer mentions', () => {
         expect(mentionedAgents(html, OFFERED)).toEqual(['lint']);
         // `<!-->` is a whole comment, and inline the one that opens first holds: a backtick in a comment opens no span.
         expect(mentionedAgents('> <!-- note\n> --> @Claude please', OFFERED)).toEqual([]);
+        // Raw HTML left open hides the rest of the page: a comment its quote ends first, or one
+        // opened after a block's end, which runs on to its own `-->`.
+        expect(mentionedAgents('> <!-- draft\n\nPlease review, @Claude', OFFERED)).toEqual([]);
+        expect(mentionedAgents('<!-- a --> <!-- @Claude\nmore\n--> then @Lint bot', OFFERED)).toEqual(['lint']);
         expect(mentionedAgents('<!-->\n@Claude', OFFERED)).toEqual(['claude']);
         // A backslash-escaped backtick opens no span.
         expect(mentionedAgents('Use \\` as a literal; @Claude please check `retries`', OFFERED)).toEqual(['claude']);
         expect(mentionedAgents('See <!-- a ` b --> @Claude and ` here', OFFERED)).toEqual(['claude']);
-        // Past 100 nested quotes and items nothing renders (markdown-it's cap), so any body reads in linear time.
+        // A body nesting past 100 quotes and items is not read past that line, so any body reads in linear time.
         expect(mentionedAgents('- '.repeat(99) + '- @Claude', OFFERED)).toEqual(['claude']);
-        expect(mentionedAgents('- '.repeat(100) + '- @Claude', OFFERED)).toEqual([]);
+        expect(mentionedAgents('- '.repeat(100) + '- x\n@Claude', OFFERED)).toEqual([]);
         expect(mentionedAgents('- '.repeat(20000) + '@Claude', OFFERED)).toEqual([]);
         // A code span ends with its paragraph: a list item or a setext underline ends that too.
         expect(mentionedAgents('Use `retries\n- @Claude, then` too', OFFERED)).toEqual(['claude']);
