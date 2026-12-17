@@ -366,6 +366,15 @@ describe('DiffViewerComponent review actions (controlled)', () => {
         const fixture = create({ oldText: CART_OLD, newText: CART_NEW, threads: [DISCOUNT], commentable: true, currentUser: GIL });
         expect((fixture.nativeElement as HTMLElement).querySelector('[data-thread="discount"]')).not.toBeNull();
         expect(listen.mock.calls.map(([type]) => type)).not.toContain('selectionchange');
+        // An app that opens a thread while rendering on the server: no focus is asked for there.
+        const focus = vi.spyOn(document, 'activeElement', 'get');
+        fixture.componentInstance.startThread({ side: 'new', startLine: 6, endLine: 6 });
+        fixture.detectChanges();
+        expect((fixture.nativeElement as HTMLElement).querySelector('[data-slot="diff-viewer-new-thread"]')).not.toBeNull();
+        // Moved to another line while its composer shows.
+        fixture.componentInstance.startThread({ side: 'new', startLine: 7, endLine: 7 });
+        fixture.detectChanges();
+        expect(focus).not.toHaveBeenCalled();
     });
 
     it('offers no writing without commentable or without a reader', () => {

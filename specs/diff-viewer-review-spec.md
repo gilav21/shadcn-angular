@@ -1777,3 +1777,24 @@ version (the integration carried an older copy of the same fix). The review foun
 **Tests:** the T-10 browser test gained an engine without the Popover API; the markdown write
 test gained an unclosed and a closed fence; Azure's write test an unclosed fence; GitHub's read
 test a `constructor` severity. Each failed before its fix. **Mutation:** 7 mutants, all killed.
+
+### 2026-12-17 — integration review round 7 (lead)
+
+No new important finding; the one important item is the publish order again (#474).
+Two nits fixed because each was a real failure:
+
+1. **Server rendering asked for focus.** Invariant: no effect reads the global `document` on the
+   server. `keepComposerFocus` was the one effect that did, once an app opened a thread while
+   rendering; it now returns on the server like `keepLayoutFocus`. Every other read is in an event
+   handler or an `afterNextRender`, which the server never runs.
+2. **SARIF: a fix with no changes was skipped as "fix changes another file".** It now gets its
+   own reason, "fix has no changes".
+
+Left, minor: `apply`'s import-only message prints the manifest's import symbol without
+`printable()` escaping. That is CLI code in #474 (already reviewed and gated), and the text comes
+from this repo's own manifest; it goes into the CLI follow-up.
+
+**Tests:** the server-rendering test opens a thread and moves it while its composer shows; the
+SARIF skip test gained an empty fix. **Mutation:** 3 mutants, all killed (the first server test
+survived its mutant: the effect asks for focus only once the composer exists, so it now moves
+the thread while the composer shows).

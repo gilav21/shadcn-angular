@@ -258,7 +258,11 @@ function fixesOf(result: SarifResult, scope: RunScope, skipped: DiffReviewSkip[]
     const fixes: DiffFindingFix[] = [];
     for (const fix of result.fixes ?? []) {
         const changes = fix.artifactChanges ?? [];
-        const here = changes.length > 0 && changes.every((change) => sameFile(artifactUri(change.artifactLocation, scope.run), scope.ctx.path, scope.root));
+        if (changes.length === 0) {
+            skipped.push({ item: fix, reason: 'fix has no changes' });
+            continue;
+        }
+        const here = changes.every((change) => sameFile(artifactUri(change.artifactLocation, scope.run), scope.ctx.path, scope.root));
         const replacements = here ? changes.flatMap((change) => change.replacements ?? []) : [];
         const edits = replacements.flatMap((replacement) => {
             const range = regionRange(replacement.deletedRegion, scope);

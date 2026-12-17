@@ -180,6 +180,9 @@ describe('sarifFormat', () => {
         if (!codeql || !concat) throw new Error('the log has a CodeQL run');
         const noFix: SarifLog = { ...LOG, runs: [{ ...codeql, results: [{ ...concat, fixes: [] }] }] };
         expect(FORMAT.read(noFix, CART_CTX).threads[0].anchor).toMatchObject({ startColumn: LITERAL, endColumn: LITERAL + 7 });
+        // A fix that changes nothing is skipped as that, not as a fix for another file.
+        const emptyFix: SarifLog = { ...LOG, runs: [{ ...codeql, results: [{ ...concat, fixes: [{ description: { text: 'n/a' }, artifactChanges: [] }] }] }] };
+        expect(FORMAT.read(emptyFix, CART_CTX).skipped.map((skip) => skip.reason)).toEqual(['fix has no changes']);
         expect(read().skipped.map((skip) => skip.reason)).toEqual([
             'fix for ESLint#1.1 cannot be shown as a suggestion on its lines',
             'result region is not in the file',

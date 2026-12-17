@@ -1130,6 +1130,8 @@ export class DiffViewerComponent implements DiffViewerHost {
      * revoked), focus goes back to the body: the reader keeps their place in the diff.
      */
     protected readonly keepComposerFocus = effect(() => {
+        // Server rendering has no document; there is no focus to keep there.
+        if (!this.browser) return;
         const open = this.newThread() !== null;
         const closed = this.composerOpen && !open;
         this.composerOpen = open;
