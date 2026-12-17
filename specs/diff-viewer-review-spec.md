@@ -2279,3 +2279,25 @@ block. Malformed raw HTML that a browser lets run on may hide text read here as 
 
 **Mutation:** 2 mutants (an open comment in raw HTML kept as text, a fence closed after the
 trimmed body), both killed; the nesting cap's mutants are round 31's.
+
+**Round 33** (on 3f1aa2c5, Sonar OK, 0 new issues):
+1. **Only HTML blocks of kinds 1 and 2 were read** (fixed): a ```` ``` ```` line inside a `<div>`
+   opened a fence that hid the rest. Rule: all seven kinds, as CommonMark 4.6 starts and ends
+   them. Kinds 3 to 5 (processing instruction, declaration, CDATA) render nothing and are
+   blanked to their end; kinds 6 (a block tag such as `<div>` or `<details>`) and 7 (a lone
+   tag, which cannot interrupt paragraph text) end at a blank line, and their lines are raw
+   HTML, read as text with only their comments blanked.
+2. **An `@` in a URL's path counted as a mention** (fixed): `https://x.com/@claude` summoned
+   the agent. Rule: an `@` after `/` names no one, in every host syntax (`AT_USERNAME`,
+   `GITHUB_MENTION`, `BITBUCKET_DC_MENTION`) and in the viewer.
+3. **A cut-off suggestion fence closed on write becomes a suggestion** (left; nit, accepted in
+   round 23).
+4. **A suggestion fence inside an HTML comment is read as the suggestion** (left; nit): the
+   suggestion reader finds its fence by lines, as the hosts' own suggestion parsers do; a bot
+   hiding a suggestion example in a comment is the only case.
+5. **Inline HTML tags and autolinks do not take precedence over code spans** (left; nit): a
+   backtick inside a tag's attribute or an autolink is the only case.
+6. **Publish order** (repeat; #474).
+
+**Mutation:** 7 mutants (blank-ended blocks read as markdown, or blanked, no processing
+instructions, the `/@` rule off in each of the three syntaxes and the viewer), all killed.

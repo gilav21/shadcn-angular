@@ -2066,12 +2066,12 @@
       "lines": 505
     },
     "diff-viewer/diff-viewer.mentions.spec.ts": {
-      "bytes": 9149,
-      "lines": 119
+      "bytes": 9694,
+      "lines": 125
     },
     "diff-viewer/diff-viewer.mentions.ts": {
-      "bytes": 3487,
-      "lines": 69
+      "bytes": 3555,
+      "lines": 70
     },
     "diff-viewer/diff-viewer.review-fixtures.ts": {
       "bytes": 12049,
@@ -7564,7 +7564,7 @@
       "lines": 151
     },
     "diff-review-bitbucket-dc.ts": {
-      "bytes": 14213,
+      "bytes": 14214,
       "lines": 309
     },
     "diff-review-fixtures.ts": {
@@ -7572,11 +7572,11 @@
       "lines": 46
     },
     "diff-review-format.spec.ts": {
-      "bytes": 47772,
-      "lines": 762
+      "bytes": 48205,
+      "lines": 767
     },
     "diff-review-format.ts": {
-      "bytes": 68027,
+      "bytes": 68028,
       "lines": 1463
     },
     "diff-review-gerrit.spec.ts": {
@@ -7600,7 +7600,7 @@
       "lines": 172
     },
     "diff-review-github.ts": {
-      "bytes": 15638,
+      "bytes": 15639,
       "lines": 338
     },
     "diff-review-gitlab.spec.ts": {
@@ -7636,8 +7636,8 @@
       "lines": 258
     },
     "diff-review.ts": {
-      "bytes": 41396,
-      "lines": 905
+      "bytes": 43565,
+      "lines": 938
     },
     "flip.spec.ts": {
       "bytes": 5667,

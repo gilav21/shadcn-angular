@@ -670,7 +670,7 @@ export interface DiffMentionSyntax {
  * e-mail addresses out.
  */
 export const AT_USERNAME: DiffMentionSyntax = {
-    pattern: /(?<![\w.+-])@(\w(?:[\w.-]*\w)?)(?![\w@/])/g,
+    pattern: /(?<![\w.+/-])@(\w(?:[\w.-]*\w)?)(?![\w@/])/g,
     write: (id) => `@${id}`,
 };
 

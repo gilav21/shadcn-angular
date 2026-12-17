@@ -81,6 +81,12 @@ describe('diff-viewer mentions', () => {
         // A comment left open in that raw HTML runs to the line's end: the block ended, so the next line is markdown.
         expect(mentionedAgents('<!-- a --> <!-- @Claude\n@Lint bot', OFFERED)).toEqual(['lint']);
         expect(mentionedAgents('<!-->\n@Claude', OFFERED)).toEqual(['claude']);
+        // The other HTML blocks: a processing instruction renders nothing; a block a blank line ends
+        // (`<div>`, `<details>`) is raw HTML, read as text, with no fence or span in it.
+        expect(mentionedAgents('<?php @Claude ?>', OFFERED)).toEqual([]);
+        expect(mentionedAgents('<details>\n<summary>@Claude, `see`</summary>\n```\n</details>\n\n```\n@Lint bot\n```', OFFERED)).toEqual(['claude']);
+        // An @ in a URL's path names no one.
+        expect(mentionedAgents('See https://x.com/@Claude', OFFERED)).toEqual([]);
         // A backslash-escaped backtick opens no span.
         expect(mentionedAgents('Use \\` as a literal; @Claude please check `retries`', OFFERED)).toEqual(['claude']);
         expect(mentionedAgents('See <!-- a ` b --> @Claude and ` here', OFFERED)).toEqual(['claude']);

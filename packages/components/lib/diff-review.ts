@@ -442,15 +442,31 @@ const INTERRUPTING_ITEM = /^(?:[-*+]|1[.)])[ \t]+\S/;
 const OWN_BLOCK = /^(?:#{1,6}(?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/;
 /** A setext heading's underline, which ends the paragraph text above it. */
 const SETEXT = /^(?:=+|-+)[ \t]*$/;
-/** An HTML block whose content never renders as text (CommonMark 4.6, kinds 1 and 2): what opens it, and what ends it. */
+/** An HTML block (CommonMark 4.6): what opens it, and how it ends. */
 interface HtmlBlock {
     readonly opens: RegExp;
-    readonly ends: RegExp;
+    /**
+     * The end of a block whose content renders nothing (a raw text element, a comment, a
+     * processing instruction, a declaration, CDATA): its lines are blanked up to it. Without one,
+     * a blank line ends the block and its lines render as raw HTML, read as text.
+     */
+    readonly ends?: RegExp;
+    /** What writes the end, from the opening's match. */
+    readonly closing?: (open: RegExpExecArray) => string;
+    /** Whether it may interrupt paragraph text (kind 7, a lone tag, may not). */
+    readonly interrupts: boolean;
 }
-/** Raw text elements and comments. The line holding the end is the block's last; text after the end still renders. */
+/** The tag names that open an HTML block of kind 6. */
+const BLOCK_TAGS = 'address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul';
+/** The seven kinds of HTML block, in CommonMark's order. The line holding the end is the block's last; the rest of it is raw HTML. */
 const HTML_BLOCKS: readonly HtmlBlock[] = [
-    { opens: /^<(pre|script|style|textarea)(?:[ \t>]|$)/i, ends: /<\/(?:pre|script|style|textarea)>/i },
-    { opens: /^<!--/, ends: /-->/ },
+    { opens: /^<(pre|script|style|textarea)(?:[ \t>]|$)/i, ends: /<\/(?:pre|script|style|textarea)>/i, closing: (open) => `</${open[1].toLowerCase()}>`, interrupts: true },
+    { opens: /^<!--/, ends: /-->/, closing: () => '-->', interrupts: true },
+    { opens: /^<\?/, ends: /\?>/, closing: () => '?>', interrupts: true },
+    { opens: /^<![A-Za-z]/, ends: />/, closing: () => '>', interrupts: true },
+    { opens: /^<!\[CDATA\[/, ends: /\]\]>/, closing: () => ']]>', interrupts: true },
+    { opens: new RegExp(String.raw`^</?(?:${BLOCK_TAGS})(?:[ \t>]|/>|$)`, 'i'), interrupts: true },
+    { opens: /^<\/?[A-Za-z][A-Za-z\d-]*(?:[ \t][^<>]*)?>[ \t]*$/, interrupts: false },
 ];
 /** The columns from which an indented line is code, not text. */
 const CODE_INDENT = 4;
@@ -544,8 +560,9 @@ class ProseReader {
     private readonly out: string[];
     private readonly containers: Container[] = [];
     private leaf: 'paragraph' | 'fence' | 'html' | 'code' | null = null;
-    /** What ends the open fence (its marker) or HTML block (its end pattern), and the text that closes it. */
-    private end: string | RegExp = '';
+    /** The open fence's marker, or the open HTML block; and the text that closes either. */
+    private end = '';
+    private html: HtmlBlock | undefined;
     private closing = '';
     private paragraph: Piece[] = [];
     /** Set once a line would nest past the cap: the rest of the body is not read. */
@@ -558,7 +575,8 @@ class ProseReader {
     read(): void {
         this.lines.forEach((line, index) => this.readLine(line, index));
         const fence = this.leaf === 'fence' && this.containers.length === 0;
-        this.openBlock = fence || this.leaf === 'html' ? { fence, closing: this.closing } : undefined;
+        const html = this.leaf === 'html' && this.closing !== '';
+        this.openBlock = fence || html ? { fence, closing: this.closing } : undefined;
         this.closeLeaf();
         this.text = this.out.join('\n');
     }
@@ -666,7 +684,7 @@ class ProseReader {
     /** Text indented less than code: a fence, an HTML block, an underline, a heading or break, or paragraph text. */
     private blockLine(line: string, rest: Rest, index: number): void {
         const fence = FENCE_OPEN.exec(rest.text)?.[1];
-        const html = HTML_BLOCKS.map((block) => ({ block, tag: block.opens.exec(rest.text) })).find(({ tag }) => tag);
+        const html = this.htmlAt(rest.text);
         if (fence) {
             this.closeLeaf();
             this.leaf = 'fence';
@@ -676,8 +694,8 @@ class ProseReader {
         } else if (html) {
             this.closeLeaf();
             this.leaf = 'html';
-            this.end = html.block.ends;
-            this.closing = html.tag?.[1] ? `</${html.tag[1].toLowerCase()}>` : '-->';
+            this.html = html.block;
+            this.closing = html.block.closing?.(html.open) ?? '';
             // The end may be on the opening line: `<!-->` is a whole comment.
             this.rawLine(line, rest, index);
         } else if (this.leaf === 'paragraph' && SETEXT.test(rest.text)) {
@@ -694,14 +712,20 @@ class ProseReader {
 
     /** A line inside a fence or an HTML block: blanked up to the block's end, if it ends here; text after an HTML block's end renders. */
     private rawLine(line: string, rest: Rest, index: number): void {
-        const end = this.end;
-        if (typeof end === 'string') {
+        if (this.leaf === 'fence') {
             this.blank(index);
             const close = rest.indent < CODE_INDENT ? FENCE_CLOSE.exec(rest.text)?.[1] : undefined;
-            if (close?.[0] === end[0] && close.length >= end.length) this.leaf = null;
+            if (close?.[0] === this.end[0] && close.length >= this.end.length) this.leaf = null;
             return;
         }
-        const found = end.exec(rest.text);
+        const ends = this.html?.ends;
+        if (ends === undefined) {
+            // A blank line ends the block; until then its lines are raw HTML, which renders as text.
+            if (rest.text === '') this.leaf = null;
+            else this.out[index] = line.slice(0, rest.start) + blankComments(rest.text);
+            return;
+        }
+        const found = ends.exec(rest.text);
         if (found === null) {
             this.blank(index);
             return;
@@ -710,6 +734,15 @@ class ProseReader {
         // The rest of the line is raw HTML too: no code spans there, but a comment still renders nothing.
         this.out[index] = ' '.repeat(after) + blankComments(line.slice(after));
         this.leaf = null;
+    }
+
+    /** The HTML block `text` opens, if any; a lone tag does not interrupt paragraph text. */
+    private htmlAt(text: string): { block: HtmlBlock; open: RegExpExecArray } | undefined {
+        for (const block of HTML_BLOCKS) {
+            const open = block.opens.exec(text);
+            if (open && (block.interrupts || this.leaf !== 'paragraph')) return { block, open };
+        }
+        return undefined;
     }
 
     /** Ends the open leaf block; paragraph text has its code spans and HTML comments blanked, which never cross it. */
@@ -736,7 +769,7 @@ class ProseReader {
 
 /** Whether text, not indented as code, opens a leaf block that interrupts paragraph text: a fence, an HTML block, a heading or a break. */
 function startsLeaf(text: string): boolean {
-    return FENCE_OPEN.test(text) || OWN_BLOCK.test(text) || HTML_BLOCKS.some(({ opens }) => opens.test(text));
+    return FENCE_OPEN.test(text) || OWN_BLOCK.test(text) || HTML_BLOCKS.some(({ opens, interrupts }) => interrupts && opens.test(text));
 }
 
 /** Where `line` continues a quote from `at`, if it does: after its `>` and one column of the space or tab after it. */

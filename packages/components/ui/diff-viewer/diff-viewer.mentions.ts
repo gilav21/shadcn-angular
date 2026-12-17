@@ -60,9 +60,10 @@ function wordAt(text: string, at: number): boolean {
     return point !== undefined && WORD.test(String.fromCodePoint(point));
 }
 
-/** A letter or digit ends right before `at`, read as a whole code point (a surrogate pair too). */
+/** A letter or digit ends right before `at`, read as a whole code point (a surrogate pair too), or a `/` (a URL's path). */
 function wordBefore(text: string, at: number): boolean {
     if (at === 0) return false;
+    if (text[at - 1] === '/') return true;
     const low = text.codePointAt(at - 1) ?? 0;
     const pair = at > 1 && low >= 0xdc00 && low <= 0xdfff;
     return wordAt(text, pair ? at - 2 : at - 1);
