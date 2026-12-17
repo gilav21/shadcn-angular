@@ -2118,3 +2118,19 @@ wrapping), all killed. The Storybook a11y run of the diff-viewer stories passes 
 
 **Mutation:** 5 mutants (a fence, a list item or a heading keeping the quote, code only after a
 blank, a heading read as paragraph text), all killed.
+
+**Round 26** (on 37aacd9c, Sonar OK, 0 new issues):
+1. **The viewer and the host formats read mentions with two different block walkers** (fixed).
+   `parseMentions` counted a quoted `@name` and read an indented line after a heading as prose,
+   so whether an agent joined a thread depended on where its message came from. Rule: one
+   reader of what a message says. The viewer's CommonMark walker moved to `lib/diff-review.ts`
+   as `proseOf` (code, quotes and code spans blanked at the same offsets); `parseMentions` and
+   the viewer's mentions both read from it, and the format's own walker is gone.
+2. **GitLab dropped a discussion with malformed notes as another file's** (fixed; nit, raised
+   three times): one whose notes are not a list or whose first note is not an object is read,
+   and so skipped with its reason.
+3. **`printable()` on the import line** (left; nit, the #474 follow-up).
+4. **Publish order** (repeat; #474).
+
+**Mutation:** 2 mutants (GitLab treats malformed notes as elsewhere, `parseMentions` reads the
+raw markdown), both killed; the walker's own rules are the round-25 mutants.

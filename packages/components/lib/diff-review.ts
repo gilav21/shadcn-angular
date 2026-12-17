@@ -425,3 +425,118 @@ export function threadAgents(thread: DiffThread, known: readonly DiffAuthor[] = 
     }
     return [...agents.values()];
 }
+
+/** A line opening a fenced code block: its fence. A backtick fence's info string holds no backtick (that is inline code). */
+const FENCE_OPEN = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
+/** A blank line, which ends a paragraph and so any code span in it. */
+const PARAGRAPH_BREAK = /(\n[ \t]*\n)/;
+/** A line that can close a fenced code block: a bare fence. */
+const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+/** A line starting a quote. */
+const QUOTE = /^ {0,3}>/;
+/** A line indented as code. */
+const INDENTED = /^(?: {4}|\t)/;
+/** A line starting a list item: a bullet or an ordinal, then a space or the line's end. */
+const LIST_ITEM = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
+/** An ATX heading, or a thematic break: a line that is a block of its own, never paragraph text. */
+const OWN_BLOCK = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/;
+
+/** Where a line walk stands: inside a fence (its marker), a quote, or indented code, and after a blank line. */
+interface Walk {
+    fence: string | null;
+    quote: boolean;
+    code: boolean;
+    blank: boolean;
+    /** Inside a list, where an indented line after a blank one continues the item (CommonMark 4.4). */
+    list: boolean;
+    /** After paragraph text, which an indented line continues rather than starting code (CommonMark 4.4). */
+    paragraph: boolean;
+}
+
+/**
+ * What a markdown `body` says in its own words, at the same offsets: fenced and indented code,
+ * quotes (with their lazy continuation lines) and code spans are blanked to spaces, read by
+ * CommonMark's block structure. An `@name` there shows or quotes text rather than calls anyone,
+ * so the viewer's agent mentions and every format's `parseMentions` read mentions from this.
+ */
+export function proseOf(body: string): string {
+    const walk: Walk = { fence: null, quote: false, code: false, blank: true, list: false, paragraph: false };
+    // A CR becomes a space, not nothing, so a CRLF body keeps its offsets and its fences still close.
+    const lines = body.replaceAll('\r', ' ').split('\n').map((line) => {
+        const blank = line.trim() === '';
+        const own = ownLine(line, blank, walk);
+        walk.blank = blank;
+        return own ? line : ' '.repeat(line.length);
+    });
+    return lines.join('\n').split(PARAGRAPH_BREAK).map(blankCodeSpans).join('');
+}
+
+/** Whether `line` is the message's own words; moves `walk` past it. */
+function ownLine(line: string, blank: boolean, walk: Walk): boolean {
+    if (walk.fence !== null) {
+        const close = FENCE_CLOSE.exec(line)?.[1];
+        if (close?.[0] === walk.fence[0] && close.length >= walk.fence.length) walk.fence = null;
+        return false;
+    }
+    const open = FENCE_OPEN.exec(line)?.[1];
+    // A fence, like a blank line, ends a quote, indented code and a paragraph.
+    if (open || blank) {
+        walk.fence = open ?? null;
+        walk.quote = false;
+        walk.code = false;
+        walk.paragraph = false;
+        return !open;
+    }
+    return ownTextLine(line, walk);
+}
+
+/** Whether a line that is neither blank nor a fence is the message's own words; moves `walk` past it. */
+function ownTextLine(line: string, walk: Walk): boolean {
+    const indented = INDENTED.test(line);
+    // Indented code cannot interrupt a paragraph, starts only outside a list, and runs while its lines stay indented.
+    walk.code = indented && (!walk.paragraph || walk.code) && !walk.quote && !walk.list;
+    const item = !indented && LIST_ITEM.test(line);
+    const ownBlock = !indented && OWN_BLOCK.test(line);
+    // A list item starts a list; a paragraph after a blank line, not indented, ends it.
+    if (!indented) walk.list = item || (walk.list && !walk.blank);
+    // A quote runs on lazily over paragraph text only: a list item, heading or break ends it.
+    walk.quote = QUOTE.test(line) || (walk.quote && !item && !ownBlock);
+    walk.paragraph = !walk.code && !ownBlock;
+    return !walk.code && !walk.quote;
+}
+
+/** Blank each code span: a run of backticks up to the next run of the same length. */
+function blankCodeSpans(text: string): string {
+    let out = '';
+    let at = 0;
+    for (let open = text.indexOf('`'); open >= 0; open = text.indexOf('`', at)) {
+        const run = runAt(text, open);
+        const close = closingRun(text, open + run, run);
+        if (close < 0) {
+            out += text.slice(at, open + run);
+            at = open + run;
+        } else {
+            out += text.slice(at, open) + ' '.repeat(close + run - open);
+            at = close + run;
+        }
+    }
+    return out + text.slice(at);
+}
+
+/** How many backticks run from `from`. */
+function runAt(text: string, from: number): number {
+    let end = from;
+    while (text[end] === '`') end++;
+    return end - from;
+}
+
+/** Where the next run of exactly `run` backticks from `from` starts, or -1. */
+function closingRun(text: string, from: number, run: number): number {
+    let at = text.indexOf('`', from);
+    while (at >= 0) {
+        const length = runAt(text, at);
+        if (length === run) return at;
+        at = text.indexOf('`', at + length);
+    }
+    return -1;
+}

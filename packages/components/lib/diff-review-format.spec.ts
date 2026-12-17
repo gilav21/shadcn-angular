@@ -566,6 +566,8 @@ describe('mentions', () => {
             // An indented code block is code; an indented list continuation is not.
             'A stray ` here.\n\n    @Input() name: string;\n\n@gemini sees `x`.',
             '- Rename it\n  everywhere\n\n    and tell @ops.lead',
+            // A quote and code after a heading call no one, as the viewer reads them.
+            '> @claude-bot suggested clamping\n\n# Notes\n    @claude-bot look',
         ].join('\n\n');
         expect(parseMentions(body, AT_USERNAME)).toEqual(['dana', 'review-bot', 'gemini', 'ops.lead']);
         expect(withMentions('Agreed.', ['dana', 'gemini', 'ops.lead'], AT_USERNAME)).toBe('Agreed.\n\n@dana @gemini @ops.lead');

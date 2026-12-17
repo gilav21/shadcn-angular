@@ -125,6 +125,16 @@ describe('GitLab review format', () => {
     it('passes the contract checker', () => {
         expect(checkReviewFormat(GITLAB_REVIEW_FORMAT, [{ name: 'cart review', data: DISCUSSIONS, ctx: CART_CTX, threads: 4, skipped: 4 }])).toEqual([]);
         expect(GITLAB_REVIEW_FORMAT.read([...DISCUSSIONS, null] as never, CART_CTX).skipped).toContainEqual({ item: null, reason: 'not a discussion' });
+        // A discussion whose notes cannot be told apart is skipped with a reason, never dropped as another file's.
+        const half = note({ id: 1155, position: unchanged(19), body: 'Half a discussion.', author: DANA, created_at: at(9) });
+        const malformed = [
+            { id: 'aa06', notes: [null, half] },
+            { id: 'aa07', notes: { 0: half } },
+        ];
+        expect(GITLAB_REVIEW_FORMAT.read(malformed as never, CART_CTX).skipped.map((skip) => skip.reason)).toEqual([
+            'a note of the discussion is not a note',
+            'the notes of the discussion are not a list',
+        ]);
     });
 
     it('writes viewer threads, listing what GitLab cannot hold', () => {

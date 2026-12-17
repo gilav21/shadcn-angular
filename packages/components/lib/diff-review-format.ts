@@ -21,6 +21,7 @@ import {
     type DiffMessage,
     type DiffSeverity,
     type DiffThread,
+    proseOf,
 } from './diff-review';
 import { computeTextDiff, splitLines } from './text-diff';
 
@@ -672,74 +673,14 @@ export const AT_USERNAME: DiffMentionSyntax = {
     write: (id) => `@${id}`,
 };
 
-/** Code spans: a run of backticks closed by a run of the same length (CommonMark 6.1). */
-const CODE_SPAN = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g;
-
-/** A list item's first line: a bullet or an ordinal, then a space or the line's end. */
-const LIST_ITEM = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
-const PARAGRAPH_BREAK = /\n[ \t]*\n/;
-
-const isBlank = (line: string): boolean => line.trim() === '';
-const isIndented = (line: string): boolean => line.startsWith('    ') || line.startsWith('\t');
-
-/** The index after the indented code block starting at `start`: its indented and blank lines. */
-function indentedBlockEnd(lines: readonly string[], start: number): number {
-    let end = start;
-    while (end < lines.length && (isIndented(lines[end]) || isBlank(lines[end]))) end++;
-    return end;
-}
-
-/**
- * Whether a list goes on past a prose line: a list item starts one, a line
- * that is not indented after a blank one ends it, and blank or indented lines
- * leave it as it was.
- */
-function stillInList(line: string, inList: boolean, afterBlank: boolean): boolean {
-    if (isBlank(line) || isIndented(line)) return inList;
-    return LIST_ITEM.test(line) || (inList && !afterBlank);
-}
-
-/**
- * The markdown with code blocks and code spans blanked: a decorator in code
- * is not a mention. A code block is fenced, or indented after a blank line
- * outside a list (CommonMark 4.4); a code span never crosses a paragraph.
- */
-function proseOnly(markdown: string): string {
-    const lines = markdown.split(LINE_BREAK);
-    const prose: string[] = [];
-    let inList = false;
-    let i = 0;
-    while (i < lines.length) {
-        const line = lines[i];
-        const opening = fenceOpening(line);
-        const afterBlank = prose.length === 0 || isBlank(prose.at(-1) ?? '');
-        if (opening) {
-            const end = fenceEnd(lines, i, opening.marker);
-            prose.push('');
-            i = end < 0 ? lines.length : end + 1;
-        } else if (isIndented(line) && afterBlank && !inList) {
-            prose.push('');
-            i = indentedBlockEnd(lines, i);
-        } else {
-            inList = stillInList(line, inList, afterBlank);
-            prose.push(line);
-            i++;
-        }
-    }
-    return prose
-        .join('\n')
-        .split(PARAGRAPH_BREAK)
-        .map((paragraph) => paragraph.replace(CODE_SPAN, ' '))
-        .join('\n\n');
-}
-
 /**
  * The ids a body mentions, each once, in the order they first appear. Code
- * blocks and code spans are skipped, so `` `@Injectable` `` is not a mention.
+ * and quotes are skipped, as the viewer reads them ({@link proseOf}), so
+ * `` `@Injectable` `` is not a mention, nor is a quoted one.
  */
 export function parseMentions(markdown: string, syntax: DiffMentionSyntax): string[] {
     const pattern = new RegExp(syntax.pattern.source, syntax.pattern.flags.includes('g') ? syntax.pattern.flags : syntax.pattern.flags + 'g');
-    const ids = [...proseOnly(markdown).matchAll(pattern)].flatMap((match) => match.slice(1).find(Boolean) ?? []);
+    const ids = [...proseOf(markdown).matchAll(pattern)].flatMap((match) => match.slice(1).find(Boolean) ?? []);
     return [...new Set(ids)];
 }
 

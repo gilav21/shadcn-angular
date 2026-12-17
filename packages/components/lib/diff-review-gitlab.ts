@@ -141,9 +141,14 @@ function placement(position: GitLabPosition): Placed {
     return startLine <= endLine ? { anchor: { side, startLine, endLine } } : { reason: `lines ${startLine}..${endLine} run backwards` };
 }
 
-/** Whether a discussion is about `path` at all: general comments and other files are not this file's review. */
+/**
+ * Whether a discussion is about `path` at all: general comments and other files are not this
+ * file's review. One whose notes cannot be told apart is read, so it is skipped with its reason.
+ */
 function isOnPath(discussion: GitLabDiscussion, path: string): boolean {
-    const position = listOf(discussion?.notes)[0]?.position;
+    const notes: unknown = discussion.notes;
+    if (!Array.isArray(notes) || !isObject(notes[0])) return true;
+    const position = (notes[0] as GitLabNote).position;
     return !!position && (position.new_path === path || position.old_path === path);
 }
 
@@ -183,6 +188,8 @@ function readNote(note: GitLabNote, rootId: string | undefined, anchor: Placemen
 }
 
 function readDiscussion(discussion: GitLabDiscussion, ctx: DiffReviewContext, agentOf: AgentOf): DiffThread | DiffReviewSkip {
+    const given: unknown = discussion.notes;
+    if (!Array.isArray(given)) return { item: discussion, reason: 'the notes of the discussion are not a list' };
     if (discussion.notes.some((note) => !isObject(note))) return { item: discussion, reason: 'a note of the discussion is not a note' };
     if (discussion.notes.some((note) => typeof note.id !== 'number')) return { item: discussion, reason: 'a note of the discussion has no id' };
     const notes = discussion.notes.filter((note) => !note.system);
