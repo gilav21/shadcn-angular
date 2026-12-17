@@ -7,9 +7,10 @@
  */
 import path from 'node:path';
 import fs from 'fs-extra';
-import { registry, type ComponentName } from '../registry/index.js';
+import { registry, type AddonAttachKind, type ComponentName } from '../registry/index.js';
 import { getPrefix, type Config } from '../utils/config.js';
-import { DEFAULT_PREFIX } from '../utils/prefix.js';
+import { DEFAULT_PREFIX, rewriteTemplateTags } from '../utils/prefix.js';
+import { printable } from '../registry/load.js';
 import { aliasToProjectPath, resolveProjectPath } from '../utils/paths.js';
 import { performInstall, type InstallFailure } from './install.js';
 import type { UncheckedComponent } from './plan.js';
@@ -42,6 +43,10 @@ export interface AddonInfo {
     readonly parent: string;
     readonly tag: string;
     readonly selector: string;
+    /** Whether `apply` wires the addon into templates or only reports its import. */
+    readonly kind: AddonAttachKind;
+    /** For an import-only addon: how to use the symbol (`attach.snippet`), as the manifest wrote it. */
+    readonly usage?: string;
     readonly symbol: string;
     readonly module: string;
     readonly requiresBaseFiles: readonly string[];
@@ -82,6 +87,9 @@ export function resolveAddonInfo(addonName: string, uiAlias: string, prefix: str
         throw new ApplyError(`"${addonName}" is not an addon. Available addons: ${available.join(', ') || '(none)'}`);
     }
     return {
+        kind: attachKind(addonName, entry.attach.kind),
+        // The installed files' tags carry the prefix; the manifest's usage text names `<ui-…>`.
+        usage: entry.attach.snippet === undefined ? undefined : rewriteTemplateTags(entry.attach.snippet, prefix),
         name: addonName as ComponentName,
         parent: entry.parent,
         tag: `${prefix}-${entry.parent}`,
@@ -90,6 +98,37 @@ export function resolveAddonInfo(addonName: string, uiAlias: string, prefix: str
         module: addonImportModule(uiAlias, entry.parent, addonName),
         requiresBaseFiles: entry.requiresBaseFiles ?? [],
     };
+}
+
+/**
+ * The attach kind of a manifest entry. The live manifest can name a kind a
+ * newer CLI introduced; this one must not guess how to wire it, so it refuses
+ * the addon (and only the addon: the registry stays loadable).
+ */
+function attachKind(addonName: string, kind: string | undefined): AddonAttachKind {
+    if (kind === undefined || kind === 'directive') return 'directive';
+    if (kind === 'import') return 'import';
+    throw new ApplyError(
+        `"${addonName}" needs a newer CLI: this version does not know how to apply an addon of kind "${printable(kind)}". ` +
+        `Run \`npx @gilav21/shadcn-angular@latest apply ${addonName}\` instead.`,
+    );
+}
+
+/** An apply option that only selects where a directive addon is wired. */
+export type TargetingOption = 'scan' | 'all' | 'class' | 'id';
+
+/**
+ * The targeting options an import-only addon ignores: it is wired into no
+ * component, so setting one is a mistake worth reporting rather than silently
+ * dropping. Bare option names; the CLI prints them as `--flag`s.
+ */
+export function ignoredOptions(options: Pick<ApplyOptions, TargetingOption>): TargetingOption[] {
+    return (['scan', 'all', 'class', 'id'] as const).filter(f => options[f]);
+}
+
+/** The line a consumer adds to use the addon's exported symbol. */
+export function addonImportLine(addon: AddonInfo): string {
+    return `import { ${addon.symbol} } from '${addon.module}';`;
 }
 
 /**
@@ -249,6 +288,8 @@ async function wireOneTarget(ts: Ts, addon: AddonInfo, target: Target, options: 
 export async function wireAddonCore(
     addon: AddonInfo, components: string[], options: ApplyOptions, root: string, managed: string[],
 ): Promise<WireResult> {
+    // Whatever the caller: an import-only symbol on the parent tag breaks the build.
+    if (addon.kind === 'import') return { targets: [], totalWired: 0 };
     const ts = requireTypeScript(root);
     const targets = await selectTargetsSilent(ts, addon, components, root, managed);
     const wired: WiredTarget[] = [];
@@ -263,6 +304,10 @@ export async function wireAddonCore(
 
 export interface ApplyCoreResult {
     readonly addon: string;
+    /** `'import'`: nothing was wired (by design); `snippet.import` is the line to add. */
+    readonly kind: AddonAttachKind;
+    /** Import-only addons: the component names, then the `all` / `class` / `id` option names, that were ignored, if any. */
+    readonly ignored?: readonly string[];
     readonly installed: boolean;
     readonly targets: WiredTarget[];
     readonly totalWired: number;
@@ -272,7 +317,20 @@ export interface ApplyCoreResult {
     readonly failures: InstallFailure[];
     readonly unchecked: UncheckedComponent[];
     /** The paste snippet — always available so callers can show manual wiring. */
-    readonly snippet: { import: string; selector: string; tag: string };
+    readonly snippet: ApplySnippet;
+}
+
+/**
+ * Manual wiring: the import line, plus for a directive addon the attribute
+ * (`selector`) to put on the base tag (`tag`). An import-only addon has neither,
+ * and may say how to use the symbol (`usage`).
+ */
+export interface ApplySnippet {
+    readonly import: string;
+    /** Import-only addons that declare it: how to use the symbol once imported. */
+    readonly usage?: string;
+    readonly selector?: string;
+    readonly tag?: string;
 }
 
 /**
@@ -286,11 +344,9 @@ export async function applyCore(
     const uiAlias = config.aliases.ui || 'src/components/ui';
     const addon = resolveAddonInfo(addonName, uiAlias, getPrefix(config));
 
-    const snippet = {
-        import: `import { ${addon.symbol} } from '${addon.module}';`,
-        selector: addon.selector,
-        tag: addon.tag,
-    };
+    // An import-only addon's selector is no attribute: handing it out with the
+    // tag would invite the very template edit apply refuses to make.
+    const snippet = applySnippet(addon);
     let installed = false;
     let mergeReport = emptyMergeReport();
     let failures: InstallFailure[] = [];
@@ -307,7 +363,7 @@ export async function applyCore(
         if (failures.length > 0 || unchecked.length > 0) {
             // Wiring an addon that is only partly on disk would break the app, and the
             // missing-contract check below would blame the base for what is a failed write.
-            return { addon: addon.name, installed: false, targets: [], totalWired: 0, mergeReport, failures, unchecked, snippet };
+            return { addon: addon.name, kind: addon.kind, installed: false, targets: [], totalWired: 0, mergeReport, failures, unchecked, snippet };
         }
 
         const uiDir = resolveProjectPath(cwd, aliasToProjectPath(uiAlias));
@@ -320,19 +376,32 @@ export async function applyCore(
         }
     }
 
-    const managed = [config.aliases.ui, config.aliases.blocks]
+    // An import-only addon has no tag to wire; snippet.import is the whole answer.
+    if (addon.kind === 'import') {
+        const ignored = [...components, ...ignoredOptions(options)];
+        return {
+            addon: addon.name, kind: addon.kind, ...(ignored.length > 0 ? { ignored } : {}),
+            installed, targets: [], totalWired: 0, mergeReport, failures, unchecked, snippet,
+        };
+    }
+    const result = await wireAddonCore(addon, components, options, cwd, managedDirs(config, cwd));
+    return { addon: addon.name, kind: addon.kind, installed, ...result, mergeReport, failures, unchecked, snippet };
+}
+
+/**
+ * The manual-wiring snippet. An import-only addon's selector is no attribute:
+ * handing it out with the tag would invite the very template edit apply
+ * refuses to make.
+ */
+function applySnippet(addon: AddonInfo): ApplySnippet {
+    const line = addonImportLine(addon);
+    if (addon.kind === 'directive') return { import: line, selector: addon.selector, tag: addon.tag };
+    return addon.usage === undefined ? { import: line } : { import: line, usage: addon.usage };
+}
+
+/** The ui/blocks folders the CLI manages, which are never wiring targets. */
+export function managedDirs(config: Config, cwd: string): string[] {
+    return [config.aliases.ui, config.aliases.blocks]
         .filter((a): a is string => Boolean(a))
         .map(a => resolveProjectPath(cwd, aliasToProjectPath(a)));
-    const result = await wireAddonCore(addon, components, options, cwd, managed);
-
-    return {
-        addon: addon.name,
-        installed,
-        targets: result.targets,
-        totalWired: result.totalWired,
-        mergeReport,
-        failures,
-        unchecked,
-        snippet,
-    };
 }
