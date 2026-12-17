@@ -1668,14 +1668,15 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     /**
      * One side as the consumer gave it: the input text verbatim (line endings, BOM and final
-     * newline kept), or, for a precomputed `diff` that carries only lines, its lines joined.
+     * newline kept), or, for a precomputed `diff` that carries only lines, its lines joined. A
+     * `collapsed` placeholder holds a label, not a line of the file, so it adds nothing.
      */
     private sideText(side: 'old' | 'new'): string {
         if (this.diff() === undefined) return side === 'old' ? this.oldText() : this.newText();
         return this.result()
             .rows.flatMap((row) => {
                 const text = side === 'old' ? row.oldLine : row.newLine;
-                return text === undefined ? [] : [text];
+                return text === undefined || row.kind === 'collapsed' ? [] : [text];
             })
             .join('\n');
     }

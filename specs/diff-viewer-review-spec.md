@@ -1994,3 +1994,14 @@ a bot of type `User` fails it.
    app keeping people in `mentions` re-reads them from the new body with its format's
    `parseMentions`. The Gerrit own-key fix stays.
 2. **Publish order** (repeat; #474).
+
+**Round 18** (on c0615a74, Sonar OK, 0 new issues):
+1. **Copy original / modified copied a server's placeholder label** (fixed). Given a precomputed
+   `diff`, the side text joined every row's line, and a `collapsed` placeholder's line is its
+   label. Rule: a placeholder holds no line of the file, so it adds nothing to a copy, as it adds
+   nothing to find, anchors, the comment button or the patch. The header copy test now sends its
+   diff with five unchanged lines folded into a placeholder.
+2. **The CLI README said the import-only paragraph twice** (merge leftover; merged into one).
+3. **Publish order** (repeat; #474).
+
+**Mutation:** dropping the placeholder skip fails the copy test.

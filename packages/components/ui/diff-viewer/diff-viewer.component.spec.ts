@@ -562,12 +562,17 @@ describe('DiffViewerComponent', () => {
 
         expect(writeText.mock.calls).toEqual([[windowsOld], [CONFIG_V2]]);
 
-        // A precomputed diff carries only its lines, so that is what it copies.
-        const fromDiff = create({ diff: computeTextDiff(windowsOld, CONFIG_V2) });
+        // A precomputed diff carries only its lines, so that is what it copies; a server's collapsed
+        // placeholder holds a label, not a line, and the lines it hides were never sent.
+        const sent = computeTextDiff(windowsOld, CONFIG_V2);
+        const folded = sent.rows.findIndex((row) => row.oldNo === 5);
+        const placeholder = { kind: 'collapsed' as const, oldLine: '⋯ 5 lines', newLine: '⋯ 5 lines', oldNo: 5, newNo: 5, count: 5 };
+        const fromDiff = create({ diff: { ...sent, rows: [...sent.rows.slice(0, folded), placeholder, ...sent.rows.slice(folded + 5)] } });
+        const withoutFolded = (text: string) => text.trimEnd().split('\n').filter((...[, i]) => i < 4 || i > 8).join('\n');
         (fromDiff.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-slot="diff-viewer-copy-old"] button')!.click();
         (fromDiff.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-slot="diff-viewer-copy-new"] button')!.click();
         await fromDiff.whenStable();
-        expect(writeText.mock.calls.slice(-2)).toEqual([[CONFIG_V1.trimEnd()], [CONFIG_V2.trimEnd()]]);
+        expect(writeText.mock.calls.slice(-2)).toEqual([[withoutFolded(CONFIG_V1)], [withoutFolded(CONFIG_V2)]]);
         fixture.detectChanges();
         expect(copyLabel(root, 'new')).toBe('Copied');
 

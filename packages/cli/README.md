@@ -210,17 +210,10 @@ component is found whatever its file is called (`app.ts` included). Where it
 cannot wire one safely, it prints the three lines to add by hand.
 
 Some addons are code you call or place yourself rather than an attribute on the
-base tag, such as the `infinite-canvas` node-editor addons. For those, `apply`
-installs the files and prints the import line to add (and, for a component or
-directive, where it goes), and edits no template or `imports` array. `why <addon>` shows which kind an addon is. (CLI versions up to
-0.0.57 predate this and wire these addons like directives, which breaks the
-build; update the CLI first.)
-
-Some addons are code you call or place yourself rather than an attribute on the
 base tag — the `diff-viewer` review-format converters (`diff-viewer/github`, …)
 and the `infinite-canvas` node-editor addons. For those, `apply` installs the
-files and prints the import line to add, and edits no template or `imports`
-array. `why <addon>` shows which kind an addon is. (CLI versions up to
+files and prints the import line to add (and, for a component or directive,
+where it goes), and edits no template or `imports` array. `why <addon>` shows which kind an addon is. (CLI versions up to
 0.0.57 predate this and wire these addons like directives, which breaks the
 build; update the CLI first.)
 
