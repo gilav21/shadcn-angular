@@ -222,12 +222,12 @@
       "lines": 92
     },
     "autocomplete/autocomplete.component.spec.ts": {
-      "bytes": 33347,
+      "bytes": 33336,
       "lines": 873
     },
     "autocomplete/autocomplete.component.ts": {
-      "bytes": 27706,
-      "lines": 666
+      "bytes": 27765,
+      "lines": 667
     },
     "autocomplete/autocomplete.coverage.spec.ts": {
       "bytes": 8571,
@@ -4162,12 +4162,12 @@
       "lines": 344
     },
     "page-builder/page-builder.component.spec.ts": {
-      "bytes": 38187,
-      "lines": 857
+      "bytes": 39090,
+      "lines": 875
     },
     "page-builder/page-builder.component.ts": {
-      "bytes": 24600,
-      "lines": 619
+      "bytes": 24653,
+      "lines": 620
     },
     "page-builder/page-builder.locales.spec.ts": {
       "bytes": 2017,
@@ -4614,12 +4614,12 @@
       "lines": 21
     },
     "radio-group/radio-group.component.spec.ts": {
-      "bytes": 10393,
+      "bytes": 10382,
       "lines": 286
     },
     "radio-group/radio-group.component.ts": {
-      "bytes": 6448,
-      "lines": 164
+      "bytes": 6505,
+      "lines": 165
     },
     "radio-group/radio-group.coverage.spec.ts": {
       "bytes": 6379,
@@ -5738,12 +5738,12 @@
       "lines": 28
     },
     "select/select.component.spec.ts": {
-      "bytes": 55159,
+      "bytes": 55148,
       "lines": 1361
     },
     "select/select.component.ts": {
-      "bytes": 31976,
-      "lines": 755
+      "bytes": 32035,
+      "lines": 756
     },
     "select/select.coverage.spec.ts": {
       "bytes": 13240,
@@ -6862,12 +6862,12 @@
       "lines": 24
     },
     "toggle-group/toggle-group.component.spec.ts": {
-      "bytes": 14662,
+      "bytes": 14651,
       "lines": 371
     },
     "toggle-group/toggle-group.component.ts": {
-      "bytes": 10806,
-      "lines": 223
+      "bytes": 10865,
+      "lines": 224
     },
     "toggle-group/toggle-group.stories.ts": {
       "bytes": 6535,
@@ -7815,13 +7815,17 @@
       "bytes": 2246,
       "lines": 56
     },
+    "pick-publisher.spec.ts": {
+      "bytes": 1436,
+      "lines": 42
+    },
+    "pick-publisher.ts": {
+      "bytes": 1341,
+      "lines": 31
+    },
     "popover-api-integrity.spec.ts": {
       "bytes": 2298,
       "lines": 51
-    },
-    "publish-pick.ts": {
-      "bytes": 706,
-      "lines": 16
     },
     "query-export.spec.ts": {
       "bytes": 40775,

@@ -142,7 +142,21 @@ export function inferType(member: RawMember): string {
     return 'unknown';
 }
 
-function toMember(member: RawMember): ApiMember {
+/** The options object ending a signal input's initializer arguments, when it renames the input. */
+const ALIAS_OPTIONS = /(?:,\s*)?\{[^{}]*\balias:\s*['"]([^'"]+)['"][^{}]*\}$/;
+
+/**
+ * compodoc names an aliased input after its property and leaves the options in the default, so the
+ * name a template binds is read back out of it.
+ */
+function unaliased(member: RawMember): RawMember {
+    const options = ALIAS_OPTIONS.exec(member.defaultValue ?? '');
+    if (!options) return member;
+    return { ...member, name: options[1], defaultValue: member.defaultValue?.slice(0, options.index) };
+}
+
+function toMember(raw: RawMember): ApiMember {
+    const member = unaliased(raw);
     const base = {
         name: member.name,
         type: inferType(member),
@@ -194,6 +208,16 @@ export function publicApiMethods(source: string): ReadonlySet<string> {
     return names;
 }
 
+/**
+ * compodoc lists a `model()` as an input and an output under one name; a template binds that output
+ * as `<name>Change`.
+ */
+function toOutput(raw: RawMember, inputs: readonly RawMember[]): ApiMember {
+    const member = toMember(raw);
+    if (!inputs.some(input => input.name === raw.name)) return member;
+    return { ...member, name: `${member.name}Change` };
+}
+
 function toMethodParam(arg: NonNullable<RawMethod['args']>[number]): ApiMethodParam {
     const hasDefault = arg.defaultValue !== undefined && arg.defaultValue !== '';
     return {
@@ -232,7 +256,7 @@ function toClass(raw: RawClass, kind: 'component' | 'directive', readSource: Sou
         description: normalizeDescription(raw.rawdescription),
         projectsContent: (raw.templateData ?? '').includes('<ng-content'),
         inputs: [...(raw.inputsClass ?? [])].map(toMember).sort(byName),
-        outputs: [...(raw.outputsClass ?? [])].map(toMember).sort(byName),
+        outputs: (raw.outputsClass ?? []).map(output => toOutput(output, raw.inputsClass ?? [])).sort(byName),
         methods: [...(raw.methodsClass ?? [])]
             .filter(m => published.has(m.name))
             .map(toMethod)

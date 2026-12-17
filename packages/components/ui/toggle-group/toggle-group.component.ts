@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn } from '../../lib/utils';
-import { publishPick } from '../../lib/publish-pick';
+import { pickPublisher } from '../../lib/pick-publisher';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { ToggleGroupItemComponent } from './sub/toggle-group-item.component';
 
@@ -106,6 +106,7 @@ export class ToggleGroupComponent implements OnInit, ControlValueAccessor {
      * even when it lands on the string this member still holds.
      */
     readonly value = model<string | string[] | undefined>(undefined);
+    private readonly publishPick = pickPublisher(this.value);
 
     /**
      * The pressed values as an array, whatever the mode — the shape every
@@ -190,7 +191,7 @@ export class ToggleGroupComponent implements OnInit, ControlValueAccessor {
         const shown = single ? this.selection()[0] ?? '' : this.selection();
         this.selection.set(next);
         this.onChange(published);
-        publishPick(this.value, published, shown);
+        this.publishPick(published, shown);
     }
 
     /** Marks the control touched when focus leaves the group, not when it moves between two items of it. */

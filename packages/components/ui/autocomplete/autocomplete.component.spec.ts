@@ -868,6 +868,6 @@ describe('AutocompleteComponent - a pick the form had since written over', () =>
         fixture.detectChanges();
         control.updateValue(['a']);
 
-        expect(heard).toEqual(['a', undefined, 'a']);
+        expect(heard).toEqual(['a', 'a']);
     });
 });

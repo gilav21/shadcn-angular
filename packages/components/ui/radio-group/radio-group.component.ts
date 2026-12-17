@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn } from '../../lib/utils';
-import { publishPick } from '../../lib/publish-pick';
+import { pickPublisher } from '../../lib/pick-publisher';
 import { RadioGroupItemComponent } from './sub/radio-group-item.component';
 
 export const RADIO_GROUP = new InjectionToken<RadioGroupComponent>('RADIO_GROUP');
@@ -77,6 +77,7 @@ export class RadioGroupComponent<T = unknown> implements ControlValueAccessor {
    * pre-write value — {@link internalValue} is the rendered selection.
    */
   readonly value = model<string | undefined>(undefined);
+  private readonly publishPick = pickPublisher(this.value);
 
   private readonly formDisabled = signal(false);
   isDisabled = computed(() => this.disabled() || this.formDisabled());
@@ -130,7 +131,7 @@ export class RadioGroupComponent<T = unknown> implements ControlValueAccessor {
     const shown = this.internalValue();
     this.internalValue.set(val);
     this.onChange(val);
-    publishPick(this.value, val, shown);
+    this.publishPick(val, shown);
     this.onTouched();
   }
 

@@ -19,7 +19,7 @@ import { DOCUMENT } from '@angular/common';
 import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn, isRtl } from '../../lib/utils';
-import { publishPick } from '../../lib/publish-pick';
+import { pickPublisher } from '../../lib/pick-publisher';
 import { isOutsideClick, listenForDocumentClicks } from '../../lib/outside-click';
 import { createLocaleBindings, localeForChild, type LocaleInput } from '../../lib/i18n';
 import { SPINNER_LOCALES } from '../spinner';
@@ -241,6 +241,7 @@ export class SelectComponent<T = string> implements ControlValueAccessor {
      * derives the output from the model, so there is no separate declaration.
      */
     readonly value = model<T | undefined>(undefined);
+    private readonly publishPick = pickPublisher(this.value);
     /**
      * Property name to read the option's value from when options are objects
      * (e.g. `'id'`). When unset the whole option object is the value, and
@@ -510,7 +511,7 @@ export class SelectComponent<T = string> implements ControlValueAccessor {
     private pick(val: T): void {
         const shown = this.internalValue();
         this.internalValue.set(val);
-        publishPick(this.value, val, shown);
+        this.publishPick(val, shown);
         this._onChange(val);
     }
 

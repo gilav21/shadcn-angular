@@ -657,6 +657,12 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
   "pdf-pixel-perfect.ts": [
     "6c072ad35e8ba84db78b963d53bf3c8b0fa9484f454036e5073d2b6f7779a3b3"
   ],
+  "pick-publisher.ts": [
+    "296773cf78882244109c1094c9df2e852f4f22313c256a84aa790c48fb02245e"
+  ],
+  "pickable-value.ts": [
+    "fafd97f3abae90fae474c6b41eadad1f1e3cf547555aa345ee949d44717060e4"
+  ],
   "ppt-parser.ts": [
     "1612309baabf9e9a6732c507590a4c25a0a27a272fe93d260951aa105d3e7d4d"
   ],
@@ -668,6 +674,7 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "d5b6652af29d44c89a7306c90d41612a4c78234b9e774ab424d6053568ffabc3"
   ],
   "publish-pick.ts": [
+    "08051bda9d956bd320f646c6ca869ba1121d769e7edfc6daa7b5570e39e3260c",
     "76f26e19c60722cb881a07000ceac51a5986290c93b469b7049e13e6f4850a88"
   ],
   "query-export.ts": [
