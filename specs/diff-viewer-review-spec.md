@@ -2301,3 +2301,23 @@ trimmed body), both killed; the nesting cap's mutants are round 31's.
 
 **Mutation:** 7 mutants (blank-ended blocks read as markdown, or blanked, no processing
 instructions, the `/@` rule off in each of the three syntaxes and the viewer), all killed.
+
+**Round 34** (on cb1409b4, Sonar OK, 0 new issues):
+1. **Round 33's `/@` rule dropped `@alice/@bob`** (fixed; replaces round 33's item 2): the
+   lookbehind is back as it was in every syntax and the viewer. Rule: a URL names no one. A
+   `scheme://` URL that starts a word is blanked to its end, as code spans are, so
+   `https://x.com/@claude` and `?q=@claude` summon no one and `@alice/@bob` names both.
+2. **Round 33's kind 6 dropped a comment that spans lines inside `<details>`** (fixed): an
+   unclosed `<!--` on a raw-HTML line is carried to the next one until `-->` or the block's
+   blank line. Tags on those lines render nothing and are blanked too, so an `@` in an
+   attribute (`<img alt="@claude">`) names no one.
+3. **A lone tag on the line after a quote was read as the quote's lazy continuation**
+   (fixed): any HTML block start, kind 7 included, ends lazy continuation, and kind 7 accepts
+   a self-closing tag (`<br/>`).
+4. **A mention appended after raw HTML that a container ended** (left; nit): only a container
+   ending in raw HTML hits it, and the mention is still written.
+5. **Publish order** (repeat; #474).
+
+**Mutation:** 5 mutants (no URL blanking, comments not carried, tags kept, a lone tag lazy, no
+self-closing lone tag), all killed. A URL inside a word is blanked too in one variant; that
+guard only bounds the scan, so its mutant is equivalent and was dropped.

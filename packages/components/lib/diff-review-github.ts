@@ -99,7 +99,7 @@ export interface GitHubFormatOptions {
 
 /** `@login`: letters, digits and single hyphens, an Enterprise Managed User's `_shortcode`, and an app's `[bot]` suffix. */
 export const GITHUB_MENTION: DiffMentionSyntax = {
-    pattern: /(?<![\w.+/-])@([A-Za-z\d](?:-?[A-Za-z\d])*(?:_[A-Za-z\d]+)?(?:\[bot\])?)(?![\w/-])/g,
+    pattern: /(?<![\w.+-])@([A-Za-z\d](?:-?[A-Za-z\d])*(?:_[A-Za-z\d]+)?(?:\[bot\])?)(?![\w/-])/g,
     write: (id) => `@${id}`,
 };
 

@@ -466,8 +466,12 @@ const HTML_BLOCKS: readonly HtmlBlock[] = [
     { opens: /^<![A-Za-z]/, ends: />/, closing: () => '>', interrupts: true },
     { opens: /^<!\[CDATA\[/, ends: /\]\]>/, closing: () => ']]>', interrupts: true },
     { opens: new RegExp(String.raw`^</?(?:${BLOCK_TAGS})(?:[ \t>]|/>|$)`, 'i'), interrupts: true },
-    { opens: /^<\/?[A-Za-z][A-Za-z\d-]*(?:[ \t][^<>]*)?>[ \t]*$/, interrupts: false },
+    { opens: /^<\/?[A-Za-z][A-Za-z\d-]*(?:[ \t][^<>]*)?\/?>[ \t]*$/, interrupts: false },
 ];
+/** An HTML tag in raw HTML, which renders nothing. */
+const HTML_TAG = /<\/?[A-Za-z][^<>]*>/g;
+/** A URL with a scheme, from where it starts: it names no one, so an `@` in its path or query is no mention. */
+const URL_AT = /[A-Za-z][A-Za-z\d+.-]{1,31}:\/\/[^\s<>`]*/y;
 /** The columns from which an indented line is code, not text. */
 const CODE_INDENT = 4;
 /**
@@ -565,6 +569,8 @@ class ProseReader {
     private html: HtmlBlock | undefined;
     private closing = '';
     private paragraph: Piece[] = [];
+    /** Whether a comment in an HTML block that a blank line ends is open past the line read last. */
+    private rawComment = false;
     /** Set once a line would nest past the cap: the rest of the body is not read. */
     private hidden = false;
 
@@ -720,9 +726,15 @@ class ProseReader {
         }
         const ends = this.html?.ends;
         if (ends === undefined) {
-            // A blank line ends the block; until then its lines are raw HTML, which renders as text.
-            if (rest.text === '') this.leaf = null;
-            else this.out[index] = line.slice(0, rest.start) + blankComments(rest.text);
+            // A blank line ends the block; until then its lines are raw HTML, whose text renders.
+            if (rest.text === '') {
+                this.leaf = null;
+                this.rawComment = false;
+                return;
+            }
+            const raw = rawHtml(rest.text, this.rawComment);
+            this.out[index] = line.slice(0, rest.start) + raw.text;
+            this.rawComment = raw.open;
             return;
         }
         const found = ends.exec(rest.text);
@@ -732,7 +744,7 @@ class ProseReader {
         }
         const after = rest.start + found.index + found[0].length;
         // The rest of the line is raw HTML too: no code spans there, but a comment still renders nothing.
-        this.out[index] = ' '.repeat(after) + blankComments(line.slice(after));
+        this.out[index] = ' '.repeat(after) + rawHtml(line.slice(after), false).text;
         this.leaf = null;
     }
 
@@ -769,7 +781,7 @@ class ProseReader {
 
 /** Whether text, not indented as code, opens a leaf block that interrupts paragraph text: a fence, an HTML block, a heading or a break. */
 function startsLeaf(text: string): boolean {
-    return FENCE_OPEN.test(text) || OWN_BLOCK.test(text) || HTML_BLOCKS.some(({ opens, interrupts }) => interrupts && opens.test(text));
+    return FENCE_OPEN.test(text) || OWN_BLOCK.test(text) || HTML_BLOCKS.some(({ opens }) => opens.test(text));
 }
 
 /** Where `line` continues a quote from `at`, if it does: after its `>` and one column of the space or tab after it. */
@@ -830,26 +842,39 @@ function columnAfter(char: string, column: number): number {
 }
 
 /**
- * Code spans and HTML comments blanked, read left to right so whichever opens first holds (a
- * backtick in a comment is no span), and a backslash-escaped backtick or `<` opens neither.
+ * Code spans, HTML comments and URLs blanked, read left to right so whichever opens first holds
+ * (a backtick in a comment is no span), and a backslash-escaped backtick or `<` opens neither.
  * Line breaks inside stay, so every line keeps its place.
  */
 function blankInline(text: string): string {
     return new InlineScan(text).read();
 }
 
-/** The HTML comments in a line's raw HTML blanked; one left open runs to the line's end. */
-function blankComments(text: string): string {
-    const scan = new InlineScan(text);
-    let out = '';
+/**
+ * A line of raw HTML as the text it renders: its tags and comments blanked. `inComment` when a
+ * comment from an earlier line of its block is still open; `open` when one is at the line's end.
+ */
+function rawHtml(text: string, inComment: boolean): { text: string; open: boolean } {
     let kept = 0;
-    for (let open = text.indexOf('<!--'); open >= 0; open = text.indexOf('<!--', kept)) {
+    if (inComment) {
+        const close = text.indexOf('-->');
+        if (close < 0) return { text: ' '.repeat(text.length), open: true };
+        kept = close + 3;
+    }
+    const scan = new InlineScan(text);
+    let out = ' '.repeat(kept);
+    for (let open = text.indexOf('<!--', kept); open >= 0; open = text.indexOf('<!--', kept)) {
         const end = scan.commentEnd(open);
-        if (end < 0) return out + text.slice(kept, open) + blankedRange(text, open, text.length);
-        out += text.slice(kept, open) + blankedRange(text, open, end);
+        if (end < 0) return { text: out + blankTags(text.slice(kept, open)) + blankedRange(text, open, text.length), open: true };
+        out += blankTags(text.slice(kept, open)) + blankedRange(text, open, end);
         kept = end;
     }
-    return out + text.slice(kept);
+    return { text: out + blankTags(text.slice(kept)), open: false };
+}
+
+/** `text` with its HTML tags blanked. */
+function blankTags(text: string): string {
+    return text.replace(HTML_TAG, (tag) => ' '.repeat(tag.length));
 }
 
 /**
@@ -903,6 +928,8 @@ class InlineScan {
     private step(at: number): { to: number; code: boolean } {
         const char = this.text[at];
         if (char === '\\') return { to: at + 2, code: false };
+        const url = this.urlAt(at);
+        if (url > at) return { to: url, code: true };
         if (char === '`') {
             const run = runAt(this.text, at);
             const close = this.closingRun(at + run, run);
@@ -913,6 +940,13 @@ class InlineScan {
             return end < 0 ? { to: at + 4, code: false } : { to: end, code: true };
         }
         return { to: at + 1, code: false };
+    }
+
+    /** Where a URL starting at `at` ends, at a word's start only; `at` when none starts there. */
+    private urlAt(at: number): number {
+        if (!/[A-Za-z]/.test(this.text[at]) || /[\w+.-]/.test(this.text[at - 1] ?? ' ')) return at;
+        URL_AT.lastIndex = at;
+        return at + (URL_AT.exec(this.text)?.[0].length ?? 0);
     }
 
     /** Where the next maximal run of exactly `run` backticks from `from` starts, or -1. Inside a span a backslash escapes nothing. */

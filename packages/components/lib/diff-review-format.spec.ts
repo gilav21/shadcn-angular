@@ -572,9 +572,9 @@ describe('mentions', () => {
             '> @claude-bot suggested clamping\n\n# Notes\n    @Output() look',
         ].join('\n\n');
         expect(parseMentions(body, AT_USERNAME)).toEqual(['dana', 'review-bot', 'gemini', 'ops.lead']);
-        // An @ in a URL's path is no mention, in any host's syntax.
-        const linked = 'See [her post](https://mastodon.social/@alice) or https://x.com/@bob, @dana.';
-        for (const syntax of [AT_USERNAME, GITHUB_MENTION, BITBUCKET_DC_MENTION]) expect(parseMentions(linked, syntax)).toEqual(['dana']);
+        // A URL names no one, in any host's syntax; an @ after a slash in prose still does.
+        const linked = 'See [her post](https://mastodon.social/@alice) or https://x.com/search?q=@bob, cc @dana/@erin.';
+        for (const syntax of [AT_USERNAME, GITHUB_MENTION, BITBUCKET_DC_MENTION]) expect(parseMentions(linked, syntax)).toEqual(['erin']);
         // A mention the body only quotes is written too: not every host notifies inside a quote.
         expect(withMentions('> @dana wrote this', ['dana'], AT_USERNAME)).toBe('> @dana wrote this\n\n@dana');
         // An HTML comment the body leaves open is closed first, or the mention would be inside it.

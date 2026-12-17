@@ -65,7 +65,7 @@ const PLAIN_USERNAME = /^\w(?:[\w.-]*\w)?$/;
  * with other characters, such as an e-mail address.
  */
 export const BITBUCKET_DC_MENTION: DiffMentionSyntax = {
-    pattern: /(?<![\w.+/-])@(?:"([^"\r\n]+)"|(\w(?:[\w.-]*\w)?)(?![\w@/]))/g,
+    pattern: /(?<![\w.+-])@(?:"([^"\r\n]+)"|(\w(?:[\w.-]*\w)?)(?![\w@/]))/g,
     write: (id) => (PLAIN_USERNAME.test(id) ? `@${id}` : `@"${id}"`),
 };
 

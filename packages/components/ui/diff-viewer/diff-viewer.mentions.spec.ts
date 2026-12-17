@@ -85,8 +85,16 @@ describe('diff-viewer mentions', () => {
         // (`<div>`, `<details>`) is raw HTML, read as text, with no fence or span in it.
         expect(mentionedAgents('<?php @Claude ?>', OFFERED)).toEqual([]);
         expect(mentionedAgents('<details>\n<summary>@Claude, `see`</summary>\n```\n</details>\n\n```\n@Lint bot\n```', OFFERED)).toEqual(['claude']);
-        // An @ in a URL's path names no one.
-        expect(mentionedAgents('See https://x.com/@Claude', OFFERED)).toEqual([]);
+        // A comment in such a block runs over its lines to its end; a lone tag after a quote ends the
+        // quote (it is no lazy line); `<br/>` is a lone tag, so the backticks after it are raw text.
+        expect(mentionedAgents('<details>\n<!--\n@Claude internal\n-->\n@Lint bot, look\n</details>', OFFERED)).toEqual(['lint']);
+        // A tag renders nothing: an @ in its attributes is no mention.
+        expect(mentionedAgents('<div>\n<img alt="@Claude"> by @Lint bot\n</div>', OFFERED)).toEqual(['lint']);
+        expect(mentionedAgents('> I think so\n<br>\n@Claude, thoughts?', OFFERED)).toEqual(['claude']);
+        expect(mentionedAgents('<br/>\nUse `@Claude` here', OFFERED)).toEqual(['claude']);
+        // A URL names no one; an @ after a slash in prose still does.
+        expect(mentionedAgents('See https://x.com/search?q=@Claude', OFFERED)).toEqual([]);
+        expect(mentionedAgents('@Claude/@Lint bot', OFFERED)).toEqual(['claude', 'lint']);
         // A backslash-escaped backtick opens no span.
         expect(mentionedAgents('Use \\` as a literal; @Claude please check `retries`', OFFERED)).toEqual(['claude']);
         expect(mentionedAgents('See <!-- a ` b --> @Claude and ` here', OFFERED)).toEqual(['claude']);
