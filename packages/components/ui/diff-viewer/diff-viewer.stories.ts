@@ -387,7 +387,7 @@ class DiffViewerReviewStoryComponent {
     }
 
     protected edit(event: DiffMessageEditEvent): void {
-        this.setMessage(event.thread, event.message.id, (message) => ({ ...message, body: event.body }));
+        this.setMessage(event.thread, event.message.id, (message) => ({ ...message, body: event.body, mentions: event.mentions }));
     }
 
     protected remove(event: DiffMessageDeleteEvent): void {
@@ -395,10 +395,11 @@ class DiffViewerReviewStoryComponent {
     }
 
     protected accept(event: DiffSuggestionAcceptEvent): void {
+        const before = this.newText();
         this.newText.set(event.text);
         this.decide(event.thread, event.message, 'accepted');
         // The patch moves the lines below it: re-anchor, or threads point at the wrong lines.
-        this.threads.update((threads) => anchorThreads(threads, { newText: event.text }));
+        this.threads.update((threads) => anchorThreads(threads, { newText: event.text }, { newText: before }));
     }
 
     protected decide(thread: DiffThread, message: DiffMessage, state: 'accepted' | 'declined'): void {

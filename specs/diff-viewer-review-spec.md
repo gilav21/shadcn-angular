@@ -2005,3 +2005,18 @@ a bot of type `User` fails it.
 3. **Publish order** (repeat; #474).
 
 **Mutation:** dropping the placeholder skip fails the copy test.
+
+**Round 19** (on b8bd02b9, Sonar OK, 0 new issues):
+1. **A thread whose own lines changed could jump onto a copy that was already elsewhere**
+   (fixed). After Accept, `anchorThreads(threads, { newText })` found the thread's old lines
+   once elsewhere (a second class with the same `total`, a second `return null;`) and moved it
+   there, though the output's JSDoc says the accepted thread reads as outdated. Rule: one copy
+   elsewhere shows the lines moved only if the text before held them once. `anchorThread` and
+   `anchorThreads` take the text before as an optional last argument; the Accept recipe (JSDoc,
+   demo, snippet, story) passes it. Without it the rule is as before: a server's threads loaded
+   against a new revision have no text before to ask.
+2. **The demo's and story's edit handlers dropped the event's `mentions`** (fixed; nit).
+3. **Publish order** (repeat; #474).
+
+**Mutation:** 3 mutants (ignore the text before, drop it in `anchorThreads`, "held at least
+once"), all killed.

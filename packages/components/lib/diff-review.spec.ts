@@ -104,6 +104,18 @@ describe('anchorThread', () => {
         if (start === thread.anchor.startLine && !outdated) expect(result).toBe(thread);
     });
 
+    /** Accept's patch, or any edit of a thread's own lines, leaves the other copies of them where they were. */
+    it('follows lines only to a place the text before did not already hold them', () => {
+        // Two services compute the same total; the review is on the cart's (lines 17-19).
+        const onCart = { ...TOTAL, anchor: { ...TOTAL.anchor, startLine: 17, endLine: 19 } };
+        const cartEdited = duplicated.map((line, i) => (i === 17 ? line.replace('price', 'priceCents') : line));
+        const [result] = anchorThreads([onCart], { newText: text(cartEdited) }, { newText: text(duplicated) });
+        expect(result.outdated).toBe(true);
+        expect(result.anchor).toEqual(onCart.anchor);
+        // A block that was there once and moved is still followed.
+        expect(anchorThread(TOTAL, text(moved), text(CART)).anchor.startLine).toBe(19);
+    });
+
     it('keeps an outdated thread where it was written, even when its text reappears elsewhere', () => {
         const stale = { ...REMOVE, outdated: true, anchor: { ...REMOVE.anchor, startLine: 3, endLine: 3 } };
         expect(anchorThread(stale, text(CART))).toBe(stale);

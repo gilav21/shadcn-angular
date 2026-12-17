@@ -308,7 +308,7 @@ export class DiffViewerReviewDemoComponent {
   }
 
   protected edit(event: DiffMessageEditEvent): void {
-    this.setMessage(event.thread, event.message.id, (message) => ({ ...message, body: event.body }));
+    this.setMessage(event.thread, event.message.id, (message) => ({ ...message, body: event.body, mentions: event.mentions }));
   }
 
   protected remove(event: DiffMessageDeleteEvent): void {
@@ -316,10 +316,11 @@ export class DiffViewerReviewDemoComponent {
   }
 
   protected accept(event: DiffSuggestionAcceptEvent): void {
+    const before = this.newText();
     this.patched.set(event.text);
     this.decide(event.thread, event.message, 'accepted');
     // The patch moves the lines below it: re-anchor, or threads point at the wrong lines.
-    this.threads.update((threads) => anchorThreads(threads, { newText: event.text }));
+    this.threads.update((threads) => anchorThreads(threads, { newText: event.text }, { newText: before }));
   }
 
   protected decide(thread: DiffThread, message: DiffMessage, state: 'accepted' | 'declined'): void {
@@ -414,13 +415,14 @@ export class ReviewPage {
   }
 
   accept({ thread, message, text }: DiffSuggestionAcceptEvent) {
+    const before = this.after();
     this.after.set(text);
     const accepted = (m: DiffMessage): DiffMessage =>
       m.id === message.id && m.suggestion ? { ...m, suggestion: { ...m.suggestion, state: 'accepted' } } : m;
     // Mark it accepted, then re-anchor: the patch moves the lines below it.
     this.threads.update((all) => anchorThreads(
       all.map((t) => (t.id === thread.id ? { ...t, messages: t.messages.map(accepted) } : t)),
-      { newText: text }));
+      { newText: text }, { newText: before }));
   }
 
   /** Call your agent; post its answer with status 'streaming' while it arrives, then 'sent'. */

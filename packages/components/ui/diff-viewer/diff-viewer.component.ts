@@ -236,7 +236,8 @@ export class DiffViewerComponent implements DiffViewerHost {
     /**
      * Review threads to show (D2: the app owns them; the viewer only renders and emits). Each
      * shows under the line its anchor ends on, on its side; the lines it points at stay visible
-     * when unchanged runs fold. Re-anchor them with `anchorThreads()` when the texts change.
+     * when unchanged runs fold. Re-anchor them with `anchorThreads()` when the texts change, passing
+     * the texts before as well.
      */
     readonly threads = input<readonly DiffThread[]>([]);
     /**
@@ -271,8 +272,8 @@ export class DiffViewerComponent implements DiffViewerHost {
     /**
      * Accept was pressed on the actionable suggestion; carries the whole new text with it applied.
      * Set it as `newText` and re-anchor `[threads]` against it, `anchorThreads(threads, { newText:
-     * event.text })`: the patch moves the lines below it. The accepted thread itself then reads as
-     * outdated, as on a host: the text it was written against is gone. Needs the texts: with only
+     * event.text }, { newText: previousNewText })`: the patch moves the lines below it. The accepted
+     * thread itself then reads as outdated, as on a host: the text it was written against is gone. Needs the texts: with only
      * a precomputed {@link diff} there is no exact text to patch, so Accept is not offered.
      */
     readonly suggestionAccept = output<DiffSuggestionAcceptEvent>();
