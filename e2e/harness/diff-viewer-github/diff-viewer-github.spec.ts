@@ -15,7 +15,7 @@ test('GitHub review JSON becomes the viewer threads, and writes back', async ({ 
 
     // The bot is an agent, its suggestion block a suggestion, the reply follows it.
     const bot = threads.first();
-    await expect(bot.locator('[data-slot="diff-viewer-agent-badge"]')).toHaveCount(1);
+    await expect(bot.locator('[data-slot="diff-viewer-avatar"][data-kind="agent"]')).toHaveCount(1);
     await expect(bot.locator('[data-slot="diff-viewer-suggestion"]')).toContainText('Math.min(4 * 2, 6)');
     await expect(bot.locator('[data-slot="diff-viewer-message-body"]')).toHaveText([/Doubling breaks the cap/, /the cap is gone/]);
 

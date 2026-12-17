@@ -58,7 +58,9 @@ const REVIEW: GitHubReview = {
     template: `
         <main class="p-8">
             <p data-testid="skipped">{{ read.skipped.length }} skipped</p>
-            <p data-testid="written">{{ written?.data.comments.length }} comments written back</p>
+            @if (written) {
+                <p data-testid="written">{{ written.data.comments.length }} comments written back</p>
+            }
             <ui-diff-viewer [oldText]="before" [newText]="after" language="typescript" [newLabel]="path" mode="unified" [threads]="read.threads" />
         </main>
     `,
