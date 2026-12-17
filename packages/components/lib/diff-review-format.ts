@@ -674,21 +674,22 @@ export const AT_USERNAME: DiffMentionSyntax = {
 };
 
 /**
- * The ids a body mentions, each once, in the order they first appear. Code
- * is skipped ({@link proseOf}), so `` `@Injectable` `` is not a mention; a
- * quote is read, as the hosts notify whoever a quote names.
+ * The ids a body calls, each once, in the order they first appear. Code and
+ * quotes are skipped, as the viewer reads them ({@link proseOf}), so
+ * `` `@Injectable` `` is not a mention, nor is a quoted one: a quote repeats
+ * whom another message called, and an agent it names is not asked again.
  */
 export function parseMentions(markdown: string, syntax: DiffMentionSyntax): string[] {
     const pattern = new RegExp(syntax.pattern.source, syntax.pattern.flags.includes('g') ? syntax.pattern.flags : syntax.pattern.flags + 'g');
-    const ids = [...proseOf(markdown, { quotes: true }).matchAll(pattern)].flatMap((match) => match.slice(1).find(Boolean) ?? []);
+    const ids = [...proseOf(markdown).matchAll(pattern)].flatMap((match) => match.slice(1).find(Boolean) ?? []);
     return [...new Set(ids)];
 }
 
 /**
  * `body` with every id of `mentions` spelled as the host's @mention text, so
  * the host notifies them (D15). A mention the body already spells is left
- * where it is, in any letter case, as the hosts match user names; the others
- * are added as a last paragraph.
+ * where it is, in any letter case, as the hosts match user names; the others,
+ * one the body only quotes or shows as code too, are added as a last paragraph.
  */
 export function withMentions(body: string, mentions: readonly string[] | undefined, syntax: DiffMentionSyntax): string {
     const present = new Set(parseMentions(body, syntax).map((id) => id.toLowerCase()));

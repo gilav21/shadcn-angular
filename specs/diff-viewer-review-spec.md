@@ -2159,3 +2159,29 @@ raw markdown), both killed; the walker's own rules are the round-25 mutants.
 a blank line ending an item, content past five spaces read as text, no setext underline, spans
 crossing paragraphs, an indented paragraph line read as code, quotes always kept, the formats
 blanking quotes, a quoted fence not read, a span dropping its line breaks), all killed.
+
+**Round 28** (on 873fcf02, Sonar OK, 0 new issues):
+1. **Nested markers overflowed the stack** (fixed): opening containers recursed once per marker,
+   so a comment of a few thousand `>` made every format's `read` throw. Rule: reading is
+   iterative; containers open in a loop. 20,000 nested items read in milliseconds.
+2. **Host readers put a quoted agent into `mentions`, so it joined the thread** (fixed; this
+   reverses round 27's item 2). Rule: `mentions` holds whom a message calls, and a quote only
+   repeats whom another message called; so `parseMentions` skips quotes as the viewer does, and
+   `proseOf` has no option. `withMentions` therefore writes an id the body only quotes, since
+   not every host notifies inside a quote: a repeated `@` costs nothing, a missed one costs the
+   notification.
+3. **An empty list item's content column was one short** (fixed): it is one column past the
+   marker, not the line's end.
+4. **Tabs were measured from each slice's start** (fixed): the reader carries the absolute
+   column, and a tab partly inside a container indents the text after it by the rest.
+5. **HTML comments and raw HTML blocks read as prose** (fixed; was there before the branch):
+   CommonMark's HTML block kinds 1 and 2 (`<pre>`, `<script>`, `<style>`, `<textarea>`,
+   `<!--`) are blanked to their end, and an HTML comment inside paragraph text is blanked with
+   the code spans.
+6. **Publish order** (repeat; #474).
+
+**Mutation:** 13 mutants (an empty item's content at the line's end, tabs as one column, no lazy
+lines, any ordinal interrupting, a blank line ending an item, no setext underline, an indented
+paragraph line as code, no HTML blocks, an HTML block never ending, no inline comments,
+recursive opening, `withMentions` counting quotes, quotes kept), all killed. A tab taken
+whole, or measured from the reached column, is equivalent: both reach the same multiple of 4.

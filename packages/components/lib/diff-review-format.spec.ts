@@ -566,10 +566,12 @@ describe('mentions', () => {
             // An indented code block is code; an indented list continuation is not.
             'A stray ` here.\n\n    @Input() name: string;\n\n@gemini sees `x`.',
             '- Rename it\n  everywhere\n\n    and tell @ops.lead',
-            // A quote is read, as the hosts notify whoever it names, but not the code in it or after a heading.
-            '> @claude-bot suggested clamping\n> ~~~ts\n> @Inject() clock;\n> ~~~\n\n# Notes\n    @Output() look',
+            // A quote and code after a heading call no one, as the viewer reads them.
+            '> @claude-bot suggested clamping\n\n# Notes\n    @Output() look',
         ].join('\n\n');
-        expect(parseMentions(body, AT_USERNAME)).toEqual(['dana', 'review-bot', 'gemini', 'ops.lead', 'claude-bot']);
+        expect(parseMentions(body, AT_USERNAME)).toEqual(['dana', 'review-bot', 'gemini', 'ops.lead']);
+        // A mention the body only quotes is written too: not every host notifies inside a quote.
+        expect(withMentions('> @dana wrote this', ['dana'], AT_USERNAME)).toBe('> @dana wrote this\n\n@dana');
         expect(withMentions('Agreed.', ['dana', 'gemini', 'ops.lead'], AT_USERNAME)).toBe('Agreed.\n\n@dana @gemini @ops.lead');
         // Hosts match user names in any case: @Dana already mentions dana.
         expect(withMentions('Agreed, @Dana.', ['dana'], AT_USERNAME)).toBe('Agreed, @Dana.');
