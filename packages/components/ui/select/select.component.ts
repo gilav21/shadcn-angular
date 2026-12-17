@@ -19,11 +19,12 @@ import { DOCUMENT } from '@angular/common';
 import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn, isRtl } from '../../lib/utils';
+import { pickPublisher } from '../../lib/pick-publisher';
 import { isOutsideClick, listenForDocumentClicks } from '../../lib/outside-click';
 import { createLocaleBindings, localeForChild, type LocaleInput } from '../../lib/i18n';
 import { SPINNER_LOCALES } from '../spinner';
 import { COMMON_LOCALES, type CommonLocale } from '../../lib/i18n/common.locales';
-import { jumpIndex, Typeahead } from '../../lib/typeahead';
+import { jumpIndex, spokenText, Typeahead } from '../../lib/typeahead';
 
 export const SELECT = new InjectionToken<SelectComponent<unknown>>('SELECT');
 
@@ -240,6 +241,7 @@ export class SelectComponent<T = string> implements ControlValueAccessor {
      * derives the output from the model, so there is no separate declaration.
      */
     readonly value = model<T | undefined>(undefined);
+    private readonly publishPick = pickPublisher(this.value);
     /**
      * Property name to read the option's value from when options are objects
      * (e.g. `'id'`). When unset the whole option object is the value, and
@@ -507,8 +509,9 @@ export class SelectComponent<T = string> implements ControlValueAccessor {
      * only when focus leaves it.
      */
     private pick(val: T): void {
+        const shown = this.internalValue();
         this.internalValue.set(val);
-        this.value.set(val);
+        this.publishPick(val, shown);
         this._onChange(val);
     }
 
@@ -622,7 +625,7 @@ export class SelectComponent<T = string> implements ControlValueAccessor {
             }))
             : this.items().map(item => ({
                 value: item.value() as T,
-                label: selectItemText(item.element),
+                label: spokenText(item.element),
                 disabled: item.disabled(),
             }));
         const selected = this.internalValue();

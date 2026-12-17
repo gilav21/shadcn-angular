@@ -7,6 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
+import { isImeKey } from '../../../lib/ime';
 import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
 import { CHAT_LOCALES, type ChatLocale } from '../chat.locales';
 import { ButtonComponent } from '../../button';
@@ -65,7 +66,7 @@ export class ChatInputComponent {
   onEnter(event: Event): void {
     const kEvent = event as KeyboardEvent;
     // Enter during IME composition confirms the candidate; it must not send.
-    if (kEvent.isComposing) return;
+    if (isImeKey(kEvent)) return;
     if (!kEvent.shiftKey) {
       event.preventDefault();
       this.onSubmit();

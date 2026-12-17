@@ -215,3 +215,75 @@ describe('SortableComponent auto-scroll of a replaced drag (browser)', () => {
         }
     });
 });
+
+/** Six 100px items in a 320px container: two rows of three, in either direction. */
+@Component({
+    selector: 'app-wrapped-browser-host',
+    standalone: true,
+    imports: [SortableComponent, SortableItemComponent, SortableItemTemplateDirective],
+    template: `
+        <div [dir]="dir()" style="width:320px;">
+            <ui-sortable [(items)]="rows" orientation="horizontal" class="gap-0">
+                <ng-template uiSortableItem let-row let-i="index">
+                    <ui-sortable-item [index]="i" style="display:block; height:40px; width:100px;">{{ $any(row).name }}</ui-sortable-item>
+                </ng-template>
+            </ui-sortable>
+        </div>
+    `,
+})
+class WrappedHost {
+    readonly dir = signal<'ltr' | 'rtl'>('ltr');
+    readonly rows = signal<TestRow[]>(['A', 'B', 'C', 'D', 'E', 'F'].map((name, id) => ({ id, name })));
+}
+
+describe('SortableComponent wrapped and right-to-left (browser-only, real pointer)', () => {
+    async function mount(dir: 'ltr' | 'rtl') {
+        await TestBed.configureTestingModule({ imports: [WrappedHost] }).compileComponents();
+        const fixture = TestBed.createComponent(WrappedHost);
+        fixture.componentInstance.dir.set(dir);
+        document.body.appendChild(fixture.nativeElement);
+        fixture.detectChanges();
+        const items = () => Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('[data-slot="sortable-item"]'));
+        const order = () => fixture.componentInstance.rows().map(row => row.name).join('');
+        return { fixture, items, order };
+    }
+
+    /** Drags the first item and releases just inside the left edge of the item named. */
+    async function dropAtLeftEdge(dir: 'ltr' | 'rtl', name: string): Promise<string> {
+        const { fixture, items, order } = await mount(dir);
+        const from = items()[0].getBoundingClientRect();
+        const onto = items().find(item => item.textContent!.trim() === name)!.getBoundingClientRect();
+        const point = { clientX: onto.left + 5, clientY: onto.top + onto.height / 2 };
+
+        items()[0].dispatchEvent(new MouseEvent('mousedown', { clientX: from.left + 5, clientY: from.top + 5, bubbles: true }));
+        globalThis.dispatchEvent(new MouseEvent('mousemove', point));
+        fixture.detectChanges();
+        globalThis.dispatchEvent(new MouseEvent('mouseup', point));
+        fixture.detectChanges();
+        const result = order();
+        fixture.nativeElement.remove();
+        return result;
+    }
+
+    it('drops into the row the pointer is on', async () => {
+        expect(await dropAtLeftEdge('ltr', 'E')).toBe('BCDAEF');
+    });
+
+    it('reaches the far end of a right-to-left list', async () => {
+        expect(await dropAtLeftEdge('rtl', 'C')).toBe('BCADEF');
+    });
+
+    it('moves a right-to-left item the way the arrow key points', async () => {
+        const { fixture, items, order } = await mount('rtl');
+        const press = (key: string) => {
+            items()[0].dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+            fixture.detectChanges();
+        };
+
+        press(' ');
+        press('ArrowLeft');
+
+        expect(order()).toBe('BACDEF');
+        fixture.nativeElement.remove();
+    });
+});

@@ -16,7 +16,7 @@ import {
     viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { cn } from '../../lib/utils';
+import { cn, isRtl } from '../../lib/utils';
 import { motionScale, prefersReducedMotion } from '../../lib/media';
 import { onPointerDrag, pointOf, isDragHeld } from '../../lib/touch';
 import { createFlip, type FlipHandle } from '../../lib/flip';
@@ -161,26 +161,70 @@ function moveItem<T>(arr: readonly T[], from: number, to: number): T[] {
     return copy;
 }
 
+interface Pointer {
+    readonly x: number;
+    readonly y: number;
+}
+
+/** A visual row of a horizontal list: the items `first..last` and the band they cover. */
+interface ItemRow {
+    first: number;
+    last: number;
+    top: number;
+    bottom: number;
+}
+
+/** A horizontal list wraps: items in document order start a new row when one no longer overlaps the row's band. */
+function rowsOf(rects: DOMRect[]): ItemRow[] {
+    const rows: ItemRow[] = [];
+    for (const [index, rect] of rects.entries()) {
+        const row = rows.at(-1);
+        if (row !== undefined && rect.top < row.bottom && rect.bottom > row.top) {
+            row.last = index;
+            row.top = Math.min(row.top, rect.top);
+            row.bottom = Math.max(row.bottom, rect.bottom);
+        } else {
+            rows.push({ first: index, last: index, top: rect.top, bottom: rect.bottom });
+        }
+    }
+    return rows;
+}
+
+/** The row the pointer is level with, or the closest one. */
+function nearestRow(rows: ItemRow[], y: number): ItemRow | undefined {
+    const distance = (row: ItemRow): number => Math.max(row.top - y, y - row.bottom, 0);
+    return rows.reduce<ItemRow | undefined>(
+        (best, row) => (best === undefined || distance(row) < distance(best) ? row : best),
+        undefined,
+    );
+}
+
 /**
  * Computes the drop gap from pointer position against item midpoints.
  * Returns a gap index in `0..rects.length` — `0` means before the first
- * item, `rects.length` means after the last.
+ * item, `rects.length` means after the last. A horizontal list is matched
+ * row by row, right to left when the layout runs that way.
  */
 function computeTargetIndex(
     rects: DOMRect[],
-    pointer: number,
+    pointer: Pointer,
     orientation: SortableOrientation,
     sourceIndex: number,
+    rtl: boolean,
 ): number {
-    for (let i = 0; i < rects.length; i++) {
+    const vertical = orientation === 'vertical';
+    const row = vertical ? { first: 0, last: rects.length - 1 } : nearestRow(rowsOf(rects), pointer.y);
+    if (row === undefined) return 0;
+    for (let i = row.first; i <= row.last; i++) {
         if (i === sourceIndex) continue;
         const rect = rects[i];
-        const mid = orientation === 'vertical'
-            ? rect.top + rect.height / 2
-            : rect.left + rect.width / 2;
-        if (pointer < mid) return i;
+        if (vertical) {
+            if (pointer.y < rect.top + rect.height / 2) return i;
+        } else if (rtl ? pointer.x > rect.left + rect.width / 2 : pointer.x < rect.left + rect.width / 2) {
+            return i;
+        }
     }
-    return rects.length;
+    return row.last + 1;
 }
 
 interface BuiltInLandEffect {
@@ -537,9 +581,9 @@ export class SortableComponent<T> {
         if (source === null || target === null || placeholder === null) return delta;
         const noOp = target === source || target === source + 1;
         if (noOp || target >= source) return delta;
-        return this.orientation() === 'vertical'
-            ? { x: delta.x, y: delta.y - placeholder.height }
-            : { x: delta.x - placeholder.width, y: delta.y };
+        if (this.orientation() === 'vertical') return { x: delta.x, y: delta.y - placeholder.height };
+        // The placeholder pushes the source on in reading order, so the compensation points the other way.
+        return { x: delta.x + (this.isRtlLayout() ? placeholder.width : -placeholder.width), y: delta.y };
     });
 
     /** Template context for the ghost outlet at gap `index`. */
@@ -627,6 +671,7 @@ export class SortableComponent<T> {
             get element(): HTMLElement { return self.containerRef().nativeElement; },
             get orientation(): SortableOrientation { return self.orientation(); },
             getItemRects: (): DOMRect[] => self.getCurrentItemRects(),
+            isRtl: (): boolean => self.isRtlLayout(),
             canAccept: (item: unknown, ctx: ForeignDropContext): AcceptResult => self.evaluateAccepts(item as T, ctx),
             onForeignEnter: (item: unknown, fromListId: string): void => self.handleForeignEnter(item as T, fromListId),
             onForeignLeave: (): void => self.handleForeignLeave(),
@@ -960,9 +1005,8 @@ export class SortableComponent<T> {
         }
         this._hoverPeer.set(null);
         this._hoverPeerTarget.set(null);
-        const isVertical = this.orientation() === 'vertical';
-        const pointer = isVertical ? clientY : clientX;
-        this._dragTarget.set(computeTargetIndex(this.rects, pointer, this.orientation(), fromIndex));
+        const pointer = { x: clientX, y: clientY };
+        this._dragTarget.set(computeTargetIndex(this.rects, pointer, this.orientation(), fromIndex, this.isRtlLayout()));
     }
 
     private updatePeerTarget(peer: SortableRegistryEntry, clientX: number, clientY: number): void {
@@ -977,8 +1021,8 @@ export class SortableComponent<T> {
             }
         }
         this._hoverPeer.set(peer);
-        const pointer = peer.orientation === 'vertical' ? clientY : clientX;
-        const target = computeTargetIndex(peer.getItemRects(), pointer, peer.orientation, -1);
+        const pointer = { x: clientX, y: clientY };
+        const target = computeTargetIndex(peer.getItemRects(), pointer, peer.orientation, -1, peer.isRtl());
         this._hoverPeerTarget.set(target);
         this.updatePeerRejectVisual(peer, target);
     }
@@ -1209,8 +1253,12 @@ export class SortableComponent<T> {
         const isVertical = this.orientation() === 'vertical';
         if (isVertical && key === 'ArrowDown') return 1;
         if (isVertical && key === 'ArrowUp') return -1;
-        if (!isVertical && key === 'ArrowRight') return 1;
-        if (!isVertical && key === 'ArrowLeft') return -1;
-        return 0;
+        if (isVertical || (key !== 'ArrowRight' && key !== 'ArrowLeft')) return 0;
+        // The arrow moves the item the way it points, which in a right-to-left list is towards the start.
+        return (key === 'ArrowRight') === this.isRtlLayout() ? -1 : 1;
+    }
+
+    private isRtlLayout(): boolean {
+        return isRtl(this.containerRef().nativeElement);
     }
 }

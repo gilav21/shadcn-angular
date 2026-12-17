@@ -211,6 +211,17 @@ export function sumValues(data: { value: number }[]): number {
     return data.reduce((sum, item) => sum + item.value, 0);
 }
 
+/**
+ * `value` as a finite number (a numeric string from an API counts), or
+ * `undefined` when there is none to draw: not loaded yet, blank, `NaN` or
+ * `±Infinity`.
+ */
+export function finiteValue(value: unknown): number | undefined {
+    if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) return undefined;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : undefined;
+}
+
 /** `value` when it is a finite number above zero, else 0: a share, a wedge or a width never goes negative. */
 export function positiveOrZero(value: number): number {
     return Number.isFinite(value) && value > 0 ? value : 0;

@@ -2,6 +2,7 @@ import {
     Component,
     ChangeDetectionStrategy,
     input,
+    output,
     computed,
     signal,
 } from '@angular/core';
@@ -28,6 +29,14 @@ interface AxisSpoke {
     y: number;
     labelX: number;
     labelY: number;
+}
+
+/** The vertex that was activated. */
+export interface RadarPointClickEvent {
+    /** The series' `id`, or its `name` when it has none: the key {@link RadarChartComponent.toggleSeries} takes. */
+    series: string;
+    axis: string;
+    value: number;
 }
 
 /** A `[0, 1]` scale, for the rings and spokes, which sit at full radius. */
@@ -108,6 +117,9 @@ export class RadarChartComponent {
      * inherited DOM direction still governs the axis label text itself.
      */
     readonly dir = input<ChartDirection>('auto');
+
+    /** Emits the vertex that was clicked, or activated with Enter or Space while focused. */
+    readonly pointClick = output<RadarPointClickEvent>();
 
     private readonly _hidden = signal<string[]>([]);
     readonly hiddenSeries = this._hidden.asReadonly();
@@ -225,6 +237,10 @@ export class RadarChartComponent {
     /** Highlights one vertex and shows its tooltip. Bound to hover and focus. */
     setHover(key: string, index: number): void {
         this.hovered.set({ key, index });
+    }
+
+    protected onVertexClick(poly: RadarPolygon, vertex: RadarPolygon['vertices'][number]): void {
+        this.pointClick.emit({ series: poly.key, axis: vertex.axis, value: vertex.value });
     }
 
     /** Clears the highlight and hides the tooltip. Bound to mouseleave and blur. */

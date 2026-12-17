@@ -248,10 +248,12 @@ describe('apply', () => {
         const file = appFile('foo.component.ts');
         const original = inlineComponent('<div>no addon here</div>', 'FooComponent');
         await fs.outputFile(file, original);
+        await fs.outputFile(appFile('built.component.ts'), '@Component({ template: build() })\nexport class BuiltComponent {}\n');
         writeSpy.mockClear();
 
         await apply(ADDON, [], { ...OPTS, yes: true });
 
+        expect(out()).toContain('Could not read the template of BuiltComponent');
         expect(out()).toContain(`No <${addonInfo.tag}> usages found`);
         expect(out()).toContain('Nothing to wire.');
         expect(writeSpy).not.toHaveBeenCalled();

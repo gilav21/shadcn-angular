@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DialogComponent, DialogTriggerComponent, DialogContentComponent, DialogHeaderComponent, DialogTitleComponent, DialogDescriptionComponent, DialogFooterComponent } from './index';
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { describe, it, expect, beforeEach } from 'vitest';
 
@@ -438,6 +438,42 @@ describe('DialogTriggerComponent — keyboard activation', () => {
             .nativeElement as HTMLElement;
         inner.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
         expect(dialog.open()).toBe(false);
+    });
+});
+
+@Component({
+    template: `
+        <ui-dialog>
+            <ui-dialog-trigger>
+                @if (ready()) {
+                    <button type="button">Open</button>
+                } @else {
+                    Loading
+                }
+            </ui-dialog-trigger>
+        </ui-dialog>
+    `,
+    imports: [DialogComponent, DialogTriggerComponent],
+})
+class LateButtonHost {
+    readonly ready = signal(false);
+}
+
+describe('DialogTriggerComponent — content that arrives later', () => {
+    it('stops being a button itself while a real one is inside it', async () => {
+        const fixture = TestBed.createComponent(LateButtonHost);
+        const wrapperWhen = async (ready: boolean) => {
+            fixture.componentInstance.ready.set(ready);
+            fixture.detectChanges();
+            await new Promise(resolve => setTimeout(resolve));
+            fixture.detectChanges();
+            const wrapper = (fixture.nativeElement as HTMLElement).querySelector('[data-slot="dialog-trigger"]')!;
+            return [wrapper.getAttribute('role'), wrapper.getAttribute('tabindex')];
+        };
+
+        expect(await wrapperWhen(false)).toEqual(['button', '0']);
+        expect(await wrapperWhen(true)).toEqual([null, null]);
+        expect(await wrapperWhen(false)).toEqual(['button', '0']);
     });
 });
 

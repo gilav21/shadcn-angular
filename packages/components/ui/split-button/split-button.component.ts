@@ -111,7 +111,7 @@ export interface SplitButtonItem {
           (keydown)="onMenuKeydown($event)"
         >
           @if (items().length > 0) {
-            @for (item of items(); track item.label) {
+            @for (item of items(); track $index) {
               <button
                 type="button"
                 [class]="itemClasses(item)"
@@ -156,8 +156,7 @@ export class SplitButtonComponent {
      * empty — the two modes cannot be mixed in one menu. Each entry's own
      * `click` callback fires after {@link itemClick}; `disabled` entries are
      * greyed, non-clickable, and skipped by the arrow-key ring in
-     * {@link onMenuKeydown}. Entries are tracked by `label`, so labels must be
-     * unique.
+     * {@link onMenuKeydown}.
      */
     items = input<SplitButtonItem[]>([]);
     /**
@@ -343,9 +342,11 @@ export class SplitButtonComponent {
      * Keyboard handler on the dropdown toggle. Enter, Space and ArrowDown *open* the menu and
      * focus its first enabled entry; ArrowUp focuses the last. They never close it — Escape,
      * Tab and {@link toggleMenu} do. Focus moves on the next macrotask, once the menu has
-     * rendered. Other keys are left to the browser, so Tab still moves on normally.
+     * rendered. Tab closes an open menu (opened by the pointer, which leaves focus here) and moves on
+     * normally, as other keys do.
      */
     onDropdownKeydown(event: KeyboardEvent): void {
+        if (event.key === 'Tab') this.isOpen.set(false);
         // A modified arrow is the browser's (Cmd+ArrowUp scrolls to the top).
         if (event.altKey || event.ctrlKey || event.metaKey) return;
         if (!['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) return;

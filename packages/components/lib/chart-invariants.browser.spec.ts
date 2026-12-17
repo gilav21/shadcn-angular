@@ -363,13 +363,13 @@ const CHARTS: ChartCase[] = [
         label: 'radar',
         type: RadarChartComponent,
         inputs: c => ({ series: seriesOf(c) }),
-        marks: [{ selector: 'circle[role="img"]', mode: 'center' }], plot: 'radar',
+        marks: [{ selector: 'circle[data-slot="radar-vertex"]', mode: 'center' }], plot: 'radar',
     },
     {
         label: 'radar (explicit maxValue below the data)',
         type: RadarChartComponent,
         inputs: c => ({ series: seriesOf(c), maxValueInput: 1 }),
-        marks: [{ selector: 'circle[role="img"]', mode: 'center' }], plot: 'radar',
+        marks: [{ selector: 'circle[data-slot="radar-vertex"]', mode: 'center' }], plot: 'radar',
     },
     {
         label: 'gauge',
@@ -538,7 +538,7 @@ describe('every chart renders every finite data class with marks inside the plot
 describe('keyboard activation of chart marks', () => {
     /** Every chart names its activation output differently. */
     const ACTIVATION_OUTPUTS = [
-        'barClick', 'binClick', 'candleClick', 'cellClick', 'groupClick', 'nodeClick', 'pointClick',
+        'barClick', 'binClick', 'candleClick', 'cellClick', 'dayClick', 'groupClick', 'nodeClick', 'pointClick',
         'segmentClick', 'sliceClick', 'stageClick',
     ];
 

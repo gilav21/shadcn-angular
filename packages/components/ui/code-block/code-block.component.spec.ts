@@ -765,3 +765,19 @@ describe('CodeBlockComponent — i18n integration', () => {
         expect(chevron.nativeElement.getAttribute('aria-label')).toBe('הרחב טווח');
     });
 });
+
+describe('CodeBlock - Space on a fold chevron', () => {
+    it('folds without scrolling the page', () => {
+        const fixture = TestBed.createComponent(CodeBlockComponent);
+        fixture.componentRef.setInput('code', 'function add(a, b) {\n    return a + b;\n}');
+        fixture.componentRef.setInput('collapseScope', true);
+        fixture.detectChanges();
+        const chevron: HTMLElement = fixture.nativeElement.querySelector('[data-slot="code-block-chevron"][role="button"]');
+        const press = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+        chevron.dispatchEvent(press);
+        fixture.detectChanges();
+
+        expect(press.defaultPrevented).toBe(true);
+        expect(chevron.getAttribute('aria-expanded')).toBe('false');
+    });
+});

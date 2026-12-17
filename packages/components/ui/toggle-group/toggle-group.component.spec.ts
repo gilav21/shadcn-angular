@@ -338,3 +338,34 @@ describe('ToggleGroupComponent forms', () => {
         expect(buttons(fixture).map(b => b.disabled)).toEqual([false, false, false]);
     });
 });
+
+describe('ToggleGroupComponent - a pick the form had since written over', () => {
+    it('is still emitted', async () => {
+        await TestBed.configureTestingModule({ imports: [ToggleGroupComponent] }).compileComponents();
+        const fixture = TestBed.createComponent(ToggleGroupComponent);
+        fixture.detectChanges();
+        const control = fixture.componentInstance;
+        const heard: unknown[] = [];
+        control.value.subscribe((value: unknown) => heard.push(value));
+
+        control.toggle('a');
+        fixture.detectChanges();
+        control.writeValue(null as never);
+        fixture.detectChanges();
+        control.toggle('a');
+
+        expect(heard).toEqual(['a', 'a']);
+    });
+});
+
+describe('ToggleGroupComponent - item icons', () => {
+    it('draws the icon beside the label, or alone with the value as its name', () => {
+        const fixture = TestBed.createComponent(ToggleGroupComponent);
+        fixture.componentRef.setInput('items', [{ value: 'bold', icon: 'B', label: 'Bold' }, { value: 'italic', icon: 'I' }, { value: 'plain' }]);
+        fixture.detectChanges();
+        const buttons = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
+
+        expect(buttons.map(button => button.textContent!.replaceAll(/\s+/g, ''))).toEqual(['BBold', 'I', 'plain']);
+        expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual(['Bold', 'italic', null]);
+    });
+});

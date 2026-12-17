@@ -194,9 +194,10 @@ export interface BreakingChange {
    */
   readonly codemod?: BreakingCodemod;
   /**
-   * The element a `*-rename` / `input-merge` / `input-drop` / `rte-counter` rewrite is confined to,
-   * as its canonical `ui-` selector (`ui-rich-text-editor`; the consumer's prefix is applied). Several
-   * components declare the same input name, so a rule without one rewrites every start tag.
+   * The element this change is confined to, as its canonical `ui-` selector (`ui-rich-text-editor`;
+   * the consumer's prefix is applied). Both the rewrite and the report of the consumer's own uses
+   * stay on it; without one they cover every start tag. A rename confined to one element may leave
+   * out `rename` and name the old and new in `from`/`to`.
    */
   readonly on?: string;
   /** `input-rename` / `output-rename` / `identifier-rename`: old name → new name. */
@@ -205,6 +206,11 @@ export interface BreakingChange {
   readonly merge?: { readonly into: string; readonly keys: Readonly<Record<string, string>> };
   /** `input-drop`: inputs removed outright; the binding is deleted and the note printed. */
   readonly drop?: readonly string[];
+  /**
+   * Old names a directive keeps working on the same element: name → the directive attributes that do,
+   * space separated. A use beside one is already migrated, so it is not reported.
+   */
+  readonly keptWith?: Readonly<Record<string, string>>;
   /** Addon key (`apply <suggestedAddon>`) that resolves this breaking change, if any. */
   readonly suggestedAddon?: string;
 }
@@ -238,7 +244,7 @@ export const registry = defineRegistry({
     description: 'Text input with a filtered suggestion dropdown and highlighted matches as you type.',
     tags: ['autocomplete', 'typeahead', 'suggestions', 'combobox', 'search'],
     files: ['autocomplete/autocomplete.component.css', 'autocomplete/autocomplete.component.html', 'autocomplete/autocomplete.component.ts', 'autocomplete/highlight.pipe.ts', 'autocomplete/index.ts'],
-    libFiles: ['i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'top-layer.ts'],
+    libFiles: ['i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'pick-publisher.ts', 'top-layer.ts'],
     dependencies: ['badge', 'command', 'popover'],
     testFiles: ['autocomplete/autocomplete.component.spec.ts', 'autocomplete/autocomplete.coverage.spec.ts'],
   },
@@ -256,7 +262,7 @@ export const registry = defineRegistry({
     description: 'Modal dialog that interrupts the user to confirm or cancel a destructive action.',
     tags: ['alert-dialog', 'confirm', 'modal', 'confirmation', 'prompt'],
     files: ['alert-dialog/alert-dialog.component.ts', 'alert-dialog/index.ts', 'alert-dialog/sub/alert-dialog-action.component.css', 'alert-dialog/sub/alert-dialog-action.component.ts', 'alert-dialog/sub/alert-dialog-cancel.component.css', 'alert-dialog/sub/alert-dialog-cancel.component.ts', 'alert-dialog/sub/alert-dialog-content.component.css', 'alert-dialog/sub/alert-dialog-content.component.ts', 'alert-dialog/sub/alert-dialog-description.component.ts', 'alert-dialog/sub/alert-dialog-footer.component.ts', 'alert-dialog/sub/alert-dialog-header.component.ts', 'alert-dialog/sub/alert-dialog-title.component.ts', 'alert-dialog/sub/alert-dialog-trigger.component.ts'],
-    libFiles: ['a11y.ts', 'i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'overlay-stack.service.ts'],
+    libFiles: ['a11y.ts', 'i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'observers.ts', 'overlay-stack.service.ts'],
     testFiles: ['alert-dialog/alert-dialog.component.spec.ts'],
   },
   'aspect-ratio': {
@@ -291,7 +297,7 @@ export const registry = defineRegistry({
     description: 'Hierarchy trail showing the current page location with links to ancestor pages.',
     tags: ['breadcrumb', 'navigation', 'trail', 'path', 'hierarchy'],
     files: ['breadcrumb/breadcrumb.component.ts', 'breadcrumb/breadcrumb.locales.ts', 'breadcrumb/index.ts', 'breadcrumb/sub/breadcrumb-ellipsis.component.css', 'breadcrumb/sub/breadcrumb-ellipsis.component.ts', 'breadcrumb/sub/breadcrumb-item.component.ts', 'breadcrumb/sub/breadcrumb-link.component.ts', 'breadcrumb/sub/breadcrumb-list.component.ts', 'breadcrumb/sub/breadcrumb-page.component.ts', 'breadcrumb/sub/breadcrumb-separator.component.ts'],
-    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
+    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
     dependencies: ['skeleton'],
     testFiles: ['breadcrumb/breadcrumb.component.spec.ts'],
   },
@@ -356,7 +362,7 @@ export const registry = defineRegistry({
     description: 'Single region that toggles its content open and closed via a trigger.',
     tags: ['collapsible', 'collapse', 'expand', 'toggle', 'disclosure'],
     files: ['collapsible/collapsible.component.ts', 'collapsible/index.ts', 'collapsible/sub/collapsible-content.component.ts', 'collapsible/sub/collapsible-trigger.component.ts'],
-    libFiles: ['a11y.ts'],
+    libFiles: ['a11y.ts', 'observers.ts'],
     testFiles: ['collapsible/collapsible.component.spec.ts'],
   },
   'color-picker': {
@@ -401,7 +407,7 @@ export const registry = defineRegistry({
     description: 'Right-click (or long-press) menu with items, submenus, and keyboard shortcuts.',
     tags: ['context-menu', 'right-click', 'menu', 'dropdown', 'actions'],
     files: ['context-menu/context-menu-panel.utils.ts', 'context-menu/context-menu.component.ts', 'context-menu/index.ts', 'context-menu/sub/context-menu-content.component.ts', 'context-menu/sub/context-menu-item.component.ts', 'context-menu/sub/context-menu-label.component.ts', 'context-menu/sub/context-menu-separator.component.ts', 'context-menu/sub/context-menu-shortcut.component.ts', 'context-menu/sub/context-menu-sub-content.component.ts', 'context-menu/sub/context-menu-sub-trigger.component.ts', 'context-menu/sub/context-menu-sub.component.ts', 'context-menu/sub/context-menu-trigger.component.ts', 'context-menu/sub/context-menu-trigger.directive.ts'],
-    libFiles: ['ime.ts', 'menu-activation.ts', 'observers.ts', 'overlay-stack.service.ts', 'theme-presets.ts', 'touch.ts'],
+    libFiles: ['ime.ts', 'menu-activation.ts', 'menu-keys.ts', 'observers.ts', 'overlay-stack.service.ts', 'theme-presets.ts', 'touch.ts', 'typeahead.ts'],
     testFiles: ['context-menu/context-menu.component.spec.ts', 'context-menu/context-menu.coverage.spec.ts', 'context-menu/sub/context-menu-sub-content.component.spec.ts'],
     breaking: [
       { kind: 'type', from: 'data: signal<StoredSuggestion>', to: 'data: signal<unknown>', note: 'The context-menu `data` signal is now typed `unknown`; cast or narrow it at the read site (e.g. `$any(contextMenu.data())` or a type guard).', codemod: 'none' },
@@ -423,9 +429,12 @@ export const registry = defineRegistry({
     description: 'Chat interface with scrollable message list, avatars, and a composer input.',
     tags: ['chat', 'messages', 'conversation', 'messaging', 'thread'],
     files: ['chat/chat.component.html', 'chat/chat.component.ts', 'chat/chat.locales.ts', 'chat/index.ts', 'chat/sub/chat-input.component.ts', 'chat/sub/chat-list.component.ts'],
-    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
+    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'observers.ts'],
     dependencies: ['avatar', 'button', 'scroll-area', 'textarea'],
     testFiles: ['chat/chat.component.spec.ts'],
+    breaking: [
+      { kind: 'type', from: 'ChatLocale', to: 'ChatLocale with jumpToLatest', note: 'ChatLocale has a new required field, jumpToLatest, the label of the button that returns a scrolled-up list to the newest message. Add it to a dictionary of your own.', codemod: 'none' },
+    ],
   },
   'field-mapper': {
     name: 'field-mapper',
@@ -489,7 +498,7 @@ export const registry = defineRegistry({
     description: 'Money input that formats and parses for any locale and currency, including non-ASCII digits.',
     tags: ['currency-input', 'money', 'amount', 'price', 'intl'],
     files: ['currency-input/currency-input.component.css', 'currency-input/currency-input.component.html', 'currency-input/currency-input.component.ts', 'currency-input/currency-input.format.ts', 'currency-input/currency-input.locales.ts', 'currency-input/index.ts'],
-    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'input-group.token.ts'],
+    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'input-group.token.ts'],
     dependencies: ['input'],
     testFiles: ['currency-input/currency-input.component.spec.ts', 'currency-input/currency-input.format.spec.ts'],
   },
@@ -501,7 +510,7 @@ export const registry = defineRegistry({
     files: ['data-table/data-table-column-builder.ts', 'data-table/data-table.cell-content.ts', 'data-table/data-table.cell-flash.css', 'data-table/data-table.component.css', 'data-table/data-table.component.html', 'data-table/data-table.component.ts', 'data-table/data-table.host.ts', 'data-table/data-table.locales.ts', 'data-table/data-table.spreadsheet.ts', 'data-table/data-table.types.ts', 'data-table/data-table.utils.ts', 'data-table/index.ts', 'data-table/sub/data-table-cell-flash.directive.ts', 'data-table/sub/data-table-column-header.component.html', 'data-table/sub/data-table-column-header.component.ts', 'data-table/sub/data-table-date-filter.component.html', 'data-table/sub/data-table-date-filter.component.ts', 'data-table/sub/data-table-date-range-filter.component.html', 'data-table/sub/data-table-date-range-filter.component.ts', 'data-table/sub/data-table-date-utils.ts', 'data-table/sub/data-table-multiselect-filter.component.html', 'data-table/sub/data-table-multiselect-filter.component.ts', 'data-table/sub/data-table-pagination.component.html', 'data-table/sub/data-table-pagination.component.ts'],
     dependencies: ['badge', 'button', 'calendar', 'checkbox', 'command', 'component-outlet', 'date-picker', 'icon', 'input', 'pagination', 'popover', 'query-builder', 'select', 'skeleton', 'table'],
     testFiles: ['data-table/data-table-advanced-filter.spec.ts', 'data-table/data-table-ai.spec.ts', 'data-table/data-table-autofit.spec.ts', 'data-table/data-table-column-builder.spec.ts', 'data-table/data-table-editor-types.spec.ts', 'data-table/data-table-fill.spec.ts', 'data-table/data-table-grid-semantics.spec.ts', 'data-table/data-table-key-scope.spec.ts', 'data-table/data-table-paste.spec.ts', 'data-table/data-table-query.spec.ts', 'data-table/data-table-roving-focus.spec.ts', 'data-table/data-table-view-state.spec.ts', 'data-table/data-table-virtual-scroll.spec.ts', 'data-table/data-table.component.spec.ts', 'data-table/data-table.coverage.spec.ts', 'data-table/data-table.host.spec.ts', 'data-table/sub/data-table-column-header.component.spec.ts', 'data-table/sub/data-table-date-filter.component.spec.ts', 'data-table/sub/data-table-multiselect-filter.component.spec.ts', 'data-table/sub/data-table-pagination.component.spec.ts'],
-    libFiles: ['addon-slots.ts', 'ai.ts', 'component-pool.service.ts', 'i18n/calendar.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'media.ts', 'query.ts', 'theme-presets.ts', 'touch.ts'],
+    libFiles: ['addon-slots.ts', 'ai.ts', 'component-pool.service.ts', 'i18n/calendar.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'media.ts', 'query.ts', 'theme-presets.ts', 'touch.ts'],
     addons: ['data-table/context-menu', 'data-table/export', 'data-table/pivot'],
     presets: {
       core: [],
@@ -511,10 +520,10 @@ export const registry = defineRegistry({
     },
     obsoleteFiles: ['data-table/sub/data-table-filter-builder.component.ts'],
     breaking: [
-      { kind: 'input', from: '[rowActions] / [showRowActionsColumn] / [showRowActionsContextMenu] on <ui-data-table>', to: 'the uiDtContextMenu directive', note: 'Right-click / row-action menus moved to the opt-in context-menu addon. Run `npx @gilav21/shadcn-angular apply data-table/context-menu`, add `uiDtContextMenu` to the <ui-data-table> tag, and move [rowActions] onto it. [showRowActionsColumn] has no replacement — the dedicated actions column is gone, remove that binding.', codemod: 'none', suggestedAddon: 'data-table/context-menu' },
-      { kind: 'selector', from: 'uiDataTableContextMenu', to: 'uiDtContextMenu [contextMenu]', note: 'The standalone data-table-context-menu directive was merged into the context-menu addon. Run `npx @gilav21/shadcn-angular apply data-table/context-menu`, then change `[uiDataTableContextMenu]="menu"` to `uiDtContextMenu [contextMenu]="menu"`; (rowContextMenu) and (headerContextMenu) keep their names. Import DataTableContextMenuDirective from the addon and delete data-table-context-menu.directive.ts.', codemod: 'none', suggestedAddon: 'data-table/context-menu' },
-      { kind: 'input', from: '[enableColumnMenu] on <ui-data-table>', to: 'the uiDtContextMenu directive', note: 'The per-column sort/pin/hide header menu moved to the context-menu addon. Add `uiDtContextMenu` and move [enableColumnMenu] onto it.', codemod: 'none', suggestedAddon: 'data-table/context-menu' },
-      { kind: 'input', from: '[exportDataProvider] on <ui-data-table> + the exportToCsv()/exportToExcel() methods', to: 'the uiDtExport directive', note: 'CSV/Excel export moved to the opt-in export addon (isolating the xlsx dependency). Run `npx @gilav21/shadcn-angular apply data-table/export`, add `uiDtExport #exp="uiDtExport"` to the <ui-data-table> tag, move [exportDataProvider] onto it, and call exp.exportToCsv()/exp.exportToExcel() instead of the grid.', codemod: 'none', suggestedAddon: 'data-table/export' },
+      { kind: 'input', from: '[rowActions] / [showRowActionsColumn] / [showRowActionsContextMenu] on <ui-data-table>', to: 'the uiDtContextMenu directive', note: 'Right-click / row-action menus moved to the opt-in context-menu addon. Run `npx @gilav21/shadcn-angular apply data-table/context-menu`, add `uiDtContextMenu` to the <ui-data-table> tag, and move [rowActions] onto it. [showRowActionsColumn] has no replacement — the dedicated actions column is gone, remove that binding.', on: 'ui-data-table', keptWith: { rowActions: 'uiDtContextMenu' }, codemod: 'none', suggestedAddon: 'data-table/context-menu' },
+      { kind: 'selector', from: 'uiDataTableContextMenu', to: 'uiDtContextMenu [contextMenu]', note: 'The standalone data-table-context-menu directive was merged into the context-menu addon. Run `npx @gilav21/shadcn-angular apply data-table/context-menu`, then change `[uiDataTableContextMenu]="menu"` to `uiDtContextMenu [contextMenu]="menu"`; (rowContextMenu) and (headerContextMenu) keep their names. Import DataTableContextMenuDirective from the addon and delete data-table-context-menu.directive.ts.', on: 'ui-data-table', codemod: 'none', suggestedAddon: 'data-table/context-menu' },
+      { kind: 'input', from: '[enableColumnMenu] on <ui-data-table>', to: 'the uiDtContextMenu directive', note: 'The per-column sort/pin/hide header menu moved to the context-menu addon. Add `uiDtContextMenu` and move [enableColumnMenu] onto it.', on: 'ui-data-table', keptWith: { enableColumnMenu: 'uiDtContextMenu' }, codemod: 'none', suggestedAddon: 'data-table/context-menu' },
+      { kind: 'input', from: '[exportDataProvider] on <ui-data-table> + the exportToCsv()/exportToExcel() methods', to: 'the uiDtExport directive', note: 'CSV/Excel export moved to the opt-in export addon (isolating the xlsx dependency). Run `npx @gilav21/shadcn-angular apply data-table/export`, add `uiDtExport #exp="uiDtExport"` to the <ui-data-table> tag, move [exportDataProvider] onto it, and call exp.exportToCsv()/exp.exportToExcel() instead of the grid.', on: 'ui-data-table', keptWith: { exportDataProvider: 'uiDtExport' }, codemod: 'none', suggestedAddon: 'data-table/export' },
       { kind: 'removal', from: 'the getPivot() method + computePivot / PivotConfig / PivotResult exports on <ui-data-table>', to: 'the uiDtPivot directive', note: 'Pivot moved to the opt-in pivot addon. Run `npx @gilav21/shadcn-angular apply data-table/pivot`, add `uiDtPivot #pv="uiDtPivot"`, and call pv.getPivot(); import computePivot / Pivot* from the addon barrel instead of the data-table one.', codemod: 'none', suggestedAddon: 'data-table/pivot' },
       { kind: 'selector', from: 'ui-data-table-filter-builder', to: 'ui-query-builder', note: 'The advanced-filter builder is now the standalone query-builder component (installed with data-table): bind [fields] and [(query)] in place of [group], [columns] and (groupChange). <ui-data-table [enableAdvancedFilter]> needs no change.', codemod: 'none' },
       { kind: 'type', from: 'FilterGroup / FilterCondition / FilterRule / FilterOperator', to: 'QueryGroup / QueryCondition / QueryRule / QueryOperator from lib/query', note: 'A condition names a `field`, not a `column`. [(advancedFilter)], DataTableQuery, DataTableExportQuery and DataTableViewState hold a QueryGroup; applyViewState still applies a version-1 token, migrated. Server code that reads the query must also handle what the old shape never carried: a group may be negated (`not: true` inverts its result), and a condition may use between, in, notIn, isTrue, isFalse, containsAny or containsAll; ignoring either returns the wrong rows silently.', codemod: 'none' },
@@ -580,7 +589,7 @@ export const registry = defineRegistry({
     description: 'Modal dialog overlay with header, content, and footer for focused tasks.',
     tags: ['dialog', 'modal', 'popup', 'overlay', 'window'],
     files: ['dialog/dialog.component.ts', 'dialog/index.ts', 'dialog/sub/dialog-content.component.css', 'dialog/sub/dialog-content.component.html', 'dialog/sub/dialog-content.component.ts', 'dialog/sub/dialog-description.component.ts', 'dialog/sub/dialog-footer.component.css', 'dialog/sub/dialog-footer.component.ts', 'dialog/sub/dialog-header.component.css', 'dialog/sub/dialog-header.component.ts', 'dialog/sub/dialog-title.component.ts', 'dialog/sub/dialog-trigger.component.ts'],
-    libFiles: ['a11y.ts', 'i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'overlay-stack.service.ts'],
+    libFiles: ['a11y.ts', 'i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'observers.ts', 'overlay-stack.service.ts'],
     testFiles: ['dialog/dialog.component.spec.ts'],
   },
   dock: {
@@ -589,7 +598,7 @@ export const registry = defineRegistry({
     description: 'macOS-style dock of icons that magnify on hover for quick app navigation.',
     tags: ['dock', 'launcher', 'taskbar', 'icons', 'navigation'],
     files: ['dock/dock.component.html', 'dock/dock.component.ts', 'dock/index.ts', 'dock/sub/dock-icon.component.html', 'dock/sub/dock-icon.component.ts', 'dock/sub/dock-item.component.html', 'dock/sub/dock-item.component.ts', 'dock/sub/dock-label.component.html', 'dock/sub/dock-label.component.ts'],
-    libFiles: ['media.ts', 'observers.ts'],
+    libFiles: ['custom-mode.ts', 'media.ts', 'observers.ts'],
     testFiles: ['dock/dock.component.spec.ts', 'dock/sub/dock-icon.component.spec.ts', 'dock/sub/dock-item.component.spec.ts', 'dock/sub/dock-label.component.spec.ts'],
   },
   'tree-select': {
@@ -637,7 +646,7 @@ export const registry = defineRegistry({
     description: 'Bottom-anchored sliding panel with drag-to-dismiss, ideal for mobile.',
     tags: ['drawer', 'sheet', 'bottom-sheet', 'panel', 'slide'],
     files: ['drawer/drawer.component.ts', 'drawer/index.ts', 'drawer/sub/drawer-close.component.ts', 'drawer/sub/drawer-content.component.html', 'drawer/sub/drawer-content.component.ts', 'drawer/sub/drawer-description.component.ts', 'drawer/sub/drawer-footer.component.ts', 'drawer/sub/drawer-header.component.ts', 'drawer/sub/drawer-title.component.ts', 'drawer/sub/drawer-trigger.component.ts'],
-    libFiles: ['a11y.ts', 'i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'overlay-stack.service.ts'],
+    libFiles: ['a11y.ts', 'i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'observers.ts', 'overlay-stack.service.ts'],
     testFiles: ['drawer/drawer.component.spec.ts', 'drawer/drawer.coverage.spec.ts'],
   },
   'dropdown-menu': {
@@ -646,7 +655,7 @@ export const registry = defineRegistry({
     description: 'Button-triggered menu of actions with labels, separators, and submenus.',
     tags: ['dropdown-menu', 'dropdown', 'menu', 'actions', 'overflow'],
     files: ['dropdown-menu/dropdown-menu.component.ts', 'dropdown-menu/index.ts', 'dropdown-menu/sub/dropdown-menu-content.component.ts', 'dropdown-menu/sub/dropdown-menu-item.component.css', 'dropdown-menu/sub/dropdown-menu-item.component.ts', 'dropdown-menu/sub/dropdown-menu-label.component.ts', 'dropdown-menu/sub/dropdown-menu-separator.component.ts', 'dropdown-menu/sub/dropdown-menu-sub-content.component.ts', 'dropdown-menu/sub/dropdown-menu-sub-trigger.component.ts', 'dropdown-menu/sub/dropdown-menu-sub.component.ts', 'dropdown-menu/sub/dropdown-menu-trigger.component.ts'],
-    libFiles: ['a11y.ts', 'ime.ts', 'menu-activation.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'touch.ts'],
+    libFiles: ['a11y.ts', 'ime.ts', 'menu-activation.ts', 'menu-keys.ts', 'observers.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'touch.ts', 'typeahead.ts'],
     testFiles: ['dropdown-menu/dropdown-menu.component.spec.ts'],
   },
   empty: {
@@ -694,9 +703,9 @@ export const registry = defineRegistry({
     files: ['file-viewer/file-viewer.component.css', 'file-viewer/file-viewer.component.html', 'file-viewer/file-viewer.component.ts', 'file-viewer/file-viewer.locales.ts', 'file-viewer/index.ts'],
     dependencies: ['spinner'],
     testFiles: ['file-viewer/file-viewer.component.spec.ts', 'file-viewer/file-viewer.locales.spec.ts'],
-    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'parsers/byte-sink.ts', 'parsers/doc-enhanced-parser.ts', 'parsers/docx-parser.ts', 'parsers/file-type-detector.ts', 'parsers/image-validator.ts', 'parsers/inflate.ts', 'parsers/limits.ts', 'parsers/markup-safety.ts', 'parsers/ole2-reader.ts', 'parsers/pdf-parser.ts', 'parsers/pdf-pixel-perfect.ts', 'parsers/ppt-parser.ts', 'parsers/pptx-parser.ts', 'parsers/svg-sanitizer.ts', 'parsers/ttf-builder.ts', 'parsers/ttf-parser.ts', 'parsers/xlsx-reader.ts', 'parsers/zip-reader.ts'],
+    libFiles: ['custom-mode.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'parsers/byte-sink.ts', 'parsers/doc-enhanced-parser.ts', 'parsers/docx-parser.ts', 'parsers/file-type-detector.ts', 'parsers/image-validator.ts', 'parsers/inflate.ts', 'parsers/limits.ts', 'parsers/markup-safety.ts', 'parsers/ole2-reader.ts', 'parsers/pdf-parser.ts', 'parsers/pdf-pixel-perfect.ts', 'parsers/ppt-parser.ts', 'parsers/pptx-parser.ts', 'parsers/svg-sanitizer.ts', 'parsers/ttf-builder.ts', 'parsers/ttf-parser.ts', 'parsers/xlsx-reader.ts', 'parsers/zip-reader.ts'],
     breaking: [
-      { kind: 'output', from: 'error', to: 'loadError', note: 'The `error` output was renamed `loadError`. Update `(error)=...` bindings to `(loadError)=...`.', codemod: 'output-rename' },
+      { kind: 'output', from: 'error', to: 'loadError', note: 'The `error` output was renamed `loadError`. Update `(error)=...` bindings to `(loadError)=...`.', on: 'ui-file-viewer', codemod: 'output-rename' },
     ],
   },
   'hover-card': {
@@ -705,7 +714,7 @@ export const registry = defineRegistry({
     description: 'Floating card that reveals rich preview content on hover or tap.',
     tags: ['hover-card', 'hover', 'preview', 'popover', 'tooltip'],
     files: ['hover-card/hover-card.component.ts', 'hover-card/index.ts', 'hover-card/sub/hover-card-content.component.css', 'hover-card/sub/hover-card-content.component.ts', 'hover-card/sub/hover-card-trigger.component.ts'],
-    libFiles: ['touch.ts'],
+    libFiles: ['a11y.ts', 'ime.ts', 'observers.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'touch.ts'],
     testFiles: ['hover-card/hover-card.component.spec.ts'],
   },
   input: {
@@ -758,7 +767,7 @@ export const registry = defineRegistry({
     description: 'Desktop-style horizontal menu bar with dropdown menus and submenus.',
     tags: ['menubar', 'menu', 'toolbar', 'app-menu', 'navigation'],
     files: ['menubar/index.ts', 'menubar/menubar.component.css', 'menubar/menubar.component.ts', 'menubar/sub/menubar-content.component.ts', 'menubar/sub/menubar-item.component.css', 'menubar/sub/menubar-item.component.ts', 'menubar/sub/menubar-menu.component.ts', 'menubar/sub/menubar-separator.component.ts', 'menubar/sub/menubar-shortcut.component.ts', 'menubar/sub/menubar-sub-content.component.ts', 'menubar/sub/menubar-sub-trigger.component.css', 'menubar/sub/menubar-sub-trigger.component.ts', 'menubar/sub/menubar-sub.component.ts', 'menubar/sub/menubar-trigger.component.css', 'menubar/sub/menubar-trigger.component.ts'],
-    libFiles: ['ime.ts', 'menu-activation.ts', 'overlay-stack.service.ts', 'touch.ts'],
+    libFiles: ['ime.ts', 'menu-activation.ts', 'menu-keys.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'touch.ts', 'typeahead.ts'],
     testFiles: ['menubar/menubar.component.spec.ts'],
   },
   'native-select': {
@@ -775,7 +784,7 @@ export const registry = defineRegistry({
     description: 'Site navigation with dropdown panels of links and a sliding indicator.',
     tags: ['navigation-menu', 'navbar', 'menu', 'links', 'navigation'],
     files: ['navigation-menu/index.ts', 'navigation-menu/navigation-menu.component.html', 'navigation-menu/navigation-menu.component.ts', 'navigation-menu/navigation-menu.service.ts', 'navigation-menu/sub/navigation-menu-content.component.css', 'navigation-menu/sub/navigation-menu-content.component.ts', 'navigation-menu/sub/navigation-menu-indicator.component.ts', 'navigation-menu/sub/navigation-menu-item.component.ts', 'navigation-menu/sub/navigation-menu-link.component.css', 'navigation-menu/sub/navigation-menu-link.component.ts', 'navigation-menu/sub/navigation-menu-list.component.ts', 'navigation-menu/sub/navigation-menu-trigger.component.css', 'navigation-menu/sub/navigation-menu-trigger.component.ts'],
-    libFiles: ['touch.ts'],
+    libFiles: ['custom-mode.ts', 'outside-click.ts', 'touch.ts'],
     testFiles: ['navigation-menu/navigation-menu.component.spec.ts'],
   },
   'number-input': {
@@ -784,7 +793,7 @@ export const registry = defineRegistry({
     description: 'Numeric input with stepper buttons, min/max, and locale-aware formatting.',
     tags: ['number-input', 'number', 'stepper', 'spinner', 'quantity'],
     files: ['number-input/index.ts', 'number-input/number-input.component.css', 'number-input/number-input.component.html', 'number-input/number-input.component.ts'],
-    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'input-group.token.ts', 'numeric-step.ts'],
+    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'input-group.token.ts', 'numeric-step.ts'],
     dependencies: ['input'],
     testFiles: ['number-input/number-input.component.spec.ts'],
   },
@@ -822,7 +831,7 @@ export const registry = defineRegistry({
     description: 'Floating panel anchored to a trigger for showing rich, non-modal content.',
     tags: ['popover', 'popup', 'floating', 'overlay', 'flyout'],
     files: ['popover/index.ts', 'popover/popover.component.ts', 'popover/sub/popover-close.component.ts', 'popover/sub/popover-content.component.css', 'popover/sub/popover-content.component.ts', 'popover/sub/popover-trigger.component.ts'],
-    libFiles: ['a11y.ts', 'ime.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'theme-presets.ts'],
+    libFiles: ['a11y.ts', 'ime.ts', 'observers.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'theme-presets.ts'],
     testFiles: ['popover/popover.component.spec.ts', 'popover/popover.coverage.spec.ts'],
     testDependencies: ['dialog'],
   },
@@ -841,6 +850,7 @@ export const registry = defineRegistry({
     description: 'Set of radio buttons for selecting exactly one option from a list.',
     tags: ['radio-group', 'radio', 'options', 'choice', 'form'],
     files: ['radio-group/index.ts', 'radio-group/radio-group.component.html', 'radio-group/radio-group.component.ts', 'radio-group/sub/radio-group-item.component.css', 'radio-group/sub/radio-group-item.component.html', 'radio-group/sub/radio-group-item.component.ts'],
+    libFiles: ['pick-publisher.ts'],
     testFiles: ['radio-group/radio-group.component.spec.ts', 'radio-group/radio-group.coverage.spec.ts'],
   },
   rating: {
@@ -858,7 +868,7 @@ export const registry = defineRegistry({
     description: 'Split panes the user can resize by dragging handles, with touch support.',
     tags: ['resizable', 'split', 'panes', 'panels', 'drag'],
     files: ['resizable/index.ts', 'resizable/resizable.component.html', 'resizable/resizable.component.ts', 'resizable/resizable.locales.ts', 'resizable/sub/resizable-handle.component.ts', 'resizable/sub/resizable-panel.component.ts'],
-    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'touch.ts'],
+    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts', 'touch.ts'],
     testFiles: ['resizable/resizable.component.spec.ts'],
   },
   'scroll-area': {
@@ -876,7 +886,7 @@ export const registry = defineRegistry({
     description: 'Custom dropdown select with grouped, searchable, keyboard-navigable options.',
     tags: ['select', 'dropdown', 'combobox', 'picker', 'options'],
     files: ['select/index.ts', 'select/select.component.css', 'select/select.component.ts', 'select/sub/select-content.component.ts', 'select/sub/select-group.component.ts', 'select/sub/select-item.component.css', 'select/sub/select-item.component.ts', 'select/sub/select-label.component.ts', 'select/sub/select-separator.component.ts', 'select/sub/select-trigger.component.css', 'select/sub/select-trigger.component.ts', 'select/sub/select-value.component.ts'],
-    libFiles: ['i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'typeahead.ts'],
+    libFiles: ['i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'pick-publisher.ts', 'typeahead.ts'],
     dependencies: ['skeleton', 'spinner'],
     testFiles: ['select/select.component.spec.ts', 'select/select.coverage.spec.ts'],
   },
@@ -894,8 +904,11 @@ export const registry = defineRegistry({
     description: 'Panel that slides in from a screen edge for secondary content or forms.',
     tags: ['sheet', 'panel', 'slide-over', 'drawer', 'side-panel'],
     files: ['sheet/index.ts', 'sheet/sheet.component.ts', 'sheet/sub/sheet-close.component.ts', 'sheet/sub/sheet-content.component.css', 'sheet/sub/sheet-content.component.ts', 'sheet/sub/sheet-description.component.ts', 'sheet/sub/sheet-footer.component.ts', 'sheet/sub/sheet-header.component.ts', 'sheet/sub/sheet-title.component.ts', 'sheet/sub/sheet-trigger.component.ts'],
-    libFiles: ['a11y.ts', 'i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'overlay-stack.service.ts'],
+    libFiles: ['a11y.ts', 'i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'observers.ts', 'overlay-stack.service.ts'],
     testFiles: ['sheet/sheet.component.spec.ts'],
+    breaking: [
+      { kind: 'type', from: 'SheetComponent.openChange output', to: 'the change event of the open model', note: 'open is now a model, so [(open)] works. openChange fires whenever the sheet changes open itself, and no longer for hide() on a sheet that is already closed.', codemod: 'none' },
+    ],
   },
   sidebar: {
     name: 'sidebar',
@@ -930,7 +943,7 @@ export const registry = defineRegistry({
     description: 'Animated loading spinner, available inline or as a full-page overlay.',
     tags: ['spinner', 'loader', 'loading', 'busy', 'progress'],
     files: ['spinner/index.ts', 'spinner/spinner.component.html', 'spinner/spinner.component.ts', 'spinner/spinner.locales.ts', 'spinner/sub/page-spinner.component.html', 'spinner/sub/page-spinner.component.ts'],
-    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
+    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
     testFiles: ['spinner/spinner.component.spec.ts'],
   },
   stepper: {
@@ -967,6 +980,9 @@ export const registry = defineRegistry({
     files: ['tabs/index.ts', 'tabs/sub/tabs-content.component.ts', 'tabs/sub/tabs-list.component.ts', 'tabs/sub/tabs-trigger.component.css', 'tabs/sub/tabs-trigger.component.ts', 'tabs/tabs.component.css', 'tabs/tabs.component.ts'],
     dependencies: ['skeleton'],
     testFiles: ['tabs/tabs-simple.component.spec.ts', 'tabs/tabs.component.spec.ts'],
+    breaking: [
+      { kind: 'type', from: 'TabsComponent.activeTab (a writable signal of string)', to: 'a read-only signal of string | undefined', note: 'activeTab can no longer be set; call selectTab(value). It is undefined while no tab is selected.', codemod: 'none' },
+    ],
   },
   textarea: {
     name: 'textarea',
@@ -983,8 +999,12 @@ export const registry = defineRegistry({
     category: 'data-display',
     description: 'Vertical timeline of events with dots, connectors, titles, and timestamps.',
     tags: ['timeline', 'history', 'events', 'activity', 'feed'],
-    files: ['timeline/index.ts', 'timeline/sub/timeline-connector.component.ts', 'timeline/sub/timeline-content.component.ts', 'timeline/sub/timeline-description.component.ts', 'timeline/sub/timeline-dot.component.ts', 'timeline/sub/timeline-header.component.ts', 'timeline/sub/timeline-item.component.css', 'timeline/sub/timeline-item.component.ts', 'timeline/sub/timeline-time.component.ts', 'timeline/sub/timeline-title.component.ts', 'timeline/timeline.component.ts'],
+    files: ['timeline/index.ts', 'timeline/sub/timeline-connector.component.css', 'timeline/sub/timeline-connector.component.ts', 'timeline/sub/timeline-content.component.ts', 'timeline/sub/timeline-description.component.ts', 'timeline/sub/timeline-dot.component.ts', 'timeline/sub/timeline-header.component.ts', 'timeline/sub/timeline-item.component.css', 'timeline/sub/timeline-item.component.ts', 'timeline/sub/timeline-time.component.ts', 'timeline/sub/timeline-title.component.ts', 'timeline/timeline.component.css', 'timeline/timeline.component.ts'],
+    libFiles: ['custom-mode.ts'],
     testFiles: ['timeline/timeline.component.spec.ts'],
+    breaking: [
+      { kind: 'removal', from: 'TimelineItemComponent.dotClasses', to: 'ui-timeline-dot', note: 'Simple mode renders ui-timeline-dot, so dotClasses is gone. Style the dot through the parts in custom mode.', codemod: 'none' },
+    ],
   },
   toast: {
     name: 'toast',
@@ -1009,6 +1029,7 @@ export const registry = defineRegistry({
     description: 'Group of toggle buttons supporting single or multiple selection.',
     tags: ['toggle-group', 'toggle', 'segmented', 'buttons', 'selection'],
     files: ['toggle-group/index.ts', 'toggle-group/sub/toggle-group-item.component.css', 'toggle-group/sub/toggle-group-item.component.html', 'toggle-group/sub/toggle-group-item.component.ts', 'toggle-group/toggle-group.component.html', 'toggle-group/toggle-group.component.ts'],
+    libFiles: ['pick-publisher.ts'],
     testFiles: ['toggle-group/toggle-group.component.spec.ts']
   },
   tooltip: {
@@ -1017,7 +1038,7 @@ export const registry = defineRegistry({
     description: 'Small floating label that explains an element on hover or focus.',
     tags: ['tooltip', 'hint', 'popup', 'hover', 'label'],
     files: ['tooltip/index.ts', 'tooltip/sub/tooltip-content.component.html', 'tooltip/sub/tooltip-content.component.ts', 'tooltip/sub/tooltip-trigger.component.ts', 'tooltip/sub/tooltip.directive.ts', 'tooltip/tooltip.component.ts'],
-    libFiles: ['theme-presets.ts', 'touch.ts'],
+    libFiles: ['a11y.ts', 'ime.ts', 'observers.ts', 'overlay-stack.service.ts', 'theme-presets.ts', 'touch.ts'],
     testFiles: ['tooltip/sub/tooltip-trigger.component.spec.ts', 'tooltip/sub/tooltip.directive.spec.ts', 'tooltip/tooltip.component.spec.ts'],
   },
   tree: {
@@ -1037,7 +1058,7 @@ export const registry = defineRegistry({
     description: 'Floating action button that fans out into a menu of quick actions.',
     tags: ['speed-dial', 'fab', 'floating-action', 'menu', 'actions'],
     files: ['speed-dial/index.ts', 'speed-dial/speed-dial.component.ts', 'speed-dial/speed-dial.locales.ts', 'speed-dial/sub/speed-dial-context-trigger.component.ts', 'speed-dial/sub/speed-dial-context-trigger.directive.ts', 'speed-dial/sub/speed-dial-item.component.ts', 'speed-dial/sub/speed-dial-mask.component.ts', 'speed-dial/sub/speed-dial-menu.component.ts', 'speed-dial/sub/speed-dial-trigger.component.ts'],
-    libFiles: ['a11y.ts', 'i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'outside-click.ts'],
+    libFiles: ['a11y.ts', 'i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts', 'outside-click.ts'],
     testFiles: ['speed-dial/speed-dial.component.spec.ts', 'speed-dial/speed-dial.coverage.spec.ts']
   },
   'chip-list': {
@@ -1056,7 +1077,7 @@ export const registry = defineRegistry({
     description: 'Searchable emoji selector with categories and a popover trigger.',
     tags: ['emoji-picker', 'emoji', 'picker', 'reactions', 'smileys'],
     files: ['emoji-picker/emoji-data.ts', 'emoji-picker/emoji-picker.component.ts', 'emoji-picker/index.ts', 'emoji-picker/sub/emoji-picker-content.component.ts', 'emoji-picker/sub/emoji-picker-trigger.component.ts'],
-    libFiles: ['a11y.ts', 'ime.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'top-layer.ts'],
+    libFiles: ['a11y.ts', 'ime.ts', 'observers.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'top-layer.ts'],
     dependencies: ['input', 'input-group', 'scroll-area', 'tooltip'],
     testFiles: ['emoji-picker/emoji-picker.component.spec.ts'],
   },
@@ -1082,16 +1103,16 @@ export const registry = defineRegistry({
     obsoleteFiles: ['rich-text-editor/rich-text-locales.ts'],
     dependencies: ['separator'],
     testFiles: ['rich-text-editor/barrel.spec.ts', 'rich-text-editor/rich-text-command-registry.service.spec.ts', 'rich-text-editor/rich-text-editor.component.spec.ts', 'rich-text-editor/rich-text-editor.validators.spec.ts', 'rich-text-editor/rich-text-find.utils.spec.ts', 'rich-text-editor/rich-text-input-rules.spec.ts', 'rich-text-editor/rich-text-lines.spec.ts', 'rich-text-editor/rich-text-markdown.roundtrip.spec.ts', 'rich-text-editor/rich-text-markdown.service.spec.ts', 'rich-text-editor/rich-text-paste-normalizer.service.spec.ts', 'rich-text-editor/rich-text-resource-policy.spec.ts', 'rich-text-editor/rich-text-sanitizer.service.spec.ts', 'rich-text-editor/sub/rich-text-toolbar.component.spec.ts'],
-    libFiles: ['addon-slots.ts', 'code-highlight.ts', 'grapheme.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'parsers/image-validator.ts', 'parsers/svg-sanitizer.ts', 'shortcut-binding.service.ts', 'theme-presets.ts', 'touch.ts'],
+    libFiles: ['addon-slots.ts', 'code-highlight.ts', 'grapheme.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'outside-click.ts', 'parsers/image-validator.ts', 'parsers/svg-sanitizer.ts', 'shortcut-binding.service.ts', 'theme-presets.ts', 'touch.ts'],
     breaking: [
-      { kind: 'removal', from: "the 'emoji' toolbar item + [emojiPicker] input on <ui-rich-text-editor>", to: 'the uiRteEmoji directive', note: "The emoji picker moved to the opt-in emoji addon. Run `npx @gilav21/shadcn-angular apply rich-text-editor/emoji`, add `uiRteEmoji` to the editor element, and remove 'emoji' from any custom [toolbarItems] arrays (the button now renders after the built-in items).", codemod: 'none', suggestedAddon: 'rich-text-editor/emoji' },
+      { kind: 'removal', from: "the 'emoji' toolbar item + [emojiPicker] input on <ui-rich-text-editor>", to: 'the uiRteEmoji directive', note: "The emoji picker moved to the opt-in emoji addon. Run `npx @gilav21/shadcn-angular apply rich-text-editor/emoji`, add `uiRteEmoji` to the editor element, and remove 'emoji' from any custom [toolbarItems] arrays (the button now renders after the built-in items).", on: 'ui-rich-text-editor', codemod: 'none', suggestedAddon: 'rich-text-editor/emoji' },
       { kind: 'removal', from: "the 'fontColor' + 'backgroundColor' toolbar items on <ui-rich-text-editor>", to: 'the uiRteColors directive', note: "The text-colour and highlight-colour pickers moved to the opt-in colours addon, dropping the 'color-picker' dependency from the base. Run `npx @gilav21/shadcn-angular apply rich-text-editor/colors`, add `uiRteColors` to the editor element, and remove 'fontColor'/'backgroundColor' from any custom [toolbarItems] arrays (the buttons now render after the built-in items). Existing coloured content keeps rendering with the base alone; only the picker UI is opt-in. Colour strings resolve from [uiRteColorsLocale] (or the global UI_LOCALE_ID), and otherwise inherit the editor's [locale].", codemod: 'none', suggestedAddon: 'rich-text-editor/colors' },
-      { kind: 'removal', from: "[enableSlashCommands] + [slashCommands] inputs and the buildDefaultSlashCommands export on <ui-rich-text-editor>", to: 'the uiRteSlashCommands directive', note: "The slash-command ('/') menu moved to the opt-in slash-commands addon. Run `npx @gilav21/shadcn-angular apply rich-text-editor/slash-commands`, add `uiRteSlashCommands` to the editor element, and move any custom commands from [slashCommands]=\"cmds\" to [uiRteSlashCommands]=\"cmds\". The base still owns the /outline (and, with an aiProvider, /ai) commands.", codemod: 'none', suggestedAddon: 'rich-text-editor/slash-commands' },
-      { kind: 'removal', from: "[showHistoryPanel] + [showHistoryButton] inputs and the revision history UI on <ui-rich-text-editor>", to: 'the uiRteHistory directive', note: "The revision-history UI (Revisions button + panel, preview dialog, browser dialog) moved to the opt-in history addon, dropping the 'dialog' dependency from the base. Run `npx @gilav21/shadcn-angular apply rich-text-editor/history`, add `uiRteHistory` to the editor element, and map [showHistoryButton]=\"x\" to [uiRteHistoryButton]=\"x\" ([showHistoryPanel] is replaced by simply adding the directive). The base keeps the undo/redo stack and the Ctrl/Cmd+Shift+H shortcut definition; the addon supplies its action. History strings now resolve from [uiRteHistoryLocale] (or the global UI_LOCALE_ID), and otherwise inherit the editor's [locale].", codemod: 'none', suggestedAddon: 'rich-text-editor/history' },
-      { kind: 'removal', from: "the 'fontSize' + 'fontFamily' toolbar items, the [fontFamilies]/[fontFamiliesStrategy] inputs, and the DEFAULT_FONT_FAMILIES/FontFamilyStrategy exports on <ui-rich-text-editor>", to: 'the uiRteTypography directive', note: "The font-size and font-family dropdowns moved to the opt-in typography addon, dropping the 'autocomplete' dependency from the base. Run `npx @gilav21/shadcn-angular apply rich-text-editor/typography`, add `uiRteTypography` to the editor element, and remove 'fontSize'/'fontFamily' from any custom [toolbarItems] arrays (the buttons now render after the built-in items). Map [fontFamilies]=\"fonts\" to [uiRteTypographyFamilies]=\"fonts\" and [fontFamiliesStrategy]=\"x\" to [uiRteTypographyFamiliesStrategy]=\"x\"; DEFAULT_FONT_FAMILIES and FontFamilyStrategy now export from the typography addon barrel. Font strings resolve from [uiRteTypographyLocale] (or the global UI_LOCALE_ID), and otherwise inherit the editor's [locale].", codemod: 'none', suggestedAddon: 'rich-text-editor/typography' },
+      { kind: 'removal', from: "[enableSlashCommands] + [slashCommands] inputs and the buildDefaultSlashCommands export on <ui-rich-text-editor>", to: 'the uiRteSlashCommands directive', note: "The slash-command ('/') menu moved to the opt-in slash-commands addon. Run `npx @gilav21/shadcn-angular apply rich-text-editor/slash-commands`, add `uiRteSlashCommands` to the editor element, and move any custom commands from [slashCommands]=\"cmds\" to [uiRteSlashCommands]=\"cmds\". The base still owns the /outline (and, with an aiProvider, /ai) commands.", on: 'ui-rich-text-editor', codemod: 'none', suggestedAddon: 'rich-text-editor/slash-commands' },
+      { kind: 'removal', from: "[showHistoryPanel] + [showHistoryButton] inputs and the revision history UI on <ui-rich-text-editor>", to: 'the uiRteHistory directive', note: "The revision-history UI (Revisions button + panel, preview dialog, browser dialog) moved to the opt-in history addon, dropping the 'dialog' dependency from the base. Run `npx @gilav21/shadcn-angular apply rich-text-editor/history`, add `uiRteHistory` to the editor element, and map [showHistoryButton]=\"x\" to [uiRteHistoryButton]=\"x\" ([showHistoryPanel] is replaced by simply adding the directive). The base keeps the undo/redo stack and the Ctrl/Cmd+Shift+H shortcut definition; the addon supplies its action. History strings now resolve from [uiRteHistoryLocale] (or the global UI_LOCALE_ID), and otherwise inherit the editor's [locale].", on: 'ui-rich-text-editor', codemod: 'none', suggestedAddon: 'rich-text-editor/history' },
+      { kind: 'removal', from: "the 'fontSize' + 'fontFamily' toolbar items, the [fontFamilies]/[fontFamiliesStrategy] inputs, and the DEFAULT_FONT_FAMILIES/FontFamilyStrategy exports on <ui-rich-text-editor>", to: 'the uiRteTypography directive', note: "The font-size and font-family dropdowns moved to the opt-in typography addon, dropping the 'autocomplete' dependency from the base. Run `npx @gilav21/shadcn-angular apply rich-text-editor/typography`, add `uiRteTypography` to the editor element, and remove 'fontSize'/'fontFamily' from any custom [toolbarItems] arrays (the buttons now render after the built-in items). Map [fontFamilies]=\"fonts\" to [uiRteTypographyFamilies]=\"fonts\" and [fontFamiliesStrategy]=\"x\" to [uiRteTypographyFamiliesStrategy]=\"x\"; DEFAULT_FONT_FAMILIES and FontFamilyStrategy now export from the typography addon barrel. Font strings resolve from [uiRteTypographyLocale] (or the global UI_LOCALE_ID), and otherwise inherit the editor's [locale].", on: 'ui-rich-text-editor', codemod: 'none', suggestedAddon: 'rich-text-editor/typography' },
       { kind: 'removal', from: "the 'link' toolbar item, its insert popover, the click-to-edit link popover, the Ctrl/Cmd+K shortcut action, and the /link slash command on <ui-rich-text-editor>", to: 'the uiRteLinks directive', note: "The link insert/edit UI moved to the opt-in links addon. Run `npx @gilav21/shadcn-angular apply rich-text-editor/links`, add `uiRteLinks` to the editor element, and remove 'link' from any custom [toolbarItems] arrays (the button now renders after the built-in items). The base keeps the showLinkDialog host method and the Ctrl/Cmd+K shortcut definition as a delegation seam; both are inert without the addon. Existing link content keeps rendering with the base alone; only the editing UI is opt-in. The base RichTextLocale no longer carries a `link` section or `toolbar.insertLink`; link strings resolve from [uiRteLinksLocale] (or the global UI_LOCALE_ID), and otherwise inherit the editor's [locale]. The /link slash command now appears only when both the slash-commands and links addons are present.", codemod: 'none', suggestedAddon: 'rich-text-editor/links' },
       { kind: 'removal', from: "the 'table' toolbar item + its 8x8 grid-picker popover on <ui-rich-text-editor>", to: 'the uiRteTables directive', note: "The table-insert UI (toolbar button + grid picker) moved to the opt-in tables addon. Run `npx @gilav21/shadcn-angular apply rich-text-editor/tables`, add `uiRteTables` to the editor element, and remove 'table' from any custom [toolbarItems] arrays (the button now renders after the built-in items). Only the INSERT UI is opt-in — editing an existing table (add/delete rows and columns, merge cells, borders, cell colour) stays in the base, so table content keeps rendering and editing with the base alone. Table-insert strings resolve from [uiRteTablesLocale] (or the global UI_LOCALE_ID), and otherwise inherit the editor's [locale].", codemod: 'none', suggestedAddon: 'rich-text-editor/tables' },
-      { kind: 'removal', from: "the 'image' toolbar item + its insert popover, image paste/drag-drop, the [images]/[imageUploader]/[autoImageUpload]/[imageSources]/[imageResize]/[imageAlignment]/[defaultImageWidth]/[defaultImageHeight]/[defaultImageAlignment]/[minImageWidth]/[maxImageWidth]/[lockImageAspectRatio] inputs, the (imageUploadStart)/(imageUploadComplete)/(imageUploadError)/(autoImageUploadComplete)/(autoImageUploadError) outputs, and the resize/align overlay on <ui-rich-text-editor>", to: 'the uiRteImages directive', note: "The whole image feature moved to the opt-in images addon, dropping the image UI (toolbar button, insert popover, paste/drop insertion, upload + auto-upload pipeline, and the resize/align overlay) from the base. Run `npx @gilav21/shadcn-angular apply rich-text-editor/images`, add `uiRteImages` to the editor element, and remap the inputs: [images]->[uiRteImages]; [imageUploader]/[autoImageUpload]/[imageSources] onto [uiRteImagesUpload]='{ uploader, auto, sources }'; [imageResize]/[imageAlignment]/[defaultImageWidth]/[defaultImageHeight]/[defaultImageAlignment]/[minImageWidth]/[maxImageWidth]/[lockImageAspectRatio] onto [uiRteImagesLayout]='{ resize, alignment, defaultWidth, defaultHeight, defaultAlignment, minWidth, maxWidth, lockAspectRatio }'. The upload outputs (imageUploadStart/Complete/Error, autoImageUploadComplete/Error) move onto the directive with the same names. Remove 'image' from any custom [toolbarItems] arrays (the button now renders after the built-in items). Content-level image support stays in the base — the sanitizer keeps allowing <img> and markdown still serializes images — so existing image content keeps rendering with the base alone; only the editing UI is opt-in. The base RichTextLocale no longer carries the `image` or `imageResizer` sections, `toolbar.insertImage`, or the `editor.uploadingImage`/`autoUpload*` keys; image strings resolve from [uiRteImagesLocale] (or the global UI_LOCALE_ID), and otherwise inherit the editor's [locale]. This extraction also removes `popover` from the base's dependencies (the image button was its last consumer).", codemod: 'none', suggestedAddon: 'rich-text-editor/images' },
+      { kind: 'removal', from: "the 'image' toolbar item + its insert popover, image paste/drag-drop, the [images]/[imageUploader]/[autoImageUpload]/[imageSources]/[imageResize]/[imageAlignment]/[defaultImageWidth]/[defaultImageHeight]/[defaultImageAlignment]/[minImageWidth]/[maxImageWidth]/[lockImageAspectRatio] inputs, the (imageUploadStart)/(imageUploadComplete)/(imageUploadError)/(autoImageUploadComplete)/(autoImageUploadError) outputs, and the resize/align overlay on <ui-rich-text-editor>", to: 'the uiRteImages directive', note: "The whole image feature moved to the opt-in images addon, dropping the image UI (toolbar button, insert popover, paste/drop insertion, upload + auto-upload pipeline, and the resize/align overlay) from the base. Run `npx @gilav21/shadcn-angular apply rich-text-editor/images`, add `uiRteImages` to the editor element, and remap the inputs: [images]->[uiRteImages]; [imageUploader]/[autoImageUpload]/[imageSources] onto [uiRteImagesUpload]='{ uploader, auto, sources }'; [imageResize]/[imageAlignment]/[defaultImageWidth]/[defaultImageHeight]/[defaultImageAlignment]/[minImageWidth]/[maxImageWidth]/[lockImageAspectRatio] onto [uiRteImagesLayout]='{ resize, alignment, defaultWidth, defaultHeight, defaultAlignment, minWidth, maxWidth, lockAspectRatio }'. The upload outputs (imageUploadStart/Complete/Error, autoImageUploadComplete/Error) move onto the directive with the same names. Remove 'image' from any custom [toolbarItems] arrays (the button now renders after the built-in items). Content-level image support stays in the base — the sanitizer keeps allowing <img> and markdown still serializes images — so existing image content keeps rendering with the base alone; only the editing UI is opt-in. The base RichTextLocale no longer carries the `image` or `imageResizer` sections, `toolbar.insertImage`, or the `editor.uploadingImage`/`autoUpload*` keys; image strings resolve from [uiRteImagesLocale] (or the global UI_LOCALE_ID), and otherwise inherit the editor's [locale]. This extraction also removes `popover` from the base's dependencies (the image button was its last consumer).", on: 'ui-rich-text-editor', keptWith: { imageUploadStart: 'uiRteImages uiRteFull', imageUploadComplete: 'uiRteImages uiRteFull', imageUploadError: 'uiRteImages uiRteFull', autoImageUploadComplete: 'uiRteImages uiRteFull', autoImageUploadError: 'uiRteImages uiRteFull' }, codemod: 'none', suggestedAddon: 'rich-text-editor/images' },
       { kind: 'input', from: '[allowedResourceHosts] on <ui-rich-text-editor>', to: '[allowedImageHosts]', note: 'Renamed so the pair says what it governs: allowedImageHosts for images and CSS backgrounds, allowedLinkSchemes for links. Same values, same matching.', on: 'ui-rich-text-editor', codemod: 'input-rename', rename: { allowedResourceHosts: 'allowedImageHosts' } },
       { kind: 'input', from: '[inheritResourcePolicy] on <ui-rich-text-editor>', note: 'Removed. An editor or view under a [uiRichTextAllow] wrapper takes the wrapper policy by default now, and its own [allowedImageHosts] wins whole when set. Review any element that had it set to false: it inherits now unless you give it a list of its own.', on: 'ui-rich-text-editor', codemod: 'input-drop', drop: ['inheritResourcePolicy'] },
       { kind: 'input', from: '[uiRichTextResourcePolicy]="hosts" on a wrapper element', to: '[uiRichTextAllow]="{ imageHosts: hosts, linkSchemes: [...] }"', note: 'The wrapper carries image hosts AND link schemes as one RichTextAllow object, and every editor and view beneath it inherits without opting in.', codemod: 'input-merge', merge: { into: 'uiRichTextAllow', keys: { uiRichTextResourcePolicy: 'imageHosts' } } },
@@ -1099,9 +1120,9 @@ export const registry = defineRegistry({
       { kind: 'output', from: '(remoteResource) on <ui-rich-text-editor>', to: '(imageBlocked)', note: 'Emits only for a remote image or background the policy BLOCKED; allowed and no-policy decisions no longer fire. A handler that filtered on `allowed` can drop the filter.', on: 'ui-rich-text-editor', codemod: 'output-rename', rename: { remoteResource: 'imageBlocked' } },
       { kind: 'input', from: '[showCount] + [showWordCount] on <ui-rich-text-editor>', to: 'counter="characters" | "words" | "both"', note: 'One input for the counter row (CounterMode). Two literal booleans become the matching value; bound expressions become a ternary you may want to simplify.', on: 'ui-rich-text-editor', codemod: 'rte-counter' },
       { kind: 'input', from: '[historyLimit] + [historyDebounceMs] + [recordExternalWrites] on <ui-rich-text-editor>', to: '[history]="{ limit, debounceMs, recordExternalWrites }"', note: 'One RichTextHistoryOptions object; unset fields keep the defaults (100, 450, false).', on: 'ui-rich-text-editor', codemod: 'input-merge', merge: { into: 'history', keys: { historyLimit: 'limit', historyDebounceMs: 'debounceMs', recordExternalWrites: 'recordExternalWrites' } } },
-      { kind: 'removal', from: "the [mentions]/[mentionSearch]/[mentionRender]/[tags]/[tagSearch]/[tagRender] inputs, the (mentionInsert)/(tagInsert) outputs, the @/# trigger popover, and the MentionItem/TagItem/RichTextEntity* type exports on <ui-rich-text-editor>", to: 'the uiRteMentions directive', note: "The whole @mention / #tag authoring feature (trigger detection, async search popover, keyboard nav, and entity insertion) moved to the opt-in mentions addon. Run `npx @gilav21/shadcn-angular apply rich-text-editor/mentions`, add `uiRteMentions` to the editor element, and remap the inputs/outputs to the uiRteMentions*/uiRteTags* prefix: [mentions] is replaced by adding the directive; [mentionSearch]->[uiRteMentionsSearch], [mentionRender]->[uiRteMentionsRender], [tags]->[uiRteTags], [tagSearch]->[uiRteTagsSearch], [tagRender]->[uiRteTagsRender]. The (mentionInsert)/(tagInsert) outputs move onto the directive with the same names. Import MentionItem, TagItem, RichTextEntityRenderOptions, RichTextEntityInsertEvent (and the other RichTextEntity* types) from the addon barrel (`.../addons/mentions`) instead of the base package. Content-level rendering stays in the base — the sanitizer keeps allowing `data-mention`/`data-tag` chips and the colour/typography addons still style them — so existing mention/tag content keeps rendering with the base alone; only the authoring UI is opt-in. The base RichTextLocale no longer carries the `mentions` section; popover strings resolve from [uiRteMentionsLocale] (or the global UI_LOCALE_ID), and otherwise inherit the editor's [locale].", codemod: 'none', suggestedAddon: 'rich-text-editor/mentions' },
-      { kind: 'removal', from: "the 'importFile' toolbar item, its hidden .pdf/.docx picker, document drag-and-drop import, and the (fileImportStart)/(fileImportComplete)/(fileImportError) outputs on <ui-rich-text-editor>", to: 'the uiRteFileImport directive', note: "The DOCX/PDF import feature (toolbar import button, document drag-and-drop, the lazy-loaded docx/pdf parsers, and the busy/error overlay) moved to the opt-in file-import addon, removing the `docx-parser`, `docx-to-editor-html`, `zip-reader`, `inflate`, and `pdf-parser` lib files from the base install. Run `npx @gilav21/shadcn-angular apply rich-text-editor/file-import`, add `uiRteFileImport` to the editor element, and remove 'importFile' from any custom [toolbarItems] arrays (the button now renders after the built-in items). The (fileImportStart)/(fileImportComplete)/(fileImportError) outputs move onto the directive with the same names. No component dependency changes. Import strings resolve from [uiRteFileImportLocale] (or the global UI_LOCALE_ID), and otherwise inherit the editor's [locale]; the base RichTextLocale no longer carries `toolbar.importFile` or the `editor.importingFile`/`importFailed`/`importInvalidFile` keys.", codemod: 'none', suggestedAddon: 'rich-text-editor/file-import' },
-      { kind: 'removal', from: "the [aiProvider] input, the (aiRequest)/(aiResult)/(aiError) outputs, the ✨ Ask-AI selection chip + task panel, and the /ai slash command on <ui-rich-text-editor>", to: 'the uiRteAi directive', note: "The AI-assist feature (selection chip, task menu + custom-prompt panel, streaming draft with Accept/Discard/Try-again, and the /ai slash command) moved to the opt-in ai addon, removing the `ai.ts` lib file from the base install. Run `npx @gilav21/shadcn-angular apply rich-text-editor/ai`, then bind the provider with `[uiRteAi]=\"provider\"` in place of `[aiProvider]=\"provider\"` — the presence of a provider is what turns the feature on. The (aiRequest)/(aiResult)/(aiError) outputs move onto the directive with the same names. No component dependency changes. The provider contract is unchanged (a callback returning string/Promise/Observable that emits the full text so far). AI strings resolve from [uiRteAiLocale] (or the global UI_LOCALE_ID), and otherwise inherit the editor's [locale]; the base RichTextLocale no longer carries the `ai` section. The /ai slash command now appears only when both the slash-commands and ai addons are present.", codemod: 'none', suggestedAddon: 'rich-text-editor/ai' },
+      { kind: 'removal', from: "the [mentions]/[mentionSearch]/[mentionRender]/[tags]/[tagSearch]/[tagRender] inputs, the (mentionInsert)/(tagInsert) outputs, the @/# trigger popover, and the MentionItem/TagItem/RichTextEntity* type exports on <ui-rich-text-editor>", to: 'the uiRteMentions directive', note: "The whole @mention / #tag authoring feature (trigger detection, async search popover, keyboard nav, and entity insertion) moved to the opt-in mentions addon. Run `npx @gilav21/shadcn-angular apply rich-text-editor/mentions`, add `uiRteMentions` to the editor element, and remap the inputs/outputs to the uiRteMentions*/uiRteTags* prefix: [mentions] is replaced by adding the directive; [mentionSearch]->[uiRteMentionsSearch], [mentionRender]->[uiRteMentionsRender], [tags]->[uiRteTags], [tagSearch]->[uiRteTagsSearch], [tagRender]->[uiRteTagsRender]. The (mentionInsert)/(tagInsert) outputs move onto the directive with the same names. Import MentionItem, TagItem, RichTextEntityRenderOptions, RichTextEntityInsertEvent (and the other RichTextEntity* types) from the addon barrel (`.../addons/mentions`) instead of the base package. Content-level rendering stays in the base — the sanitizer keeps allowing `data-mention`/`data-tag` chips and the colour/typography addons still style them — so existing mention/tag content keeps rendering with the base alone; only the authoring UI is opt-in. The base RichTextLocale no longer carries the `mentions` section; popover strings resolve from [uiRteMentionsLocale] (or the global UI_LOCALE_ID), and otherwise inherit the editor's [locale].", on: 'ui-rich-text-editor', keptWith: { mentionInsert: 'uiRteMentions uiRteFull', tagInsert: 'uiRteMentions uiRteFull' }, codemod: 'none', suggestedAddon: 'rich-text-editor/mentions' },
+      { kind: 'removal', from: "the 'importFile' toolbar item, its hidden .pdf/.docx picker, document drag-and-drop import, and the (fileImportStart)/(fileImportComplete)/(fileImportError) outputs on <ui-rich-text-editor>", to: 'the uiRteFileImport directive', note: "The DOCX/PDF import feature (toolbar import button, document drag-and-drop, the lazy-loaded docx/pdf parsers, and the busy/error overlay) moved to the opt-in file-import addon, removing the `docx-parser`, `docx-to-editor-html`, `zip-reader`, `inflate`, and `pdf-parser` lib files from the base install. Run `npx @gilav21/shadcn-angular apply rich-text-editor/file-import`, add `uiRteFileImport` to the editor element, and remove 'importFile' from any custom [toolbarItems] arrays (the button now renders after the built-in items). The (fileImportStart)/(fileImportComplete)/(fileImportError) outputs move onto the directive with the same names. No component dependency changes. Import strings resolve from [uiRteFileImportLocale] (or the global UI_LOCALE_ID), and otherwise inherit the editor's [locale]; the base RichTextLocale no longer carries `toolbar.importFile` or the `editor.importingFile`/`importFailed`/`importInvalidFile` keys.", on: 'ui-rich-text-editor', keptWith: { fileImportStart: 'uiRteFileImport uiRteFull', fileImportComplete: 'uiRteFileImport uiRteFull', fileImportError: 'uiRteFileImport uiRteFull' }, codemod: 'none', suggestedAddon: 'rich-text-editor/file-import' },
+      { kind: 'removal', from: "the [aiProvider] input, the (aiRequest)/(aiResult)/(aiError) outputs, the ✨ Ask-AI selection chip + task panel, and the /ai slash command on <ui-rich-text-editor>", to: 'the uiRteAi directive', note: "The AI-assist feature (selection chip, task menu + custom-prompt panel, streaming draft with Accept/Discard/Try-again, and the /ai slash command) moved to the opt-in ai addon, removing the `ai.ts` lib file from the base install. Run `npx @gilav21/shadcn-angular apply rich-text-editor/ai`, then bind the provider with `[uiRteAi]=\"provider\"` in place of `[aiProvider]=\"provider\"` — the presence of a provider is what turns the feature on. The (aiRequest)/(aiResult)/(aiError) outputs move onto the directive with the same names. No component dependency changes. The provider contract is unchanged (a callback returning string/Promise/Observable that emits the full text so far). AI strings resolve from [uiRteAiLocale] (or the global UI_LOCALE_ID), and otherwise inherit the editor's [locale]; the base RichTextLocale no longer carries the `ai` section. The /ai slash command now appears only when both the slash-commands and ai addons are present.", on: 'ui-rich-text-editor', keptWith: { aiRequest: 'uiRteAi uiRteFull', aiResult: 'uiRteAi uiRteFull', aiError: 'uiRteAi uiRteFull' }, codemod: 'none', suggestedAddon: 'rich-text-editor/ai' },
       { kind: 'removal', from: "the 'outline' toolbar item and the /outline slash command on <ui-rich-text-editor> (the docked document-outline panel)", to: 'the uiRteOutline directive', note: "The document-outline feature (toolbar button, /outline slash command, and the docked live table-of-contents panel with click/keyboard scroll-to-heading) moved to the opt-in outline addon, removing the `scroll-area` dependency — and the last `button` usage — from the base install. Run `npx @gilav21/shadcn-angular apply rich-text-editor/outline`, add `uiRteOutline` to the editor element, and remove 'outline' from any custom [toolbarItems] arrays (the button now renders after the built-in items; pass `[uiRteOutlineButton]=\"false\"` to hide it). The panel is read-only and refreshes from a MutationObserver while open. Outline strings resolve from [uiRteOutlineLocale] (or the global UI_LOCALE_ID), and otherwise inherit the editor's [locale]; the base RichTextLocale no longer carries the `outline` or `slashCommands` sections or `toolbar.outline`. The /outline command appears only when both the slash-commands and outline addons are present.", codemod: 'none', suggestedAddon: 'rich-text-editor/outline' },
     ],
     shortcutDefinitions: [
@@ -1135,8 +1156,11 @@ export const registry = defineRegistry({
     description: 'Pie/donut chart for showing parts of a whole as proportional slices.',
     tags: ['pie-chart', 'pie', 'donut', 'chart', 'proportion'],
     files: ['pie-chart/index.ts', 'pie-chart/pie-chart.component.html', 'pie-chart/pie-chart.component.ts', 'pie-chart/pie-chart.locales.ts'],
-    libFiles: ['chart-interaction.ts', 'chart.types.ts', 'chart.utils.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
+    libFiles: ['chart-interaction.ts', 'chart.types.ts', 'chart.utils.ts', 'color.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
     testFiles: ['pie-chart/pie-chart.component.spec.ts'],
+    breaking: [
+      { kind: 'removal', from: 'PieChartComponent.isLightColor', to: 'readableForeground in lib/color', note: 'Percentage labels are black or white by the slice luminance. A reference to isLightColor can use readableForeground.', codemod: 'none' },
+    ],
   },
   'pie-chart-drilldown': {
     name: 'pie-chart-drilldown',
@@ -1144,7 +1168,7 @@ export const registry = defineRegistry({
     description: 'Interactive pie chart whose slices drill down into nested sub-charts.',
     tags: ['pie-chart-drilldown', 'pie', 'drilldown', 'chart', 'interactive'],
     files: ['pie-chart-drilldown/index.ts', 'pie-chart-drilldown/pie-chart-drilldown.component.html', 'pie-chart-drilldown/pie-chart-drilldown.component.ts', 'pie-chart-drilldown/pie-chart-drilldown.locales.ts'],
-    libFiles: ['chart-interaction.ts', 'chart.types.ts', 'chart.utils.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
+    libFiles: ['chart-interaction.ts', 'chart.types.ts', 'chart.utils.ts', 'color.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
     testFiles: ['pie-chart-drilldown/pie-chart-drilldown.component.spec.ts'],
   },
   'bar-chart': {
@@ -1209,7 +1233,7 @@ export const registry = defineRegistry({
     dependencies: ['component-outlet', 'context-menu'],
     testFiles: ['bento-grid/bento-grid.component.spec.ts'],
     files: ['bento-grid/bento-grid.component.css', 'bento-grid/bento-grid.component.html', 'bento-grid/bento-grid.component.ts', 'bento-grid/bento-grid.locales.ts', 'bento-grid/index.ts', 'bento-grid/sub/bento-grid-item.component.html', 'bento-grid/sub/bento-grid-item.component.ts'],
-    libFiles: ['a11y.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'touch.ts'],
+    libFiles: ['a11y.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts', 'touch.ts'],
   },
   'page-builder': {
     name: 'page-builder',
@@ -1404,9 +1428,12 @@ export const registry = defineRegistry({
     tags: ['kanban', 'board', 'tasks', 'drag-drop', 'trello'],
     files: ['kanban/index.ts', 'kanban/kanban.component.ts', 'kanban/kanban.locales.ts', 'kanban/sub/kanban-card-content.component.ts', 'kanban/sub/kanban-card-dialog.component.ts', 'kanban/sub/kanban-card.component.ts', 'kanban/sub/kanban-column-dialog.component.ts', 'kanban/sub/kanban-column-header.component.ts', 'kanban/sub/kanban-column.component.ts', 'kanban/sub/kanban-delete-column-dialog.component.ts'],
     obsoleteFiles: ['kanban/kanban-locales.ts'],
-    libFiles: ['color.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'shortcut-binding.service.ts', 'touch.ts'],
+    libFiles: ['color.ts', 'custom-mode.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'shortcut-binding.service.ts', 'touch.ts'],
     dependencies: ['alert-dialog', 'autocomplete', 'avatar', 'badge', 'button', 'chip-list', 'context-menu', 'dialog', 'input', 'label', 'scroll-area', 'separator', 'textarea'],
     testFiles: ['kanban/kanban.component.spec.ts', 'kanban/kanban.swimlanes.spec.ts'],
+    breaking: [
+      { kind: 'type', from: 'the third argument of KanbanComponent.moveCard, an order value', to: 'an index among the cards shown', note: 'moveCard now inserts the card before the one at that index, counting the card itself when it is already in the column, and renumbers the column from 0. Pass an index, not a card order.', codemod: 'none' },
+    ],
   },
   'shortcut-bindings-dialog': {
     name: 'shortcut-bindings-dialog',
@@ -1973,7 +2000,7 @@ export const registry = defineRegistry({
     description: 'Mentions/tags for the rich text editor: @/# trigger, async search popover, keyboard nav, and inserting styled entity chips or links.',
     tags: ['rich-text', 'mention', 'tag', 'autocomplete', 'addon'],
     files: ['rich-text-editor/addons/mentions/index.ts', 'rich-text-editor/addons/mentions/rich-text-mention-popover.component.html', 'rich-text-editor/addons/mentions/rich-text-mention-popover.component.ts', 'rich-text-editor/addons/mentions/rich-text-mentions.directive.ts', 'rich-text-editor/addons/mentions/rich-text-mentions.locales.ts', 'rich-text-editor/addons/mentions/rich-text-mentions.types.ts', 'rich-text-editor/addons/mentions/rich-text-mentions.utils.ts'],
-    libFiles: ['addon-slots.ts', 'caret-context.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
+    libFiles: ['addon-slots.ts', 'caret-context.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'outside-click.ts'],
     dependencies: ['rich-text-editor', 'scroll-area'],
     testFiles: ['rich-text-editor/addons/mentions/rich-text-mention-popover.component.spec.ts', 'rich-text-editor/addons/mentions/rich-text-mentions.directive.spec.ts', 'rich-text-editor/addons/mentions/rich-text-mentions.utils.spec.ts'],
     requiresBaseFiles: ['rich-text-editor/rich-text-editor.host.ts', 'rich-text-editor/rich-text-sanitizer.service.ts'],
@@ -2335,7 +2362,7 @@ export const registry = defineRegistry({
     category: 'form',
     description: 'Renders a JSON form schema as a working form: library controls per field type, validation, conditional fields, sections and steps.',
     tags: ['form', 'schema', 'dynamic-form', 'form-builder', 'validation'],
-    files: ['form-renderer/index.ts', 'form-renderer/form-renderer.bindings.ts', 'form-renderer/form-renderer.component.css', 'form-renderer/form-renderer.component.html', 'form-renderer/form-renderer.component.ts', 'form-renderer/form-renderer.context.ts', 'form-renderer/form-renderer.directives.ts', 'form-renderer/form-renderer.locales.ts', 'form-renderer/sub/form-renderer-actions.component.ts', 'form-renderer/sub/form-renderer-field.component.css', 'form-renderer/sub/form-renderer-field.component.html', 'form-renderer/sub/form-renderer-field.component.ts', 'form-renderer/sub/form-renderer-section.component.ts'],
+    files: ['form-renderer/form-renderer.bindings.ts', 'form-renderer/form-renderer.component.css', 'form-renderer/form-renderer.component.html', 'form-renderer/form-renderer.component.ts', 'form-renderer/form-renderer.context.ts', 'form-renderer/form-renderer.directives.ts', 'form-renderer/form-renderer.locales.ts', 'form-renderer/index.ts', 'form-renderer/sub/form-renderer-actions.component.ts', 'form-renderer/sub/form-renderer-field.component.css', 'form-renderer/sub/form-renderer-field.component.html', 'form-renderer/sub/form-renderer-field.component.ts', 'form-renderer/sub/form-renderer-section.component.ts'],
     libFiles: ['form-schema-reactive.ts', 'form-schema.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'query.ts'],
     dependencies: ['button', 'checkbox', 'chip-list', 'color-picker', 'component-outlet', 'currency-input', 'date-picker', 'duration-input', 'field', 'file-upload', 'input', 'input-otp', 'number-input', 'phone-input', 'radio-group', 'rating', 'select', 'separator', 'signature-pad', 'slider', 'stepper', 'switch', 'textarea', 'time-picker', 'toggle-group'],
   },

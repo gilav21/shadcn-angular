@@ -102,6 +102,8 @@ export class CalendarHeatmapComponent {
 
     /** Emits the day on hover/focus and `null` on mouse-leave/blur, so a consumer can mirror the highlight elsewhere. */
     readonly dayHover = output<CalendarDay | null>();
+    /** Emits the day that was clicked, or activated with Enter or Space while focused. */
+    readonly dayClick = output<CalendarDay>();
 
     private readonly _hover = signal<CalendarDay | null>(null);
     private readonly _tooltipPos = signal({ x: 0, y: 0 });

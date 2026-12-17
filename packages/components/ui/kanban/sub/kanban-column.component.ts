@@ -4,9 +4,6 @@ import {
     input,
     computed,
     signal,
-    ContentChildren,
-    QueryList,
-    AfterContentInit,
     forwardRef,
     InjectionToken,
     inject,
@@ -14,7 +11,9 @@ import {
     ViewChild,
     effect,
     viewChild,
+    contentChildren,
 } from '@angular/core';
+import { customMode } from '../../../lib/custom-mode';
 import { cn } from '../../../lib/utils';
 import { onContextGesture, type ContextGesture } from '../../../lib/touch';
 import { BadgeComponent } from '../../badge';
@@ -138,7 +137,7 @@ export const KANBAN_COLUMN = new InjectionToken<KanbanColumnComponent>('KANBAN_C
     `,
     host: { class: 'contents' },
 })
-export class KanbanColumnComponent implements AfterContentInit {
+export class KanbanColumnComponent {
     private readonly kanban = inject(KANBAN, { optional: true });
 
     @ViewChild('cardContainer') cardContainerRef?: ElementRef<HTMLElement>;
@@ -187,18 +186,12 @@ export class KanbanColumnComponent implements AfterContentInit {
     private dragEnterCount = 0;
     private lastDragOverTime = 0;
 
-    @ContentChildren(forwardRef(() => KanbanColumnHeaderComponent)) customHeaders!: QueryList<KanbanColumnHeaderComponent>;
-    @ContentChildren(forwardRef(() => KanbanCardComponent)) customCards!: QueryList<KanbanCardComponent>;
+    private readonly customHeaders = contentChildren(forwardRef(() => KanbanColumnHeaderComponent));
+    private readonly customCards = contentChildren(forwardRef(() => KanbanCardComponent));
 
-    private readonly _hasCustomHeader = signal(false);
-    hasCustomHeader = this._hasCustomHeader.asReadonly();
-    private readonly _hasCustomCards = signal(false);
-    hasCustomCards = this._hasCustomCards.asReadonly();
-
-    ngAfterContentInit(): void {
-        this._hasCustomHeader.set(this.customHeaders.length > 0);
-        this._hasCustomCards.set(this.customCards.length > 0);
-    }
+    readonly hasCustomHeader = customMode(() => this.customHeaders().length > 0);
+    /** See `lib/custom-mode.ts`: content that first arrives after the first render does not hold custom mode once gone. */
+    readonly hasCustomCards = customMode(() => this.customCards().length > 0);
 
     visibleCards = computed(() => {
         if (!this.kanban) return [];
@@ -206,7 +199,7 @@ export class KanbanColumnComponent implements AfterContentInit {
     });
 
     cardCount = computed(() => {
-        if (this.hasCustomCards()) return this.customCards?.length ?? 0;
+        if (this.hasCustomCards()) return this.customCards().length;
         return this.visibleCards().length;
     });
 

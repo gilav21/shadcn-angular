@@ -18,6 +18,7 @@ import {
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { DOCUMENT } from '@angular/common';
 import { isDragHeld, onPointerDrag, pointOf } from '../../lib/touch';
+import { listenForDocumentClicks } from '../../lib/outside-click';
 import { cn } from '../../lib/utils';
 import type { ThemeName } from '../../lib/theme-presets';
 import {
@@ -1091,6 +1092,8 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
 
     constructor() {
         super();
+        // A click that something stops must close the table menu too.
+        listenForDocumentClicks(this.document, () => this.tableContextMenuOpen(), () => this.closeTableContextMenu());
         // The policy is handed over as the INPUT SIGNAL itself, not as a value
         // pushed from an effect. A reactive form writes its initial value from
         // `ngOnChanges`, before any effect has run, so a pushed copy was still
@@ -3888,7 +3891,6 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
     private closeTableContextMenu(): void {
         this.tableContextMenuOpen.set(false);
         if (this.tableContextMenuCloseHandler) {
-            this.document.removeEventListener('click', this.tableContextMenuCloseHandler);
             this.document.removeEventListener('contextmenu', this.tableContextMenuCloseHandler);
             this.tableContextMenuCloseHandler = null;
         }
@@ -3900,7 +3902,6 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
         };
         this.tableContextMenuCloseHandler = closeHandler;
         setTimeout(() => {
-            this.document.addEventListener('click', closeHandler);
             this.document.addEventListener('contextmenu', closeHandler);
         });
     }

@@ -242,7 +242,7 @@
           ],
           "outputs": [
             {
-              "name": "open",
+              "name": "openChange",
               "type": "boolean",
               "description": "Two-way bound visibility. Nothing inside `ui-alert-dialog-content` exists in the DOM while this is `false`. Unlike `ui-dialog`, clicking the backdrop does not clear it — only Escape, the action/cancel buttons or your own code can.",
               "default": "false"
@@ -688,13 +688,13 @@
               "description": "The raw text typed by the user, for server-side search. Fires only from {@link onInput} — never when a selection clears the box, when the popover closes, or when {@link searchTerm} is set programmatically. Delayed by {@link debounceTime}."
             },
             {
-              "name": "searchTerm",
+              "name": "searchTermChange",
               "type": "string",
               "description": "Two-way bindable query text. Drives the highlight (`highlight` pipe) and, when {@link filter} is on, which options stay visible. Reset to `''` after any selection and whenever the popover closes ({@link onOpenChange}), so a value written into it does not survive a dismiss. Writing to it does not emit {@link searchChange}.",
               "default": "''"
             },
             {
-              "name": "value",
+              "name": "valueChange",
               "type": "AutocompleteValue<T> | undefined",
               "description": "Uncontrolled-style seed for the selection, applied by an `effect` whenever it changes: an array replaces the whole selection, a non-array becomes a single-item selection, `undefined` leaves the current selection alone. Setting it from outside does *not* emit `valueChange`. Prefer `ngModel` / `formControl` ({@link writeValue}) — mixing both means the last writer wins. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`, and it doubles as the `valueChange` output: Angular derives the output from the model, so there is no separate declaration. Note that after a `writeValue` from a reactive form this still reads the pre-write value — {@link internalValue} is the rendered selection."
             }
@@ -2054,33 +2054,29 @@
           "description": "",
           "inputs": [
             {
-              "name": "ariaControls",
+              "name": "aria-controls",
               "type": "string | undefined",
-              "description": "Id of the element this button shows, hides or drives: `aria-controls=\"panel-id\"`. Lands on the inner `<button>`.",
-              "default": "undefined, { alias: 'aria-controls' }"
+              "description": "Id of the element this button shows, hides or drives: `aria-controls=\"panel-id\"`. Lands on the inner `<button>`."
             },
             {
-              "name": "ariaExpanded",
+              "name": "aria-expanded",
               "type": "boolean | 'true' | 'false' | undefined",
-              "description": "Disclosure state for a button that shows and hides something: `[aria-expanded]=\"open()\"`. Lands on the inner `<button>`, where assistive technology reads it. Unset leaves the attribute off.",
-              "default": "undefined, { alias: 'aria-expanded' }"
+              "description": "Disclosure state for a button that shows and hides something: `[aria-expanded]=\"open()\"`. Lands on the inner `<button>`, where assistive technology reads it. Unset leaves the attribute off."
             },
             {
-              "name": "ariaHaspopup",
+              "name": "aria-haspopup",
               "type": "ButtonAriaHaspopup | undefined",
-              "description": "Kind of popup a menu button opens: `aria-haspopup=\"menu\"`. Lands on the inner `<button>`.",
-              "default": "undefined, { alias: 'aria-haspopup' }"
+              "description": "Kind of popup a menu button opens: `aria-haspopup=\"menu\"`. Lands on the inner `<button>`."
+            },
+            {
+              "name": "aria-pressed",
+              "type": "boolean | 'true' | 'false' | 'mixed' | undefined",
+              "description": "Toggle state for a button that stays pressed: `[aria-pressed]=\"on()\"`, or `'mixed'`. Lands on the inner `<button>`. Unset leaves it off."
             },
             {
               "name": "ariaLabel",
               "type": "string | undefined",
               "description": "Accessible name, camelCase form: `[ariaLabel]=\"'Copy'\"`."
-            },
-            {
-              "name": "ariaPressed",
-              "type": "boolean | 'true' | 'false' | 'mixed' | undefined",
-              "description": "Toggle state for a button that stays pressed: `[aria-pressed]=\"on()\"`, or `'mixed'`. Lands on the inner `<button>`. Unset leaves it off.",
-              "default": "undefined, { alias: 'aria-pressed' }"
             },
             {
               "name": "class",
@@ -2422,19 +2418,19 @@
           ],
           "outputs": [
             {
-              "name": "rtl",
+              "name": "rtlChange",
               "type": "boolean",
               "description": "Mirrors the direction of the arrow icons. Set automatically from the active {@link locale} whenever that locale declares `rtl`, so an explicit binding is overwritten on locale change.",
               "default": "false"
             },
             {
-              "name": "selected",
+              "name": "selectedChange",
               "type": "Date | DateRange | Date[] | string | string[] | null",
               "description": "Two-way selection, as days: `Date`s, `'YYYY-MM-DD'` strings, or arrays of either on the way in (a time of day on a `Date` is ignored); always emits `Date`s at the start of their day (or a {@link DateRange}) on the way out, and never a time. A range written end-before-start reads as start-to-end everywhere in the calendar. The first non-null value also scrolls the calendar to that month — later changes do not move the view.",
               "default": "null"
             },
             {
-              "name": "time",
+              "name": "timeChange",
               "type": "CalendarTime",
               "description": "Two-way time of day of the footer shown by {@link showTimeSelect}, apart from {@link selected}: `start` is the one field of `timeMode: 'single'` and the first of `'range'`, `end` the second. The calendar only reports it; combine it with a day yourself (the date pickers do).",
               "default": "{ start: '', end: '' }"
@@ -2533,6 +2529,11 @@
             }
           ],
           "outputs": [
+            {
+              "name": "dayClick",
+              "type": "CalendarDay",
+              "description": "Emits the day that was clicked, or activated with Enter or Space while focused."
+            },
             {
               "name": "dayHover",
               "type": "CalendarDay | null",
@@ -3344,7 +3345,7 @@
             {
               "name": "content",
               "type": "string",
-              "description": "Message text for simple mode. Ignored once anything is projected into the bubble, which is how you render markdown, tool calls or attachments instead."
+              "description": "Message text for simple mode. Ignored while anything is projected into the bubble, which is how you render markdown, tool calls or attachments instead."
             },
             {
               "name": "role",
@@ -3405,7 +3406,7 @@
             {
               "name": "autoScroll",
               "type": "boolean",
-              "description": "Keeps the list pinned to the newest message: a `MutationObserver` watches the projected content and scrolls to the bottom on any change, including text edits (so a streaming reply keeps following). It scrolls unconditionally, so a user who has scrolled up will be yanked back down.",
+              "description": "Keeps the list on the newest message while the reader is at the bottom: any change in the content's height — a new message, a streaming reply, an image that finishes loading — is followed. Scrolling up stops the following and shows a \"jump to latest\" button; returning to the bottom resumes it.",
               "default": "false"
             },
             {
@@ -3413,6 +3414,11 @@
               "type": "string",
               "description": "Extra classes merged onto the scroll viewport. The host is already a flex child that fills and clips, so overriding the height here is rarely needed.",
               "default": "''"
+            },
+            {
+              "name": "locale",
+              "type": "LocaleInput<ChatLocale>",
+              "description": "Locale dictionary or registry key for the \"jump to latest\" button's label. Falls back to `UI_LOCALE_ID` when not set."
             }
           ],
           "outputs": [],
@@ -3506,7 +3512,7 @@
           ],
           "outputs": [
             {
-              "name": "checked",
+              "name": "checkedChange",
               "type": "boolean",
               "description": "Two-way checked state. Also written by {@link writeValue} and emitted through the registered `onChange`.",
               "default": "false"
@@ -3774,7 +3780,7 @@
           "file": "packages/components/ui/collapsible/sub/collapsible-trigger.component.ts",
           "kind": "component",
           "selector": "ui-collapsible-trigger",
-          "description": "Toggles the enclosing `<ui-collapsible>`. Wrapping plain content, it is the button itself; wrapping a control (a button, link, field, `<summary>` or editable text), it adds no role or tab stop of its own. Keys and clicks that type into a projected field never toggle, so an editable-only trigger is toggled by the pointer beside the field: give it a button too if keyboard users must reach it.",
+          "description": "Toggles the enclosing `<ui-collapsible>`. Wrapping plain content, it is the button itself; wrapping a control (a button, link, field, `<summary>` or editable text), it adds no role or tab stop of its own, and tells a button or link there whether the panel is open. Keys and clicks that type into a projected field never toggle, so an editable-only trigger is toggled by the pointer beside the field: give it a button too if keyboard users must reach it.",
           "inputs": [
             {
               "name": "class",
@@ -3948,7 +3954,7 @@
               "description": "The next recents list, emitted only while {@link recentColors} is controlled (non-null). Uncontrolled pickers keep recents internally and stay silent here."
             },
             {
-              "name": "value",
+              "name": "valueChange",
               "type": "string",
               "description": "The colour as hex, as a two-way `model()` — the control's actual value, and what makes this component a valid Signal Forms `FormValueControl`. It tracks the canonical colour on every change, programmatic ones included, so `[(value)]` and a bound `FieldTree` cannot drift from what the picker is showing. That is deliberately *not* how {@link colorChange} behaves: that output stays silent for the initial colour and for {@link writeValue}, as it always has, so binding it back into the same state does not loop and does not dirty a form control.",
               "default": "''"
@@ -4299,7 +4305,7 @@
           ],
           "outputs": [
             {
-              "name": "open",
+              "name": "openChange",
               "type": "boolean",
               "description": "Two-way open state of the underlying `ui-dialog`. Toggled by the global {@link shortcut}, and each transition to open focuses the projected `ui-command-input` on the next tick.",
               "default": "false"
@@ -4571,7 +4577,7 @@
           ],
           "outputs": [
             {
-              "name": "position",
+              "name": "positionChange",
               "type": "number",
               "description": "Divider position as a percentage from the start edge (left, or top when vertical), 0–100. Two-way: dragging, tapping the track and the arrow keys all write back to it, and it is always clamped into range.",
               "default": "50"
@@ -4591,7 +4597,7 @@
       "dependencies": [],
       "npmDependencies": [],
       "snippet": null,
-      "snippetSkipReason": "required input `component: Type<unknown>` needs application data",
+      "snippetSkipReason": "required input `uiComponentOutlet: Type<unknown>` needs application data",
       "demoRoute": "component-outlet",
       "demoFile": "demo/src/app/demos/data-display/component-outlet-demo.component.ts",
       "api": [
@@ -4602,13 +4608,6 @@
           "selector": "[uiComponentOutlet]",
           "description": "",
           "inputs": [
-            {
-              "name": "component",
-              "type": "Type<unknown>",
-              "description": "The component class to render. Bound through the `uiComponentOutlet` alias.",
-              "required": true,
-              "default": "{ alias: 'uiComponentOutlet' }"
-            },
             {
               "name": "inputs",
               "type": "Record<string, unknown>",
@@ -4626,6 +4625,12 @@
               "type": "boolean",
               "description": "Reuse the existing instance when the class has not changed, instead of destroying and recreating it.",
               "default": "false"
+            },
+            {
+              "name": "uiComponentOutlet",
+              "type": "Type<unknown>",
+              "description": "The component class to render. Bound through the `uiComponentOutlet` alias.",
+              "required": true
             }
           ],
           "outputs": [
@@ -5108,7 +5113,7 @@
           ],
           "outputs": [
             {
-              "name": "value",
+              "name": "valueChange",
               "type": "number | null",
               "description": "The amount, in major units. `null` shows the placeholder. A `model()` named exactly `value` is what makes this a valid Signal Forms `FormValueControl`, and it doubles as the `valueChange` output. A write from outside stays silent; only a user edit emits.",
               "default": "null"
@@ -5730,7 +5735,7 @@
           ],
           "outputs": [
             {
-              "name": "advancedFilter",
+              "name": "advancedFilterChange",
               "type": "QueryGroup | null",
               "description": "The advanced AND / OR / NOT filter, a `QueryGroup` whose field names are accessor keys. Applied on top of the global and column filters. Two-way, so a saved query can be set and the builder's edits read back.",
               "default": "null"
@@ -5751,19 +5756,19 @@
               "description": "Emitted after a clipboard grid is pasted into cells."
             },
             {
-              "name": "collapsedGroups",
+              "name": "collapsedGroupsChange",
               "type": "Record<string, boolean>",
               "description": "Per-group collapsed state, keyed by the stringified group value.",
               "default": "{}"
             },
             {
-              "name": "columnFilters",
+              "name": "columnFiltersChange",
               "type": "Record<string, unknown>",
               "description": "Per-column filter values keyed by accessor key. A value is applied only if the column declares `enableFiltering`; it then runs the column's `filterFn`, or a case-insensitive substring match on the cell's string value. Empty values (null/''/[]) are skipped, so clearing a filter means writing one of those, not deleting the key.",
               "default": "{}"
             },
             {
-              "name": "columnOrder",
+              "name": "columnOrderChange",
               "type": "string[]",
               "description": "Accessor keys in display order. Keys absent from this array keep their declaration order after the listed ones, so a partial order is legal. Pinned/sticky columns are still grouped to their side.",
               "default": "[]"
@@ -5774,19 +5779,19 @@
               "description": "A finished column resize: the column key and its new pixel width. The width is already in {@link columnWidths}, so handle this only to persist it."
             },
             {
-              "name": "columnVisibility",
+              "name": "columnVisibilityChange",
               "type": "Record<string, boolean>",
               "description": "Column visibility keyed by accessor key. Only `false` hides — a missing key counts as visible, so hiding requires writing `false`, not deleting.",
               "default": "{}"
             },
             {
-              "name": "columnWidths",
+              "name": "columnWidthsChange",
               "type": "Record<string, string>",
               "description": "Runtime column widths (CSS length strings) keyed by accessor key, overriding each column's declared `width`. Written by {@link enableColumnResize}; a good thing to persist and restore — see {@link getColumnState} / {@link applyColumnState}.",
               "default": "{}"
             },
             {
-              "name": "data",
+              "name": "dataChange",
               "type": "T[]",
               "description": "The row array. A `model`, and the table *does* write back to it: inline edits committed through a column `valueSetter`, fill-handle, paste and undo/redo all emit a new array here, as does a row drag while {@link localReorder} is on. Filtering, sorting and pagination never mutate it — they derive views.",
               "required": true
@@ -5807,7 +5812,7 @@
               "description": "Fired after an undo has been applied (the inverse values are already written to {@link data} and re-emitted as {@link cellEdit}). Requires {@link enableEditHistory}."
             },
             {
-              "name": "expandedRows",
+              "name": "expandedRowsChange",
               "type": "Record<string, boolean>",
               "description": "Which detail rows are open, keyed by {@link getRowId}. Two-way.",
               "default": "{}"
@@ -5823,7 +5828,7 @@
               "description": "The raw global-filter text, after {@link filterDebounce}. Fires even when {@link localFiltering} is false, which is how you drive a server-side search."
             },
             {
-              "name": "globalFilter",
+              "name": "globalFilterChange",
               "type": "string",
               "description": "The toolbar's search text. Two-way, so setting it filters programmatically — but writing it directly bypasses {@link filterDebounce}, the page-index reset and the {@link filterChange} emission that {@link onFilterChange} does.",
               "default": "\"\""
@@ -5834,7 +5839,7 @@
               "description": "The whole ordered sort chain, highest priority first, after a multi-sort change. Only meaningful with {@link enableMultiSort}."
             },
             {
-              "name": "multiSortState",
+              "name": "multiSortStateChange",
               "type": "SortState[]",
               "description": "The ordered multi-sort chain, highest priority first. Only consulted while {@link enableMultiSort} is on; capped at {@link maxMultiSortColumns}.",
               "default": "[]"
@@ -5850,7 +5855,7 @@
               "description": "The requested page index/size. Fires for both local and server paging; with {@link localPagination} false this is your cue to fetch the page."
             },
             {
-              "name": "paginationState",
+              "name": "paginationStateChange",
               "type": "PaginationState",
               "description": "Current page index and size. Two-way: the table resets `pageIndex` to 0 whenever a filter changes, so don't assume it stays where you put it. It slices the rows only while the table pages them itself ({@link localPagination} with the footer shown); setting it with the footer hidden does not page, so page from your own controls with `localPagination` off.",
               "default": "{ pageIndex: 0, pageSize: 10 }"
@@ -5871,7 +5876,7 @@
               "description": "A completed row drag: the moved row plus its source and target indices, in the *rendered* (filtered/sorted/paged) order — map back to your source collection before persisting."
             },
             {
-              "name": "rowSelection",
+              "name": "rowSelectionChange",
               "type": "Record<string, boolean>",
               "description": "Selection as an id → true map keyed by {@link getRowId}. Two-way: the table writes a *new* object on every change. Ids of rows that are filtered out (or no longer in {@link data}) are kept, so selection survives a filter — read it back against your data rather than treating its size as \"visible selected\".",
               "default": "{}"
@@ -5882,13 +5887,13 @@
               "description": "The new single-sort state after a header activation (direction `null` means the sort was cleared). Fires regardless of {@link localSorting} — handle it to sort server-side."
             },
             {
-              "name": "sortState",
+              "name": "sortStateChange",
               "type": "SortState",
               "description": "Current single-column sort. Two-way, so writing it sorts programmatically (locally, when {@link localSorting}) — but unlike {@link onSortChange} it emits no {@link sortChange} and does not touch {@link multiSortState}.",
               "default": "{ column: \"\", direction: null }"
             },
             {
-              "name": "subRowExpandedRows",
+              "name": "subRowExpandedRowsChange",
               "type": "Record<string, boolean>",
               "description": "Which tree nodes are expanded, keyed by {@link getRowId}. Two-way, and separate from {@link expandedRows} (which is master/detail).",
               "default": "{}"
@@ -5932,10 +5937,10 @@
           "description": "Shows a data table cell's flash: its direction as `data-flash`, which the stylesheet tints, and a bright pulse settling into that tint. The pulse is placed by the flash's start, so a cell that moves, or is created while the flash runs, shows what is left of it, and every new flash pulses from the beginning. Lifecycle hooks rather than an effect: every data cell carries this, flashing or not.",
           "inputs": [
             {
-              "name": "flash",
+              "name": "uiDataTableCellFlash",
               "type": "CellFlash | null",
               "description": "The cell's flash as {@link DataTableComponent.getCellFlash} gives it: `null` while the cell is not flashing.",
-              "default": "null, { alias: 'uiDataTableCellFlash' }"
+              "default": "null"
             }
           ],
           "outputs": [],
@@ -6283,13 +6288,13 @@
           ],
           "outputs": [
             {
-              "name": "chartType",
+              "name": "chartTypeChange",
               "type": "RangeChartType",
               "description": "Active chart type; two-way so consumers can preset/observe it.",
               "default": "'bar'"
             },
             {
-              "name": "open",
+              "name": "openChange",
               "type": "boolean",
               "description": "Two-way dialog visibility.",
               "default": "false"
@@ -6655,7 +6660,7 @@
           ],
           "outputs": [
             {
-              "name": "open",
+              "name": "openChange",
               "type": "boolean",
               "description": "Two-way bound visibility. The projected `ui-dialog-content` only renders its overlay and panel while this is `true`, so nothing inside the dialog exists in the DOM when closed — bind it if you need to open the dialog without a `ui-dialog-trigger`.",
               "default": "false"
@@ -6945,13 +6950,13 @@
               "description": "Emitted when the reader folds or unfolds the file with the header's chevron."
             },
             {
-              "name": "mode",
+              "name": "modeChange",
               "type": "DiffViewerMode",
               "description": "`split` (side by side) or `unified`. Two-way bindable; the header toggle writes it.",
               "default": "'split'"
             },
             {
-              "name": "reviewed",
+              "name": "reviewedChange",
               "type": "boolean",
               "description": "The file is marked viewed, which folds it. Two-way bindable; the header checkbox writes it.",
               "default": "false"
@@ -7084,7 +7089,7 @@
             {
               "name": "items",
               "type": "DockItemData[]",
-              "description": "Simple mode: renders one item per entry. Ignored entirely once any `ui-dock-item` is projected — custom content wins. An entry with an `href` renders a link filling the item, one with only an `onClick` renders a button, and an entry with neither stays decorative. Both are labelled from `label` for screen readers.",
+              "description": "Simple mode: renders one item per entry. Ignored while a `ui-dock-item` is projected (for good, if one is there at the first render). An entry with an `href` renders a link filling the item, one with only an `onClick` renders a button, and an entry with neither stays decorative. Both are labelled from `label` for screen readers.",
               "default": "[]"
             },
             {
@@ -7198,7 +7203,7 @@
           ],
           "outputs": [
             {
-              "name": "open",
+              "name": "openChange",
               "type": "boolean",
               "description": "Two-way bound visibility. While `true` the body is scroll-locked (with padding compensating for the hidden scrollbar) and `ui-drawer-content` renders; nothing inside the drawer exists in the DOM when closed.",
               "default": "false"
@@ -7384,7 +7389,7 @@
           ],
           "outputs": [
             {
-              "name": "open",
+              "name": "openChange",
               "type": "boolean",
               "description": "Open state, two-way bindable as `[(open)]`. Also written by the document-level outside-click listener and by Escape in the content, so a consumer binding sees closes it did not request.",
               "default": "false"
@@ -7630,7 +7635,7 @@
           ],
           "outputs": [
             {
-              "name": "value",
+              "name": "valueChange",
               "type": "number | null",
               "description": "The duration in seconds. `null` shows empty segments. A `model()` named exactly `value` is what makes this a valid Signal Forms `FormValueControl`, and it doubles as the `valueChange` output.",
               "default": "null"
@@ -7698,7 +7703,7 @@
               "description": "Emits the picked emoji as a string (which may be a multi-code-point sequence such as a flag or a skin-tone variant, so use `[...emoji]`/`Intl.Segmenter` rather than `.length` on it). Fires before the panel closes."
             },
             {
-              "name": "open",
+              "name": "openChange",
               "type": "boolean",
               "description": "Two-way open state of the panel, also driven by the trigger and by the outside-click listener. Bind it to open the picker programmatically instead of calling {@link show}/{@link hide} when the host owns the state.",
               "default": "false"
@@ -8356,7 +8361,7 @@
           ],
           "outputs": [
             {
-              "name": "links",
+              "name": "linksChange",
               "type": "readonly FieldMapperLink[]",
               "description": "The links, as a two-way `model()`. The component never invents one: every change comes from the user and is emitted through `linksChange`.",
               "default": "[]"
@@ -8798,7 +8803,7 @@
               "description": "Emits whenever the form turns valid or invalid."
             },
             {
-              "name": "value",
+              "name": "valueChange",
               "type": "FormValue",
               "description": "The form's value, keyed by field `key`. Missing keys are filled with the fields' defaults.",
               "default": "{}"
@@ -8814,11 +8819,10 @@
           "description": "Renders every field of one type with your template instead of the built-in control. The renderer keeps the label, description and error; the template draws the control and wires it through `ctx`. ```html <ng-template uiFormField=\"text\" let-ctx> <input [id]=\"ctx.id\" [value]=\"ctx.value\" [attr.aria-describedby]=\"ctx.describedBy\" [attr.aria-invalid]=\"ctx.invalid\" (input)=\"ctx.setValue($any($event.target).value)\" /> </ng-template> ```",
           "inputs": [
             {
-              "name": "type",
+              "name": "uiFormField",
               "type": "string",
               "description": "The field type this template renders, built-in or custom.",
-              "required": true,
-              "default": "{ alias: 'uiFormField' }"
+              "required": true
             }
           ],
           "outputs": [],
@@ -8896,42 +8900,42 @@
           ],
           "outputs": [
             {
-              "name": "disabled",
+              "name": "disabledChange",
               "type": "unknown",
               "description": ""
             },
             {
-              "name": "errors",
+              "name": "errorsChange",
               "type": "unknown",
               "description": ""
             },
             {
-              "name": "generation",
+              "name": "generationChange",
               "type": "unknown",
               "description": ""
             },
             {
-              "name": "id",
+              "name": "idChange",
               "type": "unknown",
               "description": ""
             },
             {
-              "name": "node",
+              "name": "nodeChange",
               "type": "unknown",
               "description": ""
             },
             {
-              "name": "required",
+              "name": "requiredChange",
               "type": "unknown",
               "description": ""
             },
             {
-              "name": "showErrors",
+              "name": "showErrorsChange",
               "type": "unknown",
               "description": "A submit touches every field, hidden ones too, so a field revealed after it shows its errors at once."
             },
             {
-              "name": "value",
+              "name": "valueChange",
               "type": "unknown",
               "description": ""
             }
@@ -9162,7 +9166,7 @@
             {
               "name": "value",
               "type": "number",
-              "description": "Value the needle fills to. Clamped to the {@link min}–{@link max} span for drawing, but reported unclamped in the readout and the accessible label.",
+              "description": "Value the needle fills to. Clamped to the {@link min}–{@link max} span for drawing, but reported unclamped in the readout and the accessible label. With no finite value (not loaded yet) the arc is empty and both read \"—\".",
               "required": true
             }
           ],
@@ -9323,6 +9327,11 @@
             }
           ],
           "outputs": [
+            {
+              "name": "cellClick",
+              "type": "HeatmapCell",
+              "description": "Emits the cell that was clicked, or activated with Enter or Space while focused."
+            },
             {
               "name": "cellHover",
               "type": "HeatmapCell | null",
@@ -9863,7 +9872,7 @@
               "description": "Emits when a drag would have made an invalid connection, with the reason it was refused."
             },
             {
-              "name": "connections",
+              "name": "connectionsChange",
               "type": "readonly NodeConnection[]",
               "description": "Every connection in the graph.",
               "default": "[]"
@@ -9879,7 +9888,7 @@
               "description": "A node the user asked to open — double-click on a node whose type declares `openable`. The editor owns the gesture; what opening means is the consumer's. For a subgraph node that is descending into its graph."
             },
             {
-              "name": "nodes",
+              "name": "nodesChange",
               "type": "readonly EditorNode[]",
               "description": "Every node in the graph. Heights are derived and written back.",
               "default": "[]"
@@ -9900,7 +9909,7 @@
               "description": "Emits when a run begins, before any node is evaluated."
             },
             {
-              "name": "selection",
+              "name": "selectionChange",
               "type": "EditorSelection",
               "description": "What is currently selected.",
               "default": "EMPTY_SELECTION"
@@ -10214,7 +10223,7 @@
           ],
           "outputs": [
             {
-              "name": "comments",
+              "name": "commentsChange",
               "type": "readonly NodeComment[]",
               "description": "Free-standing notes on the canvas. Two-way: editing or moving one writes back.",
               "default": "[]"
@@ -10230,7 +10239,7 @@
               "description": "A group moved, with where its members should land. The addon never writes node positions itself: the editor owns them and routes them through the undo funnel, so this reports and the consumer applies."
             },
             {
-              "name": "groups",
+              "name": "groupsChange",
               "type": "readonly NodeGroup[]",
               "description": "The zones drawn behind the graph. Two-way: dragging or resizing a zone writes back.",
               "default": "[]"
@@ -10311,7 +10320,7 @@
               "description": "The run to show in the editor, or `null` to return to the present. The consumer binds this to the editor's `replay` input — via `replayFrame()` — rather than the addon reaching into the editor."
             },
             {
-              "name": "replaying",
+              "name": "replayingChange",
               "type": "boolean",
               "description": "Whether the selected run's values are being shown in the editor.",
               "default": "false"
@@ -10322,7 +10331,7 @@
               "description": "Emits the run the user asked to export, with the chosen format."
             },
             {
-              "name": "selectedRun",
+              "name": "selectedRunChange",
               "type": "number | null",
               "description": "The run being inspected, by id.",
               "default": "null"
@@ -10428,7 +10437,7 @@
           ],
           "outputs": [
             {
-              "name": "collapsed",
+              "name": "collapsedChange",
               "type": "boolean",
               "description": "Folded down to a single control. A `model`, so a consumer can start it collapsed on a narrow screen and still let the reader open it: on a phone a 200x140 overview covers a serious fraction of the canvas it exists to help navigate.",
               "default": "false"
@@ -10504,7 +10513,7 @@
           ],
           "outputs": [
             {
-              "name": "open",
+              "name": "openChange",
               "type": "boolean",
               "description": "Two-way open state, so a consumer can drive it however they like.",
               "default": "false"
@@ -10797,6 +10806,16 @@
               "description": "Locale dictionary or registry key for the clear button's label. Falls back to `UI_LOCALE_ID` when not set."
             },
             {
+              "name": "max",
+              "type": "string | number | undefined",
+              "description": "Forwarded to the inner <input>'s `max`, like {@link lowerBound}."
+            },
+            {
+              "name": "min",
+              "type": "string | number | undefined",
+              "description": "Forwarded to the inner <input>'s `min`: a number for a number field, a string such as `'2024-01-01'` or `'09:00'` for a date or time one. The property is not called `min` because Signal Forms reserves that name for a numeric input."
+            },
+            {
               "name": "name",
               "type": "string | undefined",
               "description": "Forwarded to the inner <input>'s name (for form submission)."
@@ -10844,7 +10863,7 @@
           ],
           "outputs": [
             {
-              "name": "value",
+              "name": "valueChange",
               "type": "string",
               "description": "The text, as a two-way `model()`. Written by user typing, by {@link writeValue} when a form pushes a value in, and by a `[(value)]` binding. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`. Unlike the controls that already had a hand-written `valueChange` output, this one never promised silence on a programmatic write — the output is new here — so there is no second signal and no suppression: the model is the single source of truth, and a form write keeps a `[(value)]` binding in sync instead of letting it drift.",
               "default": "''"
@@ -10960,7 +10979,7 @@
           ],
           "outputs": [
             {
-              "name": "value",
+              "name": "valueChange",
               "type": "string",
               "description": "The text, as a two-way `model()`. Written by user typing, by {@link writeValue} when a form pushes a value in, and by a `[(value)]` binding. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`.",
               "default": "''"
@@ -11011,12 +11030,6 @@
           "description": "",
           "inputs": [
             {
-              "name": "mask",
-              "type": "unknown",
-              "description": "The mask pattern, where `9` (or `0`) accepts a digit, `a` a letter and `*` either — for example `(999) 999-9999`. Every other character is a literal. A `?` ends the required part: what follows it may be left empty (`(999) 999-9999? x99999`).",
-              "default": "'', { alias: 'uiInputMask' }"
-            },
-            {
               "name": "requireComplete",
               "type": "boolean",
               "description": "Make the control invalid (`maskIncomplete`) while the field holds some input but not every required slot is filled. An empty field stays valid: that is for `required` to judge.",
@@ -11033,6 +11046,12 @@
               "type": "string",
               "description": "Placeholder character shown for a slot that has not been filled yet. Use one the slots do not accept: a `0` on a digit mask reads back as a typed zero.",
               "default": "'_'"
+            },
+            {
+              "name": "uiInputMask",
+              "type": "string",
+              "description": "The mask pattern, where `9` (or `0`) accepts a digit, `a` a letter and `*` either — for example `(999) 999-9999`. Every other character is a literal. A `?` ends the required part: what follows it may be left empty (`(999) 999-9999? x99999`).",
+              "default": "''"
             }
           ],
           "outputs": [
@@ -11125,7 +11144,7 @@
               "description": "The full code, once, when a user edit fills the last slot, or changes a full code with a new one (paste, autofill). Retyping a character of a full code, undo and redo do not emit, and neither does a write from outside."
             },
             {
-              "name": "value",
+              "name": "valueChange",
               "type": "string",
               "description": "Two-way code. Typed input is stripped to {@link characters}, upper-cased and truncated to {@link maxLength}, so what is written back may differ from what was typed. A write from a form (`formControlName`, `ngModel`) lands here too and is rendered as-is, without sanitising.",
               "default": "''"
@@ -11216,7 +11235,7 @@
             {
               "name": "cards",
               "type": "KanbanCard[]",
-              "description": "All cards on the board; each is placed by its `columnId` and sorted by `order` within the column. The component never mutates this array — apply the emitted changes yourself.",
+              "description": "All cards on the board; each is placed by its `columnId` and sorted by `order` within the column. The component never mutates this array — apply the emitted changes yourself. A column with projected `<ui-kanban-card>`s renders those instead, ones that appear later included.",
               "default": "[]"
             },
             {
@@ -11325,7 +11344,7 @@
               "description": "Fires whenever the undo/redo stacks change — bind it to enable/disable your own toolbar buttons for {@link undo}/{@link redo}."
             },
             {
-              "name": "rtl",
+              "name": "rtlChange",
               "type": "boolean",
               "description": "Text direction of the board. Two-way, but the component overwrites it from {@link locale}'s `rtl` flag whenever the resolved locale changes — set a locale rather than fighting this input if you need a fixed direction.",
               "default": "false"
@@ -11865,7 +11884,7 @@
           "file": "packages/components/ui/masonry/masonry.component.ts",
           "kind": "component",
           "selector": "ui-masonry",
-          "description": "Column-balanced layout for items of uneven height, with the accessibility guarantee CSS `columns` cannot give. ## Why not `column-count` CSS multi-column fills each column top-to-bottom before starting the next, so the second item you read on screen is halfway down the first column while the DOM — and therefore keyboard and screen-reader traversal — has it second. This component instead keeps every item a direct child in **source order** and positions it absolutely into the currently shortest column. Because placing an item can only raise one column's height, the shortest column's height never decreases: every item's top is therefore greater than or equal to the previous item's top, so **DOM order is visual reading order**. Measurement is batched — all widths written, then all heights read, then all offsets written — inside a single animation frame, driven by one `ResizeObserver` on the container plus one `MutationObserver` for items being added or removed. Items are never re-created, so adding one does not flash.",
+          "description": "Column-balanced layout for items of uneven height, with the accessibility guarantee CSS `columns` cannot give. ## Why not `column-count` CSS multi-column fills each column top-to-bottom before starting the next, so the second item you read on screen is halfway down the first column while the DOM — and therefore keyboard and screen-reader traversal — has it second. This component instead keeps every item a direct child in **source order** and positions it absolutely into the currently shortest column. Because placing an item can only raise one column's height, the shortest column's height never decreases: every item's top is therefore greater than or equal to the previous item's top, so **DOM order is visual reading order**. Measurement is batched — all widths written, then all heights read, then all offsets written — inside a single animation frame, driven by a `ResizeObserver` on the container and every item (so an image arriving or an item expanding re-balances by itself) plus a `MutationObserver` for items being added or removed. Items are never re-created, so adding one does not flash. ## What an item must be Each direct child needs a box of its own (not `display: contents`), and its height must not depend on the masonry's: fixed and content heights are both fine. A child sized as a share of the masonry (`h-full`) would grow with what it sizes, so it is given `height: auto` instead. Margins on a direct child are cleared, the space between items being {@link MasonryComponent.gap}. Padding on the masonry itself insets the columns.",
           "inputs": [
             {
               "name": "class",
@@ -12505,7 +12524,7 @@
           ],
           "outputs": [
             {
-              "name": "value",
+              "name": "valueChange",
               "type": "number | null",
               "description": "The value, as a two-way `model()`. A write from outside overwrites the current value, so it acts as a controlled value rather than just an initial one; `null` shows the placeholder. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`, and it doubles as the `valueChange` output: Angular derives the output from the model, so there is no separate declaration. A write from outside stays silent; only a user edit emits. Note that after a `writeValue` from a reactive form this still reads the pre-write value — the rendered value is {@link displayValue}.",
               "default": "null"
@@ -13357,7 +13376,7 @@
           ],
           "outputs": [
             {
-              "name": "value",
+              "name": "valueChange",
               "type": "string | null",
               "description": "The phone number as an E.164 string, as a two-way `model()`. Use it for binding without forms. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`, and it doubles as the `valueChange` output: Angular derives the output from the model, so there is no separate declaration. A write from outside stays silent; only a user edit emits. Note that after a `writeValue` from a reactive form this still reads the pre-write value — the rendered state is {@link selectedCountry} + {@link nationalNumber}.",
               "default": "null"
@@ -13634,7 +13653,7 @@
           ],
           "outputs": [
             {
-              "name": "open",
+              "name": "openChange",
               "type": "boolean",
               "description": "Two-way open state, shared with the trigger and content through DI. Clicking outside the popover (and outside its portal) closes it and writes `false` back, so a consumer binding stays in sync with user dismissals.",
               "default": "false"
@@ -13877,7 +13896,7 @@
           ],
           "outputs": [
             {
-              "name": "query",
+              "name": "queryChange",
               "type": "QueryGroup",
               "description": "The query, two-way. Every edit emits a new tree — rules off the edited path keep their identity — and gives each rule an `id` if it had none.",
               "default": "this.unbound"
@@ -13903,11 +13922,10 @@
           "description": "Registers the value editor for every field of one type — typically a custom type such as `'rating'`. Wins over the built-in editor for that type. ```html <ui-query-builder [fields]=\"fields\" [(query)]=\"query\"> <ng-template uiQueryValueEditor=\"rating\" let-ctx> <ui-rating [value]=\"ctx.value\" (valueChange)=\"ctx.setValue($event)\" /> </ng-template> </ui-query-builder> ```",
           "inputs": [
             {
-              "name": "type",
+              "name": "uiQueryValueEditor",
               "type": "string",
               "description": "The field type this template edits.",
-              "required": true,
-              "default": "{ alias: 'uiQueryValueEditor' }"
+              "required": true
             }
           ],
           "outputs": [],
@@ -13950,10 +13968,10 @@
           "description": "Ties a condition's issue message to the focusable controls inside the host (a select trigger's combobox, a text box, a picker's popup button): sets `aria-invalid` and `aria-describedby` there, so a screen reader voices the message when the control is focused. Re-applied when a control replaces its inner element; it removes only what it set, never a description the control set itself.",
           "inputs": [
             {
-              "name": "issueId",
+              "name": "uiQueryControlIssue",
               "type": "string | null",
               "description": "The id of the element holding the issue message, or `null` when the control is valid.",
-              "default": "null, { alias: 'uiQueryControlIssue' }"
+              "default": "null"
             }
           ],
           "outputs": [],
@@ -13967,11 +13985,10 @@
           "description": "Names the focusable element inside a library control that takes no `ariaLabel` of its own (`ui-number-input`, `ui-date-picker`, `ui-autocomplete`, `ui-chip-list`): its text box, or else its popup button. A popup button's name keeps its visible text — the picked date — after the label (\"Value for condition 3, Mar 14, 2027\"), so the value is announced and the visible text stays in the name (WCAG 2.5.3). Where a control binds its own `aria-label` (`ui-chip-list` names its text box after its placeholder), this one is re-applied over it.",
           "inputs": [
             {
-              "name": "name",
+              "name": "uiQueryControlName",
               "type": "string",
               "description": "",
-              "required": true,
-              "default": "{ alias: 'uiQueryControlName' }"
+              "required": true
             }
           ],
           "outputs": [],
@@ -14130,7 +14147,13 @@
               "description": "Human-readable chart name, used only to prefix the SVG group's accessible summary (see {@link ariaLabel})."
             }
           ],
-          "outputs": [],
+          "outputs": [
+            {
+              "name": "pointClick",
+              "type": "RadarPointClickEvent",
+              "description": "Emits the vertex that was clicked, or activated with Enter or Space while focused."
+            }
+          ],
           "methods": []
         }
       ]
@@ -14156,6 +14179,16 @@
           "selector": "ui-radio-group",
           "description": "",
           "inputs": [
+            {
+              "name": "ariaLabel",
+              "type": "string | undefined",
+              "description": "`aria-label` of the `role=\"radiogroup\"` element: the group's name for assistive tech."
+            },
+            {
+              "name": "ariaLabelledby",
+              "type": "string | undefined",
+              "description": "`aria-labelledby` of the `role=\"radiogroup\"` element, when a visible heading names the group."
+            },
             {
               "name": "class",
               "type": "string",
@@ -14205,7 +14238,7 @@
           ],
           "outputs": [
             {
-              "name": "value",
+              "name": "valueChange",
               "type": "string | undefined",
               "description": "The selection, as a two-way `model()`. A write from outside is applied to {@link internalValue} whenever it is not `null`/`undefined`, so it can never clear a selection, and it stays silent — only a user pick emits. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`, and it doubles as the `valueChange` output: Angular derives the output from the model, so there is no separate declaration. Note that after a `writeValue` from a reactive form this still reads the pre-write value — {@link internalValue} is the rendered selection."
             }
@@ -14334,7 +14367,7 @@
               "description": "Emits the committed rating on click, touch-end or key press — never on hover. Re-picking the current value emits `0` (the clear gesture), and the same value is pushed to the `ControlValueAccessor` at the same time."
             },
             {
-              "name": "value",
+              "name": "valueChange",
               "type": "number",
               "description": "The committed rating, as a two-way `model()`. Written by a user pick, by {@link writeValue} when a form pushes a value in, and by a `[(value)]` binding. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`. The pre-existing {@link ratingChange} output is untouched and still fires on user picks only; the `valueChange` output Angular derives from this model is new, and additionally fires when a form writes, so a `[(value)]` binding cannot drift from the form.",
               "default": "0"
@@ -14448,7 +14481,7 @@
             {
               "name": "defaultSize",
               "type": "number",
-              "description": "Starting size as a percentage of the group. Applied in a `setTimeout` after construction, so the panel renders at 50% for one frame first. Read once — changing it later does not resize the panel.",
+              "description": "Starting size as a percentage of the group. Read once, when the panel is created — changing it later does not resize the panel.",
               "default": "50"
             },
             {
@@ -15193,7 +15226,7 @@
           ],
           "outputs": [
             {
-              "name": "errors",
+              "name": "errorsChange",
               "type": "unknown",
               "description": "The current validation message per field key, or `null` where the field passes. Exposed so a host can render errors outside this form."
             },
@@ -17082,7 +17115,7 @@
           ],
           "outputs": [
             {
-              "name": "value",
+              "name": "valueChange",
               "type": "T | undefined",
               "description": "The selection, as a two-way `model()`. Any defined value written from outside is pushed into the internal signal; `undefined` is ignored, so it cannot be used to clear the selection. A write from outside does not emit {@link valueChange} — only a user pick does. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`, and it is also the `valueChange` output: Angular derives the output from the model, so there is no separate declaration."
             }
@@ -17313,12 +17346,20 @@
           "kind": "component",
           "selector": "ui-sheet",
           "description": "",
-          "inputs": [],
+          "inputs": [
+            {
+              "name": "open",
+              "type": "boolean",
+              "description": "Whether the sheet is open, two-way bindable (`[(open)]`). `openChange` fires when the value changes, however it was changed.",
+              "default": "false"
+            }
+          ],
           "outputs": [
             {
               "name": "openChange",
               "type": "boolean",
-              "description": "Emits the new visibility whenever {@link show}, {@link hide} or {@link toggle} runs. It is **not** emitted when `open` is set directly, so drive the sheet through those methods (or a `ui-sheet-trigger`) if you rely on this event."
+              "description": "Whether the sheet is open, two-way bindable (`[(open)]`). `openChange` fires when the value changes, however it was changed.",
+              "default": "false"
             }
           ],
           "methods": []
@@ -17592,7 +17633,7 @@
               "description": "Emits the full exported override schema when the user presses \"Save Changes\" (requires {@link allowSaveMapping}). Nothing is persisted by the component — store the payload and feed it back through {@link mappingSchema} on startup."
             },
             {
-              "name": "open",
+              "name": "openChange",
               "type": "boolean",
               "description": "Two-way visibility of the underlying `ui-dialog`. The catalog is read from the global {@link ShortcutBindingService} on every change-detection pass, so it is already current when the dialog opens — no refresh call is needed.",
               "default": "false"
@@ -18135,7 +18176,7 @@
           ],
           "outputs": [
             {
-              "name": "expanded",
+              "name": "expandedChange",
               "type": "boolean",
               "description": "Whether the nested list is open. Two-way (`[(expanded)]`), so bind it to drive the list from your own state, pass it one-way to pin it, or leave it alone and let the trigger manage it. Defaults to **open** — a nav tree that hides its children until clicked makes them undiscoverable.",
               "default": "true"
@@ -18363,7 +18404,7 @@
               "description": "Fires when a stroke finishes — after the value has been committed."
             },
             {
-              "name": "value",
+              "name": "valueChange",
               "type": "string | null",
               "description": "The signature as a `data:image/png;base64,…` URL, or `null` when blank. A `model()` named exactly `value` is what makes this a valid Signal Forms `FormValueControl`, and it doubles as the `valueChange` output.",
               "default": "null"
@@ -18521,7 +18562,7 @@
           ],
           "outputs": [
             {
-              "name": "value",
+              "name": "valueChange",
               "type": "number",
               "description": "The slider position, as a two-way `model()`. Emits on every value change from dragging, tapping the track or keyboard input — including each intermediate value during a drag. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`, and it doubles as the `valueChange` output: Angular derives the output from the model, so there is no separate declaration. A write from outside — `writeValue` from a form, or the {@link defaultValue} seed — stays silent; only a user change emits. Note that after a `writeValue` from a reactive form, or a {@link defaultValue} seed, this still reads the earlier value — the rendered value is {@link rendered}. A consequence: a user change back to exactly that earlier value reaches the form but emits no `valueChange`, because the model already holds it.",
               "default": "0"
@@ -18658,7 +18699,7 @@
               "description": "Fires on the receiving list when the hovering foreign item leaves or is dropped — the teardown half of {@link itemEnter}."
             },
             {
-              "name": "items",
+              "name": "itemsChange",
               "type": "T[]",
               "description": "The list being ordered. Required, and a two-way `model` — the component applies every reorder itself by writing a NEW array back through `[(items)]`; it never mutates the array you passed in, so bind with `[(items)]` (or handle `(itemsChange)`) rather than expecting your original array to change. Cross-list drops write to both lists: the source removes the item, the receiver splices it in. Replacing the array length mid-drag aborts the drag and emits {@link dropRejected} with reason `'list-changed'`.",
               "required": true
@@ -19128,7 +19169,7 @@
             {
               "name": "items",
               "type": "SplitButtonItem[]",
-              "description": "Menu entries for data-driven mode. A non-empty array wins over projected `ui-split-button-menu` content, which is only rendered while this is empty — the two modes cannot be mixed in one menu. Each entry's own `click` callback fires after {@link itemClick}; `disabled` entries are greyed, non-clickable, and skipped by the arrow-key ring in {@link onMenuKeydown}. Entries are tracked by `label`, so labels must be unique.",
+              "description": "Menu entries for data-driven mode. A non-empty array wins over projected `ui-split-button-menu` content, which is only rendered while this is empty — the two modes cannot be mixed in one menu. Each entry's own `click` callback fires after {@link itemClick}; `disabled` entries are greyed, non-clickable, and skipped by the arrow-key ring in {@link onMenuKeydown}.",
               "default": "[]"
             },
             {
@@ -19488,7 +19529,7 @@
             {
               "name": "activeStep",
               "type": "number",
-              "description": "Zero-based index of the current step. It is a two-way `model`, so the stepper owns it by default but a consumer can bind `[(activeStep)]` to drive it; every internal move goes through {@link goToStep}, which writes it and emits {@link stepChange}.",
+              "description": "Zero-based index of the current step. It is a two-way `model`, so the stepper owns it by default but a consumer can bind `[(activeStep)]` to drive it; every internal move goes through {@link goToStep}, which writes it and emits {@link stepChange}. A value equal to the number of steps is not clamped: it shows every step as complete with no current one.",
               "default": "0"
             },
             {
@@ -19524,9 +19565,9 @@
           ],
           "outputs": [
             {
-              "name": "activeStep",
+              "name": "activeStepChange",
               "type": "number",
-              "description": "Zero-based index of the current step. It is a two-way `model`, so the stepper owns it by default but a consumer can bind `[(activeStep)]` to drive it; every internal move goes through {@link goToStep}, which writes it and emits {@link stepChange}.",
+              "description": "Zero-based index of the current step. It is a two-way `model`, so the stepper owns it by default but a consumer can bind `[(activeStep)]` to drive it; every internal move goes through {@link goToStep}, which writes it and emits {@link stepChange}. A value equal to the number of steps is not clamped: it shows every step as complete with no current one.",
               "default": "0"
             },
             {
@@ -19702,7 +19743,7 @@
             {
               "name": "complete",
               "type": "void",
-              "description": "Emitted when the displayed text has caught up with {@link text}. Fires once per typing run, so a stream that keeps appending emits repeatedly as it drains — and it fires immediately (with the full text shown) when the user prefers reduced motion."
+              "description": "Emitted when the displayed text has caught up with {@link text}. Fires once per typing run, so a stream that keeps appending emits repeatedly as it drains — and it fires immediately (with the full text shown) when the user prefers reduced motion. Empty text completes nothing."
             }
           ],
           "methods": []
@@ -19732,6 +19773,16 @@
           "selector": "ui-switch",
           "description": "",
           "inputs": [
+            {
+              "name": "ariaDescribedby",
+              "type": "string | undefined",
+              "description": "`aria-describedby` for the track button, e.g. a hint or an error message under the switch."
+            },
+            {
+              "name": "ariaInvalid",
+              "type": "boolean | undefined",
+              "description": "`aria-invalid` for the track button."
+            },
             {
               "name": "ariaLabel",
               "type": "string | undefined",
@@ -19779,7 +19830,7 @@
           ],
           "outputs": [
             {
-              "name": "checked",
+              "name": "checkedChange",
               "type": "boolean",
               "description": "Two-way on/off state, mirrored to `aria-checked` and driving the thumb position. Also written by {@link writeValue}.",
               "default": "false"
@@ -20080,7 +20131,7 @@
             {
               "name": "defaultValue",
               "type": "string",
-              "description": "Value of the tab selected on init. Read once in `ngOnInit` — changing it later has no effect; call {@link selectTab} instead. Left empty, simple mode falls back to the first entry of {@link tabs}, while template mode starts with no tab active and every `<ui-tabs-content>` hidden.",
+              "description": "Value of the tab selected on init. Read once in `ngOnInit` — changing it later has no effect; call {@link selectTab} instead. Left empty, simple mode falls back to the first enabled entry of {@link tabs}, also when they arrive after init, while template mode starts with no tab active and every `<ui-tabs-content>` hidden.",
               "default": "''"
             },
             {
@@ -20319,7 +20370,7 @@
           ],
           "outputs": [
             {
-              "name": "value",
+              "name": "valueChange",
               "type": "string",
               "description": "The text, as a two-way `model()`. Written by user typing, by {@link writeValue} when a form pushes a value in, and by a `[(value)]` binding. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`. Unlike the controls that already had a hand-written `valueChange` output, this one never promised silence on a programmatic write — the output is new here — so there is no second signal and no suppression: the model is the single source of truth, and a form write keeps a `[(value)]` binding in sync instead of letting it drift.",
               "default": "''"
@@ -20393,7 +20444,7 @@
           ],
           "outputs": [
             {
-              "name": "value",
+              "name": "valueChange",
               "type": "string | null",
               "description": "The time as `\"HH:mm\"`, or `\"HH:mm:ss\"` with {@link withSeconds}. A `model()` named exactly `value` is what makes this a valid Signal Forms `FormValueControl`, and it doubles as the `valueChange` output.",
               "default": "null"
@@ -20432,8 +20483,8 @@
             },
             {
               "name": "orientation",
-              "type": "\"vertical\" | \"horizontal\"",
-              "description": "Stacking direction of the projected items: `'vertical'` (default) lays the wrapper out as `flex-col`, `'horizontal'` as `flex-row`. Only the container's flex direction changes — nothing is broadcast to the children. {@link TimelineItemComponent} and {@link TimelineConnectorComponent} keep their vertical geometry (the connector stays a `w-0.5` full-height bar), so a horizontal timeline needs per-part `class` overrides on the items and connectors.",
+              "type": "TimelineOrientation",
+              "description": "`'vertical'` (default) stacks the items with the line running down their start side; `'horizontal'` puts them side by side in equal columns with the line running between the dots. Items and their parts follow it by themselves.",
               "default": "'vertical'"
             }
           ],
@@ -20450,7 +20501,7 @@
             {
               "name": "class",
               "type": "string",
-              "description": "Extra utilities for the connector bar itself, merged through `cn()` so they override its defaults — this is how you recolour it (it is `bg-border` by default), change its `w-0.5` thickness, or retune the `top-6` / `h-[calc(100%-24px)]` offsets that assume a 24px {@link TimelineDotComponent} above it. The bar is absolutely positioned, so its containing item must stay `relative`.",
+              "description": "Extra utilities for the connector bar itself, merged through `cn()` so they override its defaults — this is how you recolour it (it is `bg-border` by default), change its thickness, or retune the offsets that assume a 24px {@link TimelineDotComponent} before it. The bar is absolutely positioned, so its containing item must stay `relative`. It is hidden on the last item of a timeline; `class=\"block\"` shows it there.",
               "default": "''"
             }
           ],
@@ -20506,7 +20557,7 @@
             },
             {
               "name": "variant",
-              "type": "\"default\" | \"filled\" | \"outline\" | \"success\" | \"error\" | \"warning\"",
+              "type": "TimelineDotVariant",
               "description": "Colour scheme of the dot: `'default'` is a hollow bordered circle, `'filled'` and `'outline'` follow the primary colour, and `'success'`/`'error'`/`'warning'` are status colours. Only the border/background/text colours change — geometry is fixed. Any projected content (an icon, for example) is centred inside and inherits the variant's text colour.",
               "default": "'default'"
             }
@@ -20524,7 +20575,7 @@
             {
               "name": "class",
               "type": "string",
-              "description": "Extra utilities for the narrow gutter column that holds the dot and connector, merged through `cn()` so they override its `flex flex-col items-center`. Projecting this component is also what switches the parent `ui-timeline-item` into custom mode and disables its simple-mode inputs.",
+              "description": "Extra utilities for the narrow gutter column that holds the dot and connector, merged through `cn()` so they override its `flex items-center` and direction. Projecting this component is also what switches the parent `ui-timeline-item` into custom mode and disables its simple-mode inputs.",
               "default": "''"
             }
           ],
@@ -20541,7 +20592,7 @@
             {
               "name": "class",
               "type": "string",
-              "description": "Extra utilities for the item's row wrapper, merged through `cn()` so they override the built-in `relative flex gap-4` — this is where you change the gap between dot and content. The 2rem spacing to the next item comes from the component stylesheet (every item but the last), so a `pb-*` utility passed here overrides it.",
+              "description": "Extra utilities for the item's row wrapper, merged through `cn()` so they override the built-in layout — this is where you change the gap between dot and content. The spacing to the next item comes from the component stylesheet (every item but the last), so a `pb-*` (horizontal: `pe-*`) utility passed here overrides it.",
               "default": "''"
             },
             {
@@ -20552,7 +20603,7 @@
             {
               "name": "showConnector",
               "type": "boolean",
-              "description": "Whether the simple-mode vertical line to the next item is drawn (default `true`). Set it to `false` on the last item, since the line is absolutely positioned from the dot to the bottom of this item and does not stop itself. Ignored in custom mode (see {@link title}).",
+              "description": "Whether the simple-mode line to the next item is drawn (default `true`). The last item of a timeline hides it by itself. Ignored in custom mode (see {@link title}).",
               "default": "true"
             },
             {
@@ -20567,7 +20618,7 @@
             },
             {
               "name": "variant",
-              "type": "\"default\" | \"filled\" | \"outline\" | \"success\" | \"error\" | \"warning\"",
+              "type": "TimelineDotVariant",
               "description": "Colour scheme of the simple-mode dot: `'default'` is a hollow bordered circle, `'filled'`/`'outline'` follow the primary colour, and `'success'`/`'error'`/`'warning'` are status colours. Mirrors {@link TimelineDotComponent}'s variant, and is ignored in custom mode (see {@link title}) — project a `ui-timeline-dot` and set its own `variant` instead.",
               "default": "'default'"
             }
@@ -20865,7 +20916,7 @@
             {
               "name": "value",
               "type": "string | string[] | undefined",
-              "description": "The selection, as a two-way `model()`, in the shape this component has always emitted: the single selected value (`''` when cleared) in `single` mode, the full array in `multiple` mode. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`, and it doubles as the `valueChange` output: Angular derives the output from the model, so there is no separate declaration. A write from outside is normalised into {@link selection} and stays silent; only a user toggle emits. It starts `undefined` rather than empty so that \"nobody has written this yet\" is distinguishable from \"written empty\" — otherwise the sync effect, which runs after `ngOnInit`, would clobber the {@link defaultValue} seed. Read {@link selection} for the current selection; this member is the published surface. A write from a form (`formControlName`, `ngModel`) lands in {@link selection} through {@link writeValue} and leaves this member at its pre-write value, so read {@link selection} — or the DOM — for what is rendered. Because this member keeps its pre-write value, a later user toggle that lands on that same string does not re-emit `valueChange` (the form still receives it)."
+              "description": "The selection, as a two-way `model()`, in the shape this component has always emitted: the single selected value (`''` when cleared) in `single` mode, the full array in `multiple` mode. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`, and it doubles as the `valueChange` output: Angular derives the output from the model, so there is no separate declaration. A write from outside is normalised into {@link selection} and stays silent; only a user toggle emits. It starts `undefined` rather than empty so that \"nobody has written this yet\" is distinguishable from \"written empty\" — otherwise the sync effect, which runs after `ngOnInit`, would clobber the {@link defaultValue} seed. Read {@link selection} for the current selection; this member is the published surface. A write from a form (`formControlName`, `ngModel`) lands in {@link selection} through {@link writeValue} and leaves this member at its pre-write value, so read {@link selection} — or the DOM — for what is rendered. A user toggle emits even when it lands on the string this member still holds."
             },
             {
               "name": "variant",
@@ -20876,9 +20927,9 @@
           ],
           "outputs": [
             {
-              "name": "value",
+              "name": "valueChange",
               "type": "string | string[] | undefined",
-              "description": "The selection, as a two-way `model()`, in the shape this component has always emitted: the single selected value (`''` when cleared) in `single` mode, the full array in `multiple` mode. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`, and it doubles as the `valueChange` output: Angular derives the output from the model, so there is no separate declaration. A write from outside is normalised into {@link selection} and stays silent; only a user toggle emits. It starts `undefined` rather than empty so that \"nobody has written this yet\" is distinguishable from \"written empty\" — otherwise the sync effect, which runs after `ngOnInit`, would clobber the {@link defaultValue} seed. Read {@link selection} for the current selection; this member is the published surface. A write from a form (`formControlName`, `ngModel`) lands in {@link selection} through {@link writeValue} and leaves this member at its pre-write value, so read {@link selection} — or the DOM — for what is rendered. Because this member keeps its pre-write value, a later user toggle that lands on that same string does not re-emit `valueChange` (the form still receives it)."
+              "description": "The selection, as a two-way `model()`, in the shape this component has always emitted: the single selected value (`''` when cleared) in `single` mode, the full array in `multiple` mode. Being a `ModelSignal` is what makes this component a valid Signal Forms `FormValueControl`, and it doubles as the `valueChange` output: Angular derives the output from the model, so there is no separate declaration. A write from outside is normalised into {@link selection} and stays silent; only a user toggle emits. It starts `undefined` rather than empty so that \"nobody has written this yet\" is distinguishable from \"written empty\" — otherwise the sync effect, which runs after `ngOnInit`, would clobber the {@link defaultValue} seed. Read {@link selection} for the current selection; this member is the published surface. A write from a form (`formControlName`, `ngModel`) lands in {@link selection} through {@link writeValue} and leaves this member at its pre-write value, so read {@link selection} — or the DOM — for what is rendered. A user toggle emits even when it lands on the string this member still holds."
             }
           ],
           "methods": []
@@ -21120,7 +21171,7 @@
           ],
           "outputs": [
             {
-              "name": "active",
+              "name": "activeChange",
               "type": "boolean",
               "description": "Two-way activation flag. Setting to `false` cancels the tour without emitting `done`.",
               "default": "false"
@@ -21783,7 +21834,7 @@
             {
               "name": "data",
               "type": "WaterfallBar[]",
-              "description": "The bridge, in left-to-right order — order is the story here, since each bar is stacked on the running total left by the one before it. A bar with `type` omitted or `'relative'` is a delta: it spans from the running total to `running + value`, so a negative `value` draws downward. A bar with `type: 'total'` is a checkpoint: it is drawn from the zero baseline up to `value` and *resets* the running total to that value, so its `value` must be the subtotal you want (it is not computed for you — an inconsistent number silently breaks the bridge). `name` labels the category axis; bars are positioned by array index, so two bars may share a name and each is drawn at its own position; the optional `color` overrides {@link positiveColor} / {@link negativeColor} / {@link totalColor} for that bar alone.",
+              "description": "The bridge, in left-to-right order — order is the story here, since each bar is stacked on the running total left by the one before it. A bar with `type` omitted or `'relative'` is a delta: it spans from the running total to `running + value`, so a negative `value` draws downward. A bar with `type: 'total'` is a checkpoint: it is drawn from the zero baseline up to `value` and *resets* the running total to that value, so its `value` must be the subtotal you want (it is not computed for you — an inconsistent number silently breaks the bridge). `name` labels the category axis; a bar with no finite `value` leaves the running total where it is and reads \"—\"; bars are positioned by array index, so two bars may share a name and each is drawn at its own position; the optional `color` overrides {@link positiveColor} / {@link negativeColor} / {@link totalColor} for that bar alone.",
               "required": true
             },
             {

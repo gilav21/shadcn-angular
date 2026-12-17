@@ -14,7 +14,7 @@ import {
 import { cn, isRtl } from '../../lib/utils';
 import { observeChartWidth } from '../../lib/chart-responsive';
 import { WaterfallBar, ChartClickEvent, ChartDirection } from '../../lib/chart.types';
-import { formatChartValue, withChartTitle, extent } from '../../lib/chart.utils';
+import { finiteValue, formatChartValue, formatChartValueOrGap, withChartTitle, extent, MISSING_VALUE_LABEL } from '../../lib/chart.utils';
 import { linearScale, niceDomain, bandScale } from '../../lib/chart-scale';
 import { nearestPointX, pointerToSvg } from '../../lib/chart-interaction';
 import { ChartTooltipComponent, ChartTooltipRow } from '../chart-tooltip';
@@ -24,6 +24,8 @@ import { WATERFALL_CHART_LOCALES, type WaterfallChartLocale } from './waterfall-
 interface PlacedBar {
     name: string;
     value: number;
+    /** The value as written out: itself, or the missing-value dash. */
+    text: number | string;
     fromLevel: number;
     toLevel: number;
     color: string;
@@ -62,7 +64,8 @@ export class WaterfallChartComponent implements AfterViewInit {
      * up to `value` and *resets* the running total to that value, so its `value`
      * must be the subtotal you want (it is not computed for you — an
      * inconsistent number silently breaks the bridge). `name` labels the
-     * category axis; bars are positioned by array index, so two bars may share
+     * category axis; a bar with no finite `value` leaves the running total where
+     * it is and reads "—"; bars are positioned by array index, so two bars may share
      * a name and each is drawn at its own position; the optional
      * `color` overrides {@link positiveColor} / {@link negativeColor} /
      * {@link totalColor} for that bar alone.
@@ -106,7 +109,7 @@ export class WaterfallChartComponent implements AfterViewInit {
 
     /** Accessible name of `bar`, from the active locale. */
     barLabel(bar: PlacedBar): string {
-        return interpolate(this.t().barLabel, { name: bar.name, value: bar.value, total: bar.toLevel });
+        return interpolate(this.t().barLabel, { name: bar.name, value: bar.text, total: bar.toLevel });
     }
     /** Human-readable chart name, used only to prefix the accessible summary on the container. */
     readonly title = input<string | undefined>(undefined);
@@ -151,12 +154,15 @@ export class WaterfallChartComponent implements AfterViewInit {
     private readonly levels = computed(() => {
         let running = 0;
         return this.data().map(bar => {
+            const value = finiteValue(bar.value);
+            // Nothing to add or to reset to: the bridge carries on at the level it had reached.
+            if (value === undefined) return { from: running, to: running };
             if (bar.type === 'total') {
-                running = bar.value;
-                return { from: 0, to: bar.value };
+                running = value;
+                return { from: 0, to: value };
             }
             const from = running;
-            running += bar.value;
+            running += value;
             return { from, to: running };
         });
     });
@@ -206,6 +212,7 @@ export class WaterfallChartComponent implements AfterViewInit {
             return {
                 name: bar.name,
                 value: bar.value,
+                text: finiteValue(bar.value) === undefined ? MISSING_VALUE_LABEL : bar.value,
                 fromLevel: from,
                 toLevel: to,
                 color: this.colorFor(bar),
@@ -237,7 +244,7 @@ export class WaterfallChartComponent implements AfterViewInit {
         const bar = this.bars()[i];
         if (!bar) return [];
         return [
-            { label: this.t().change, value: formatChartValue(bar.value), color: bar.color },
+            { label: this.t().change, value: formatChartValueOrGap(finiteValue(bar.value)), color: bar.color },
             { label: this.t().total, value: formatChartValue(bar.toLevel) },
         ];
     });

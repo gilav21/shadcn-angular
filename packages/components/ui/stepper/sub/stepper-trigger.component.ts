@@ -20,6 +20,7 @@ import { STEPPER_ITEM } from './stepper-item.component';
       [attr.data-status]="item?.status()"
       [disabled]="!canClick() || guardPending()"
       [attr.aria-busy]="guardPending() || null"
+      [attr.aria-current]="item?.status() === 'current' ? 'step' : null"
       (click)="onClick()"
     >
       <div [class]="indicatorClasses()">

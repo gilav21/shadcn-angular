@@ -102,6 +102,21 @@ describe('CalendarHeatmapComponent', () => {
         expect(component.hovered()).toBeNull();
     });
 
+    it('emits the day that is clicked or activated from the keyboard', () => {
+        const emitted: CalendarDay[] = [];
+        component.dayClick.subscribe(day => emitted.push(day));
+        const marks = fixture.nativeElement.querySelectorAll('rect[data-slot="calendar-day"]');
+        const [first, second, third] = component.cells();
+
+        marks[0].dispatchEvent(new MouseEvent('click'));
+        marks[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+        const space = new KeyboardEvent('keydown', { key: ' ', cancelable: true });
+        marks[2].dispatchEvent(space);
+
+        expect(emitted).toEqual([first.day, second.day, third.day]);
+        expect(space.defaultPrevented).toBe(true);
+    });
+
     it('emits the hovered day through the dayHover output', () => {
         const emitted: (CalendarDay | null)[] = [];
         component.dayHover.subscribe(d => emitted.push(d));

@@ -77,6 +77,52 @@ describe('TooltipDirective', () => {
         document.body.querySelectorAll(TOOLTIP_SELECTOR).forEach((el) => el.remove());
     });
 
+    it('opens on keyboard focus as the description of its host, and closes on Escape or blur', () => {
+        buttonEl().focus();
+        fixture.detectChanges();
+        const bubble = tooltipNode()!;
+        expect(bubble.getAttribute('role')).toBe('tooltip');
+        expect(buttonEl().getAttribute('aria-describedby')).toBe(bubble.id);
+
+        fire('mouseenter');
+        fire('mouseleave');
+        expect(tooltipNode()).toBeTruthy();
+
+        buttonEl().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        expect(tooltipNode()).toBeNull();
+        expect(buttonEl().hasAttribute('aria-describedby')).toBe(false);
+
+        // A pointer crossing the dismissed host before the delay ran out opens nothing after it left.
+        fire('mouseenter');
+        fire('mouseleave');
+        vi.advanceTimersByTime(200);
+        expect(tooltipNode()).toBeNull();
+
+        buttonEl().blur();
+        buttonEl().focus();
+        buttonEl().blur();
+        expect(tooltipNode()).toBeNull();
+    });
+
+    it('stays closed for focus the browser does not count as the keyboard\'s, such as a clicked button', () => {
+        vi.spyOn(buttonEl(), 'matches').mockReturnValue(false);
+
+        buttonEl().focus();
+
+        expect(tooltipNode()).toBeNull();
+    });
+
+    it('follows its host when something scrolls', () => {
+        fire('mouseenter');
+        vi.advanceTimersByTime(200);
+        const before = tooltipNode()!.style.top;
+
+        buttonEl().style.marginTop = '120px';
+        document.dispatchEvent(new Event('scroll'));
+
+        expect(Number.parseFloat(tooltipNode()!.style.top)).toBeGreaterThan(Number.parseFloat(before));
+    });
+
     it('shows the tooltip after the 200ms delay', () => {
         fire('mouseenter');
         vi.advanceTimersByTime(199);

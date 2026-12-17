@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { isDragHeld, onPointerDrag, pointOf } from '../../../lib/touch';
 import { cn, isRtl } from '../../../lib/utils';
+import { createMutationObserver } from '../../../lib/observers';
 import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
 import { RESIZABLE_LOCALES, type ResizableLocale } from '../resizable.locales';
 import { ResizablePanelGroupComponent } from '../resizable.component';
@@ -21,6 +22,7 @@ import { ResizablePanelComponent } from './resizable-panel.component';
 const DEFAULT_MIN_SIZE = 10;
 const DEFAULT_MAX_SIZE = 90;
 const KEYBOARD_STEP = 5;
+const SHIFT_KEYBOARD_STEP = 10;
 
 interface PanelLimits {
   min: number;
@@ -32,6 +34,24 @@ interface AdjacentPanels {
   afterEl: HTMLElement;
   before?: ResizablePanelComponent;
   after?: ResizablePanelComponent;
+  /** How many panels the group holds, to tell a panel swapped for another from one added or removed. */
+  panelCount: number;
+  /** Whether a further panel follows `afterEl`. */
+  moreFollow: boolean;
+}
+
+/** Gives `rest` what `swapped` leaves of `total`; where a limit stops it, `swapped` gives way instead. */
+function shareOut(total: number, swapped: ResizablePanelComponent, rest: ResizablePanelComponent): void {
+  const size = rest.clampSize(total - swapped.clampSize(swapped.size()));
+  rest.setSize(size);
+  swapped.setSize(total - size);
+}
+
+/** The pair's sizes when the panel before the handle is sent to `wanted`: both panels' limits apply. */
+function settlePair(before: ResizablePanelComponent, after: ResizablePanelComponent, wanted: number): [number, number] {
+  const total = before.size() + after.size();
+  const afterSize = after.clampSize(total - before.clampSize(wanted));
+  return [total - afterSize, afterSize];
 }
 
 @Component({
@@ -119,9 +139,11 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
   private readonly adjacent = signal<AdjacentPanels | null>(null);
 
   private dragCleanup: (() => void) | null = null;
+  private neighbourWatch: MutationObserver | null = null;
 
   ngOnDestroy(): void {
     this.cleanupListeners();
+    this.neighbourWatch?.disconnect();
   }
 
   private cleanupListeners(): void {
@@ -134,6 +156,41 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
 
   ngAfterViewInit(): void {
     this.adjacent.set(this.resolveAdjacentPanels());
+    this.watchNeighbours();
+  }
+
+  /**
+   * An `@if` or `@for` around a panel replaces a neighbour: the separator's values must follow the new one, and
+   * the pair has to keep the room it had.
+   */
+  private watchNeighbours(): void {
+    const groupEl = (this.el.nativeElement as HTMLElement).closest('[data-slot="resizable-panel-group"]');
+    if (!groupEl) return;
+    this.neighbourWatch = createMutationObserver(() => {
+      const previous = this.adjacent();
+      const next = this.resolveAdjacentPanels();
+      this.adjacent.set(next);
+      if (previous && next) this.takeUpSwap(previous, next);
+    });
+    this.neighbourWatch?.observe(groupEl, { childList: true });
+  }
+
+  /**
+   * A panel swapped in starts at its own `defaultSize` while its neighbour keeps what it had, and the two need not
+   * fill the room the old pair did. The new panel keeps its size and the neighbour takes up the difference. A panel
+   * with a neighbour on each side is settled by the handle after it alone, or both sides would move.
+   */
+  private takeUpSwap(previous: AdjacentPanels, next: AdjacentPanels): void {
+    const { before, after } = next;
+    if (!previous.before || !previous.after || !before || !after) return;
+    if (previous.panelCount !== next.panelCount) return;
+
+    const total = previous.before.size() + previous.after.size();
+    if (before !== previous.before && !previous.beforeEl.isConnected) {
+      shareOut(total, before, after);
+    } else if (after !== previous.after && !previous.afterEl.isConnected && !next.moreFollow) {
+      shareOut(total, after, before);
+    }
   }
 
   handleStyles = computed(() => {
@@ -153,13 +210,18 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
   readonly ariaValueNow = computed(() =>
     Math.round(this.adjacent()?.before?.size() ?? 50));
 
-  /** The panel-before-the-handle's `minSize`, or 10 when that panel cannot be resolved. */
+  /** The smallest size the panel before the handle can be moved to: both panels' limits count. 10 when the panels cannot be resolved. */
   readonly ariaValueMin = computed(() =>
-    this.adjacent()?.before?.minSize() ?? DEFAULT_MIN_SIZE);
+    this.reachableSize(Number.NEGATIVE_INFINITY) ?? DEFAULT_MIN_SIZE);
 
-  /** The panel-before-the-handle's `maxSize`, or 90 when that panel cannot be resolved. */
+  /** The largest size the panel before the handle can be moved to. 90 when the panels cannot be resolved. */
   readonly ariaValueMax = computed(() =>
-    this.adjacent()?.before?.maxSize() ?? DEFAULT_MAX_SIZE);
+    this.reachableSize(Number.POSITIVE_INFINITY) ?? DEFAULT_MAX_SIZE);
+
+  private reachableSize(wanted: number): number | undefined {
+    const { before, after } = this.adjacent() ?? {};
+    return before && after ? Math.round(settlePair(before, after, wanted)[0]) : undefined;
+  }
 
   classes = computed(() => {
     const isHorizontal = this.direction() === 'horizontal';
@@ -217,27 +279,33 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
 
   /**
    * Resizes the pair from the keyboard: the arrow keys along the group's axis
-   * move the divider 5% per press, mirrored in RTL exactly as the drag is. Both
-   * panels are clamped to their own `minSize`/`maxSize`, so a press at the limit
-   * settles on the limit rather than being ignored. Every other key is left alone
-   * so the divider stays a normal tab stop.
+   * move the divider 5% per press (10% with Shift), mirrored in RTL exactly as
+   * the drag is, and Home / End take the panel before the handle to its smallest
+   * and largest size. Both panels are clamped to their own `minSize`/`maxSize`,
+   * so a press at the limit settles on the limit rather than being ignored.
+   * Every other key, and any Ctrl, Alt or Meta chord, is left alone so the
+   * divider stays a normal tab stop.
    */
   onKeydown(event: KeyboardEvent): void {
-    const step = this.keyboardStepFor(event.key);
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    const step = this.keyboardStepFor(event.key, event.shiftKey ? SHIFT_KEYBOARD_STEP : KEYBOARD_STEP);
     if (step === 0) return;
     event.preventDefault();
     this.nudge(step);
   }
 
-  private keyboardStepFor(key: string): number {
+  /** How far a key moves the divider, in percent. Home and End are unbounded: the panels' limits stop them. */
+  private keyboardStepFor(key: string, size: number): number {
+    if (key === 'Home') return Number.NEGATIVE_INFINITY;
+    if (key === 'End') return Number.POSITIVE_INFINITY;
     if (this.direction() === 'vertical') {
-      if (key === 'ArrowUp') return -KEYBOARD_STEP;
-      if (key === 'ArrowDown') return KEYBOARD_STEP;
+      if (key === 'ArrowUp') return -size;
+      if (key === 'ArrowDown') return size;
       return 0;
     }
     const sign = this.isOwnDirectionRtl() ? -1 : 1;
-    if (key === 'ArrowLeft') return -KEYBOARD_STEP * sign;
-    if (key === 'ArrowRight') return KEYBOARD_STEP * sign;
+    if (key === 'ArrowLeft') return -size * sign;
+    if (key === 'ArrowRight') return size * sign;
     return 0;
   }
 
@@ -248,9 +316,7 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
     const after = panels?.after;
     if (!before || !after) return;
 
-    const total = before.size() + after.size();
-    const afterSize = after.clampSize(total - before.clampSize(before.size() + step));
-    const beforeSize = total - afterSize;
+    const [beforeSize, afterSize] = settlePair(before, after, before.size() + step);
 
     before.setSize(beforeSize);
     after.setSize(afterSize);
@@ -289,18 +355,20 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
     if (!groupEl) return null;
 
     const children = Array.from(groupEl.children);
-    const handleIndex = children.findIndex(el =>
-      el === handleEl || el.querySelector('[data-slot="resizable-handle"]') !== null || el.contains(handleEl)
-    );
+    // This handle's own child of the group: another handle, or a panel holding a nested group, has handles too.
+    const handleIndex = children.findIndex(el => el.contains(handleEl));
 
     const { before, after } = this.findAdjacentPanels(children, handleIndex);
     if (!before || !after) return null;
 
+    const panelElements = children.filter(el => (el as HTMLElement).dataset['slot'] === 'resizable-panel');
     return {
       beforeEl: before,
       afterEl: after,
       before: ResizablePanelComponent.forElement(before),
       after: ResizablePanelComponent.forElement(after),
+      panelCount: panelElements.length,
+      moreFollow: panelElements.at(-1) !== after,
     };
   }
 

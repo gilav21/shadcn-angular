@@ -135,16 +135,79 @@ describe('StreamingTextComponent', () => {
         expect(component.displayedText()).toBe('World');
     });
 
-    it('completes immediately for empty text', () => {
+    it('does not report completion for empty text, before a stream or when one is cleared', () => {
         const done = vi.fn();
         create();
         component.complete.subscribe(() => done());
         fixture.componentRef.setInput('speed', 5);
         fixture.detectChanges();
+        vi.advanceTimersByTime(50);
 
-        vi.advanceTimersByTime(5);
+        fixture.componentRef.setInput('text', 'Hello');
+        fixture.detectChanges();
+        vi.advanceTimersByTime(10);
+        fixture.componentRef.setInput('text', '');
+        fixture.detectChanges();
+        vi.advanceTimersByTime(50);
+
         expect(component.displayedText()).toBe('');
         expect(component.isTyping()).toBe(false);
+        expect(done).not.toHaveBeenCalled();
+    });
+
+    it('offers screen readers only what a pause in the stream has added, never the part read before', () => {
+        create();
+        const host = fixture.nativeElement as HTMLElement;
+        const stream = (text: string, ms: number) => {
+            fixture.componentRef.setInput('text', text);
+            fixture.detectChanges();
+            vi.advanceTimersByTime(ms);
+            fixture.detectChanges();
+        };
+        const read = () => Array.from(host.querySelectorAll('[data-slot="streaming-text"] > :not([aria-hidden])'));
+        fixture.componentRef.setInput('speed', 5);
+        expect(host.getAttribute('aria-live')).toBe('polite');
+
+        stream('Hi', 15);
+        expect(read()).toEqual([]);
+        // More text before the pause is over: still nothing announced.
+        stream('Hi there', 1000);
+        expect(read()).toEqual([]);
+        stream('Hi there', 100);
+        const [first] = read();
+
+        stream('Hi there, you', 2000);
+        expect(read().map(part => part.textContent)).toEqual(['Hi there', ', you']);
+        expect(read()[0]).toBe(first);
+        expect(host.textContent!.trim()).toBe('Hi there, you');
+
+        stream('Bye', 2000);
+        expect(read().map(part => part.textContent)).toEqual(['Bye']);
+    });
+
+    it('types a character outside the Basic Multilingual Plane in one step', () => {
+        create();
+        fixture.componentRef.setInput('text', '👍!');
+        fixture.componentRef.setInput('speed', 5);
+        fixture.detectChanges();
+
+        vi.advanceTimersByTime(5);
+        expect(component.displayedText()).toBe('👍');
+    });
+
+    it('does not emit complete again when only speed changes after a run', () => {
+        const done = vi.fn();
+        create();
+        component.complete.subscribe(() => done());
+        fixture.componentRef.setInput('text', 'Hi');
+        fixture.componentRef.setInput('speed', 5);
+        fixture.detectChanges();
+        vi.advanceTimersByTime(5 * 3);
+
+        fixture.componentRef.setInput('speed', 8);
+        fixture.detectChanges();
+        vi.advanceTimersByTime(8 * 3);
+
         expect(done).toHaveBeenCalledTimes(1);
     });
 

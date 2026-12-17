@@ -4,11 +4,19 @@
 // consumer customized (left untouched).
 export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
   "a11y.ts": [
+    "0a2452bc4b791d981452d2f535ef6fd658005f0836817ba190813e5f7e875add",
     "0ac4c7f99fc36b77def6eccac5675ffaf3185cd975c331e7ef3a62b382abe619",
     "1f49607fc4684a653e113b15012a6639ab88e8ea606c5a983a1301ccc1ad2407",
+    "386ad36d1d4da8c6a7444bf7aa5e82c79197c4d6aca3d10cdf9b46544960da2c",
+    "4b04ea3d4908cce898a51b6fd856b7f751a07054044514595f81528580707586",
+    "771becfccc8670892cd0f1988cf3c40f2846f49916e0805bbbfab96833e16145",
+    "a139a37c39107b4e38b045e36e88c3ab17f73ca6ebba3307a3bbef4e9e2a61a0",
+    "b4c876fb30c4c374b20eefc85dcab3f64f7e2fd6e457d701d2ae2e0ea0aa0866",
     "cdc206580265fb54ca7b4232367133bcc905512818e7c21f79066a7cb8c72eb5",
     "ea283b8290025ea3bc80850d6fe43c6d1fe90b23fca988e07762fdacfb3929b3",
+    "ef26c283c0c3a333b1a434fd29989a9d92f6ad5c77b23c06ed5160e65a9f860a",
     "fa0d4bd2357a0d29b7b6cfb7150fbcdbe2ff4b20d8e4e137bf411e07773e4832",
+    "fa3ab0b42989735c2478233d48a06e839aec32c576610abe4e18ac8d877dbf1c",
     "fd4d554950c5944be1adfe0257cdf65dad1957488064ecc17f5f68907b8842b3"
   ],
   "addon-slots.ts": [
@@ -72,6 +80,7 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "fed1c764ce8ff58c7e2e5dc7468f60af77f69ed3ba9050bc4fd74fea385ea05d"
   ],
   "chart.utils.ts": [
+    "0c7a35a17ae33357ac9fca32f414bb22132efd5efdde36e838ccf6f67a2005f5",
     "11b0acd7b6fd4d4a32ef9afcb6a553930e58427302815e41c3cb405586ef9b16",
     "29fc56cfc1233b9f984ade64428eab263462ac0b9c37ad9b636e1c9ff67e1405",
     "4c62117ef8a909ce51a720e9bd6cfdd231e56629b031c60d3b85e0e8d8285236",
@@ -105,6 +114,7 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "e1430e80c4972b3361e133bb0923d8ce345f062b8d86b480e9dfaa0a6b9edac8"
   ],
   "color.ts": [
+    "1eec2d850768a9e5866eeadd765e2935f1f663a4d6c704d901e28a886e8c6db0",
     "3aebfe1899df706d3a68d0d1fb809afd93caf79c8143d467899c6751b132b3df",
     "589daaa749425f34bd92d2947b69fca402328572eb942cccf77d42d8cbf8092e",
     "a38e538dbafe48d904a282f4d92242d15ff5a7653c97d874137cefbaa833f1ea",
@@ -114,6 +124,9 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
   ],
   "component-pool.service.ts": [
     "b8dd9ef9769471bb4cbbb369b0d849cda896864a2dc201d67716844d956d51e8"
+  ],
+  "custom-mode.ts": [
+    "06a9a43a3580cb41de7127efbf8e3b3282ef3c12ff78dc42074bd7f5fcce6c24"
   ],
   "doc-enhanced-parser.ts": [
     "2ebc96cfbd3f4c5cbaefb8c7bf921c86d8ba558cfd9e422685d473710a4da30f"
@@ -141,6 +154,12 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "27aa83103bcb1386f6ae78553c70b9e3293910fe85120a818a1750b3f679c5f3",
     "b3396a888ef5b32340b3f4a68f315bf3c4b23a8fef8605ee3eb1af506215bbd9",
     "bda4c745ef335ed34def2724b8c52b2965bd3ff38f6579d4ca516c2d4fe2a09d"
+  ],
+  "form-schema-reactive.ts": [
+    "9cc988e26f651f030ae468693bd601713c5299153ea671f8535974a74392f10a"
+  ],
+  "form-schema.ts": [
+    "0b7c68fecf11b39ee43db058123ba889118782ab734dd2cb99c61bbde0460d5c"
   ],
   "grapheme.ts": [
     "424ad054936080c4ec98cb1e4416b3320071a1e8335a926b53d8bccf14582b74",
@@ -213,6 +232,9 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "b4e4a5e33ec5e0c784f6680dc3212fb4298f3eeecb387cd625dce98c2a7f03fb",
     "d28fbb391c1864919f357b23cea8508d8ea3266460a421f5c262412b737ca9f0"
   ],
+  "latch.ts": [
+    "a2d484f2a13c27b8e9c28d06d72647cad8f4be48de93b57197c739ea3a7024f7"
+  ],
   "media.ts": [
     "1ed12252a32cb40bd0186eb07f11efb6c566703aeda63a0bfe9b748db19bef7b",
     "7c0f62eba03581f7d026daffa3ef368e8d5fced0df1c6fb46d2b3ab35120bb0d",
@@ -224,16 +246,24 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "6ed22b96fc7350c8de4bfcfac09ecfc427d227eb94f599bb92090ceaf1559157",
     "a7e217fbac494a990f4682167e62ea2dacaeef0a3dcb24b643e571c8b7f81ce6"
   ],
+  "menu-keys.ts": [
+    "1b34967129eaca52c6cf74d3ec2156cf18306b36034bad5a5ef50caca90219bc",
+    "339905879232dfd7c02762790b8a3207713822b451adf69a34d59007c9d3dc27"
+  ],
   "numeric-step.ts": [
     "a3b51945de7a95f131437a7ddf6af58c7e4f3a70cd5834c84f4318db71f21b47",
     "ee4ae640264458990edc3273669500db701b58caa519a487a7582c6685a10bf4"
   ],
   "observers.ts": [
+    "745519fb7b5d5d3e41412c0f48f86d5a8777793727ca95ec0a9445d4dbff26f7",
     "93d5654db2804e852f7a317e9a158041a5e8883d22a159e1726c5d05efea5176",
     "d72b9cc1557026e47c609b7538043033bacade55249e86e55c8efe4cb384278a"
   ],
   "ole2-reader.ts": [
     "3deb926aeb83ebf68b864d9584f5940dfc60d18bbd7871ec4ba375587bc0b0f4"
+  ],
+  "outside-click.ts": [
+    "47fcef0c12ffac3e71d66e6211d966fe5db4e33107286d7bfdd2a3de19e7b636"
   ],
   "overlay-stack.service.ts": [
     "129d8752afea25c9e77052f26f2837d54ae2fb0e8f513e6057e769c41342921b",
@@ -627,6 +657,12 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
   "pdf-pixel-perfect.ts": [
     "6c072ad35e8ba84db78b963d53bf3c8b0fa9484f454036e5073d2b6f7779a3b3"
   ],
+  "pick-publisher.ts": [
+    "296773cf78882244109c1094c9df2e852f4f22313c256a84aa790c48fb02245e"
+  ],
+  "pickable-value.ts": [
+    "fafd97f3abae90fae474c6b41eadad1f1e3cf547555aa345ee949d44717060e4"
+  ],
   "ppt-parser.ts": [
     "1612309baabf9e9a6732c507590a4c25a0a27a272fe93d260951aa105d3e7d4d"
   ],
@@ -637,6 +673,10 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "be5a18e680bc5fb9db6654cb5a56b4ed6dc8d0476e6fdde3305255206e58abb4",
     "d5b6652af29d44c89a7306c90d41612a4c78234b9e774ab424d6053568ffabc3"
   ],
+  "publish-pick.ts": [
+    "08051bda9d956bd320f646c6ca869ba1121d769e7edfc6daa7b5570e39e3260c",
+    "76f26e19c60722cb881a07000ceac51a5986290c93b469b7049e13e6f4850a88"
+  ],
   "query-export.ts": [
     "02b6ce8f54b3ba4ec2c9c00665c5a719f6575439df01cca88e2a47dda1486ef5",
     "07edfa4daed3c3422de7099279bdcae54ba2dcdd3fe117749957c63ec53c8e7f",
@@ -646,6 +686,7 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "47d4d32b255c66c9410c87ef05bad20d8d6df6bf4f1470b38c98151342b10e65",
     "49df6ad74beb1fd93d7c7cef30e946c02e903db8fcc99c4c6e5a6f6147c7d044",
     "5d10b1cb119de2486710fa6145f0f962745000e0097ba3849599a1ac5a771459",
+    "6e45c098d078ac623ac17e8bf72e8585277095c645241aa5d2d8265d4a610753",
     "74c68b7de5522025d7a57b2a1593847f13635e5854e139562100462cf1bd8f29",
     "8646cacfae0e94e12d68449246c462c7958411f78d13db7a64009c2b6e7f82b4",
     "8b75ea0039ae93a357688831cc35f829236230f6ac3f6177750a70e9cf4634c2",
@@ -671,23 +712,58 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "bd46de6cc93bb91e60be574bcc1f7600ea9a32955969769e3b7e1c20f7d1fa7d",
     "be794c0686a31beafb39f646218460ccb8b5d4910098ba4eec9eff435aedb634",
     "c6090ca772e0fc9490d05fbe80aa42b36603945768756895168420372d92bdaa",
+    "d40f955404f5be4f0540a44595e3c03f5cd85a74c812254b7223add570f0aadd",
     "d90c0e279addd4cc80393db199830a29adfde0b851ad6b75c3d7d2889ad7fb41",
     "e567377bdbfc8eb17e1a6ba8ab54a287b42679cb626750d34bb388667745f49e",
     "f0e05c1164777260442a4f972925d52ca668e0c492b945e95aafbb16b078d074"
   ],
+  "scheduler/__fixtures__/adapters.ts": [
+    "f1498f09abec30d3cb236111de48c7e43337daefb8f539262a2dae0221c053dc"
+  ],
+  "scheduler/__fixtures__/clinic-appointments.ts": [
+    "baa524b1fea9aa078e88ed5e3730e30cd2290a173750d06f7e1273852a4bbd5b"
+  ],
   "scheduler/__fixtures__/google-ics.ts": [
     "252716323405293262f289f37958356c9bfe19b73dce67cd18ad492a84df7693"
+  ],
+  "scheduler/__fixtures__/hospital-roster.ts": [
+    "f68ec6fd9b51e82a4290d2bdb6718c814573abb550bab2dae5ce5a4232889dff"
   ],
   "scheduler/__fixtures__/outlook-ics.ts": [
     "1b8d482cabb6c7b84c3a8c649722b2b4876c3d26e93f89c0c724e596d62109a5"
   ],
+  "scheduler/__fixtures__/plant-and-theatre.ts": [
+    "908920cd79e48d9e1a9fec945165e724b49c423dd720e275258f9e680337928f"
+  ],
+  "scheduler/__fixtures__/preset-report.snapshot.ts": [
+    "4cb1fcf50bf66ee166933b45025defd349537797e9cc82daee4fe14ee3524067"
+  ],
+  "scheduler/__fixtures__/preset-report.ts": [
+    "aee3ac68634c019d6699eee5415a9f34e524da8ed95f7f7c8d2c4cb452ee2023"
+  ],
   "scheduler/__fixtures__/rfc5545-examples.ts": [
     "415be8241d9b24a00d5b8ed1c79443e2a3e9cbcb78d1fa89c149e41e27a1cda7"
+  ],
+  "scheduler/__fixtures__/university-timetable.ts": [
+    "bb5f188225b454d4e03198ef1039ca2e11f7ef26f5841479bbb2d1ad54774df5"
+  ],
+  "scheduler/adapter.ts": [
+    "09e465f23f07b008659bb8777f594e8425f8f602e897dbd84c886b4f81e8bc0e"
+  ],
+  "scheduler/changes.ts": [
+    "07a97d640dad20309068383144bcf31e40aa87378a3809cc392b41a5c02ad097"
   ],
   "scheduler/civil.ts": [
     "668343528c132ae76138037490ce951daf2d40fc2ff3c73a1b589c0abf5d3fdc"
   ],
+  "scheduler/dev.ts": [
+    "869ab22b712f8efa1591e74ee595b65c01e31d574815d4e5807647127ecee829"
+  ],
+  "scheduler/free-slots.ts": [
+    "c2ff8fc9db96810f904ae1ce858c1ef53384aa3acf146a4272791f5b618da79d"
+  ],
   "scheduler/ics.ts": [
+    "143e6e5b37bd2a9af6250364314be59440e3006ea18de9babf5d3bb6bbf7c9d4",
     "270ead38392f660b2a2b7e200817a797142cdd0952b563bbdede062b70589460",
     "3e402f7c442f48308afb1c4af516b25cc88f63405fc865c1cb9648f718d57d5b",
     "47233a84c7402b1c74f921e936cd9650c54260558cdc592d6bc83071e612ab12",
@@ -702,14 +778,28 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "fc36548697e56da0a22b0ffd2a8b463a39693d5c71827394ea2c2ae69183da45"
   ],
   "scheduler/index.ts": [
+    "429c5ccaadcca1a590ae545587bcc87ac65977d660dce8de56f9e6645cf8db0d",
     "4f2f75c032702002eb04e2bd9e1e92355764106888834152689c9186ac913dfc",
     "649ff76e3ec1334ecc3d6377607bf60617f17e1a2aff374529cd8cdfc91dfe8a",
     "8075a521b81def28d68da56bd37e8e7f128b431849872f9d467b092ef1897aa1",
     "f9a94a78c8f697802b58e976bf77932496a259b292ea835f0536b4a807473823"
   ],
+  "scheduler/item-types.ts": [
+    "56c5f1020b6b19f4c3e1eb0d3d9b5860226b46da88b20a8c4f348375340cb2ff"
+  ],
+  "scheduler/layout.ts": [
+    "33fd8db2ea8550c2cd28f246259705e16013359a65e11a92fcc2bb6ee7132ca8"
+  ],
+  "scheduler/markings.ts": [
+    "698d739079746b447c0d326b1d05079ba2cb12873471b081d1d26b1563e5d721"
+  ],
+  "scheduler/occurrences.ts": [
+    "befbd16750376cc58de63338a317f757b46202e8b4c372226f2ae7d405f2cf6e"
+  ],
   "scheduler/recurrence.ts": [
     "227e07e0052c28f07762002775eee7eff6e04da5e02c4636c6e890f1da773528",
     "3204937feeebcfb8b6afd25b9bd6e5f226989dacfcb3b8cbd991299682546974",
+    "3eced53db2f652d88a93546bcd3b0e4fc7fe82152f9b02906884ecf8a52434cb",
     "4ea87f09298e010474cad730b2744b5ff2011ab844fa6b16a56766cbc0f48e15",
     "4fc117d64205244a486c9d42f897f77fe9b1cd2605a3a795f4c032b621e5ebb2",
     "71c710834e8712cc4a910b17a7fdb90beeb628af05c424aab8af8d54929f8cf4",
@@ -739,8 +829,39 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "ddf56c5880f44320d280e03aa538118b3a853069fc6b4afe3dc594f811248916",
     "fc87c55d2bbc88442a33d09b30ce9cbd7b8a848d9f89cf58526f7c3a3837e6d9"
   ],
+  "scheduler/rule-actions.ts": [
+    "7803fe8ead50743fa512016de681243702a51de5f33937815b2966a7b48a1c83"
+  ],
+  "scheduler/rule-changes.ts": [
+    "13763a40bd810b52315911bd22776b1eba84f2569f538c63c83fe6927591ffea"
+  ],
+  "scheduler/rule-config.ts": [
+    "f73114fc8245fdc6972754c0b6e5b98a624417198e2429b2037a5ddc08f7caa4"
+  ],
+  "scheduler/rule-kit.ts": [
+    "7e6a7069c279a4d2c465ddbbcd6126953a8c8be8bc4baa93ab190edd02122228"
+  ],
+  "scheduler/rule-measures.ts": [
+    "953807268867feca6afd101d198f7411a0a8eca6bf4300628ca02938304804c5"
+  ],
+  "scheduler/rule-pairs.ts": [
+    "13733dee268ccef5561cc03e78129e190ca2f867005eb9d1bb77d070b3a8798d"
+  ],
+  "scheduler/rule-suggest.ts": [
+    "1ae27d86fcf4b13a0367861079bcc6de2d4ec80190bd46edb3dfe1c55ec7456e"
+  ],
+  "scheduler/rules-builtin.ts": [
+    "1f18f82b0decf539a0c02173d5e92921eb62882d2a9b9d857e616b3b25447fbc"
+  ],
+  "scheduler/rules.locales.ts": [
+    "3833c0af66038f78b4be3fc7f181e0ec2932144aa65a979ed2bd21712cc34ff6"
+  ],
+  "scheduler/rules.ts": [
+    "8672dcb844ddd9c206bf814d5dba4e618785bb9df7f3ff307895bdf087026c8a"
+  ],
   "scheduler/types.ts": [
     "0af5e5351d66df416f24b33f986f9bd9a1603487459d9347c112263f0d5c7734",
+    "81158d2f704ebc032659c36f7a7772747d095ac8d6b0ed0f0a168e3fbe9845f0",
     "a51dd8e9609228df693335e0bf7c1e5ae57fd83c52a82d391bf7e63f493db373",
     "e0d31dda8d9bdd1adf7d7fa09d4c6027fe2387f084be05aa776b3511e7167e53",
     "f0ed822785cf4fe8affeafb0899744f563177be1be662ef793a22ff999a5f579"
@@ -755,12 +876,14 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "177f1cbb82425b2a07b55e7c3de324cf3d70437470dffd9e266ad063deec8afd"
   ],
   "scheduler/zoned.ts": [
+    "21eddf5c7baf6b59827cdc014506d2d25f905717665f61260d0c61408f7f6e71",
     "2313793c27fa482efd4f9a5e657491d5861e1386e0a743ff133a9aaea53aa729",
     "3af417c64f3ea99ddf8a35fd57d3a93872b29e49d5858686ea08296219ec7596",
     "446137011e3e677fbf2466bae8438f5980143a124a8f32aff11dc042bd25d2ab",
     "9c8e6596683ff61538eb3efc1269bac6911145b43903be320a25c9bca0b7a553",
     "aaadca51fe76ab773aff2f6c1f79c81664e5f2cb65908693b7948e84690a47e1",
     "b8706380629184b8317d8487429e06223a7374f93dd14ed1af6be0996faeb4c3",
+    "bf97da6e6e8e0a334913b953c19f926da0aab2cc45364ca41c16c2dcf2ee60c2",
     "d4f8ef1b7ee4e37cc667d47a7af806a757739510b8556884fb53aa1b577b31ad",
     "df7f701dd8a41f4573f29ce636a380c1760aa74bf2ba227aa4a2554f17d1ac25",
     "eaf4e6e05583b1f61a6fc08cf0c6b62c51ff8118a450406fee35bf8544d340f3"
@@ -779,6 +902,7 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
   "sortable-registry.ts": [
     "37e3dcb4cee5ac0e6ca2fb642e97acb98fdfb2cd346ab4247327e68ce64cb7c8",
     "b54de8779d8e42b95954617259d4f59cea4fa9b8329fd44eca79e995e766dd28",
+    "c43c180410d0ed66cec50020ac6f55b5fcb25e3fb9fee373c3dc589cbae91f9b",
     "c634efc752f60a09de2760a6c779c88507183f334e26473723f8b7cb11fa4bb2",
     "d634af2e06035200dc1c9ab7231561d98dfc4857567398c618f80fdf6f2c9cf7"
   ],
@@ -841,7 +965,8 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "1dbd3794da2b53cc9edec4a40dc2bc76cdba7bac1a9f7db0bea4f7c68dce7634"
   ],
   "typeahead.ts": [
-    "3c217394ed220b2b03e4319add2256bc15d8fccb1bfa80293834da094e221a05"
+    "3c217394ed220b2b03e4319add2256bc15d8fccb1bfa80293834da094e221a05",
+    "57e41aac0919f3969e4f9e1dce4aa8df3c8993f71a23042a7ccab4e12856177f"
   ],
   "utils.ts": [
     "0fe9e5e2e32f179a04445e017ef9783ee65fd569c7858d5897f61388575a1524",

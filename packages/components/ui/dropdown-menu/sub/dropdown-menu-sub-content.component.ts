@@ -6,21 +6,16 @@ import {
     inject,
     input,
 } from '@angular/core';
+import { ownMenuItems } from '../../../lib/menu-keys';
 import { cn } from '../../../lib/utils';
 import { isTouchDevice } from '../../../lib/touch';
 import { DropdownMenuService } from '../dropdown-menu.component';
 import { DropdownMenuSubComponent } from './dropdown-menu-sub.component';
 
-/** The enabled items that belong to `menu` itself — items of a nested submenu belong to that submenu's own `role="menu"`. */
-function ownItems(menu: HTMLElement): HTMLElement[] {
-    return Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]:not([data-disabled])'))
-        .filter((item) => item.closest('[role="menu"]') === menu);
-}
-
 /** The arrow-key ring `item` moves in: the own items of the menu that contains it. */
 function ringOf(item: HTMLElement): HTMLElement[] {
     const menu = item.closest<HTMLElement>('[role="menu"]');
-    return menu ? ownItems(menu) : [];
+    return menu ? ownMenuItems(menu) : [];
 }
 
 @Component({
@@ -84,7 +79,7 @@ export class DropdownMenuSubContentComponent {
     focusFirst(): void {
         const panel = (this.el.nativeElement as HTMLElement).querySelector<HTMLElement>('[role="menu"]');
         if (!panel) return;
-        ownItems(panel)[0]?.focus();
+        ownMenuItems(panel)[0]?.focus();
     }
 
     /**
@@ -95,6 +90,8 @@ export class DropdownMenuSubContentComponent {
      * submenu.
      */
     onKeydown(event: KeyboardEvent): void {
+        // Tab has already closed the menu (`lib/menu-keys`); a focus trap around the menu has to see it.
+        if (event.key === 'Tab') return;
         event.stopPropagation();
 
         if (event.key === 'ArrowLeft') {

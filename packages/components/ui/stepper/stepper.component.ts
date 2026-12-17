@@ -63,7 +63,8 @@ export class StepperComponent {
    * Zero-based index of the current step. It is a two-way `model`, so the stepper
    * owns it by default but a consumer can bind `[(activeStep)]` to drive it; every
    * internal move goes through {@link goToStep}, which writes it and emits
-   * {@link stepChange}.
+   * {@link stepChange}. A value equal to the number of steps is not clamped: it
+   * shows every step as complete with no current one.
    */
   activeStep = model(0);
   /** When true, {@link canNavigateTo} rejects any index past {@link activeStep}, so future steps render disabled/dimmed and can only be reached by {@link nextStep}. */

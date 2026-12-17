@@ -7,10 +7,12 @@ import {
     ElementRef,
     inject,
     input,
+    afterRenderEffect,
+    signal,
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { cn } from '../../../lib/utils';
-import { focusFirstTabbable, trapTabKey } from '../../../lib/a11y';
+import { focusFirstTabbable, trapTabKey, watchPanelNames } from '../../../lib/a11y';
 import { createLocaleBindings, type LocaleInput } from '../../../lib/i18n';
 import { COMMON_LOCALES, type CommonLocale } from '../../../lib/i18n/common.locales';
 import { SHEET, sheetVariants, SheetSide } from '../sheet.component';
@@ -32,6 +34,8 @@ import { SheetDescriptionComponent } from './sheet-description.component';
         class="fixed inset-0 z-50"
         role="dialog"
         aria-modal="true"
+        [attr.aria-labelledby]="titleId()"
+        [attr.aria-describedby]="descriptionId()"
         [attr.dir]="dir()"
         (keydown)="onKeydown($event)"
       >
@@ -109,6 +113,11 @@ export class SheetContentComponent implements AfterViewInit {
     protected readonly t = this.i18n.t;
     protected readonly dir = this.i18n.dir;
 
+    /** `id` of this panel's own title, for `aria-labelledby`; null while it has none. */
+    protected readonly titleId = signal<string | null>(null);
+    /** `id` of this panel's own description, for `aria-describedby`; null while it has none. */
+    protected readonly descriptionId = signal<string | null>(null);
+
     private contentEl?: HTMLElement;
     private previousActiveElement?: Element | null;
 
@@ -120,6 +129,16 @@ export class SheetContentComponent implements AfterViewInit {
             } else if (this.previousActiveElement instanceof HTMLElement) {
                 this.previousActiveElement.focus();
             }
+        });
+
+        afterRenderEffect(onCleanup => {
+            if (!this.sheet?.open()) return;
+            const panel = this.el.nativeElement.querySelector('[data-slot="sheet-content"]') as HTMLElement | null;
+            if (!panel) return;
+            onCleanup(watchPanelNames(panel, 'sheet', (titleId, descriptionId) => {
+                this.titleId.set(titleId);
+                this.descriptionId.set(descriptionId);
+            }));
         });
     }
 

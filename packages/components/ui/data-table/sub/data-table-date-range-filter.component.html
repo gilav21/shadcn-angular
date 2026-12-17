@@ -5,7 +5,7 @@
     </div>
   }
   <div class="flex flex-wrap items-center gap-1 px-3 pb-2">
-    @for (preset of effectivePresets(); track preset.label) {
+    @for (preset of effectivePresets(); track $index) {
       <ui-button variant="outline" size="sm" class="h-7 pointer-coarse:h-11 text-xs" (clicked)="applyPreset(preset)">
         {{ preset.label }}
       </ui-button>

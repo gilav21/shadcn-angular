@@ -199,7 +199,7 @@ function registerUpdateTool(server: ToolHost, cwd: string): void {
             overwrite: z.boolean().optional().describe('Replace local edits whole-file instead of 3-way merging.'),
             includeTests: z.boolean().optional().describe('Also refresh each component\'s unit tests (persists tests.include in components.json).'),
             testRunner: z.enum(['vitest', 'jest']).optional().describe('Runner the refreshed tests target; auto-detected when omitted.'),
-            fix: z.boolean().optional().describe('Rewrite your own templates for inputs/outputs these updates renamed, merged or removed (mirrors `update --fix`). Without it the rewrites are only reported.'),
+            fix: z.boolean().optional().describe('Rewrite your own code for inputs/outputs these updates renamed, merged or removed, and for renamed exports (mirrors `update --fix`). It writes `.html` templates, inline templates in `*.component.ts`, and any `.ts` file that imports a renamed export; the rest is listed. Without it the rewrites are only reported.'),
             ...sourceInputSchema,
         },
         annotations: { destructiveHint: true },

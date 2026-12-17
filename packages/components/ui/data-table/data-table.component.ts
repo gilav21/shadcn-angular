@@ -24,6 +24,7 @@ import { FormsModule } from "@angular/forms";
 import { cn, isRtl, stringifyValue } from "../../lib/utils";
 import { onPointerDrag, onLongPress, onDoubleTap, isDragHeld, pointOf } from "../../lib/touch";
 import { motionScale } from "../../lib/media";
+import { isImeKey } from "../../lib/ime";
 import type { ThemeName } from "../../lib/theme-presets";
 import { createLocaleBindings, interpolate, localeForChild, provideComponentLocale, resolveLocale, type LocaleInput } from "../../lib/i18n";
 import { compileQuery, countConditions, emptyQuery, isQueryShape, queryShapeProblem, sameQuery as sameFilter, type QueryGroup } from "../../lib/query";
@@ -5406,9 +5407,8 @@ export class DataTableComponent<T>
    * All three stop propagation so the grid's own navigation does not also run.
    */
   onEditKeydown(event: KeyboardEvent): void {
-    // The Enter / Escape that confirms an IME composition belongs to the IME, not to the editor. (Safari sends that
-    // key after compositionend with isComposing already false; only keyCode 229 tells, and it is deprecated.)
-    if (event.isComposing) return;
+    // The Enter / Escape that confirms an IME composition belongs to the IME, not to the editor.
+    if (isImeKey(event)) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();

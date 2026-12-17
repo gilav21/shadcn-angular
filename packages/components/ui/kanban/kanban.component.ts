@@ -7,9 +7,6 @@ import {
     output,
     effect,
     model,
-    ContentChildren,
-    QueryList,
-    AfterContentInit,
     forwardRef,
     InjectionToken,
     inject,
@@ -17,7 +14,9 @@ import {
     OnDestroy,
     untracked,
     ElementRef,
+    contentChildren,
 } from '@angular/core';
+import { customMode } from '../../lib/custom-mode';
 import { cn } from '../../lib/utils';
 import { ButtonComponent } from '../button';
 import { BadgeComponent } from '../badge';
@@ -338,7 +337,7 @@ export const KANBAN = new InjectionToken<KanbanComponent>('KANBAN');
     `,
     host: { class: 'block' },
 })
-export class KanbanComponent implements AfterContentInit, OnDestroy {
+export class KanbanComponent implements OnDestroy {
     private readonly shortcuts = inject(ShortcutBindingService);
 
     /** Extra classes merged onto the horizontally scrolling board strip (which already carries `flex gap-3 sm:gap-4 overflow-x-auto p-2 sm:p-4`). */
@@ -364,7 +363,7 @@ export class KanbanComponent implements AfterContentInit, OnDestroy {
 
     /** Columns to render, in any order — the board sorts them by `order`. Ignored when `<ui-kanban-column>` children are projected. */
     columns = input<KanbanColumn[]>([]);
-    /** All cards on the board; each is placed by its `columnId` and sorted by `order` within the column. The component never mutates this array — apply the emitted changes yourself. */
+    /** All cards on the board; each is placed by its `columnId` and sorted by `order` within the column. The component never mutates this array — apply the emitted changes yourself. A column with projected `<ui-kanban-card>`s renders those instead, ones that appear later included. */
     cards = input<KanbanCard[]>([]);
     /** Case-insensitive filter over each card's title, description and label texts. Hidden cards stay in {@link cards} but drop out of the column count badge and therefore out of the WIP-limit check, so leave it empty when the badge must be accurate. */
     searchTerm = input('');
@@ -409,7 +408,7 @@ export class KanbanComponent implements AfterContentInit, OnDestroy {
     /** Fires whenever the undo/redo stacks change — bind it to enable/disable your own toolbar buttons for {@link undo}/{@link redo}. */
     historyChange = output<KanbanHistoryState>();
 
-    @ContentChildren(KanbanColumnComponent) customColumnChildren!: QueryList<KanbanColumnComponent>;
+    private readonly customColumnChildren = contentChildren(KanbanColumnComponent);
 
     private readonly cardMenuRef = viewChild<ContextMenuComponent>('cardMenu');
     private readonly columnMenuRef = viewChild<ContextMenuComponent>('columnMenu');
@@ -424,8 +423,7 @@ export class KanbanComponent implements AfterContentInit, OnDestroy {
     private readonly columnDialogRef = viewChild(KanbanColumnDialogComponent);
     private readonly deleteColumnDialogRef = viewChild(KanbanDeleteColumnDialogComponent);
 
-    private readonly _hasCustomColumns = signal(false);
-    hasCustomColumns = this._hasCustomColumns.asReadonly();
+    readonly hasCustomColumns = customMode(() => this.customColumnChildren().length > 0);
 
     private readonly i18n = createLocaleBindings(this.locale, KANBAN_LOCALES);
     /** Resolved KanbanLocale. */
@@ -460,6 +458,7 @@ export class KanbanComponent implements AfterContentInit, OnDestroy {
     });
 
     private readonly pendingDeletes = new Map<string, {
+        snapshot: KanbanHistorySnapshot;
         card: KanbanCard;
         timeoutId: ReturnType<typeof setTimeout>;
         countdownIntervalId: ReturnType<typeof setInterval>;
@@ -506,10 +505,6 @@ export class KanbanComponent implements AfterContentInit, OnDestroy {
                 this._collapsedSwimlanes.set(new Set(initial));
             });
         });
-    }
-
-    ngAfterContentInit(): void {
-        this._hasCustomColumns.set(this.customColumnChildren.length > 0);
     }
 
     ngOnDestroy(): void {
@@ -638,39 +633,54 @@ export class KanbanComponent implements AfterContentInit, OnDestroy {
     }
 
     /**
-     * Places a card at `newOrder` within `toColumnId`, pushing the cards at or
-     * after that index down by one. Emits {@link cardsChange} with the next array
-     * plus {@link cardMoved}, records an undo snapshot, and ends the drag — but
-     * does not mutate {@link cards}, so nothing moves until you apply the change.
-     * A `cardId` not present in {@link cards} is a no-op.
-     */
-    moveCard(cardId: string, toColumnId: string, newOrder: number, toSwimlaneId?: string): void {
-        const currentCards = this.cards();
-        const card = currentCards.find(c => c.id === cardId);
+   * Places a card at `index` among the cards `toColumnId` shows (in `toSwimlaneId`'s lane, when given),
+   * counting the card's own slot when it is already there, and renumbers that column's `order` from 0.
+   * Emits {@link cardsChange} with the next array plus {@link cardMoved}, records an undo snapshot, and ends
+   * the drag — but does not mutate {@link cards}, so nothing moves until you apply the change.
+   * A `cardId` not present in {@link cards} is a no-op.
+   */
+    moveCard(cardId: string, toColumnId: string, index: number, toSwimlaneId?: string): void {
+        const card = this.cards().find(c => c.id === cardId);
         if (!card) return;
 
         this.captureSnapshot();
 
         const fromColumnId = card.columnId;
         const fromSwimlaneId = this.swimlaneIdOf(card);
+        const lane = this.hasSwimlanes() ? toSwimlaneId : undefined;
+        const before = this.getCardsForColumn(toColumnId, lane)
+            .slice(Math.max(0, index))
+            .find(c => c.id !== cardId);
+        const { cards, order: newOrder } = this.placeCard(card, toColumnId, before, toSwimlaneId);
 
-        const updated = currentCards.map(c => {
-            if (c.id === cardId) {
-                return this.relocate(c, toColumnId, newOrder, toSwimlaneId);
-            }
-            if (c.columnId === toColumnId && c.id !== cardId && c.order >= newOrder) {
-                return { ...c, order: c.order + 1 };
-            }
-            return c;
-        });
-
-        this.cardsChange.emit(updated);
+        this.cardsChange.emit(cards);
         this.cardMoved.emit(
             this.hasSwimlanes()
                 ? { cardId, fromColumnId, toColumnId, newOrder, fromSwimlaneId, toSwimlaneId: toSwimlaneId ?? fromSwimlaneId }
                 : { cardId, fromColumnId, toColumnId, newOrder }
         );
         this.endDrag();
+    }
+
+    /**
+     * The board with `card` put into `toColumnId` ahead of `before`, or at its end. The column is renumbered
+     * in the order it is shown, so gaps and repeated `order` values left by deletes and moves cannot misplace it.
+     */
+    private placeCard(
+        card: KanbanCard,
+        toColumnId: string,
+        before: KanbanCard | undefined,
+        toSwimlaneId?: string,
+    ): { cards: KanbanCard[]; order: number } {
+        const column = this.cards()
+            .filter(c => c.columnId === toColumnId && c.id !== card.id)
+            .sort((a, b) => a.order - b.order);
+        const found = column.findIndex(c => c.id === before?.id);
+        const order = found < 0 ? column.length : found;
+        const moved = this.relocate(card, toColumnId, order, toSwimlaneId);
+        column.splice(order, 0, moved);
+        const renumbered = new Map(column.map((c, i) => [c.id, c.order === i ? c : { ...c, order: i }]));
+        return { cards: this.cards().map(c => renumbered.get(c.id) ?? (c.id === card.id ? moved : c)), order };
     }
 
     /**
@@ -758,9 +768,8 @@ export class KanbanComponent implements AfterContentInit, OnDestroy {
     }
 
     /**
-     * Context-menu move: appends `card` to the end of `targetColumnId` and emits
-     * {@link cardsChange} plus {@link cardMoved}. Unlike {@link moveCard} it does
-     * not shift sibling orders, since the target index is the column length.
+     * Context-menu move: appends `card` to the end of `targetColumnId`, after any card a search hides, and
+     * emits {@link cardsChange} plus {@link cardMoved}.
      * A no-op when the card is already in that column. This is the touch-friendly
      * path to moving a card — HTML5 drag-and-drop does not fire on touch.
      */
@@ -768,17 +777,9 @@ export class KanbanComponent implements AfterContentInit, OnDestroy {
         if (!card || card.columnId === targetColumnId) return;
         this.captureSnapshot();
 
-        const targetCards = this.getCardsForColumn(targetColumnId);
-        const newOrder = targetCards.length;
+        const { cards, order: newOrder } = this.placeCard(card, targetColumnId, undefined);
 
-        const updated = this.cards().map(c => {
-            if (c.id === card.id) {
-                return { ...c, columnId: targetColumnId, order: newOrder };
-            }
-            return c;
-        });
-
-        this.cardsChange.emit(updated);
+        this.cardsChange.emit(cards);
         this.cardMoved.emit({
             cardId: card.id,
             fromColumnId: card.columnId,
@@ -807,7 +808,7 @@ export class KanbanComponent implements AfterContentInit, OnDestroy {
      */
     onDeleteCard(card: KanbanCard | undefined): void {
         if (!card) return;
-        this.captureSnapshot();
+        const snapshot = this.captureSnapshot();
 
         const updatedCards = this.cards().filter(c => c.id !== card.id);
         this.cardsChange.emit(updatedCards);
@@ -834,7 +835,7 @@ export class KanbanComponent implements AfterContentInit, OnDestroy {
             this.cardDeleted.emit(card.id);
         }, this.DELETE_DURATION);
 
-        this.pendingDeletes.set(card.id, { card, timeoutId, countdownIntervalId });
+        this.pendingDeletes.set(card.id, { card, snapshot, timeoutId, countdownIntervalId });
     }
 
     /** Toast "Undo" action: cancels the pending delete and emits {@link cardsChange} with the card appended back (at the end of {@link cards}, so its position within the column depends on its retained `order`). {@link cardDeleted} never fires, and the delete's undo snapshot is dropped so {@link undo} skips it. */
@@ -851,8 +852,22 @@ export class KanbanComponent implements AfterContentInit, OnDestroy {
         const restoredCards = [...this.cards(), pending.card];
         this.cardsChange.emit(restoredCards);
 
-        this.undoStack.pop();
+        this.forgetDelete(pending.snapshot, pending.card);
         this.emitHistoryState();
+    }
+
+    /**
+     * Takes the delete out of history: its own snapshot goes, and the ones recorded after it (whatever was done
+     * while the toast was up) get the card back, or undoing those would delete it again.
+     */
+    private forgetDelete(snapshot: KanbanHistorySnapshot, card: KanbanCard): void {
+        const at = this.undoStack.indexOf(snapshot);
+        if (at >= 0) this.undoStack.splice(at, 1);
+        // Gone from the stack means it was the oldest and history was full: every snapshot is a later one.
+        for (let i = Math.max(0, at); i < this.undoStack.length; i++) {
+            const later = this.undoStack[i];
+            this.undoStack[i] = { ...later, cards: [...later.cards, card] };
+        }
     }
 
     /** Toast close button: forfeits the undo window and finalizes every pending delete immediately, emitting {@link cardDeleted} for each. */
@@ -990,16 +1005,18 @@ export class KanbanComponent implements AfterContentInit, OnDestroy {
 
     // ── History System ───────────────────────────────────────────
 
-    private captureSnapshot(): void {
-        this.undoStack.push({
+    private captureSnapshot(): KanbanHistorySnapshot {
+        const snapshot = {
             cards: [...this.cards()],
             columns: [...this.columns()],
-        });
+        };
+        this.undoStack.push(snapshot);
         if (this.undoStack.length > this.MAX_HISTORY) {
             this.undoStack.shift();
         }
         this.redoStack = [];
         this.emitHistoryState();
+        return snapshot;
     }
 
     /**

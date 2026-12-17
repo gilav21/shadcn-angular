@@ -26,6 +26,7 @@ import { HoverCardComponent } from '../hover-card.component';
         [attr.data-state]="hoverCard?.open() ? 'open' : 'closed'"
         [attr.data-side]="actualSide()"
         [attr.data-slot]="'hover-card-content'"
+        [attr.id]="hoverCard?.contentId"
         (mouseenter)="onMouseEnter()"
         (mouseleave)="onMouseLeave()"
       >
@@ -137,12 +138,13 @@ export class HoverCardContentComponent implements AfterViewInit {
      * cancelling the close scheduled on the trigger's mouseleave.
      */
     onMouseEnter(): void {
+        this.hoverCard?.pointerEntered();
         this.hoverCard?.cancelClose();
     }
 
     /** Re-arms the delayed close when the pointer leaves the card itself. */
     onMouseLeave(): void {
-        this.hoverCard?.hide();
+        this.hoverCard?.pointerLeft();
     }
 
     positionStyles = computed(() => {

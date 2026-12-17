@@ -112,7 +112,7 @@ export class DropdownMenuSubTriggerComponent {
     }
 
     /**
-     * Opens the submenu and moves focus into it on Enter or the "forward" arrow
+     * Opens the submenu and moves focus into it on Enter, Space or the "forward" arrow
      * (ArrowRight, or ArrowLeft in RTL). Propagation is stopped for the arrows
      * so the root menu does not treat them as its own navigation. Every key is
      * ignored while {@link disabled}.
@@ -134,7 +134,7 @@ export class DropdownMenuSubTriggerComponent {
                 this.sub.focusContent();
             }
         }
-        if (event.key === 'Enter') {
+        if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
             this.sub.enter();
             this.sub.focusContent();

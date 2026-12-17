@@ -234,3 +234,53 @@ describe('RadioGroupItem with Label', () => {
         expect(buttons[1].nativeElement.checked).toBe(true);
     });
 });
+
+describe('RadioGroup - a pick the form had since written over', () => {
+    it('is still emitted', async () => {
+        await TestBed.configureTestingModule({ imports: [RadioGroupComponent] }).compileComponents();
+        const fixture = TestBed.createComponent(RadioGroupComponent);
+        fixture.detectChanges();
+        const control = fixture.componentInstance;
+        const heard: unknown[] = [];
+        control.value.subscribe((value: unknown) => heard.push(value));
+
+        control.selectValue('a');
+        fixture.detectChanges();
+        control.writeValue(null as never);
+        fixture.detectChanges();
+        control.selectValue('a');
+
+        expect(heard).toEqual(['a', 'a']);
+    });
+});
+
+describe('RadioGroup - name and touched state', () => {
+    @Component({
+        imports: [RadioGroupComponent, RadioGroupItemComponent],
+        template: `
+            <ui-radio-group ariaLabel="Plan">
+                <ui-radio-group-item value="a" label="A" />
+                <ui-radio-group-item value="b" label="B" />
+            </ui-radio-group>
+            <button type="button">after</button>
+        `,
+    })
+    class NamedHost {}
+
+    it('names the radiogroup, and is touched when focus leaves it, not when it moves inside', async () => {
+        await TestBed.configureTestingModule({ imports: [NamedHost] }).compileComponents();
+        const fixture = TestBed.createComponent(NamedHost);
+        fixture.detectChanges();
+        const root: HTMLElement = fixture.nativeElement;
+        expect(root.querySelector('[role="radiogroup"]')!.getAttribute('aria-label')).toBe('Plan');
+
+        let touched = 0;
+        fixture.debugElement.query(By.directive(RadioGroupComponent)).componentInstance.registerOnTouched(() => touched++);
+        const [first, second] = root.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+        first.focus();
+        second.focus();
+        expect(touched).toBe(0);
+        root.querySelector('button')!.focus();
+        expect(touched).toBe(1);
+    });
+});

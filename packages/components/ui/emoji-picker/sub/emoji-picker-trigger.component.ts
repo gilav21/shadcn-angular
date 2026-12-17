@@ -2,13 +2,12 @@ import {
     Component,
     ChangeDetectionStrategy,
     ElementRef,
-    afterNextRender,
     inject,
     signal,
     input,
 } from '@angular/core';
 import { EMOJI_PICKER } from '../emoji-picker.component';
-import { hasInteractiveContent } from '../../../lib/a11y';
+import { followInteractiveContent } from '../../../lib/a11y';
 
 @Component({
     selector: 'ui-emoji-picker-trigger',
@@ -39,9 +38,7 @@ export class EmojiPickerTriggerComponent {
     readonly wrapsInteractive = signal(false);
 
     constructor() {
-        afterNextRender(() => {
-            this.wrapsInteractive.set(hasInteractiveContent(this.host.nativeElement));
-        });
+        followInteractiveContent(this.host.nativeElement, this.wrapsInteractive);
     }
 
     /**

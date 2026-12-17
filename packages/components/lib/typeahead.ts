@@ -7,6 +7,17 @@ const PAGE = 10;
 /** Keys that only modify the next one: pressing them neither extends nor ends a search. */
 const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock']);
 
+/** A row's text as it is read out: `aria-hidden` decoration (an icon glyph, a shortcut hint) is not part of it. */
+export function spokenText(row: Element): string {
+    return textOf(row).replaceAll(/\s+/g, ' ').trim();
+}
+
+function textOf(node: Node): string {
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
+    if (node instanceof Element && node.getAttribute('aria-hidden') === 'true') return '';
+    return Array.from(node.childNodes, textOf).join('');
+}
+
 /**
  * Type-to-find for a list of labelled rows, the way a native `<select>` does it.
  *

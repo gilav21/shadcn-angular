@@ -58,6 +58,35 @@ describe('hasInteractiveContent', () => {
     });
 });
 
+describe('ownSlotId', () => {
+    const panel = (): HTMLElement => {
+        const el = document.createElement('div');
+        el.dataset['slot'] = 'dialog-content';
+        return el;
+    };
+    const title = (): HTMLElement => {
+        const el = document.createElement('h2');
+        el.dataset['slot'] = 'dialog-title';
+        return el;
+    };
+
+    it('hands a rebuilt title its predecessor\'s id, and one added beside it an id of its own', () => {
+        const host = panel();
+        const first = title();
+        host.append(first);
+        const id = a11y.ownSlotId(host, 'dialog-title');
+
+        const rebuilt = title();
+        first.replaceWith(rebuilt);
+        expect(a11y.ownSlotId(host, 'dialog-title')).toBe(id);
+
+        host.prepend(title());
+        const added = a11y.ownSlotId(host, 'dialog-title');
+        expect(added).not.toBe(id);
+        expect(rebuilt.id).toBe(id);
+    });
+});
+
 describe('tabbableElements', () => {
     const FORM = `
         <button id="enabled" type="button">Save</button>

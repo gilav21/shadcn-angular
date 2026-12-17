@@ -52,6 +52,24 @@ describe('RadarChartComponent', () => {
         expect(tip()).toBeNull();
     });
 
+    it('emits the vertex that is clicked or activated from the keyboard', () => {
+        const emitted: unknown[] = [];
+        component.pointClick.subscribe(point => emitted.push(point));
+        const vertices = fixture.nativeElement.querySelectorAll('circle[data-slot="radar-vertex"]');
+
+        vertices[1].dispatchEvent(new MouseEvent('click'));
+        vertices[5].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+        const space = new KeyboardEvent('keydown', { key: ' ', cancelable: true });
+        vertices[6].dispatchEvent(space);
+
+        expect(emitted).toEqual([
+            { series: 'Product A', axis: 'Power', value: 6 },
+            { series: 'Product B', axis: 'Power', value: 9 },
+            { series: 'Product B', axis: 'Range', value: 4 },
+        ]);
+        expect(space.defaultPrevented).toBe(true);
+    });
+
     it('renders with an accessible Radar chart label', () => {
         const c = fixture.nativeElement.querySelector('[role="group"]');
         expect(c.getAttribute('aria-label')).toContain('Radar chart');

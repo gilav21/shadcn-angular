@@ -2,12 +2,13 @@ import {
     ChangeDetectionStrategy,
     Component,
     computed,
+    DestroyRef,
     effect,
     ElementRef,
     inject,
     input,
 } from '@angular/core';
-import { DOCUMENT } from '@angular/common';
+import { bindMenuKeys, ownMenuItems } from '../../../lib/menu-keys';
 import { cn } from '../../../lib/utils';
 import { DROPDOWN_MENU, DropdownMenuService } from '../dropdown-menu.component';
 
@@ -33,7 +34,6 @@ export class DropdownMenuContentComponent {
     readonly menu = inject(DROPDOWN_MENU, { optional: true });
     readonly service = inject(DropdownMenuService);
     readonly el = inject(ElementRef);
-    private readonly document = inject(DOCUMENT);
     /** Extra classes merged onto the popup panel, after the alignment classes so they can override them. */
     class = input('');
     /**
@@ -58,6 +58,9 @@ export class DropdownMenuContentComponent {
     });
 
     constructor() {
+        const unbind = bindMenuKeys(this.el.nativeElement, () => this.closeForTab());
+        inject(DestroyRef).onDestroy(unbind);
+
         effect(() => {
             if (this.menu?.open()) {
                 setTimeout(() => {
@@ -77,9 +80,10 @@ export class DropdownMenuContentComponent {
     }
 
     /**
-     * Menu key handler: arrows move focus with wraparound, Escape is the overlay
-     * stack's (it closes the menu and returns focus to the trigger), and Tab is trapped — it cycles within the
-     * menu instead of leaving it, so the menu must be closed to tab onwards.
+     * Arrows move focus with wraparound. Home, End and type-to-find come from
+     * `lib/menu-keys`, as does Tab, which closes the menu and moves on from the
+     * trigger. Escape is the overlay stack's (it closes the menu and returns
+     * focus to the trigger).
      */
     onKeydown(event: KeyboardEvent): void {
         if (event.key === 'ArrowDown') {
@@ -88,27 +92,13 @@ export class DropdownMenuContentComponent {
         } else if (event.key === 'ArrowUp') {
             event.preventDefault();
             this.focusPrevItem(event.target as HTMLElement);
-        } else if (event.key === 'Tab') {
-            event.preventDefault();
-            const items = this.getFocusableItems();
-            if (items.length === 0) return;
-
-            const firstItem = items[0];
-            const lastItem = items.at(-1);
-            const activeElement = this.document.activeElement as HTMLElement;
-
-            if (event.shiftKey) {
-                if (activeElement === firstItem) {
-                    lastItem?.focus();
-                } else {
-                    this.focusPrevItem(activeElement);
-                }
-            } else if (activeElement === lastItem) {
-                    firstItem.focus();
-                } else {
-                    this.focusNextItem(activeElement);
-                }
         }
+    }
+
+    /** Focus goes to the trigger first, so the browser's Tab continues from there. */
+    private closeForTab(): void {
+        this.service.focusTrigger();
+        this.menu?.hide();
     }
 
     /**
@@ -142,8 +132,6 @@ export class DropdownMenuContentComponent {
      */
     getFocusableItems(): HTMLElement[] {
         const content = (this.el.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-slot="dropdown-content"]');
-        if (!content) return [];
-        return Array.from(content.querySelectorAll<HTMLElement>('[role="menuitem"]:not([data-disabled])'))
-            .filter((item) => item.closest('[role="menu"]') === content);
+        return content ? ownMenuItems(content) : [];
     }
 }

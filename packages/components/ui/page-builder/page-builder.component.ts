@@ -568,9 +568,10 @@ export class PageBuilderComponent implements OnDestroy {
 
         const instance = this.instanceMap().get(item.id);
         const autoInputs: InputDefinition[] = mirror.inputs.map(inp => {
-            const name = inp.propName;
+            // The name a template binds is the one `setInput` takes; an aliased input's property differs.
+            const name = inp.templateName;
             const defaultValue = meta.defaultInputs?.[name];
-            const type = this.resolveInputType(name, defaultValue, instance);
+            const type = this.resolveInputType(name, defaultValue, instance?.[inp.propName]);
             return { name, type, defaultValue };
         });
 
@@ -584,12 +585,12 @@ export class PageBuilderComponent implements OnDestroy {
     private resolveInputType(
         name: string,
         defaultValue: unknown,
-        instance: Record<string, unknown> | undefined,
+        held: unknown,
     ): InputType {
-        if (instance?.[name] !== undefined) {
-            const val = typeof instance[name] === 'function'
-                ? (instance[name] as () => unknown)()
-                : instance[name];
+        if (held !== undefined) {
+            const val = typeof held === 'function'
+                ? (held as () => unknown)()
+                : held;
             if (typeof val === 'number') return 'number';
             if (typeof val === 'boolean') return 'boolean';
         }

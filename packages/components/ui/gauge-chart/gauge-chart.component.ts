@@ -6,7 +6,7 @@ import {
 } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { ChartDirection, GaugeThreshold } from '../../lib/chart.types';
-import { describeArc, formatChartValue, withChartTitle, getChartColor } from '../../lib/chart.utils';
+import { describeArc, finiteValue, formatChartValue, withChartTitle, getChartColor, MISSING_VALUE_LABEL } from '../../lib/chart.utils';
 import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
 import { GAUGE_CHART_LOCALES, type GaugeChartLocale } from './gauge-chart.locales';
 
@@ -22,7 +22,10 @@ const SWEEP = Math.PI;       // semicircle over the top
     },
 })
 export class GaugeChartComponent {
-    /** Value the needle fills to. Clamped to the {@link min}–{@link max} span for drawing, but reported unclamped in the readout and the accessible label. */
+    /**
+     * Value the needle fills to. Clamped to the {@link min}–{@link max} span for drawing, but reported unclamped in the readout and the accessible label.
+     * With no finite value (not loaded yet) the arc is empty and both read "—".
+     */
     readonly value = input.required<number>();
     /** Start of the scale, mapped to the left end of the arc. */
     readonly min = input(0);
@@ -59,8 +62,9 @@ export class GaugeChartComponent {
 
     readonly ratio = computed(() => {
         const span = this.max() - this.min();
-        if (span <= 0) return 0;
-        return Math.max(0, Math.min(1, (this.value() - this.min()) / span));
+        const value = finiteValue(this.value());
+        if (span <= 0 || value === undefined) return 0;
+        return Math.max(0, Math.min(1, (value - this.min()) / span));
     });
 
     readonly center = computed(() => this.size() / 2);
@@ -88,7 +92,9 @@ export class GaugeChartComponent {
         return color;
     });
 
-    readonly displayValue = computed(() => `${formatChartValue(this.value())}${this.unit()}`);
+    readonly displayValue = computed(() =>
+        finiteValue(this.value()) === undefined ? MISSING_VALUE_LABEL : `${formatChartValue(this.value())}${this.unit()}`,
+    );
 
     readonly ariaLabel = computed(() => {
         const lbl = this.label() ? `${this.label()}: ` : '';

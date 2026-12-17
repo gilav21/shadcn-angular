@@ -399,6 +399,59 @@ describe('KanbanComponent', () => {
             expect((component.cardMovedEvent as { toColumnId: string }).toColumnId).toBe('todo');
         });
 
+        /** The titles `columnId` shows, in the order it shows them. */
+        const shown = (columnId: string) => getKanban().getCardsForColumn(columnId).map(c => c.title);
+        const card = (id: string, order: number, columnId = 'todo') => ({ id, columnId, title: id, order });
+
+        it('drops a card where the pointer was, whatever gaps the orders have', () => {
+            component.cards.set([card('a', 0), card('c', 2), card('x', 0, 'doing'), card('z', 5, 'doing')]);
+            fixture.detectChanges();
+
+            // Index 2 counts the dragged card's own slot: below c.
+            getKanban().moveCard('a', 'todo', 2);
+            fixture.detectChanges();
+            expect(shown('todo')).toEqual(['c', 'a']);
+
+            getKanban().moveCard('a', 'doing', 2);
+            fixture.detectChanges();
+            expect(shown('doing')).toEqual(['x', 'z', 'a']);
+        });
+
+        it('moves a card to the end of a column, after the cards a search hides', () => {
+            component.cards.set([card('a', 0), card('x1', 0, 'doing'), card('hidden', 1, 'doing'), card('x3', 2, 'doing')]);
+            component.searchTerm.set('x');
+            fixture.detectChanges();
+            getKanban().onMoveCardToColumn(component.cards()[0], 'doing');
+            component.searchTerm.set('');
+            fixture.detectChanges();
+
+            expect(shown('doing')).toEqual(['x1', 'hidden', 'x3', 'a']);
+        });
+
+        it('Undo on the delete toast takes back only the delete, keeping what was done since undoable', () => {
+            vi.useFakeTimers();
+            component.cards.set([card('gone', 0), card('moved', 1)]);
+            fixture.detectChanges();
+            const kanban = getKanban();
+
+            kanban.onDeleteCard(component.cards()[0]);
+            fixture.detectChanges();
+            kanban.onMoveCardToColumn(component.cards()[0], 'doing');
+            fixture.detectChanges();
+            kanban.undoCardDelete();
+            fixture.detectChanges();
+            expect([shown('todo'), shown('doing')]).toEqual([['gone'], ['moved']]);
+
+            // The move is what Mod+Z takes back, and the restored card stays.
+            kanban.undo();
+            fixture.detectChanges();
+            expect([shown('todo'), shown('doing')]).toEqual([['gone', 'moved'], []]);
+            kanban.undo();
+            fixture.detectChanges();
+            expect(shown('todo')).toEqual(['gone', 'moved']);
+            vi.useRealTimers();
+        });
+
         it('moveCard ignores an unknown card id', () => {
             const kanban = getKanban();
             kanban.moveCard('missing', 'doing', 0);

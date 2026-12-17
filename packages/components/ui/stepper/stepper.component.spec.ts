@@ -90,6 +90,9 @@ describe('StepperComponent', () => {
             expect(items[0].nativeElement.dataset.status).toBe('complete');
             expect(items[1].nativeElement.dataset.status).toBe('current');
             expect(items[2].nativeElement.dataset.status).toBe('pending');
+
+            const triggers = fixture.debugElement.queryAll(By.css('[data-slot="stepper-trigger"]'));
+            expect(triggers.map(t => t.nativeElement.getAttribute('aria-current'))).toEqual([null, 'step', null]);
         });
     });
 
@@ -247,6 +250,9 @@ describe('Stepper Simple Mode (Data-Driven)', () => {
         const items = fixture.debugElement.queryAll(By.css('[data-slot="stepper-item"]'));
         expect(items[0].nativeElement.dataset.status).toBe('complete');
         expect(items[1].nativeElement.dataset.status).toBe('current');
+
+        const triggers = fixture.debugElement.queryAll(By.css('[data-slot="stepper-trigger"]'));
+        expect(triggers.map(t => t.nativeElement.getAttribute('aria-current'))).toEqual([null, 'step', null]);
     });
 
     it('should emit stepChange on click', async () => {

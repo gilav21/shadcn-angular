@@ -15,6 +15,7 @@ import { scanLayouts } from '../core/layout.js';
 import { reportMergeSummary } from './merge-report.js';
 import { apply } from './apply.js';
 import { rewriteBreakingBindings } from '../core/binding-codemod.js';
+import { printBreakingUsages } from '../core/breaking-scan.js';
 import { emptyMergeReport } from '../core/merge.js';
 
 vi.mock('fs-extra', () => ({
@@ -299,6 +300,9 @@ describe('update (command)', () => {
 
     const universe = asMock(detectConflicts).mock.calls[0][0] as Set<ComponentName>;
     expect(universe.has('ripple')).toBe(true);
+    // The new dependency's files are part of the preview, not only the edited component's.
+    // In the order the real run takes them: a file two components share is decided by the first.
+    expect(asMock(previewComponentMerges).mock.calls[0][0]).toEqual(['ripple', 'button']);
     expect(output()).toContain('require new dependencies not yet installed');
     expect(output()).toContain('A real run needs --yes');
     expect(output()).toContain('[Dry Run] No changes written.');
@@ -348,6 +352,8 @@ describe('update (command)', () => {
     expect(rewritten[3]).toEqual({ write: true, prefix: 'acme' });
     expect(listed[0]).toEqual(['badge']);
     expect(listed[3]).toEqual({ write: false, prefix: 'acme' });
+    expect(asMock(printBreakingUsages).mock.calls.map(call => [call[0], call[3]]))
+      .toEqual([[['button'], 'acme'], [['badge'], 'acme']]);
   });
 
   it('--dry-run prints the merge preview and writes nothing', async () => {

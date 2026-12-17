@@ -2,13 +2,12 @@ import {
     Component,
     ChangeDetectionStrategy,
     ElementRef,
-    afterNextRender,
     inject,
     signal,
     input,
 } from '@angular/core';
 import { POPOVER } from '../popover.component';
-import { hasInteractiveContent } from '../../../lib/a11y';
+import { followInteractiveContent } from '../../../lib/a11y';
 
 @Component({
     selector: 'ui-popover-trigger',
@@ -44,9 +43,7 @@ export class PopoverTriggerComponent {
     readonly wrapsInteractive = signal(false);
 
     constructor() {
-        afterNextRender(() => {
-            this.wrapsInteractive.set(hasInteractiveContent(this.host.nativeElement));
-        });
+        followInteractiveContent(this.host.nativeElement, this.wrapsInteractive);
     }
 
     /** Toggles the popover and stops the click propagating, so an ancestor's click handler does not also run. The popups' outside-click listeners run in the capture phase, so they still see this click. */

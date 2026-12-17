@@ -227,7 +227,7 @@ describe('ContextMenuSubContentComponent', () => {
         });
 
         it('an unhandled key does not prevent default', () => {
-            const event = dispatchKey(itemEl('a'), 'a');
+            const event = dispatchKey(itemEl('a'), 'F2');
             expect(event.defaultPrevented).toBe(false);
         });
     });

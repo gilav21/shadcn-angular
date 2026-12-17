@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { placeTooltip } from '../../lib/chart-interaction';
+import { readableForeground } from '../../lib/color';
 import {
   DrilldownDataPoint,
   DrilldownSeries,
@@ -320,6 +321,11 @@ export class PieChartDrilldownComponent {
   /** Formats a raw value for the legend and tooltip: grouped `en-US` digits with at most one decimal, and no compact `1.2K` abbreviation. */
   formatValue(value: number): string {
     return formatChartValue(value);
+  }
+
+  /** Black or white, whichever reads better on the slice; white for a colour that cannot be read, such as a CSS variable. */
+  labelColor(color: string): string {
+    return readableForeground(color);
   }
 
   /** Formats a slice's share of the current level's total as a percentage with one decimal (`12.5%`) for the in-slice label and the tooltip. */

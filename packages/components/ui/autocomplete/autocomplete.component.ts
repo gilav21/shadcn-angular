@@ -17,6 +17,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR, FormsModule } from '@angular/forms';
 import { Subject, debounce, timer } from 'rxjs';
 import { cn, getClippingRect } from '../../lib/utils';
+import { pickPublisher } from '../../lib/pick-publisher';
 import { anchorToTopLayer, type TopLayerHandle } from '../../lib/top-layer';
 import { createLocaleBindings, type LocaleInput } from '../../lib/i18n';
 import { COMMON_LOCALES, type CommonLocale } from '../../lib/i18n/common.locales';
@@ -146,6 +147,7 @@ export class AutocompleteComponent<T = unknown> implements ControlValueAccessor 
      * pre-write value — {@link internalValue} is the rendered selection.
      */
     readonly value = model<AutocompleteValue<T> | undefined>(undefined);
+    private readonly publishPick = pickPublisher(this.value);
 
     /** Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set. */
     readonly locale = input<LocaleInput<CommonLocale>>();
@@ -600,6 +602,7 @@ export class AutocompleteComponent<T = unknown> implements ControlValueAccessor 
      * unlike the {@link value} input, this *does* emit.
      */
     updateValue(newValues: T[]): void {
+        const shown = this.multiple() ? this.internalValue() : this.internalValue()[0] ?? null;
         this.internalValue.set(newValues);
 
         let emitValue: AutocompleteValue<T>;
@@ -610,7 +613,7 @@ export class AutocompleteComponent<T = unknown> implements ControlValueAccessor 
         }
 
         this.onChange(emitValue);
-        this.value.set(emitValue);
+        this.publishPick(emitValue, shown);
         this.onTouched();
     }
 

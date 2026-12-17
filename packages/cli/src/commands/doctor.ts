@@ -637,6 +637,6 @@ export async function doctor(options: DoctorOptions): Promise<void> {
     const managed = [config.aliases.ui, config.aliases.blocks]
         .filter((a): a is string => Boolean(a))
         .map(a => resolveProjectPath(cwd, aliasToProjectPath(a)));
-    await printBreakingUsages(report.updateAvailable as ComponentName[], cwd, managed);
+    await printBreakingUsages(report.updateAvailable as ComponentName[], cwd, managed, getPrefix(config));
     process.exit(1);
 }

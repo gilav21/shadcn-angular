@@ -2,13 +2,12 @@ import {
     Component,
     ChangeDetectionStrategy,
     ElementRef,
-    afterNextRender,
     inject,
     signal,
     input,
 } from '@angular/core';
 import { DRAWER } from '../drawer.component';
-import { hasInteractiveContent } from '../../../lib/a11y';
+import { followInteractiveContent } from '../../../lib/a11y';
 
 @Component({
     selector: 'ui-drawer-trigger',
@@ -39,9 +38,7 @@ export class DrawerTriggerComponent {
     readonly wrapsInteractive = signal(false);
 
     constructor() {
-        afterNextRender(() => {
-            this.wrapsInteractive.set(hasInteractiveContent(this.host.nativeElement));
-        });
+        followInteractiveContent(this.host.nativeElement, this.wrapsInteractive);
     }
 
     /** Toggles the owning `ui-drawer`; a no-op when rendered outside one. */

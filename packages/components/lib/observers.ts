@@ -30,3 +30,18 @@ export function createIntersectionObserver(
         ? new IntersectionObserver(callback, options)
         : null;
 }
+
+/**
+ * Calls `onChange` with whether `element` holds anything to show (an element, or text that is not blank), now
+ * and after every change. For projected content no query can see, such as bare text. Where there is no
+ * `MutationObserver` it reports once. Returns the function that stops watching.
+ */
+export function watchContent(element: Node, onChange: (hasContent: boolean) => void): () => void {
+    const report = (): void => onChange(Array.from(element.childNodes).some(
+        node => node.nodeType === Node.ELEMENT_NODE || (node.nodeType === Node.TEXT_NODE && !!node.textContent?.trim()),
+    ));
+    report();
+    const observer = createMutationObserver(report);
+    observer?.observe(element, { childList: true, characterData: true, subtree: true });
+    return () => observer?.disconnect();
+}

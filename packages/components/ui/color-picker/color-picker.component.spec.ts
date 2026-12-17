@@ -620,6 +620,25 @@ describe('ColorPickerComponent', () => {
         });
     });
 
+    describe('Hue of a grey', () => {
+        it('is the one on the slider or typed, once saturation is typed', async () => {
+            const grey = TestBed.createComponent(ColorPickerComponent);
+            const picker = grey.componentInstance;
+            picker.writeValue('#808080');
+            grey.detectChanges();
+            await grey.whenStable();
+
+            picker.onHueChange(rangeEvent(200));
+            picker.onHslChange('s', 50);
+            expect(picker.currentColor()).toBe('#4095bf');
+
+            picker.writeValue('#808080');
+            picker.onHslHueChange(120);
+            picker.onHslChange('s', 50);
+            expect(picker.currentColor()).toBe('#40bf40');
+        });
+    });
+
     describe('Area pointer drag', () => {
         it('onAreaMouseDown updates color from the pointer position', async () => {
             const picker = await openAndGetPicker(fixture);

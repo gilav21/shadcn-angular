@@ -559,7 +559,7 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     /** Typing in the hex field: applies like {@link onHexInput}, and the text stays as typed until the edit ends. */
     protected onHexTyped(value: string): void {
         this.onHexInput(value);
-        this.draft.set({ field: 'hex', text: value, base: this.hsl() });
+        this.draft.set({ field: 'hex', text: value, base: this.editBase() });
     }
 
     /** Focus left a panel field, so it shows the canonical value again. Switching window also reports that, with the field still focused: the edit is not over then. */
@@ -571,8 +571,8 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     }
 
     /**
-     * Holds a number field to 0..max: `ui-input` forwards no `min`/`max`, so the arrow keys run past them, and a
-     * clamped value equal to the one already bound is never written back.
+     * Holds a typed number to 0..max: the native `min`/`max` bound the arrow keys, not typing, and a clamped value
+     * equal to the one already bound is never written back.
      */
     protected keepInRange(event: Event, max: number): void {
         const field = event.target as HTMLInputElement;
@@ -588,7 +588,7 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     protected onChannelTyped(field: Channel, input: number | string): void {
         const previous = this.draft();
         // The HSL from before the first keystroke: the channels not being edited must not drift through RGB rounding.
-        const base = previous?.field === field ? previous.base : this.hsl();
+        const base = previous?.field === field ? previous.base : this.editBase();
         const text = String(input);
         if (text !== '') this.applyChannel(field, Number(text), base);
         this.draft.set({ field, text, base });
@@ -596,21 +596,29 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
 
     /** Sets one RGB channel from the RGB tab, clamped to 0..255 and keeping the current alpha. Does not push to recents — only explicit swatch picks do. */
     onRgbChange(channel: 'r' | 'g' | 'b', value: number): void {
-        this.applyChannel(channel, value, this.hsl());
+        this.applyChannel(channel, value, this.editBase());
     }
 
     /** Sets HSL saturation or lightness, clamped to 0..100 and round-tripped through RGB. Hue is handled by {@link onHslHueChange} because it wraps at 360 instead. */
     onHslChange(channel: 's' | 'l', input: number): void {
-        this.applyChannel(channel, input, this.hsl());
+        this.applyChannel(channel, input, this.editBase());
     }
 
-    /** Sets HSL hue, clamped to 0..360. At zero saturation the conversion back through RGB loses the hue, so the marker can appear not to move on greys. */
+    /** Sets HSL hue, clamped to 0..360. A grey stays the same colour and keeps the hue for when it gains saturation. */
     onHslHueChange(value: number): void {
-        this.applyChannel('h', value, this.hsl());
+        this.applyChannel('h', value, this.editBase());
+    }
+
+    /** The HSL a channel edit starts from. A grey has no hue of its own, so it takes the one the picker holds. */
+    private editBase(): HSL {
+        const hsl = this.hsl();
+        return hsl.s === 0 ? { ...hsl, h: this.hue() } : hsl;
     }
 
     private applyChannel(channel: Channel, value: number, base: HSL): void {
         const held = Math.max(0, Math.min(CHANNEL_MAX[channel], value));
+        // A grey's RGB carries no hue, so a typed one is kept here; any other colour sets it again below.
+        if (channel === 'h') this.hue.set(held);
         const rgb = channel === 'r' || channel === 'g' || channel === 'b'
             ? { ...this.rgb(), [channel]: Math.round(held) }
             : hslToRgb({ ...base, [channel]: held });

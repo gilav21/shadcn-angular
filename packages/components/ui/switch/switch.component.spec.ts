@@ -263,3 +263,21 @@ describe('SwitchComponent — signal-forms readiness', () => {
         expect(fixture.componentInstance.emissions).toEqual([]);
     });
 });
+
+describe('SwitchComponent - tabbing past and describing', () => {
+    it('is touched on blur and forwards its description and validity', async () => {
+        await TestBed.configureTestingModule({ imports: [SwitchComponent] }).compileComponents();
+        const fixture = TestBed.createComponent(SwitchComponent);
+        fixture.componentRef.setInput('ariaDescribedby', 'terms-error');
+        fixture.componentRef.setInput('ariaInvalid', true);
+        fixture.detectChanges();
+        const button: HTMLButtonElement = fixture.nativeElement.querySelector('button');
+        expect([button.getAttribute('aria-describedby'), button.getAttribute('aria-invalid')]).toEqual(['terms-error', 'true']);
+
+        let touched = 0;
+        fixture.componentInstance.registerOnTouched(() => touched++);
+        button.focus();
+        button.blur();
+        expect(touched).toBe(1);
+    });
+});

@@ -66,6 +66,12 @@ import { TIMELINE_DEMO_LOCALES } from './timeline-demo.locales';
           </ui-timeline-content>
         </ui-timeline-item>
       </ui-timeline>
+
+      <ui-timeline orientation="horizontal">
+        <ui-timeline-item variant="success" [title]="t().event1Title" [time]="t().event1Time" />
+        <ui-timeline-item variant="filled" [title]="t().event2Title" [time]="t().event2Time" />
+        <ui-timeline-item [title]="t().event3Title" [time]="t().event3Time" />
+      </ui-timeline>
     </section>
   `,
 })

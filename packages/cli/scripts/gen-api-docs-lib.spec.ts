@@ -105,6 +105,44 @@ describe('extractApiDocs', () => {
         expect(b).toEqual({ name: 'b', type: 'string', description: 'Second.', required: true });
     });
 
+    it('names an aliased input as a template binds it, with the options off its default', () => {
+        const extract = extractApiDocs({
+            components: [raw({
+                name: 'BoxComponent', file: 'packages/components/ui/box/box.component.ts',
+                inputsClass: [
+                    { name: 'valueInput', type: 'string', defaultValue: "undefined, { alias: 'value' }" },
+                    { name: 'lowerBound', type: 'number', defaultValue: "0, { alias: 'min' }" },
+                    { name: 'outlet', type: 'string', defaultValue: "{ alias: 'uiBox' }", required: true },
+                ],
+            })],
+        }, noSource);
+
+        expect(extract.classes[0].inputs).toEqual([
+            { name: 'min', type: 'number', description: '', default: '0' },
+            { name: 'uiBox', type: 'string', description: '', required: true },
+            { name: 'value', type: 'string', description: '' },
+        ]);
+    });
+
+    it('names the output of a model as a template binds it, leaving a declared output alone', () => {
+        const extract = extractApiDocs({
+            components: [raw({
+                name: 'BoxComponent', file: 'packages/components/ui/box/box.component.ts',
+                inputsClass: [
+                    { name: 'open', type: 'boolean', defaultValue: 'false' },
+                    { name: 'queryText', type: 'string', defaultValue: "'', { alias: 'query' }" },
+                ],
+                outputsClass: [
+                    { name: 'open', type: 'boolean' },
+                    { name: 'queryText', type: 'string', defaultValue: "'', { alias: 'query' }" },
+                    { name: 'closed', type: 'void' },
+                ],
+            })],
+        }, noSource);
+
+        expect(extract.classes[0].outputs.map(output => output.name)).toEqual(['closed', 'openChange', 'queryChange']);
+    });
+
     it('omits an absent or literally-undefined default', () => {
         const [{ classes }] = [extractApiDocs({
             components: [raw({

@@ -414,3 +414,31 @@ describe('Sheet Content — falls back to focusing the container', () => {
         expect(document.activeElement).toBe(content);
     });
 });
+
+describe('SheetComponent - [(open)]', () => {
+    @Component({
+        imports: [SheetComponent, SheetContentComponent],
+        template: `
+            <ui-sheet [(open)]="open">
+                <ui-sheet-content>Body</ui-sheet-content>
+            </ui-sheet>
+        `,
+    })
+    class BoundHost {
+        open = false;
+    }
+
+    it('opens from the bound value and writes a close back to it', async () => {
+        await TestBed.configureTestingModule({ imports: [BoundHost] }).compileComponents();
+        const fixture = TestBed.createComponent(BoundHost);
+        fixture.componentInstance.open = true;
+        fixture.changeDetectorRef.markForCheck();
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).toContain('Body');
+
+        fixture.debugElement.query(By.directive(SheetComponent)).componentInstance.hide();
+        await fixture.whenStable();
+        expect(fixture.componentInstance.open).toBe(false);
+        expect(fixture.nativeElement.textContent).not.toContain('Body');
+    });
+});

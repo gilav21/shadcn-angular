@@ -1,4 +1,5 @@
-<span [class]="classes()" [attr.data-slot]="'streaming-text'">{{ displayedText() }}</span>
+<!-- Parts are added, never rewritten: adding is what a live region announces. -->
+<span [class]="classes()" [attr.data-slot]="'streaming-text'">@for (part of announced(); track $index) {<span>{{ part }}</span>}<span aria-hidden="true">{{ pending() }}</span></span>
 @if (showCursor() && isTyping()) {
-    <span class="animate-pulse font-bold ms-0.5">|</span>
+    <span class="animate-pulse font-bold ms-0.5" aria-hidden="true">|</span>
 }
