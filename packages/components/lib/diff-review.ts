@@ -452,11 +452,12 @@ const HTML_BLOCKS: readonly HtmlBlock[] = [
     { opens: /^<(pre|script|style|textarea)(?:[ \t>]|$)/i, ends: /<\/(?:pre|script|style|textarea)>/i },
     { opens: /^<!--/, ends: /-->/ },
 ];
-/** An HTML comment from its start: `<!-->` and `<!--->` are whole comments too (CommonMark 6.6). */
-const HTML_COMMENT = /^<!--(?:-?>|[\s\S]*?-->)/;
 /** The columns from which an indented line is code, not text. */
 const CODE_INDENT = 4;
-/** The most quotes and list items held one inside another; deeper markers read as text, so a hostile body reads in linear time (as markdown-it caps it). */
+/**
+ * The most quotes and list items held one inside another, so a hostile body reads in linear
+ * time. As in markdown-it, which caps nesting there, what would nest deeper renders nothing.
+ */
 const MAX_NESTING = 100;
 
 /**
@@ -471,12 +472,24 @@ export function proseOf(body: string): string {
 }
 
 /**
- * The text that closes the fenced code or HTML block `markdown` leaves open at its end (a fence,
- * `-->`, `</pre>`), so a block appended after it is read as markdown; `undefined` when none is
- * open, or the open one is inside a quote or list item, which a blank line and unindented text end.
+ * `markdown` with the fenced code or HTML block it leaves open at its end closed, so a block
+ * appended after it is read as markdown. A fence closes on a line of its own, and only at the top
+ * level: inside a quote or list item, the unindented text after it ends the fence. An HTML block
+ * ends on the line holding its end, so `-->` or `</pre>` goes on the last line, inside any quote
+ * or list item, since an unclosed comment would hide all that follows in the page.
  */
-export function openBlockEnd(markdown: string): string | undefined {
-    return readProse(markdown).openEnd;
+export function closeOpenBlock(markdown: string): string {
+    let end = markdown.length;
+    while (markdown[end - 1] === '\n' || markdown[end - 1] === '\r') end--;
+    // Read without the trailing breaks: the blank line they make would end a quote, and with it the block, which the page still leaves open.
+    const open = readProse(markdown.slice(0, end)).openBlock;
+    if (open === undefined) return markdown;
+    if (open.fence) {
+        // A body cut at a line's end already ends the code's last line: one more break would add a line.
+        const lineEnd = end < markdown.length ? '' : '\n';
+        return `${markdown}${lineEnd}${open.closing}`;
+    }
+    return `${markdown.slice(0, end)} ${open.closing}`;
 }
 
 function readProse(body: string): ProseReader {
@@ -524,8 +537,8 @@ interface Piece {
  */
 class ProseReader {
     text = '';
-    /** What closes the fence or HTML block left open at the end, outside any container. */
-    openEnd: string | undefined;
+    /** The fence or HTML block left open at the end, and what closes it; a fence only outside any container. */
+    openBlock: { readonly fence: boolean; readonly closing: string } | undefined;
     private readonly out: string[];
     private readonly containers: Container[] = [];
     private leaf: 'paragraph' | 'fence' | 'html' | 'code' | null = null;
@@ -540,8 +553,8 @@ class ProseReader {
 
     read(): void {
         this.lines.forEach((line, index) => this.readLine(line, index));
-        const raw = this.leaf === 'fence' || this.leaf === 'html';
-        this.openEnd = raw && this.containers.length === 0 ? this.closing : undefined;
+        const fence = this.leaf === 'fence' && this.containers.length === 0;
+        this.openBlock = fence || this.leaf === 'html' ? { fence, closing: this.closing } : undefined;
         this.closeLeaf();
         this.text = this.out.join('\n');
     }
@@ -559,9 +572,15 @@ class ProseReader {
         }
         if (this.leaf === 'fence' || this.leaf === 'html') {
             this.rawLine(line, restOf(line, at), index);
-            return;
+        } else {
+            const inner = this.opened(line, at);
+            if (this.containers.length >= MAX_NESTING && opensContainer(restOf(line, inner))) {
+                this.closeLeaf();
+                this.blank(index);
+            } else {
+                this.leafLine(line, inner, index);
+            }
         }
-        this.leafLine(line, this.opened(line, at), index);
         this.blankIfQuoted(index);
     }
 
@@ -601,7 +620,7 @@ class ProseReader {
         const rest = restOf(line, at);
         if (rest.indent >= CODE_INDENT || this.containers.length >= MAX_NESTING) return undefined;
         if (rest.text.startsWith('>')) return this.open({ quote: true, width: 0, filled: true }, afterQuote(line, rest));
-        const marker = OWN_BLOCK.test(rest.text) ? null : LIST_MARKER.exec(rest.text);
+        const marker = opensContainer(rest) ? LIST_MARKER.exec(rest.text) : null;
         // A list item interrupts paragraph text only as a bullet or the ordinal 1, with content.
         if (!marker || (this.leaf === 'paragraph' && !INTERRUPTING_ITEM.test(rest.text))) return undefined;
         const content = itemContent(line, rest, marker[0].length);
@@ -675,7 +694,8 @@ class ProseReader {
             return;
         }
         const after = rest.start + found.index + found[0].length;
-        this.out[index] = ' '.repeat(after) + blankInline(line.slice(after));
+        // The rest of the line is raw HTML too: no code spans there, but a comment still renders nothing.
+        this.out[index] = ' '.repeat(after) + blankComments(line.slice(after));
         this.leaf = null;
     }
 
@@ -699,6 +719,11 @@ class ProseReader {
     private blank(index: number): void {
         this.out[index] = ' '.repeat(this.out[index].length);
     }
+}
+
+/** Whether `rest` starts a quote or a list item (a thematic break is no item). */
+function opensContainer(rest: Rest): boolean {
+    return rest.indent < CODE_INDENT && (rest.text.startsWith('>') || (LIST_MARKER.test(rest.text) && !OWN_BLOCK.test(rest.text)));
 }
 
 /** Whether text, not indented as code, opens a leaf block that interrupts paragraph text: a fence, an HTML block, a heading or a break. */
@@ -764,47 +789,104 @@ function columnAfter(char: string, column: number): number {
 }
 
 /**
- * Code spans and HTML comments blanked, read left to right so whichever starts first holds
- * (a backtick in a comment is no span). Line breaks inside stay, so every line keeps its place.
+ * Code spans and HTML comments blanked, read left to right so whichever opens first holds (a
+ * backtick in a comment is no span), and a backslash-escaped backtick or `<` opens neither.
+ * Line breaks inside stay, so every line keeps its place.
  */
 function blankInline(text: string): string {
+    return new InlineScan(text).read();
+}
+
+/** The HTML comments in raw HTML blanked, up to one left open. */
+function blankComments(text: string): string {
+    const scan = new InlineScan(text);
     let out = '';
-    let at = 0;
-    for (let open = nextInline(text, 0); open >= 0; open = nextInline(text, at)) {
-        const comment = text.startsWith('<!--', open);
-        const end = comment ? commentEnd(text, open) : codeSpanEnd(text, open);
-        if (end === undefined) {
-            // No end: the opening is literal text (a whole backtick run, or `<!--`).
-            const literal = open + (comment ? 4 : runAt(text, open));
-            out += text.slice(at, literal);
-            at = literal;
-        } else {
-            out += text.slice(at, open) + text.slice(open, end).replace(/[^\n]/g, ' ');
-            at = end;
+    let kept = 0;
+    for (let open = text.indexOf('<!--'); open >= 0; open = text.indexOf('<!--', kept)) {
+        const end = scan.commentEnd(open);
+        if (end < 0) break;
+        out += text.slice(kept, open) + blankedRange(text, open, end);
+        kept = end;
+    }
+    return out + text.slice(kept);
+}
+
+/**
+ * One left-to-right pass over paragraph text. Each search for a closing backtick run or `-->`
+ * resumes where the last one stopped, so the pass is linear in the text.
+ */
+class InlineScan {
+    /** The start of every maximal backtick run, by its length, in order. */
+    private readonly runs = new Map<number, number[]>();
+    /** For each run length, how far its list has been passed. */
+    private readonly passed = new Map<number, number>();
+    /** Where the next `-->` is: unknown before the first search, -1 when there is none. */
+    private close: number | undefined;
+
+    constructor(private readonly text: string) {
+        let at = text.indexOf('`');
+        while (at >= 0) {
+            const run = runAt(text, at);
+            const starts = this.runs.get(run) ?? [];
+            starts.push(at);
+            this.runs.set(run, starts);
+            at = text.indexOf('`', at + run);
         }
     }
-    return out + text.slice(at);
+
+    read(): string {
+        const text = this.text;
+        let out = '';
+        let kept = 0;
+        let at = 0;
+        while (at < text.length) {
+            const { to, code } = this.step(at);
+            if (code) {
+                out += text.slice(kept, at) + blankedRange(text, at, to);
+                kept = to;
+            }
+            at = to;
+        }
+        return out + text.slice(kept);
+    }
+
+    /** Where the end of a comment opening at `open` is, or -1: `<!-->` and `<!--->` are whole comments (CommonMark 6.6). */
+    commentEnd(open: number): number {
+        if (this.text.startsWith('<!-->', open)) return open + 5;
+        if (this.text.startsWith('<!--->', open)) return open + 6;
+        if (this.close === undefined || (this.close >= 0 && this.close < open + 4)) this.close = this.text.indexOf('-->', open + 4);
+        return this.close < 0 ? -1 : this.close + 3;
+    }
+
+    /** The text from `at` up to `to`: a code span or comment to blank, or text to keep. */
+    private step(at: number): { to: number; code: boolean } {
+        const char = this.text[at];
+        if (char === '\\') return { to: at + 2, code: false };
+        if (char === '`') {
+            const run = runAt(this.text, at);
+            const close = this.closingRun(at + run, run);
+            return close < 0 ? { to: at + run, code: false } : { to: close + run, code: true };
+        }
+        if (this.text.startsWith('<!--', at)) {
+            const end = this.commentEnd(at);
+            return end < 0 ? { to: at + 4, code: false } : { to: end, code: true };
+        }
+        return { to: at + 1, code: false };
+    }
+
+    /** Where the next maximal run of exactly `run` backticks from `from` starts, or -1. Inside a span a backslash escapes nothing. */
+    private closingRun(from: number, run: number): number {
+        const starts = this.runs.get(run) ?? [];
+        let next = this.passed.get(run) ?? 0;
+        while (next < starts.length && starts[next] < from) next++;
+        this.passed.set(run, next);
+        return next < starts.length ? starts[next] : -1;
+    }
 }
 
-/** Where the next backtick or `<!--` from `from` is, or -1. */
-function nextInline(text: string, from: number): number {
-    const tick = text.indexOf('`', from);
-    const comment = text.indexOf('<!--', from);
-    if (tick < 0 || comment < 0) return Math.max(tick, comment);
-    return Math.min(tick, comment);
-}
-
-/** Where the HTML comment opening at `open` ends, if it does. */
-function commentEnd(text: string, open: number): number | undefined {
-    const comment = HTML_COMMENT.exec(text.slice(open));
-    return comment ? open + comment[0].length : undefined;
-}
-
-/** Where the code span opening at `open` ends: after the next backtick run of the same length, if there is one. */
-function codeSpanEnd(text: string, open: number): number | undefined {
-    const run = runAt(text, open);
-    const close = closingRun(text, open + run, run);
-    return close < 0 ? undefined : close + run;
+/** `text` from `start` to `end` as spaces, its line breaks kept. */
+function blankedRange(text: string, start: number, end: number): string {
+    return text.slice(start, end).replace(/[^\n]/g, ' ');
 }
 
 /** How many backticks run from `from`. */
@@ -812,15 +894,4 @@ function runAt(text: string, from: number): number {
     let end = from;
     while (text[end] === '`') end++;
     return end - from;
-}
-
-/** Where the next run of exactly `run` backticks from `from` starts, or -1. */
-function closingRun(text: string, from: number, run: number): number {
-    let at = text.indexOf('`', from);
-    while (at >= 0) {
-        const length = runAt(text, at);
-        if (length === run) return at;
-        at = text.indexOf('`', at + length);
-    }
-    return -1;
 }

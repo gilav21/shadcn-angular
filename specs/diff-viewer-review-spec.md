@@ -2210,3 +2210,26 @@ whole, or measured from the reached column, is equivalent: both reach the same m
 the opening, spans before comments, an empty item over a blank line, an open HTML block or
 fence not closed on write, an empty item's content at the line's end, no lazy lines, an HTML
 block never ending), all killed.
+
+**Round 30** (on 905a5602):
+1. **Text after an HTML block's end on a quoted line was not blanked** (fixed): a fence or HTML
+   block line is blanked as quoted like any other line.
+2. **Inline reading was quadratic** (fixed): every span or comment rescanned the rest of the
+   paragraph. Rule: one pass. `InlineScan` lists the backtick runs once and resumes each search
+   for a closing run or a `-->` where the last stopped; 1 MB of spans reads in about 50 ms.
+3. **An HTML comment left open inside a list item or quote swallowed the appended mention**
+   (fixed): an HTML block ends on the line that holds its end, so `closeOpenBlock` (which
+   replaces `openBlockEnd`) writes ` -->` on the last line, inside any container, read without
+   the trailing breaks, whose blank line would end a quote first. A fence still closes on a
+   line of its own, at the top level only.
+4. **A backslash-escaped backtick opened a code span** (fixed): `\`` and `\<` open nothing, as
+   in CommonMark; inside a span a backslash escapes nothing.
+5. **Text after an HTML block's end was read as markdown** (fixed; nit): it is raw HTML, so only
+   its comments are blanked, not backtick spans.
+6. **Past the nesting cap, markers read as text** (fixed; nit): what would nest deeper than 100
+   renders nothing, as in markdown-it, so it is blanked.
+7. **Publish order** (repeat; #474).
+
+**Mutation:** 9 mutants (raw lines not quote-blanked, no escapes, the remainder read as markdown,
+past the cap read as text, the cap off by one, a nested HTML block left open, trailing breaks
+read, the HTML end on its own line, a closing run not passed on), all killed.

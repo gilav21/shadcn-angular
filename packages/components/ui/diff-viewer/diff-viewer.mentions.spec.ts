@@ -73,14 +73,19 @@ describe('diff-viewer mentions', () => {
         expect(mentionedAgents('-\n\n    @Claude in code', OFFERED)).toEqual([]);
         expect(mentionedAgents('- a\n\n\t  @Claude in code\n\n\t@Lint bot in text', OFFERED)).toEqual(['lint']);
         // HTML comments and raw HTML blocks render nothing or code, up to their end; text after it renders.
-        const html = 'Done <!-- @Claude -->.\n\n<pre>\n@Claude\n</pre>\n\n<!-- @Claude\nlater --> @Lint bot, after it.';
+        // That text is raw HTML, where backticks make no code span; in a quote it is quoted still.
+        const html = 'Done <!-- @Claude -->.\n\n<pre>\n@Claude\n</pre>\n\n<!-- @Claude\nlater --> `@Lint bot`, after it.';
         expect(mentionedAgents(html, OFFERED)).toEqual(['lint']);
         // `<!-->` is a whole comment, and inline the one that opens first holds: a backtick in a comment opens no span.
+        expect(mentionedAgents('> <!-- note\n> --> @Claude please', OFFERED)).toEqual([]);
         expect(mentionedAgents('<!-->\n@Claude', OFFERED)).toEqual(['claude']);
+        // A backslash-escaped backtick opens no span.
+        expect(mentionedAgents('Use \\` as a literal; @Claude please check `retries`', OFFERED)).toEqual(['claude']);
         expect(mentionedAgents('See <!-- a ` b --> @Claude and ` here', OFFERED)).toEqual(['claude']);
-        // Markers nested past 100 deep read as text, so any body reads in linear time.
-        expect(mentionedAgents('- '.repeat(100) + '-     @Claude', OFFERED)).toEqual(['claude']);
-        expect(mentionedAgents('- '.repeat(20000) + '@Claude', OFFERED)).toEqual(['claude']);
+        // Past 100 nested quotes and items nothing renders (markdown-it's cap), so any body reads in linear time.
+        expect(mentionedAgents('- '.repeat(99) + '- @Claude', OFFERED)).toEqual(['claude']);
+        expect(mentionedAgents('- '.repeat(100) + '- @Claude', OFFERED)).toEqual([]);
+        expect(mentionedAgents('- '.repeat(20000) + '@Claude', OFFERED)).toEqual([]);
         // A code span ends with its paragraph: a list item or a setext underline ends that too.
         expect(mentionedAgents('Use `retries\n- @Claude, then` too', OFFERED)).toEqual(['claude']);
         expect(mentionedAgents('Use `retries\n===\n@Lint bot, then` too', OFFERED)).toEqual(['lint']);

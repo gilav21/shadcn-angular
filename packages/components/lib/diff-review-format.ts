@@ -21,7 +21,7 @@ import {
     type DiffMessage,
     type DiffSeverity,
     type DiffThread,
-    openBlockEnd,
+    closeOpenBlock,
     proseOf,
 } from './diff-review';
 import { computeTextDiff, splitLines } from './text-diff';
@@ -736,11 +736,7 @@ export function writeMarkdown(message: DiffMessage, syntax: DiffMentionSyntax, f
  */
 export function withBlock(markdown: string, block: string): string {
     if (markdown === '') return block;
-    const open = openBlockEnd(markdown);
-    if (open === undefined) return `${markdown}\n\n${block}`;
-    // A body cut at a line's end already ends the code's last line: one more break would add a line.
-    const lineEnd = /[\r\n]$/.test(markdown) ? '' : '\n';
-    return `${markdown}${lineEnd}${open}\n\n${block}`;
+    return `${closeOpenBlock(markdown)}\n\n${block}`;
 }
 
 /**
