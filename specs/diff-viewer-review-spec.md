@@ -2079,3 +2079,26 @@ rest of the library does (the branch had no other such loop).
 4. **Publish order** (repeat; #474).
 
 **Mutation:** 2 mutants (ignore the open revision, always break before the close), both killed.
+
+**Round 24** (on 862b05c0), and the push's Storybook a11y gate:
+1. **Two code boxes scrolled without a tab stop** (axe `scrollable-region-focusable` on the
+   rail story; fixed). The suggestion preview and an outdated thread's "written on" code scrolled
+   sideways, which a keyboard cannot reach. Rule: code inside a thread wraps (`pre-wrap`,
+   `overflow-wrap: anywhere`; a wrapped suggestion line hangs after its +/− mark), so nothing
+   in it scrolls. The 320 px phone test let it through twice: it counted any scroller as
+   reachable, and it stopped at a box that only clips, never seeing the scroller inside the
+   suggestion's `figure`. It now counts a scroller only if it can take focus, stops only at
+   scrollers, and its discount suggestion is a long line.
+2. **The viewer read an indented line in a list as code** (fixed), so it missed an agent mention
+   that `parseMentions` reads. Rule, as CommonMark and `parseMentions` read it: after a blank
+   line inside a list an indented line continues the item; outside a list it is code.
+3. **Closing a cut-off `suggestion` fence on write makes it a suggestion** (left; nit): only a
+   body streamed or cut inside a suggestion fence, written to a host with a mention added.
+4. **GitLab drops a discussion whose `notes` is not a list without a reason** (left; nit, as in
+   round 14: it reads as "not this file").
+5. **Two threads with the same id overlap** (left; nit): `[threads]` is the app's, and host
+   reads already skip repeated ids.
+6. **Publish order** (repeat; #474).
+
+**Mutation:** 4 mutants (the list ignored for code, a list that never ends, either code box not
+wrapping), all killed. The Storybook a11y run of the diff-viewer stories passes (16).

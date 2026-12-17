@@ -35,7 +35,7 @@
       @if (th.outdated) {
         <figure data-slot="diff-viewer-written-on" class="diff-written-on">
           <figcaption class="text-xs text-muted-foreground">{{ t().writtenOn }}</figcaption>
-          <pre class="overflow-x-auto font-mono text-xs" dir="ltr">{{ th.anchor.text }}</pre>
+          <pre class="font-mono text-xs" dir="ltr">{{ th.anchor.text }}</pre>
         </figure>
       }
       <div data-slot="diff-viewer-messages" class="diff-messages">

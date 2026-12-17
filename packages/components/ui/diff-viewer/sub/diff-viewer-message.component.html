@@ -41,7 +41,7 @@
           <span data-slot="diff-viewer-suggestion-state" class="font-medium">· {{ suggestionLabel() }}</span>
         }
       </figcaption>
-      <div class="overflow-x-auto font-mono text-xs leading-5" dir="ltr">
+      <div class="font-mono text-xs leading-5" dir="ltr">
         @for (line of change.removed; track $index) {
           <div data-slot="diff-viewer-suggestion-line" data-kind="remove" class="diff-suggestion-line"><span class="sr-only">{{ t().suggestionRemoved }}</span><span aria-hidden="true" class="select-none">−</span>{{ line }}</div>
         }

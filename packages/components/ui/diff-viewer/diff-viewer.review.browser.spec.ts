@@ -471,15 +471,18 @@ describe('DiffViewerComponent review at 320 px', () => {
                 found.push(`${name(element)} ${Math.round(rect.left)}..${Math.round(rect.right)}`);
             }
             const style = getComputedStyle(element);
-            // Content wider than its box either spills past it or is cut off; a scroller lets the reader reach it.
-            // A screen-reader-only text is a 1 px box by design, an inline box has no width of its own,
-            // and an agent avatar badge overhangs its corner on purpose (D14).
-            const reachable = style.overflowX === 'auto' || style.overflowX === 'scroll' || style.textOverflow === 'ellipsis';
+            // Content wider than its box either spills past it or is cut off; a scroller lets the reader
+            // reach it only if a keyboard can focus it (axe's scrollable-region-focusable), an ellipsis
+            // says so. A screen-reader-only text is a 1 px box by design, an inline box has no width of
+            // its own, and an agent avatar badge overhangs its corner on purpose (D14).
+            const scroller = style.overflowX === 'auto' || style.overflowX === 'scroll';
+            const reachable = (scroller && (element as HTMLElement).tabIndex >= 0) || style.textOverflow === 'ellipsis';
             const overhangs = element.matches('[data-slot="diff-viewer-avatar"]');
             if (!reachable && !overhangs && element.clientWidth > 1 && element.scrollWidth > element.clientWidth + 1) {
                 found.push(`${name(element)} holds ${element.scrollWidth} in ${element.clientWidth}`);
             }
-            if (!top && style.overflowX !== 'visible') return;
+            // What a scroller holds is its own business; a box that only clips can hold a scroller.
+            if (!top && scroller) return;
             for (const child of Array.from(element.children)) visit(child, false);
         };
         visit(scope, true);
@@ -499,11 +502,15 @@ describe('DiffViewerComponent review at 320 px', () => {
         await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
         await page.viewport(320, 700);
         // Long, unbroken text where a phone has no room: a link an agent wrote, a selection quoted
-        // from a whole line, and the code an outdated thread was written against.
+        // from a whole line, the code an outdated thread was written against, and a suggested line.
         const longWord = `See ${'https://example.com/a-very-long-path-without-breaks/'.repeat(3)}`;
         const longCode = '  async checkout(cartId: string, options = { retries: 3, timeoutMs: 30_000, idempotencyKey: crypto.randomUUID() }) {';
+        const longSuggestion = { text: '* (1 - Math.min(line.discount, MAX_STACKED_COUPON_DISCOUNT_PER_LINE))', state: 'open' as const };
         const threads = REVIEW.map((thread): DiffThread => {
-            if (thread.id === 'discount') return { ...thread, messages: [...thread.messages, message('d5', BOT, longWord)] };
+            if (thread.id === 'discount') {
+                const [first, ...rest] = thread.messages;
+                return { ...thread, messages: [{ ...first, suggestion: longSuggestion }, ...rest, message('d5', BOT, longWord)] };
+            }
             return thread.id === 'checkout' ? { ...thread, anchor: { ...thread.anchor, text: longCode, startColumn: 2, endColumn: longCode.length } } : thread;
         });
         const fixture = create({

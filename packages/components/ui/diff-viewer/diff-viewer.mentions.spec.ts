@@ -54,6 +54,8 @@ describe('diff-viewer mentions', () => {
         expect(mentionedAgents("Don`t merge yet.\n\n@Lint bot, check `foo`", OFFERED)).toEqual(['lint']);
         // A blank line ends a quote, and an indented line inside a paragraph is still the paragraph.
         expect(mentionedAgents('> quoted\n\n@Lint bot, please look,\n    and @Claude too.', OFFERED)).toEqual(['lint', 'claude']);
+        // In a list, an indented line after a blank one continues the item; after the list it is code again.
+        expect(mentionedAgents('- the cache is stale\n\n    @Claude can you check?\n\nDone.\n\n    @Lint bot: code', OFFERED)).toEqual(['claude']);
         // Right after a code span is still a mention.
         expect(mentionedAgents('Set `retries`@Claude', OFFERED)).toEqual(['claude']);
     });

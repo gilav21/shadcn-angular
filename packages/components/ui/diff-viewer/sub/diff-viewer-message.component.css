@@ -26,9 +26,15 @@
     padding: 0.125rem 0.5rem;
 }
 
+/*
+ * Long lines wrap rather than scroll: a scroller would need a tab stop of its own for a keyboard
+ * to reach it. A wrapped line hangs after its +/− mark.
+ */
 .diff-suggestion-line {
-    white-space: pre;
-    padding-inline: 0.5rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding-inline: calc(0.5rem + 1.5ch) 0.5rem;
+    text-indent: -1.5ch;
 }
 
 .diff-suggestion-line > span[aria-hidden] {
