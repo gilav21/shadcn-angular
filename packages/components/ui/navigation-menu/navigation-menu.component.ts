@@ -92,7 +92,8 @@ export class NavigationMenuComponent {
    * Keyboard model, bound to `keydown` on the host. On the bar: Left/Right (mirrored in RTL) and
    * Home/End move between top-level entries and carry an open panel to the next trigger; Down
    * opens a trigger's panel and focuses its first link. In a panel: Up/Down, Home/End walk the
-   * links; Escape closes the panel and returns focus to its trigger.
+   * links; Escape closes the panel and returns focus to its trigger. That Escape is consumed only
+   * when a panel was open: with none open it is left for an enclosing dialog or sheet.
    */
   onKeydown(event: KeyboardEvent): void {
     const target = event.target as HTMLElement;

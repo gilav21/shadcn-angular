@@ -13,6 +13,7 @@ import {
 import { Component, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
 type MatchMediaFn = (query: string) => MediaQueryList;
 
 /**
@@ -547,11 +548,13 @@ describe('NavigationMenu keyboard', () => {
         };
         document.addEventListener('keydown', onDocumentKeydown);
         const [first] = triggers();
-        press(first, 'ArrowDown');
-
-        press(document.activeElement!, 'Escape');
-        press(first, 'Escape');
-        document.removeEventListener('keydown', onDocumentKeydown);
+        try {
+            press(first, 'ArrowDown');
+            press(document.activeElement!, 'Escape');
+            press(first, 'Escape');
+        } finally {
+            document.removeEventListener('keydown', onDocumentKeydown);
+        }
 
         expect(panelLinks()).toEqual([]);
         expect(reachedDocument.slice(-2)).toEqual([false, true]);
