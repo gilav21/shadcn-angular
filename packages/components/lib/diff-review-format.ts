@@ -675,12 +675,12 @@ export const AT_USERNAME: DiffMentionSyntax = {
 
 /**
  * The ids a body mentions, each once, in the order they first appear. Code
- * and quotes are skipped, as the viewer reads them ({@link proseOf}), so
- * `` `@Injectable` `` is not a mention, nor is a quoted one.
+ * is skipped ({@link proseOf}), so `` `@Injectable` `` is not a mention; a
+ * quote is read, as the hosts notify whoever a quote names.
  */
 export function parseMentions(markdown: string, syntax: DiffMentionSyntax): string[] {
     const pattern = new RegExp(syntax.pattern.source, syntax.pattern.flags.includes('g') ? syntax.pattern.flags : syntax.pattern.flags + 'g');
-    const ids = [...proseOf(markdown).matchAll(pattern)].flatMap((match) => match.slice(1).find(Boolean) ?? []);
+    const ids = [...proseOf(markdown, { quotes: true }).matchAll(pattern)].flatMap((match) => match.slice(1).find(Boolean) ?? []);
     return [...new Set(ids)];
 }
 

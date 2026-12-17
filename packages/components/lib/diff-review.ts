@@ -428,81 +428,228 @@ export function threadAgents(thread: DiffThread, known: readonly DiffAuthor[] = 
 
 /** A line opening a fenced code block: its fence. A backtick fence's info string holds no backtick (that is inline code). */
 const FENCE_OPEN = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
-/** A blank line, which ends a paragraph and so any code span in it. */
-const PARAGRAPH_BREAK = /(\n[ \t]*\n)/;
 /** A line that can close a fenced code block: a bare fence. */
 const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
-/** A line starting a quote. */
-const QUOTE = /^ {0,3}>/;
-/** A line indented as code. */
-const INDENTED = /^(?: {4}|\t)/;
-/** A line starting a list item: a bullet or an ordinal, then a space or the line's end. */
-const LIST_ITEM = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
+/** A quote's marker, with the one space it may take. */
+const QUOTE_MARKER = /^ {0,3}> ?/;
+/** A list item's marker (a bullet or an ordinal), then the spaces before its content, or the line's end. */
+const LIST_MARKER = /^( {0,3}(?:[-*+]|\d{1,9}[.)]))(?:([ \t]+)|$)/;
+/** A list item that may interrupt paragraph text: a bullet or the ordinal 1, with content (CommonMark 5.2). */
+const INTERRUPTING_ITEM = /^ {0,3}(?:[-*+]|1[.)])[ \t]+\S/;
 /** An ATX heading, or a thematic break: a line that is a block of its own, never paragraph text. */
 const OWN_BLOCK = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/;
+/** A setext heading's underline, which ends the paragraph text above it. */
+const SETEXT = /^ {0,3}(?:=+|-+)[ \t]*$/;
+/** The columns from which an indented line is code, not text. */
+const CODE_INDENT = 4;
 
-/** Where a line walk stands: inside a fence (its marker), a quote, or indented code, and after a blank line. */
-interface Walk {
-    fence: string | null;
-    quote: boolean;
-    code: boolean;
-    blank: boolean;
-    /** Inside a list, where an indented line after a blank one continues the item (CommonMark 4.4). */
-    list: boolean;
-    /** After paragraph text, which an indented line continues rather than starting code (CommonMark 4.4). */
-    paragraph: boolean;
+/** What {@link proseOf} keeps. */
+export interface DiffProseOptions {
+    /**
+     * Keep quoted text, read by the same rules, as a host does when it notifies whoever a quote
+     * names. Without it a quote is blanked: an agent a reply quotes is not asked again.
+     */
+    readonly quotes?: boolean;
 }
 
 /**
  * What a markdown `body` says in its own words, at the same offsets: fenced and indented code,
- * quotes (with their lazy continuation lines) and code spans are blanked to spaces, read by
- * CommonMark's block structure. An `@name` there shows or quotes text rather than calls anyone,
- * so the viewer's agent mentions and every format's `parseMentions` read mentions from this.
+ * code spans and (unless `options.quotes`) quotes are blanked to spaces, read by CommonMark's
+ * block structure, quotes and list items included. An `@name` there shows text rather than calls
+ * anyone, so the viewer's agent mentions and every format's `parseMentions` read mentions from this.
  */
-export function proseOf(body: string): string {
-    const walk: Walk = { fence: null, quote: false, code: false, blank: true, list: false, paragraph: false };
+export function proseOf(body: string, options: DiffProseOptions = {}): string {
     // A CR becomes a space, not nothing, so a CRLF body keeps its offsets and its fences still close.
-    const lines = body.replaceAll('\r', ' ').split('\n').map((line) => {
-        const blank = line.trim() === '';
-        const own = ownLine(line, blank, walk);
-        walk.blank = blank;
-        return own ? line : ' '.repeat(line.length);
-    });
-    return lines.join('\n').split(PARAGRAPH_BREAK).map(blankCodeSpans).join('');
+    return new ProseReader(body.replaceAll('\r', ' ').split('\n'), options.quotes === true).read();
 }
 
-/** Whether `line` is the message's own words; moves `walk` past it. */
-function ownLine(line: string, blank: boolean, walk: Walk): boolean {
-    if (walk.fence !== null) {
-        const close = FENCE_CLOSE.exec(line)?.[1];
-        if (close?.[0] === walk.fence[0] && close.length >= walk.fence.length) walk.fence = null;
-        return false;
-    }
-    const open = FENCE_OPEN.exec(line)?.[1];
-    // A fence, like a blank line, ends a quote, indented code and a paragraph.
-    if (open || blank) {
-        walk.fence = open ?? null;
-        walk.quote = false;
-        walk.code = false;
-        walk.paragraph = false;
-        return !open;
-    }
-    return ownTextLine(line, walk);
+/** A block holding others: a quote, or a list item whose content starts at `column`. */
+interface Container {
+    readonly quote: boolean;
+    readonly column: number;
 }
 
-/** Whether a line that is neither blank nor a fence is the message's own words; moves `walk` past it. */
-function ownTextLine(line: string, walk: Walk): boolean {
-    const indented = INDENTED.test(line);
-    // Indented code cannot interrupt a paragraph, starts only outside a list, and runs while its lines stay indented.
-    walk.code = indented && (!walk.paragraph || walk.code) && !walk.quote && !walk.list;
-    const item = !indented && LIST_ITEM.test(line);
-    const ownBlock = !indented && OWN_BLOCK.test(line);
-    // A list item starts a list; a paragraph after a blank line, not indented, ends it.
-    if (!indented) walk.list = item || (walk.list && !walk.blank);
-    // A quote runs on lazily over paragraph text only: a list item, heading or break ends it.
-    walk.quote = QUOTE.test(line) || (walk.quote && !item && !ownBlock);
-    walk.paragraph = !walk.code && !ownBlock;
-    return !walk.code && !walk.quote;
+/** Where a line's part of paragraph text starts. */
+interface Piece {
+    readonly line: number;
+    readonly from: number;
+}
+
+/**
+ * Reads markdown lines one by one as CommonMark's block parser does: each line first continues
+ * the open quotes and list items, or continues paragraph text lazily, then may open new ones,
+ * and what is left is a leaf block's line.
+ */
+class ProseReader {
+    private readonly out: string[];
+    private readonly containers: Container[] = [];
+    private leaf: 'paragraph' | 'fence' | 'code' | null = null;
+    private fence = '';
+    private paragraph: Piece[] = [];
+
+    constructor(private readonly lines: readonly string[], private readonly keepQuotes: boolean) {
+        this.out = [...lines];
+    }
+
+    read(): string {
+        this.lines.forEach((line, index) => this.readLine(line, index));
+        this.closeLeaf();
+        return this.out.join('\n');
+    }
+
+    private readLine(line: string, index: number): void {
+        const { matched, from } = this.continued(line);
+        if (matched < this.containers.length) {
+            const rest = line.slice(from);
+            if (this.leaf === 'paragraph' && rest.trim() !== '' && !startsBlock(rest, LIST_MARKER)) {
+                this.paragraph.push({ line: index, from });
+                this.blankIfQuoted(index);
+                return;
+            }
+            this.closeLeaf();
+            this.containers.splice(matched);
+        }
+        if (this.leaf === 'fence') {
+            this.fenceLine(line.slice(from), index);
+            return;
+        }
+        const start = this.opened(line, from);
+        this.leafLine(line, start, index);
+        this.blankIfQuoted(index);
+    }
+
+    /** How many open containers `line` continues, and where its text after their markers starts. */
+    private continued(line: string): { matched: number; from: number } {
+        let from = 0;
+        let matched = 0;
+        for (const container of this.containers) {
+            const rest = line.slice(from);
+            const step = container.quote ? QUOTE_MARKER.exec(rest)?.[0].length : itemIndent(rest, container.column);
+            if (step === undefined) break;
+            from += step;
+            matched++;
+        }
+        return { matched, from };
+    }
+
+    /** Opens the quotes and list items that start at `from`; returns where the leaf text starts. */
+    private opened(line: string, from: number): number {
+        const rest = line.slice(from);
+        if (indentOf(rest) >= CODE_INDENT) return from;
+        const quote = QUOTE_MARKER.exec(rest)?.[0];
+        if (quote !== undefined) return this.open({ quote: true, column: 0 }, line, from + quote.length);
+        const marker = OWN_BLOCK.test(rest) ? null : LIST_MARKER.exec(rest);
+        // A list item interrupts paragraph text only as a bullet or the ordinal 1, with content.
+        if (!marker || (this.leaf === 'paragraph' && !INTERRUPTING_ITEM.test(rest))) return from;
+        const cut = contentStart(rest, marker);
+        return this.open({ quote: false, column: columnsOf(rest.slice(0, cut)) }, line, from + cut);
+    }
+
+    private open(container: Container, line: string, from: number): number {
+        this.closeLeaf();
+        this.containers.push(container);
+        return this.opened(line, from);
+    }
+
+    /** The rest of `line` from `start`: a blank line, indented code, a fence, an underline, a heading or break, or paragraph text. */
+    private leafLine(line: string, start: number, index: number): void {
+        const rest = line.slice(start);
+        if (rest.trim() === '') {
+            // A blank line ends paragraph text; indented code runs on over it.
+            if (this.leaf !== 'code') this.closeLeaf();
+            return;
+        }
+        if (indentOf(rest) >= CODE_INDENT && this.leaf !== 'paragraph') {
+            this.leaf = 'code';
+            this.blank(index);
+            return;
+        }
+        const fence = FENCE_OPEN.exec(rest)?.[1];
+        if (fence) {
+            this.closeLeaf();
+            this.leaf = 'fence';
+            this.fence = fence;
+            this.blank(index);
+        } else if (this.leaf === 'paragraph' && SETEXT.test(rest)) {
+            this.closeLeaf();
+        } else if (OWN_BLOCK.test(rest)) {
+            this.closeLeaf();
+            this.out[index] = line.slice(0, start) + blankCodeSpans(rest);
+        } else {
+            if (this.leaf !== 'paragraph') this.closeLeaf();
+            this.leaf = 'paragraph';
+            this.paragraph.push({ line: index, from: start });
+        }
+    }
+
+    private fenceLine(rest: string, index: number): void {
+        this.blank(index);
+        const close = FENCE_CLOSE.exec(rest)?.[1];
+        if (close?.[0] === this.fence[0] && close.length >= this.fence.length) this.leaf = null;
+    }
+
+    /** Ends the open leaf block; paragraph text has its code spans blanked, which never cross it. */
+    private closeLeaf(): void {
+        if (this.leaf === 'paragraph') {
+            const pieces = this.paragraph;
+            const read = blankCodeSpans(pieces.map((piece) => this.out[piece.line].slice(piece.from)).join('\n')).split('\n');
+            pieces.forEach((piece, at) => {
+                this.out[piece.line] = this.out[piece.line].slice(0, piece.from) + read[at];
+            });
+            this.paragraph = [];
+        }
+        this.leaf = null;
+    }
+
+    private blankIfQuoted(index: number): void {
+        if (!this.keepQuotes && this.containers.some((container) => container.quote)) this.blank(index);
+    }
+
+    private blank(index: number): void {
+        this.out[index] = ' '.repeat(this.out[index].length);
+    }
+}
+
+/** How much of `rest` is the indent of a list item's content at `column`; a blank line continues it too. Else undefined. */
+function itemIndent(rest: string, column: number): number | undefined {
+    if (rest.trim() === '') return 0;
+    return indentOf(rest) >= column ? charsTo(rest, column) : undefined;
+}
+
+/**
+ * Where a list item's content starts in its first line: after the marker and the spaces after
+ * it, or one space past the marker when there is no content or it is indented as code.
+ */
+function contentStart(first: string, marker: RegExpExecArray): number {
+    const after = marker[1].length + (marker[2] ?? '').length;
+    if (first.slice(after).trim() === '' || columnsOf(first.slice(0, after)) - columnsOf(marker[1]) > CODE_INDENT) {
+        return Math.min(marker[1].length + 1, first.length);
+    }
+    return after;
+}
+
+/** Whether `line`, not indented as code, starts a block: a fence, a quote, a heading or break, or an `item`. */
+function startsBlock(line: string, item: RegExp): boolean {
+    return indentOf(line) < CODE_INDENT && (FENCE_OPEN.test(line) || QUOTE_MARKER.test(line) || OWN_BLOCK.test(line) || item.test(line));
+}
+
+/** The columns `text` spans, a tab reaching the next multiple of 4. */
+function columnsOf(text: string): number {
+    let column = 0;
+    for (const char of text) column = char === '\t' ? column + 4 - (column % 4) : column + 1;
+    return column;
+}
+
+/** The columns of a line's leading spaces and tabs. */
+function indentOf(line: string): number {
+    return columnsOf(/^[ \t]*/.exec(line)?.[0] ?? '');
+}
+
+/** How many leading spaces and tabs of `line` reach `column`. */
+function charsTo(line: string, column: number): number {
+    let at = 0;
+    while (columnsOf(line.slice(0, at)) < column && (line[at] === ' ' || line[at] === '\t')) at++;
+    return at;
 }
 
 /** Blank each code span: a run of backticks up to the next run of the same length. */
@@ -516,7 +663,8 @@ function blankCodeSpans(text: string): string {
             out += text.slice(at, open + run);
             at = open + run;
         } else {
-            out += text.slice(at, open) + ' '.repeat(close + run - open);
+            // A span may run over lines of its paragraph; their breaks stay, so every line keeps its place.
+            out += text.slice(at, open) + text.slice(open, close + run).replace(/[^\n]/g, ' ');
             at = close + run;
         }
     }

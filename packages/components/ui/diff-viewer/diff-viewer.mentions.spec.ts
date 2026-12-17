@@ -62,6 +62,16 @@ describe('diff-viewer mentions', () => {
         expect(mentionedAgents('> earlier\n## @Lint bot, a heading', OFFERED)).toEqual(['lint']);
         // Indented code may follow any block but paragraph text: a closed fence or a heading.
         expect(mentionedAgents('```\nx\n```\n    @Claude in code\n# Notes\n    @Lint bot in code', OFFERED)).toEqual([]);
+        // A list item holds its own blocks: a fence indented to its content is code there.
+        const nested = '- the fix:\n\n    ```ts\n    // @Claude: not a call\n    ```\n\n  @Lint bot, please check.';
+        expect(mentionedAgents(nested, OFFERED)).toEqual(['lint']);
+        // Content five spaces past the marker is indented code in the item.
+        expect(mentionedAgents('-     @Claude in code', OFFERED)).toEqual([]);
+        // A code span ends with its paragraph: a list item or a setext underline ends that too.
+        expect(mentionedAgents('Use `retries\n- @Claude, then` too', OFFERED)).toEqual(['claude']);
+        expect(mentionedAgents('Use `retries\n===\n@Lint bot, then` too', OFFERED)).toEqual(['lint']);
+        // An ordinal other than 1 does not interrupt paragraph text, so the span runs on into it.
+        expect(mentionedAgents('Ships in `v2\n2. @Lint bot` then @Claude', OFFERED)).toEqual(['claude']);
         // Right after a code span is still a mention.
         expect(mentionedAgents('Set `retries`@Claude', OFFERED)).toEqual(['claude']);
     });
@@ -75,6 +85,9 @@ describe('diff-viewer mentions', () => {
         // Nor one in a quote or code, which would not count on post.
         expect([mentionQuery('> @cla', 6), mentionQuery('```\n@cla', 8), mentionQuery('run `@cla` now', 9)]).toEqual([null, null, null]);
         expect(mentionQuery('@Claude\nthanks', 14)).toBeNull();
+        // A code span over a line break in a list item keeps every later offset in place.
+        const item = '- see `v2\n  2. x` and @cla';
+        expect(mentionQuery(item, item.length)).toEqual({ start: item.length - 4, query: 'cla' });
     });
 
     it('offers the agents whose name starts with the query, ignoring case, and never a person', () => {

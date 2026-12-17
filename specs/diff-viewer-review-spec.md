@@ -2134,3 +2134,28 @@ blank, a heading read as paragraph text), all killed.
 
 **Mutation:** 2 mutants (GitLab treats malformed notes as elsewhere, `parseMentions` reads the
 raw markdown), both killed; the walker's own rules are the round-25 mutants.
+
+**Round 27** (on e505e402, Sonar OK, 0 new issues):
+1. **The shared reader followed lists and quotes by line patterns, not as containers** (fixed).
+   A fence indented to a list item's content (a nested bullet's code) was read as prose, and a
+   code span paired across a list item or a heading. Rule: read lines as CommonMark's block
+   parser does. `proseOf` is now a `ProseReader`: each line continues the open quotes and list
+   items (a quote by its marker, an item by its content's indent, a blank line too), or
+   continues paragraph text lazily, then opens new ones, and the rest is a leaf block's line
+   (indented code, a fence, a setext underline, a heading or break, or paragraph text). Code
+   spans are blanked within one paragraph's lines, their line breaks kept, so every offset
+   stays. Linear in the body: a 10,000-line quote with lazy lines reads in a few milliseconds.
+2. **Host readers dropped quoted mentions** (fixed). Round 26 made `parseMentions` blank quotes as
+   the viewer does, but GitHub and GitLab notify whoever a quote names, and `withMentions`
+   then wrote a quoted mention again. Rule: a host reads what the host notifies.
+   `proseOf(body, { quotes: true })` reads a quote by the same rules (code inside it is still
+   code); `parseMentions` uses it. The viewer still does not ask an agent that a reply only quotes.
+3. **A setext `===` underline did not end paragraph text** (fixed; nit, by the rewrite).
+4. **The story's edit handler kept agents only** (fixed; nit, raised again): it merges the
+   people the body names in GitHub's syntax, as the demo does.
+5. **Publish order** (repeat; #474).
+
+**Mutation:** 12 mutants (no lazy lines, items never open, any ordinal interrupting a paragraph,
+a blank line ending an item, content past five spaces read as text, no setext underline, spans
+crossing paragraphs, an indented paragraph line read as code, quotes always kept, the formats
+blanking quotes, a quoted fence not read, a span dropping its line breaks), all killed.

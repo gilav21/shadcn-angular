@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, signal } from '@angular/core';
 import { Meta, StoryObj, moduleMetadata } from '@storybook/angular';
 import { anchorThreads, type DiffAuthor, type DiffMessage, type DiffThread } from '../../lib/diff-review';
-import { GITHUB_REVIEW_FORMAT, type GitHubReview } from '../../lib/diff-review-github';
+import { parseMentions } from '../../lib/diff-review-format';
+import { GITHUB_MENTION, GITHUB_REVIEW_FORMAT, type GitHubReview } from '../../lib/diff-review-github';
 import { computeTextDiff, DEFAULT_MAX_COST } from '../../lib/text-diff';
 import { BadgeComponent } from '../badge';
 import { ButtonComponent } from '../button';
@@ -387,7 +388,9 @@ class DiffViewerReviewStoryComponent {
     }
 
     protected edit(event: DiffMessageEditEvent): void {
-        this.setMessage(event.thread, event.message.id, (message) => ({ ...message, body: event.body, mentions: event.mentions }));
+        // The event lists the agents the body names; the people it names are read in the host's syntax.
+        const mentions = [...new Set([...event.mentions, ...parseMentions(event.body, GITHUB_MENTION)])];
+        this.setMessage(event.thread, event.message.id, (message) => ({ ...message, body: event.body, mentions }));
     }
 
     protected remove(event: DiffMessageDeleteEvent): void {
