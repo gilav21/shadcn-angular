@@ -78,10 +78,8 @@ describe('diff-viewer mentions', () => {
         expect(mentionedAgents(html, OFFERED)).toEqual(['lint']);
         // `<!-->` is a whole comment, and inline the one that opens first holds: a backtick in a comment opens no span.
         expect(mentionedAgents('> <!-- note\n> --> @Claude please', OFFERED)).toEqual([]);
-        // Raw HTML left open hides the rest of the page: a comment its quote ends first, or one
-        // opened after a block's end, which runs on to its own `-->`.
-        expect(mentionedAgents('> <!-- draft\n\nPlease review, @Claude', OFFERED)).toEqual([]);
-        expect(mentionedAgents('<!-- a --> <!-- @Claude\nmore\n--> then @Lint bot', OFFERED)).toEqual(['lint']);
+        // A comment left open in that raw HTML runs to the line's end: the block ended, so the next line is markdown.
+        expect(mentionedAgents('<!-- a --> <!-- @Claude\n@Lint bot', OFFERED)).toEqual(['lint']);
         expect(mentionedAgents('<!-->\n@Claude', OFFERED)).toEqual(['claude']);
         // A backslash-escaped backtick opens no span.
         expect(mentionedAgents('Use \\` as a literal; @Claude please check `retries`', OFFERED)).toEqual(['claude']);

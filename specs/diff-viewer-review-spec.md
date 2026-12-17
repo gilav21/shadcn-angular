@@ -2257,3 +2257,25 @@ read, the HTML end on its own line, a closing run not passed on), all killed.
 after an end not carried on, the cap not hiding, a fence closed after the trailing breaks, an
 open comment in raw HTML kept), 5 killed; hidden lines read again is equivalent (the line is
 blanked after its containers are opened as well).
+
+**Round 32** (on a19f1c01, Sonar OK, 0 new issues), and the reader's scope:
+Rounds 27-31 each found new cases in how a page renders malformed raw HTML (a comment that its
+quote ends first, a `<!--` inside a `<pre>`, a `<textarea>` after a block's end). A browser's
+HTML parser has no end of such cases, and round 31's "raw HTML left open hides the rest" was
+itself wrong per CommonMark (the lines after an HTML block's end are markdown, where `-->` is
+escaped). **Decision:** the reader follows CommonMark, a spec with fixed answers, not a
+browser. An HTML block (kinds 1 and 2) runs to its end condition; on its last line the rest is
+raw HTML, whose comments are blanked to their end or the line's end; nothing carries past the
+block. Malformed raw HTML that a browser lets run on may hide text read here as prose
+(documented on `proseOf`).
+1. **A comment opened after a block's end was carried over markdown lines** (fixed, by the
+   scope): it runs to the line's end only.
+2. **A `<pre>` its quote ended hid the rest** (fixed, by the scope: round 31's hiding is gone).
+3. **A `<!--` inside a `<pre>`, or a `<textarea>` after a block's end** (left; nit, by the
+   scope): browser parsing of malformed raw HTML.
+4. **Open fences lost their trailing blank lines on close** (fixed; reverts round 31's item 3):
+   the closer goes after the body as written, as before.
+5. **Publish order** (repeat; #474).
+
+**Mutation:** 2 mutants (an open comment in raw HTML kept as text, a fence closed after the
+trimmed body), both killed; the nesting cap's mutants are round 31's.

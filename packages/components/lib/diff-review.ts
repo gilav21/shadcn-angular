@@ -465,9 +465,9 @@ const MAX_NESTING = 100;
  * code spans, HTML comments and raw HTML blocks, and quotes are blanked to spaces, read by
  * CommonMark's block structure, quotes and list items included. An `@name` there shows or quotes
  * text rather than calls anyone, so the viewer's agent mentions and every format's
- * `parseMentions` read mentions from this. Raw HTML left open (a comment a quote or list item
- * ends first, or one opened after an HTML block's end) hides the rest of the page, so the rest
- * is blanked too.
+ * `parseMentions` read mentions from this. Raw HTML is read by CommonMark's rules, not a
+ * browser's: an HTML block runs to its end condition, so malformed HTML that a browser lets run
+ * on (a comment its quote ends first, a `<!--` inside a `<pre>`) may hide text read here as prose.
  */
 export function proseOf(body: string): string {
     return readProse(body).text;
@@ -486,8 +486,12 @@ export function closeOpenBlock(markdown: string): string {
     // Read without the trailing breaks: the blank line they make would end a quote, and with it the block, which the page still leaves open.
     const open = readProse(markdown.slice(0, end)).openBlock;
     if (open === undefined) return markdown;
-    const body = markdown.slice(0, end);
-    return open.fence ? `${body}\n${open.closing}` : `${body} ${open.closing}`;
+    if (open.fence) {
+        // A body cut at a line's end already ends the code's last line: one more break would add a line.
+        const lineEnd = end < markdown.length ? '' : '\n';
+        return `${markdown}${lineEnd}${open.closing}`;
+    }
+    return `${markdown.slice(0, end)} ${open.closing}`;
 }
 
 function readProse(body: string): ProseReader {
@@ -544,7 +548,7 @@ class ProseReader {
     private end: string | RegExp = '';
     private closing = '';
     private paragraph: Piece[] = [];
-    /** Set once the rest of the body renders nothing: raw HTML left open, or nesting past the cap. */
+    /** Set once a line would nest past the cap: the rest of the body is not read. */
     private hidden = false;
 
     constructor(private readonly lines: readonly string[]) {
@@ -555,7 +559,6 @@ class ProseReader {
         this.lines.forEach((line, index) => this.readLine(line, index));
         const fence = this.leaf === 'fence' && this.containers.length === 0;
         this.openBlock = fence || this.leaf === 'html' ? { fence, closing: this.closing } : undefined;
-        this.leaf = this.leaf === 'html' ? null : this.leaf;
         this.closeLeaf();
         this.text = this.out.join('\n');
     }
@@ -705,21 +708,12 @@ class ProseReader {
         }
         const after = rest.start + found.index + found[0].length;
         // The rest of the line is raw HTML too: no code spans there, but a comment still renders nothing.
-        const comments = blankComments(line.slice(after));
-        this.out[index] = ' '.repeat(after) + comments.text;
-        if (comments.open) {
-            // A comment opened there runs on as an HTML block of its own, to its `-->`.
-            this.end = HTML_BLOCKS[1].ends;
-            this.closing = '-->';
-        } else {
-            this.leaf = null;
-        }
+        this.out[index] = ' '.repeat(after) + blankComments(line.slice(after));
+        this.leaf = null;
     }
 
     /** Ends the open leaf block; paragraph text has its code spans and HTML comments blanked, which never cross it. */
     private closeLeaf(): void {
-        // An HTML block that ends before its end (its quote or list item ended) leaves raw HTML open in the page.
-        if (this.leaf === 'html') this.hidden = true;
         if (this.leaf === 'paragraph') {
             const pieces = this.paragraph;
             const read = blankInline(pieces.map((piece) => this.out[piece.line].slice(piece.from)).join('\n')).split('\n');
@@ -811,18 +805,18 @@ function blankInline(text: string): string {
     return new InlineScan(text).read();
 }
 
-/** The HTML comments in raw HTML blanked; one left open runs to the end, and `open` says so. */
-function blankComments(text: string): { text: string; open: boolean } {
+/** The HTML comments in a line's raw HTML blanked; one left open runs to the line's end. */
+function blankComments(text: string): string {
     const scan = new InlineScan(text);
     let out = '';
     let kept = 0;
     for (let open = text.indexOf('<!--'); open >= 0; open = text.indexOf('<!--', kept)) {
         const end = scan.commentEnd(open);
-        if (end < 0) return { text: out + text.slice(kept, open) + blankedRange(text, open, text.length), open: true };
+        if (end < 0) return out + text.slice(kept, open) + blankedRange(text, open, text.length);
         out += text.slice(kept, open) + blankedRange(text, open, end);
         kept = end;
     }
-    return { text: out + text.slice(kept), open: false };
+    return out + text.slice(kept);
 }
 
 /**
