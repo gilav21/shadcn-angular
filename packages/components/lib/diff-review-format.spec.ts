@@ -467,6 +467,7 @@ describe('suggestion fences', () => {
 
     it.each([
         { name: 'an unclosed fence', body: 'Truncated:\n```suggestion\nremove();' },
+        { name: 'an unclosed suggestion revising a closed one', body: '```suggestion\nreturn a;\n```\nActually:\n```suggestion\nreturn b;' },
         { name: 'an example inside another code block', body: 'Write it as:\n\n````md\n```suggestion\nx\n```\n````' },
         { name: 'two backticks (inline code, not a fence)', body: '``suggestion\nx\n``' },
         { name: 'a fence indented four spaces (a code block)', body: '    ```suggestion\n    x\n```' },
@@ -594,8 +595,8 @@ describe('mentions', () => {
         // A body cut off inside a code fence: the suggestion still reads as one.
         const cut = writeMarkdown({ ...message, body: 'See:\n~~~~ts\nfoo()', mentions: undefined }, AT_USERNAME);
         expect(readMarkdown(cut, AT_USERNAME)).toEqual({ body: 'See:\n~~~~ts\nfoo()\n~~~~', suggestion: { text: 'const total = 0;', linesAbove: 0, linesBelow: 0 } });
-        // So does a mention added after it.
-        const cutMention = writeMarkdown({ ...message, body: 'See:\n```ts\nfoo()', suggestion: undefined, mentions: ['dana'] }, AT_USERNAME);
+        // So does a mention added after it, the body cut at a line's end gaining no line.
+        const cutMention = writeMarkdown({ ...message, body: 'See:\n```ts\nfoo()\n', suggestion: undefined, mentions: ['dana'] }, AT_USERNAME);
         expect(readMarkdown(cutMention, AT_USERNAME)).toEqual({ body: 'See:\n```ts\nfoo()\n```\n\n@dana', mentions: ['dana'] });
         // A fence the body closes (a closing run may be longer than the opening one) is left as it is.
         const closed = 'Before:\n```ts\nfoo()\n````\nAfter.';

@@ -572,15 +572,19 @@ interface SuggestionBlock {
     readonly info: RegExpExecArray;
 }
 
-/** The last closed suggestion block of `lines`, other fenced blocks skipped whole. */
+/**
+ * The last closed suggestion block of `lines`, other fenced blocks skipped
+ * whole; none when a suggestion fence after it is left open.
+ */
 function lastSuggestionBlock(lines: readonly string[], infoPattern: RegExp): SuggestionBlock | undefined {
     let found: SuggestionBlock | undefined;
     let i = 0;
     while (i < lines.length) {
         const opening = fenceOpening(lines[i]);
         const end = opening ? fenceEnd(lines, i, opening.marker) : i;
-        if (end < 0) break;
         const info = opening && infoPattern.exec(opening.info);
+        // A later suggestion cut off revises the earlier ones into something unknown: none acts.
+        if (end < 0) return info ? undefined : found;
         if (opening && info) found = { start: i, end, opening, info };
         i = end + 1;
     }
@@ -593,8 +597,9 @@ function lastSuggestionBlock(lines: readonly string[], infoPattern: RegExp): Sug
  * Fences follow CommonMark: backticks or tildes, three or more, closed by at
  * least as many of the same; other code blocks are skipped whole, so an
  * example inside one is not mistaken for a suggestion. An unclosed suggestion
- * fence is not a suggestion (a truncated body must not delete code); it stays
- * in the body. With several suggestion blocks the last one is the suggestion,
+ * fence is not a suggestion (a truncated body must not delete code), and it
+ * leaves no earlier one acting in its place; it stays in the body. With
+ * several suggestion blocks the last one is the suggestion,
  * as a later suggestion revises an earlier one, and the others stay in the
  * body: a writer appending its block after the body then reads back the same.
  * With `offsets: false` a `suggestion:-N+M` block is plain code.
@@ -789,8 +794,10 @@ export function writeMarkdown(message: DiffMessage, syntax: DiffMentionSyntax, f
 export function withBlock(markdown: string, block: string): string {
     if (markdown === '') return block;
     const open = openFence(markdown);
-    const closed = open === undefined ? markdown : `${markdown}\n${open}`;
-    return `${closed}\n\n${block}`;
+    if (open === undefined) return `${markdown}\n\n${block}`;
+    // A body cut at a line's end already ends the code's last line: one more break would add a line.
+    const lineEnd = /[\r\n]$/.test(markdown) ? '' : '\n';
+    return `${markdown}${lineEnd}${open}\n\n${block}`;
 }
 
 /** The marker of the fence `markdown` leaves open at its end, `undefined` when none is. */

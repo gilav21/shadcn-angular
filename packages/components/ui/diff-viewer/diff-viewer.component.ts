@@ -2129,7 +2129,8 @@ const SCROLL_REGION = '[data-slot="virtual-scroll"], [data-slot="diff-viewer-lin
 /** The elements under `root` matching `selector`, keyed by a data attribute. */
 function elementsBy(root: HTMLElement, selector: string, key: string): Map<string, HTMLElement> {
     const found = new Map<string, HTMLElement>();
-    for (const element of root.querySelectorAll<HTMLElement>(selector)) found.set(element.dataset[key] ?? '', element);
+    // Array.from: a consumer's tsconfig without the DOM.Iterable lib cannot iterate a NodeList.
+    for (const element of Array.from(root.querySelectorAll<HTMLElement>(selector))) found.set(element.dataset[key] ?? '', element);
     return found;
 }
 

@@ -2061,3 +2061,21 @@ thread's first line.
 
 **Mutation:** 2 mutants (trust a degraded diff, skip only Gerrit's first comment), both killed;
 the degraded one survived until the test's edits were dense enough to reach the cap.
+
+**Round 22** (on ced34261, Sonar OK, 0 new issues): only nits and the publish order (#474).
+Pushing then failed two pre-push gates the local loop had not run: the i18n check flagged the
+patch's default `a`/`b` file names (git's path prefixes, allowlisted with that reason), and the
+Storybook build, whose tsconfig has no `DOM.Iterable`, could not iterate a `NodeList` in
+`elementsBy`. A consumer's tsconfig may lack the lib too, so the loop uses `Array.from`, as the
+rest of the library does (the branch had no other such loop).
+
+**Round 23** (on dbbddf54):
+1. **A later suggestion cut off left the earlier one acting** (fixed). Rule: a suggestion fence
+   left open revises the earlier ones into something unknown, so none acts; the "finds no
+   suggestion" table gained a closed suggestion followed by an open one.
+2. **Closing a fence a body leaves open added a blank code line** when the body ended at a
+   line's end (fixed). The cut-body write test now cuts after a line break.
+3. **`ignored` can list `scan`** (left; nit, #474 follow-up as before).
+4. **Publish order** (repeat; #474).
+
+**Mutation:** 2 mutants (ignore the open revision, always break before the close), both killed.
