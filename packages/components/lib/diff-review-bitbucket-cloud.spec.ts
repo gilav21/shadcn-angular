@@ -96,6 +96,7 @@ describe('Bitbucket Cloud review format', () => {
 
     it('passes the contract checker', () => {
         expect(checkReviewFormat(BITBUCKET_CLOUD_REVIEW_FORMAT, [{ name: 'cart review', data: COMMENTS, ctx: CART_CTX, threads: 4, skipped: 5 }])).toEqual([]);
+        expect(BITBUCKET_CLOUD_REVIEW_FORMAT.read([...COMMENTS, null] as never, CART_CTX).skipped).toContainEqual({ item: null, reason: 'not a comment' });
     });
 
     it('writes viewer threads, listing what Bitbucket Cloud cannot hold', () => {

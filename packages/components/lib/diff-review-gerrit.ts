@@ -56,6 +56,7 @@ import {
     type DiffReviewWrite,
     type DiffTextEdit,
     type DiffTextRange,
+    isObject,
 } from './diff-review-format';
 import { splitLines } from './text-diff';
 
@@ -101,7 +102,7 @@ export interface GerritComment {
     readonly line?: number;
     readonly range?: GerritRange;
     readonly in_reply_to?: string;
-    readonly message: string;
+    readonly message?: string;
     readonly updated: string;
     readonly author?: GerritAccount;
     readonly unresolved?: boolean;
@@ -218,7 +219,7 @@ function readMessage(comment: PublishedComment, replyTo: string | undefined, sug
     return {
         id: comment.id,
         author: buildAuthor({ id: account._account_id, name: accountName(account), avatarUrl: account.avatars?.[0]?.url, agent: agentOf(account) }),
-        body: comment.message,
+        body: comment.message ?? '',
         createdAt: isoTime(comment.updated) ?? comment.updated,
         ...(replyTo ? { replyTo } : {}),
         ...(suggestion === undefined ? {} : { suggestion: { text: suggestion, state: 'open' as const } }),
@@ -232,7 +233,8 @@ type PublishedComment = GerritComment & { readonly author: GerritAccount };
 function placeable(comments: readonly GerritComment[], skipped: DiffReviewSkip[]): PublishedComment[] {
     return comments.filter((comment): comment is PublishedComment => {
         let reason: string | undefined;
-        if (!comment?.author) reason = 'comment has no author';
+        if (!isObject(comment)) reason = 'not a comment';
+        else if (!comment.author) reason = 'comment has no author';
         else if (!isoTime(comment.updated ?? '')) reason = `updated ${String(comment.updated)} is not a Gerrit timestamp`;
         if (reason) skipped.push({ item: comment, reason });
         return reason === undefined;

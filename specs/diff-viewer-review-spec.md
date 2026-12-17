@@ -1822,3 +1822,26 @@ exclusions (a native `<button>` underneath). Re-run on 2273f736: quality gate OK
 **Tests:** the checker's table gained two broken readers (one throwing on a non-list, one on a
 null comment); the markdown write test gained a mention after an unclosed fence. Every format's
 existing contract test now runs the malformed probe. **Mutation:** 12 mutants, all killed.
+
+### 2026-12-17 — Review round 10 (lead)
+
+**Sonar gate** on 9c7704c4: quality gate OK, 0 new issues.
+
+**Review round 10** (on 9c7704c4):
+1. **GitHub read had no shape guard** (important). Invariant: every reader answers any input
+   (round 9's class), and input that is not the format is named, never read as empty. The REST
+   comment list on its own read as an empty review, and `{ comments: {} }` threw. GitHub now
+   names anything that is not a `{ comments, threads }` object, both of them lists when present.
+2. **Entries that are not objects were dropped without a reason** (nit, fixed as a class).
+   Invariant: every entry of a host list is read or skipped with a reason. The shared
+   `objectsOf(list, what, skipped)` filters host lists for GitHub, GitLab, Gitea/Forgejo, both
+   Bitbuckets and Azure DevOps; SARIF results, rdjson diagnostics and Gerrit comments skip theirs
+   as `not a result`, `not a diagnostic`, `not a comment`. The local `isObject` guard became the
+   exported one these share.
+3. **Gerrit `message` is optional** in its `CommentInfo` (nit): it reads as an empty body, not
+   `undefined`.
+4. **Publish order** (repeat; #474).
+
+**Tests:** each format's contract test gained a null entry, asserted as a named skip; GitHub's
+gained the REST list, a non-list `comments` and a non-list `threads`; Gerrit's gained a comment
+without a message. **Mutation:** 14 mutants, all killed.

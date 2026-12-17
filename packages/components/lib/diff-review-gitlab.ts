@@ -29,6 +29,7 @@ import {
     type DiffReviewRead,
     type DiffReviewSkip,
     type DiffReviewWrite,
+    objectsOf,
 } from './diff-review-format';
 
 /** A GitLab user as notes carry it. `bot` is set on bot users (project, group and service accounts). */
@@ -200,7 +201,7 @@ function readDiscussions(data: readonly GitLabDiscussion[], ctx: DiffReviewConte
     const threads: DiffThread[] = [];
     const skipped: DiffReviewSkip[] = [];
     const seen = new Set<string>();
-    for (const discussion of (data ?? []).filter((item) => isOnPath(item, ctx.path))) {
+    for (const discussion of objectsOf(data ?? [], 'a discussion', skipped).filter((item) => isOnPath(item, ctx.path))) {
         const read = readDiscussion(discussion, ctx, agentOf);
         if ('reason' in read) skipped.push(read);
         else if (seen.has(read.id)) skipped.push({ item: discussion, reason: `duplicate discussion id ${read.id}` });

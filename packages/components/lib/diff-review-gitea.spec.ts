@@ -66,6 +66,7 @@ describe('Gitea / Forgejo review format', () => {
     it('passes the contract checker, as Gitea and as Forgejo', () => {
         const samples = [{ name: 'cart review', data: COMMENTS, ctx: CART_CTX, threads: 3, skipped: 3 }];
         expect([...checkReviewFormat(GITEA_REVIEW_FORMAT, samples), ...checkReviewFormat(FORGEJO_REVIEW_FORMAT, samples)]).toEqual([]);
+        expect(GITEA_REVIEW_FORMAT.read([...COMMENTS, null] as never, CART_CTX).skipped).toContainEqual({ item: null, reason: 'not a review comment' });
     });
 
     it('writes viewer threads, listing what each host cannot hold: Gitea one line per comment, Forgejo a range', () => {

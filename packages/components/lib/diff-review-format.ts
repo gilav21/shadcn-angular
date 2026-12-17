@@ -813,6 +813,23 @@ export function notAList(data: unknown, what: string): DiffReviewRead | undefine
     return { threads: [], skipped: [{ item: data, reason: `not ${what}` }] };
 }
 
+/**
+ * The entries of a host list that are objects. Every other entry (`null`, text,
+ * a number) is skipped as `not <what>`, so nothing is dropped silently.
+ */
+export function objectsOf<T>(list: readonly T[], what: string, skipped: DiffReviewSkip[]): T[] {
+    return list.filter((entry) => {
+        if (isObject(entry)) return true;
+        skipped.push({ item: entry, reason: `not ${what}` });
+        return false;
+    });
+}
+
+/** Whether host data typed as an object really is one (hosts and hand-built files send `null`, text, numbers). */
+export function isObject(value: unknown): value is object {
+    return value !== null && typeof value === 'object';
+}
+
 // ---------------------------------------------------------------------------
 // Host ids
 // ---------------------------------------------------------------------------
@@ -1080,7 +1097,6 @@ const SEVERITIES: ReadonlySet<unknown> = new Set(DIFF_SEVERITIES);
 
 const isWhole = (value: unknown, min: number): boolean => typeof value === 'number' && Number.isInteger(value) && value >= min;
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
-const isObject = (value: unknown): boolean => typeof value === 'object' && value !== null;
 /** ISO 8601 date and time with a zone, as hosts send it: `2026-12-11T10:04:00Z`, `…T10:04:00.123+02:00`. */
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
 

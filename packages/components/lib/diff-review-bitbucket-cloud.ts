@@ -29,7 +29,9 @@ import {
     type DiffReviewContext,
     type DiffReviewFormat,
     type DiffReviewRead,
+    type DiffReviewSkip,
     type DiffReviewWrite,
+    objectsOf,
 } from './diff-review-format';
 
 /** An `account` (a `user`, or an `app_user` for an app's bot). */
@@ -158,7 +160,8 @@ function silentDeletions(comments: readonly BitbucketCloudComment[]): Set<Bitbuc
 function readComments(data: readonly BitbucketCloudComment[], ctx: DiffReviewContext, agentOf: AgentOf): DiffReviewRead {
     const wrong = notAList(data, 'a Bitbucket Cloud comment list');
     if (wrong) return wrong;
-    const onPath = (data ?? []).filter((comment) => comment?.inline?.path === ctx.path);
+    const unreadable: DiffReviewSkip[] = [];
+    const onPath = objectsOf(data ?? [], 'a comment', unreadable).filter((comment) => comment.inline?.path === ctx.path);
     const silent = silentDeletions(onPath);
     const comments = onPath.filter((comment) => !silent.has(comment));
     const { chains, skipped } = buildReplyChains(comments, {
@@ -166,7 +169,7 @@ function readComments(data: readonly BitbucketCloudComment[], ctx: DiffReviewCon
         parentId: (comment) => comment.parent?.id,
         createdAt: (comment) => comment.created_on,
     });
-    skipped.unshift(...[...silent].map((item) => ({ item, reason: 'the comment was deleted' })));
+    skipped.unshift(...unreadable, ...[...silent].map((item) => ({ item, reason: 'the comment was deleted' })));
     const threads: DiffThread[] = [];
     for (const { root, items } of chains) {
         const { anchor, reason } = placement(root.item.inline ?? { path: ctx.path });

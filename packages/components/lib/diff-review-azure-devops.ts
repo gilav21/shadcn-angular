@@ -49,6 +49,7 @@ import {
     rangeEndLine,
     roundTripDrops,
     withBlock,
+    objectsOf,
 } from './diff-review-format';
 
 /** `CommentPosition`: a 1-based line and a character offset in it. */
@@ -267,8 +268,8 @@ function read(data: AzureDevOpsThreads, ctx: DiffReviewContext, options: AzureDe
     const threads: DiffThread[] = [];
     const list = threadList(data);
     if (!list) return { threads, skipped: [{ item: data, reason: 'not an Azure DevOps threads list' }] };
-    for (const thread of list) {
-        if (!thread || thread.isDeleted || !samePath(thread.threadContext?.filePath, ctx.path)) continue;
+    for (const thread of objectsOf(list, 'a thread', skipped)) {
+        if (thread.isDeleted || !samePath(thread.threadContext?.filePath, ctx.path)) continue;
         const read = readThread(thread, ctx, options, skipped);
         if (read) threads.push(read);
     }

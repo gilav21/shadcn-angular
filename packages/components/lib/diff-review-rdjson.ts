@@ -44,6 +44,7 @@ import {
     type DiffReviewRead,
     type DiffReviewSkip,
     type DiffTextRange,
+    isObject,
 } from './diff-review-format';
 import { splitLines } from './text-diff';
 
@@ -258,6 +259,7 @@ function read(data: RdjsonInput, ctx: DiffReviewContext, options: RdjsonFormatOp
     const threads: DiffThread[] = [];
     const skipped: DiffReviewSkip[] = [];
     (diagnostics as readonly RdjsonDiagnostic[]).forEach((diagnostic, i) => {
+        if (!isObject(diagnostic)) skipped.push({ item: diagnostic, reason: 'not a diagnostic' });
         const thread = diagnostic ? readDiagnostic(diagnostic, i, scope, skipped) : undefined;
         if (thread) threads.push(thread);
     });

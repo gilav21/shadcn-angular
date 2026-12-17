@@ -35,6 +35,7 @@ import {
     type DiffReviewRead,
     type DiffReviewSkip,
     type DiffReviewWrite,
+    objectsOf,
 } from './diff-review-format';
 
 /** The fields of a Gitea / Forgejo user a review uses. */
@@ -145,7 +146,8 @@ function readComments(data: readonly GiteaReviewComment[], ctx: DiffReviewContex
     if (wrong) return wrong;
     const skipped: DiffReviewSkip[] = [];
     const threads: DiffThread[] = [];
-    for (const { anchor, comments } of conversations((data ?? []).filter((comment) => comment?.path === ctx.path), skipped)) {
+    const onPath = objectsOf(data ?? [], 'a review comment', skipped).filter((comment) => comment.path === ctx.path);
+    for (const { anchor, comments } of conversations(onPath, skipped)) {
         const root = comments[0];
         const text = anchoredText(anchor.side === 'old' ? ctx.oldText : ctx.newText, anchor.startLine, anchor.endLine);
         if (text === undefined) {

@@ -128,6 +128,9 @@ describe('sarifFormat', () => {
     it('passes the format contract on a real log', () => {
         expect(checkReviewFormat(FORMAT, [{ name: 'eslint + codeql', data: LOG, ctx: CART_CTX, threads: 6, skipped: 8 }])).toEqual([]);
         expect(FORMAT.read(null as never, CART_CTX)).toEqual({ threads: [], skipped: [{ item: null, reason: 'not a SARIF log' }] });
+        const [run, ...others] = LOG.runs ?? [];
+        const withNull = { ...LOG, runs: [{ ...run, results: [...(run.results ?? []), null] }, ...others] };
+        expect(FORMAT.read(withNull as never, CART_CTX).skipped).toContainEqual({ item: null, reason: 'not a result' });
     });
 
     it('reads a result as an agent thread with the tool, the level, the message and the rule', () => {

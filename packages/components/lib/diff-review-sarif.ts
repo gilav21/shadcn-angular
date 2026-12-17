@@ -30,7 +30,7 @@
  *   format's `createdAt` option, else the time of reading.
  */
 
-import { SARIF_SEVERITY, buildAuthor, findingThread, rangeAnchor, sameFile, utf16Column, type DiffColumnUnit, type DiffFindingFix, type DiffReviewContext, type DiffReviewFormat, type DiffReviewRead, type DiffReviewSkip, type DiffTextRange } from './diff-review-format';
+import { SARIF_SEVERITY, buildAuthor, isObject, findingThread, rangeAnchor, sameFile, utf16Column, type DiffColumnUnit, type DiffFindingFix, type DiffReviewContext, type DiffReviewFormat, type DiffReviewRead, type DiffReviewSkip, type DiffTextRange } from './diff-review-format';
 import type { DiffAuthor, DiffThread } from './diff-review';
 import { splitLines } from './text-diff';
 
@@ -341,6 +341,7 @@ function read(data: SarifLog, ctx: DiffReviewContext, options: SarifFormatOption
         }
         const scope = runScope(run, r + 1, ctx, options, readAt);
         (run.results ?? []).forEach((result, i) => {
+            if (!isObject(result)) skipped.push({ item: result, reason: 'not a result' });
             const thread = result ? readResult(result, i, scope, skipped) : undefined;
             if (thread) threads.push(thread);
         });

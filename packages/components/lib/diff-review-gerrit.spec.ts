@@ -80,6 +80,10 @@ describe('gerritFormat', () => {
         expect(checkReviewFormat(FORMAT, [{ name: 'cart change', data: REVIEW, ctx: CART_CTX, threads: 7, skipped: 7 }])).toEqual([]);
         expect(FORMAT.read(null as never, CART_CTX)).toEqual({ threads: [], skipped: [{ item: null, reason: 'not a Gerrit comments map' }] });
         expect(FORMAT.read({ [PATH]: 'none' } as never, CART_CTX).skipped.map((skip) => skip.reason)).toEqual([`comments of ${PATH} are not a list`]);
+        expect(FORMAT.read({ [PATH]: [...REVIEW[PATH], null] } as never, CART_CTX).skipped).toContainEqual({ item: null, reason: 'not a comment' });
+        const { message, ...silent } = REVIEW[PATH][0];
+        expect(message).not.toBe('');
+        expect(FORMAT.read({ [PATH]: [silent] }, CART_CTX).threads[0]?.messages[0]?.body).toBe('');
     });
 
     it('reads a conversation, its state from its last comment', () => {

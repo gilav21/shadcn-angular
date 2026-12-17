@@ -38,6 +38,7 @@ import {
     type DiffReviewRead,
     type DiffReviewSkip,
     type DiffReviewWrite,
+    objectsOf,
 } from './diff-review-format';
 
 /** A `RestApplicationUser`. `SERVICE` is an account for an app, not a person. */
@@ -179,8 +180,8 @@ function readable(flat: readonly Flat[], skipped: DiffReviewSkip[]): Flat[] {
 function readComments(data: readonly BitbucketDcComment[], ctx: DiffReviewContext, agentOf: AgentOf): DiffReviewRead {
     const wrong = notAList(data, 'a Bitbucket Data Center comment list');
     if (wrong) return wrong;
-    const roots = (data ?? []).filter((comment) => pathOf(comment?.anchor?.path) === ctx.path);
     const skipped: DiffReviewSkip[] = [];
+    const roots = objectsOf(data ?? [], 'a comment', skipped).filter((comment) => pathOf(comment.anchor?.path) === ctx.path);
     const flat = readable(flatten(roots), skipped);
     const chains = buildReplyChains(flat, {
         id: (entry) => entry.comment.id,

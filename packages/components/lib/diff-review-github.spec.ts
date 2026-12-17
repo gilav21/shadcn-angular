@@ -133,6 +133,11 @@ describe('GitHub review format', () => {
 
     it('passes the contract checker', () => {
         expect(checkReviewFormat(GITHUB_REVIEW_FORMAT, [{ name: 'cart review', data: REVIEW, ctx: CART_CTX, threads: 4, skipped: 3 }])).toEqual([]);
+        const notAReview = (data: unknown) => [{ item: data, reason: 'not a GitHub review { comments, threads }' }];
+        expect(GITHUB_REVIEW_FORMAT.read(REVIEW.comments as never, CART_CTX)).toEqual({ threads: [], skipped: notAReview(REVIEW.comments) });
+        expect(GITHUB_REVIEW_FORMAT.read({ comments: {} } as never, CART_CTX).skipped).toEqual(notAReview({ comments: {} }));
+        expect(GITHUB_REVIEW_FORMAT.read({ ...REVIEW, threads: {} } as never, CART_CTX).skipped).toEqual(notAReview({ ...REVIEW, threads: {} }));
+        expect(GITHUB_REVIEW_FORMAT.read({ ...REVIEW, comments: [...(REVIEW.comments ?? []), null] } as never, CART_CTX).skipped).toContainEqual({ item: null, reason: 'not a review comment' });
     });
 
     it('writes viewer threads, listing what GitHub cannot hold', () => {

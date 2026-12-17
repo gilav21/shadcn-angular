@@ -27,7 +27,9 @@ import {
     type DiffReviewContext,
     type DiffReviewFormat,
     type DiffReviewRead,
+    type DiffReviewSkip,
     type DiffReviewWrite,
+    objectsOf,
 } from './diff-review-format';
 import { splitLines } from './text-diff';
 
@@ -203,13 +205,25 @@ function readMessage(link: DiffReplyLink<GitHubReviewComment>, agentOf: AgentOf)
     };
 }
 
+/** The read for `data` that is not a `{ comments, threads }` review (the REST list alone, say), else `undefined`. */
+function notAReview(data: GitHubReview | null | undefined): DiffReviewRead | undefined {
+    if (data === null || data === undefined) return undefined;
+    const { comments, threads } = data as { comments?: unknown; threads?: unknown };
+    if (typeof data === 'object' && !Array.isArray(data) && Array.isArray(comments ?? []) && Array.isArray(threads ?? [])) return undefined;
+    return { threads: [], skipped: [{ item: data, reason: 'not a GitHub review { comments, threads }' }] };
+}
+
 function readReview(data: GitHubReview, ctx: DiffReviewContext, agentOf: AgentOf): DiffReviewRead {
-    const comments = (data?.comments ?? []).filter((comment) => comment?.path === ctx.path);
+    const wrong = notAReview(data);
+    if (wrong) return wrong;
+    const unreadable: DiffReviewSkip[] = [];
+    const comments = objectsOf(data?.comments ?? [], 'a review comment', unreadable).filter((comment) => comment.path === ctx.path);
     const { chains, skipped } = buildReplyChains(comments, {
         id: (comment) => comment.id,
         parentId: (comment) => comment.in_reply_to_id,
         createdAt: (comment) => comment.created_at,
     });
+    skipped.unshift(...unreadable);
     const states = threadStates(data?.threads);
     const threads: DiffThread[] = [];
     for (const { root, items } of chains) {

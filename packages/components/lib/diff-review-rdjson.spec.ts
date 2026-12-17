@@ -82,6 +82,7 @@ describe('rdjsonFormat', () => {
     it('passes the format contract on a real result', () => {
         expect(checkReviewFormat(FORMAT, [{ name: 'eslint + cspell', data: RESULT, ctx: CART_CTX, threads: 12, skipped: 5 }])).toEqual([]);
         expect(FORMAT.read(null as never, CART_CTX)).toEqual({ threads: [], skipped: [{ item: null, reason: 'not an rdjson result or rdjsonl diagnostics' }] });
+        expect(FORMAT.read({ ...RESULT, diagnostics: [...RESULT.diagnostics, null] } as never, CART_CTX).skipped).toContainEqual({ item: null, reason: 'not a diagnostic' });
     });
 
     it('reads a diagnostic as an agent thread with its source, severity and rule', () => {
