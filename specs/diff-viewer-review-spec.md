@@ -2043,3 +2043,21 @@ once"), all killed.
 lines, follow any copy, never follow a moved block, check only the first kept line, offer Comment
 over a placeholder), all killed; the first-line one survived until the test's patch kept the
 thread's first line.
+
+**Round 21** (on 4a467644, Sonar OK, 0 new issues):
+1. **Gerrit skipped only the first comment of a thread it could not place** (fixed); its replies
+   vanished from both lists. Rule, as every other host reads it: a thread's replies go to
+   `skipped` with its first comment. The fixture's past-the-end comment gained a reply.
+2. **A diff past its cost cap made unchanged threads outdated** (fixed). Its middle is one block
+   replacement, so it keeps none of the lines there, and a thread on a repeated line (`}`) was
+   marked outdated where its text still stood. A degraded diff says nothing of where lines went,
+   so the thread is anchored by its text alone. The test reformats every other line of 3,000.
+3. **`anchorThread` with `before` diffs on every call** (documented; nit): `anchorThreads` diffs
+   once per side.
+4. **The demo's edit handler dropped mentioned people** (fixed; nit, second time): it reads them
+   from the new body with `parseMentions(body, GITHUB_MENTION)`.
+5. **Drafts of a removed thread are not pruned** (left; nit, as before).
+6. **Publish order** (repeat; #474).
+
+**Mutation:** 2 mutants (trust a degraded diff, skip only Gerrit's first comment), both killed;
+the degraded one survived until the test's edits were dense enough to reach the cap.

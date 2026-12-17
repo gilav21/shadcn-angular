@@ -124,6 +124,11 @@ describe('anchorThread', () => {
         expect(anchorThread(TOTAL, text(moved), text(CART)).anchor.startLine).toBe(19);
         // A thread the text before does not hold where it points is anchored by its text alone.
         expect(anchorThread(TOTAL, text(inserted), text(inserted)).anchor.startLine).toBe(17);
+        // A reformat too large for the diff to finish says nothing of where lines went: the text decides.
+        const table = Array.from({ length: 3000 }, (...[, i]) => (i % 10 === 9 ? '}' : `    rate${i}: ${i},`));
+        const reformatted = table.map((line, i) => (i % 2 === 0 && line !== '}' ? line.replace(': ', ' = ') : line));
+        const onBrace = threadOn(1500, 1500, { id: 't-brace-1500' }, { text: '}' });
+        expect(anchorThread(onBrace, text(reformatted), text(table))).toBe(onBrace);
     });
 
     it('keeps an outdated thread where it was written, even when its text reappears elsewhere', () => {

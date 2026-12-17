@@ -19,7 +19,8 @@ import {
   type DiffThreadFilter,
   type DiffViewerMarkdownRenderer,
 } from '../../../../../packages/components/ui';
-import { GITHUB_REVIEW_FORMAT, type GitHubReview } from '../../../../../packages/components/ui/diff-viewer/addons/github';
+import { GITHUB_MENTION, GITHUB_REVIEW_FORMAT, type GitHubReview } from '../../../../../packages/components/ui/diff-viewer/addons/github';
+import { parseMentions } from '../../../../../packages/components/lib/diff-review-format';
 import { UI_LOCALE_ID } from '../../../../../packages/components/lib/i18n';
 import { DIFF_VIEWER_DEMO_LOCALES } from './diff-viewer-demo.locales';
 
@@ -308,7 +309,9 @@ export class DiffViewerReviewDemoComponent {
   }
 
   protected edit(event: DiffMessageEditEvent): void {
-    this.setMessage(event.thread, event.message.id, (message) => ({ ...message, body: event.body, mentions: event.mentions }));
+    // The event lists the agents the body names; the people it names are read in the host's syntax.
+    const mentions = [...new Set([...event.mentions, ...parseMentions(event.body, GITHUB_MENTION)])];
+    this.setMessage(event.thread, event.message.id, (message) => ({ ...message, body: event.body, mentions }));
   }
 
   protected remove(event: DiffMessageDeleteEvent): void {

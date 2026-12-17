@@ -57,6 +57,7 @@ const REVIEW: GerritComments = {
             fix_suggestions: [{ description: 'Make it readonly', replacements: [{ path: PATH, range: range(11, 4, 11, 11), replacement: 'readonly' }] }],
         }),
         comment('x1', BOT, 'Past the end of the file.', 8, { line: 400 }),
+        comment('x1r', DANA, 'It was there before the rebase.', 9, { line: 400, in_reply_to: 'x1' }),
         comment('x2', DANA, 'Whole file: add a header.', 8, {}),
         comment('x3', DANA, 'Answering a deleted comment.', 8, { line: 19, in_reply_to: 'gone' }),
         // Whole lines whose last one is empty: lines 1..3.
@@ -77,7 +78,7 @@ const thread = (id: string): DiffThread | undefined => read().threads.find((foun
 
 describe('gerritFormat', () => {
     it('passes the format contract on a real review', () => {
-        expect(checkReviewFormat(FORMAT, [{ name: 'cart change', data: REVIEW, ctx: CART_CTX, threads: 7, skipped: 7 }])).toEqual([]);
+        expect(checkReviewFormat(FORMAT, [{ name: 'cart change', data: REVIEW, ctx: CART_CTX, threads: 7, skipped: 8 }])).toEqual([]);
         expect(FORMAT.read(null as never, CART_CTX)).toEqual({ threads: [], skipped: [{ item: null, reason: 'not a Gerrit comments map' }] });
         expect(FORMAT.read({ [PATH]: 'none' } as never, CART_CTX).skipped.map((skip) => skip.reason)).toEqual([`comments of ${PATH} are not a list`]);
         expect(FORMAT.read(REVIEW, { ...CART_CTX, path: 'constructor' })).toEqual({ threads: [], skipped: [] });
@@ -128,6 +129,7 @@ describe('gerritFormat', () => {
             'fix has a replacement without a range',
             'alternative fix for b1 not shown',
             'fix on outdated comment e1 not shown',
+            'lines 400..400 are not in src/app/cart.service.ts',
             'lines 400..400 are not in src/app/cart.service.ts',
             'file comment has no line',
         ]);

@@ -197,7 +197,8 @@ function exactMatches(index: DiffTextIndex, lines: readonly string[]): number[] 
  * the thread `outdated` unless the change wrote them anew at exactly one place
  * (the block moved). A copy that was already elsewhere (a second
  * `return null;`, a class with the same method) is never taken for its lines.
- * A thread whose text `before` does not hold where it points is anchored as
+ * A thread whose text `before` does not hold where it points, or a change too
+ * large for the diff to finish (`computeTextDiff`'s cost cap), is anchored as
  * without it.
  *
  * `state` is never touched: an open thread stays open, a resolved one stays
@@ -206,7 +207,8 @@ function exactMatches(index: DiffTextIndex, lines: readonly string[]): number[] 
  * (same reference) when nothing changed, so signal consumers see no update.
  *
  * Pass a {@link DiffTextIndex} when anchoring many threads: a string is
- * indexed on every call. {@link anchorThreads} does that for you.
+ * indexed on every call. {@link anchorThreads} does that for you, and diffs
+ * `before` once per side, where this diffs it on every call.
  */
 export function anchorThread(thread: DiffThread, current: string | DiffTextIndex, before?: string): DiffThread {
     const index = typeof current === 'string' ? indexText(current) : current;
@@ -222,12 +224,15 @@ interface Revision {
     readonly written: ReadonlySet<number>;
 }
 
-function revisionOf(before: string, current: DiffTextIndex): Revision {
+function revisionOf(before: string, current: DiffTextIndex): Revision | undefined {
     const kept = new Map<number, number>();
     const written = new Set<number>();
     // The index's lines joined with a break after each: splitLines reads back the same lines.
     const currentText = current.lines.map((line) => `${line}\n`).join('');
-    for (const row of computeTextDiff(before, currentText, { wordDiff: false }).rows) {
+    const diff = computeTextDiff(before, currentText, { wordDiff: false });
+    // Past the cost cap the middle is one block replacement: it says nothing of where lines went.
+    if (diff.degraded) return undefined;
+    for (const row of diff.rows) {
         if (row.newNo === undefined) continue;
         if (row.kind === 'equal' && row.oldNo !== undefined) kept.set(row.oldNo, row.newNo);
         else written.add(row.newNo);

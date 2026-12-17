@@ -265,7 +265,8 @@ function read(data: GerritComments, ctx: DiffReviewContext, options: GerritForma
     for (const { root, items } of chains) {
         const { anchor, outdated, reason } = readAnchor(root.item, ctx);
         if (!anchor) {
-            skipped.push({ item: root.item, reason: reason ?? 'comment has no anchor' });
+            // The replies go with their first comment: nothing is dropped silently.
+            skipped.push(...items.map((link) => ({ item: link.item, reason: reason ?? 'comment has no anchor' })));
             continue;
         }
         const last = items.at(-1)?.item ?? root.item;

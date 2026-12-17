@@ -7580,12 +7580,12 @@
       "lines": 1528
     },
     "diff-review-gerrit.spec.ts": {
-      "bytes": 15120,
-      "lines": 228
+      "bytes": 15287,
+      "lines": 230
     },
     "diff-review-gerrit.ts": {
-      "bytes": 18371,
-      "lines": 388
+      "bytes": 18482,
+      "lines": 389
     },
     "diff-review-gitea.spec.ts": {
       "bytes": 6881,
@@ -7632,12 +7632,12 @@
       "lines": 359
     },
     "diff-review.spec.ts": {
-      "bytes": 13801,
-      "lines": 253
+      "bytes": 14308,
+      "lines": 258
     },
     "diff-review.ts": {
-      "bytes": 19890,
-      "lines": 422
+      "bytes": 20218,
+      "lines": 427
     },
     "flip.spec.ts": {
       "bytes": 5667,
