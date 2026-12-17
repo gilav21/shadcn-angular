@@ -39,6 +39,8 @@ import {
     type DiffReviewSkip,
     type DiffReviewWrite,
     objectsOf,
+    listOf,
+    isObject,
 } from './diff-review-format';
 
 /** A `RestApplicationUser`. `SERVICE` is an account for an app, not a person. */
@@ -121,7 +123,7 @@ interface Flat {
 }
 
 function flatten(comments: readonly BitbucketDcComment[], parentId?: number): Flat[] {
-    return comments.flatMap((comment) => [{ comment, parentId }, ...flatten(comment?.comments ?? [], comment?.id)]);
+    return comments.flatMap((comment) => [{ comment, parentId }, ...flatten(listOf(comment?.comments), comment?.id)]);
 }
 
 interface Placed {
@@ -167,7 +169,8 @@ function readMessage(link: DiffReplyLink<BitbucketDcComment>, agentOf: AgentOf):
 /** Comments that cannot be messages: no author, or no creation time. Their replies then answer an unknown comment. */
 function readable(flat: readonly Flat[], skipped: DiffReviewSkip[]): Flat[] {
     const problem = (comment: BitbucketDcComment): string | undefined => {
-        if (!comment?.author?.name) return 'the comment has no author';
+        if (!isObject(comment)) return 'not a comment';
+        if (!comment.author?.name) return 'the comment has no author';
         return isoTime(comment.createdDate) === undefined ? 'the comment has no creation time' : undefined;
     };
     return flat.filter(({ comment }) => {

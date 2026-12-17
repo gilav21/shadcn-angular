@@ -30,6 +30,8 @@ import {
     type DiffReviewSkip,
     type DiffReviewWrite,
     objectsOf,
+    listOf,
+    isObject,
 } from './diff-review-format';
 
 /** A GitLab user as notes carry it. `bot` is set on bot users (project, group and service accounts). */
@@ -164,7 +166,7 @@ function readNote(note: GitLabNote, rootId: string | undefined, anchor: Placemen
     const parts = readMarkdown(note.body ?? '', AT_USERNAME);
     const fence = parts.suggestion;
     const fits = !!fence && anchor.endLine - fence.linesAbove === anchor.startLine && fence.linesBelow === 0;
-    const applied = note.suggestions?.at(-1)?.applied === true;
+    const applied = listOf(note.suggestions).at(-1)?.applied === true;
     const suggestion: DiffSuggestion | undefined = fits ? { text: fence.text, state: applied ? 'accepted' : 'open' } : undefined;
     const user = note.author ?? GHOST;
     return {
@@ -179,7 +181,8 @@ function readNote(note: GitLabNote, rootId: string | undefined, anchor: Placemen
 }
 
 function readDiscussion(discussion: GitLabDiscussion, ctx: DiffReviewContext, agentOf: AgentOf): DiffThread | DiffReviewSkip {
-    if (discussion.notes.some((note) => typeof note?.id !== 'number')) return { item: discussion, reason: 'a note of the discussion has no id' };
+    if (discussion.notes.some((note) => !isObject(note))) return { item: discussion, reason: 'a note of the discussion is not a note' };
+    if (discussion.notes.some((note) => typeof note.id !== 'number')) return { item: discussion, reason: 'a note of the discussion has no id' };
     const notes = discussion.notes.filter((note) => !note.system);
     const root = notes[0];
     if (typeof discussion.id !== 'string' || discussion.id === '' || !root) return { item: discussion, reason: 'the discussion has no id or no notes' };

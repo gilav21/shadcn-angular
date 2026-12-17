@@ -116,7 +116,7 @@ describe('GitLab review format', () => {
         expect(qty.anchor.text).toBe(OLD_CART[5]);
         expect(skipped.map((s) => [(s.item as GitLabDiscussion).id, s.reason])).toEqual([
             ['aa02', 'the note has no line'],
-            ['aa05', 'a note of the discussion has no id'],
+            ['aa05', 'a note of the discussion is not a note'],
             ['aa03', 'lines 400..400 are not in src/app/cart.service.ts'],
             ['aa04', 'a range from the old side to the new one fits no single-side anchor'],
         ]);

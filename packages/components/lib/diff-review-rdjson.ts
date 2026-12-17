@@ -45,6 +45,7 @@ import {
     type DiffReviewSkip,
     type DiffTextRange,
     isObject,
+    listOf,
 } from './diff-review-format';
 import { splitLines } from './text-diff';
 
@@ -193,7 +194,7 @@ function lineText(suggestion: RdjsonSuggestion): string {
 
 /** The diagnostic's suggestions as one fix, all or nothing: a suggestion outside the file is skipped with the rest. */
 function suggestionFixes(diagnostic: RdjsonDiagnostic, scope: Scope, skipped: DiffReviewSkip[]): DiffFindingFix[] {
-    const suggestions = diagnostic.suggestions ?? [];
+    const suggestions = listOf(diagnostic.suggestions);
     const edits = suggestions.flatMap((suggestion) => {
         const range = toRange(suggestion?.range, scope.lines);
         return range ? [{ range, text: lineText(suggestion) }] : [];
@@ -259,8 +260,11 @@ function read(data: RdjsonInput, ctx: DiffReviewContext, options: RdjsonFormatOp
     const threads: DiffThread[] = [];
     const skipped: DiffReviewSkip[] = [];
     (diagnostics as readonly RdjsonDiagnostic[]).forEach((diagnostic, i) => {
-        if (!isObject(diagnostic)) skipped.push({ item: diagnostic, reason: 'not a diagnostic' });
-        const thread = diagnostic ? readDiagnostic(diagnostic, i, scope, skipped) : undefined;
+        if (!isObject(diagnostic)) {
+            skipped.push({ item: diagnostic, reason: 'not a diagnostic' });
+            return;
+        }
+        const thread = readDiagnostic(diagnostic, i, scope, skipped);
         if (thread) threads.push(thread);
     });
     return { threads, skipped };

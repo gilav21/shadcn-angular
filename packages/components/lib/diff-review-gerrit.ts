@@ -57,6 +57,8 @@ import {
     type DiffTextEdit,
     type DiffTextRange,
     isObject,
+    listOf,
+    objectsOf,
 } from './diff-review-format';
 import { splitLines } from './text-diff';
 
@@ -130,7 +132,7 @@ const SUGGESTED_CHANGE = 'Suggested change';
 
 /** A service user is a bot account: an agent named by its display name. */
 export const gerritServiceUserAgent = (account: GerritAccount): DiffAgentIdentity | undefined =>
-    account.tags?.includes('SERVICE_USER') ? { product: accountName(account) } : undefined;
+    listOf(account.tags).includes('SERVICE_USER') ? { product: accountName(account) } : undefined;
 
 function accountName(account: GerritAccount): string {
     return account.display_name ?? account.name ?? account.username ?? String(account._account_id);
@@ -178,7 +180,7 @@ function readAnchor(comment: GerritComment, ctx: DiffReviewContext): { anchor?: 
 
 /** Why a fix cannot be the comment's suggestion, or its suggested text. */
 function fixSuggestion(fix: GerritFixSuggestion, anchor: DiffAnchor, path: string): { text?: string; reason?: string } {
-    const replacements = fix.replacements ?? [];
+    const replacements = listOf(fix.replacements);
     if (replacements.length === 0 || replacements.some((replacement) => !replacement?.range)) return { reason: 'fix has a replacement without a range' };
     if (replacements.some((replacement) => replacement.path !== path)) return { reason: 'fix changes another file' };
     const edits: DiffTextEdit[] = replacements.map((replacement) => ({ range: toRange(replacement.range), text: replacement.replacement ?? '' }));
@@ -192,7 +194,7 @@ function fixSuggestion(fix: GerritFixSuggestion, anchor: DiffAnchor, path: strin
  */
 function readSuggestion(comment: GerritComment, anchor: DiffAnchor, path: string, skipped: DiffReviewSkip[]): string | undefined {
     let suggestion: string | undefined;
-    for (const fix of comment.fix_suggestions ?? []) {
+    for (const fix of objectsOf(listOf(comment.fix_suggestions), 'a fix suggestion', skipped)) {
         if (suggestion !== undefined) {
             skipped.push({ item: fix, reason: `alternative fix for ${comment.id} not shown` });
             continue;
@@ -209,7 +211,7 @@ const otherPatchSet = (comment: GerritComment, options: GerritFormatOptions): bo
 
 /** An outdated comment's fixes, listed as skipped: their ranges are another text's. */
 function skipFixes(comment: GerritComment, skipped: DiffReviewSkip[]): undefined {
-    for (const fix of comment.fix_suggestions ?? []) skipped.push({ item: fix, reason: `fix on outdated comment ${comment.id} not shown` });
+    for (const fix of listOf(comment.fix_suggestions)) skipped.push({ item: fix, reason: `fix on outdated comment ${comment.id} not shown` });
     return undefined;
 }
 

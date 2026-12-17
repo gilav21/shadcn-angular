@@ -825,6 +825,11 @@ export function objectsOf<T>(list: readonly T[], what: string, skipped: DiffRevi
     });
 }
 
+/** A host list field: the list, or no entries when the field holds anything else (`null`, an object, text). */
+export function listOf<T>(value: readonly T[] | null | undefined): readonly T[] {
+    return Array.isArray(value) ? value : [];
+}
+
 /** Whether host data typed as an object really is one (hosts and hand-built files send `null`, text, numbers). */
 export function isObject(value: unknown): value is object {
     return value !== null && typeof value === 'object';
@@ -1403,8 +1408,9 @@ function roundTripProblems<TIn, TOut>(
  * and messages with unique ids, a valid author, an ISO time, and a `replyTo`
  * naming an earlier message; every skip has a reason; the counts match the
  * sample's `threads` / `skipped`. `read` also answers, without throwing, input
- * no host sends: other JSON types, and copies of the sample with a `null` in
- * each of its lists. When the format has `write`,
+ * no host sends: other JSON types, and copies of the sample broken in one place
+ * at any depth (a `null` first or last in a list, an object for a list, text
+ * for an object). When the format has `write`,
  * `read(write(threads))` must keep every field in {@link DIFF_REVIEW_FIELDS},
  * message order included, except those its `dropped` lists for that thread.
  * Suggestions compare by their lines; reply targets by position, so a host that
@@ -1449,22 +1455,31 @@ const MALFORMED: readonly Malformed[] = [null, {}, [], 'text', 42, [null], [42]]
 
 /** What `read` makes of malformed input: it must answer, never throw (the {@link DiffReviewRead} contract). */
 function malformedProblems<T>(format: Pick<DiffReviewFormat<T>, 'read'>, sample: DiffReviewSample<T>): string[] {
-    const inputs = [...MALFORMED, ...withNullEntries(sample.data, 'the sample')];
+    const inputs = [...MALFORMED, ...brokenCopies(sample.data, 'the sample')];
     return inputs
         .filter(({ data }) => safeRead(format, data as T, sample.ctx).problem !== undefined)
         .map(({ what }) => `read threw or answered no { threads, skipped } on ${what}`);
 }
 
-/** Copies of `data`, each with a `null` added to one of the lists it holds, at any depth. */
-function withNullEntries(data: unknown, path: string): Malformed[] {
+/**
+ * Copies of `data`, each broken in one place at any depth: a `null` first or last in one of its
+ * lists, one list replaced by an object, or one object replaced by text.
+ */
+function brokenCopies(data: unknown, path: string): Malformed[] {
     if (Array.isArray(data)) {
         const inner = data.flatMap((item, i) =>
-            withNullEntries(item, `${path}[${i}]`).map(({ data: copy, what }) => ({ data: data.map((other, j) => (j === i ? copy : other)), what })),
+            brokenCopies(item, `${path}[${i}]`).map(({ data: copy, what }) => ({ data: data.map((other, j) => (j === i ? copy : other)), what })),
         );
-        return [{ data: [...data, null], what: `a null in ${path}` }, ...inner];
+        return [
+            { data: [null, ...data], what: `a null first in ${path}` },
+            { data: [...data, null], what: `a null last in ${path}` },
+            { data: {}, what: `an object for the list ${path}` },
+            ...inner,
+        ];
     }
-    if (data === null || typeof data !== 'object') return [];
-    return Object.entries(data).flatMap(([key, value]) =>
-        withNullEntries(value, `${path}.${key}`).map(({ data: copy, what }) => ({ data: { ...data, [key]: copy }, what })),
+    if (!isObject(data)) return [];
+    const inner = Object.entries(data).flatMap(([key, value]) =>
+        brokenCopies(value, `${path}.${key}`).map(({ data: copy, what }) => ({ data: { ...data, [key]: copy }, what })),
     );
+    return [{ data: 'text', what: `text for the object ${path}` }, ...inner];
 }

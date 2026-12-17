@@ -110,6 +110,9 @@ describe('Bitbucket Data Center review format', () => {
     it('passes the contract checker', () => {
         expect(checkReviewFormat(BITBUCKET_DC_REVIEW_FORMAT, [{ name: 'cart review', data: COMMENTS, ctx: CART_CTX, threads: 4, skipped: 5 }])).toEqual([]);
         expect(BITBUCKET_DC_REVIEW_FORMAT.read([...COMMENTS, null] as never, CART_CTX).skipped).toContainEqual({ item: null, reason: 'not a comment' });
+        const [first, ...rest] = COMMENTS;
+        const withNullReply = [{ ...first, comments: [null, ...(first.comments ?? [])] }, ...rest];
+        expect(BITBUCKET_DC_REVIEW_FORMAT.read(withNullReply as never, CART_CTX).skipped).toContainEqual({ item: null, reason: 'not a comment' });
     });
 
     it('writes viewer threads nested as Bitbucket nests them, listing what it cannot hold', () => {

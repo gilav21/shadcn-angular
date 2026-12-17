@@ -30,6 +30,7 @@ import {
     type DiffReviewSkip,
     type DiffReviewWrite,
     objectsOf,
+    listOf,
 } from './diff-review-format';
 import { splitLines } from './text-diff';
 
@@ -129,7 +130,7 @@ export function hunkLines(hunk: string | undefined, side: DiffAnchorSide, count:
 function threadStates(threads: readonly GitHubReviewThread[] = []): Map<string, GitHubReviewThread> {
     const byComment = new Map<string, GitHubReviewThread>();
     for (const thread of threads) {
-        for (const node of thread?.comments?.nodes ?? []) {
+        for (const node of listOf(thread?.comments?.nodes)) {
             const id = node?.fullDatabaseId ?? node?.databaseId;
             if (id !== null && id !== undefined) byComment.set(String(id), thread);
         }

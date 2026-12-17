@@ -1845,3 +1845,32 @@ existing contract test now runs the malformed probe. **Mutation:** 12 mutants, a
 **Tests:** each format's contract test gained a null entry, asserted as a named skip; GitHub's
 gained the REST list, a non-list `comments` and a non-list `threads`; Gerrit's gained a comment
 without a message. **Mutation:** 14 mutants, all killed.
+
+### 2026-12-17 — Review round 11 (lead)
+
+**Sonar gate** on 08b36fc4: quality gate OK, 0 new issues.
+
+**Review round 11** (on 08b36fc4):
+1. **Readers still threw on malformed nested data** (important, two findings, one class: round 9's
+   invariant, that `read` answers any input, held only for the cases the probe tried). The probe
+   added a `null` only at the end of each list, so a Gerrit sample whose first fix had already
+   been read never tried a null fix first; and it never put a non-list where a list belongs. The
+   probe now breaks each sample in one place at any depth: a `null` first or last in a list, an
+   object for a list, text for an object. It found 17 sites in seven formats (Gerrit fixes,
+   replacements and account tags; GitHub GraphQL nodes; GitLab suggestions; Azure DevOps
+   comments; Bitbucket DC replies; rdjson suggestions; SARIF rules, results, fixes, changes and
+   suppressions). Rule: a list field holding anything but a list reads as absent, like `null`
+   (shared `listOf`); a list entry that is not an object is skipped as `not <what>` (`objectsOf`),
+   except a suppression, which says nothing and so suppresses nothing.
+2. **Non-object entries skipped with the wrong reason** (nit): an Azure comment `42` read as
+   'comment has no author', a Bitbucket DC null reply likewise, a SARIF null fix as 'fix has no
+   changes', a GitLab null note as 'has no id'. Each now reads 'not a comment' / 'not a fix' /
+   'a note of the discussion is not a note'.
+3. **A skipped SARIF result or rdjson diagnostic was still read** (nit): both now return after the
+   skip.
+4. **Publish order** (repeat; #474).
+
+**Tests:** the checker table gained a read that throws on a null first and one that throws on an
+object for a list; the Azure and Bitbucket DC contract tests gained a non-object nested entry;
+GitLab's null note expects the new reason. **Mutation:** 21 mutants, all killed (two reason
+mutants survived the first run; the Azure and Bitbucket DC lines above kill them).

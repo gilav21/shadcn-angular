@@ -30,7 +30,7 @@
  *   format's `createdAt` option, else the time of reading.
  */
 
-import { SARIF_SEVERITY, buildAuthor, isObject, findingThread, rangeAnchor, sameFile, utf16Column, type DiffColumnUnit, type DiffFindingFix, type DiffReviewContext, type DiffReviewFormat, type DiffReviewRead, type DiffReviewSkip, type DiffTextRange } from './diff-review-format';
+import { SARIF_SEVERITY, buildAuthor, isObject, listOf, objectsOf, findingThread, rangeAnchor, sameFile, utf16Column, type DiffColumnUnit, type DiffFindingFix, type DiffReviewContext, type DiffReviewFormat, type DiffReviewRead, type DiffReviewSkip, type DiffTextRange } from './diff-review-format';
 import type { DiffAuthor, DiffThread } from './diff-review';
 import { splitLines } from './text-diff';
 
@@ -171,7 +171,7 @@ interface RunScope {
 }
 
 function ruleOf(result: SarifResult, run: SarifRun): SarifRule | undefined {
-    const rules = run.tool.driver.rules ?? [];
+    const rules = listOf(run.tool.driver.rules);
     const index = result.rule?.index ?? result.ruleIndex;
     const id = result.rule?.id ?? result.ruleId;
     return (index === undefined ? undefined : rules[index]) ?? rules.find((rule) => rule?.id === id);
@@ -256,9 +256,9 @@ function regionRange(region: SarifRegion | undefined, scope: RunScope): DiffText
 /** The result's fixes that touch only this file, each as edits; the others are skipped. */
 function fixesOf(result: SarifResult, scope: RunScope, skipped: DiffReviewSkip[]): DiffFindingFix[] {
     const fixes: DiffFindingFix[] = [];
-    for (const fix of result.fixes ?? []) {
-        const changes = fix?.artifactChanges ?? [];
-        if (changes.length === 0 || changes.some((change) => !change)) {
+    for (const fix of objectsOf(listOf(result.fixes), 'a fix', skipped)) {
+        const changes = listOf(fix.artifactChanges);
+        if (changes.length === 0 || changes.some((change) => !isObject(change))) {
             skipped.push({ item: fix, reason: changes.length === 0 ? 'fix has no changes' : 'fix has an empty change' });
             continue;
         }
@@ -278,7 +278,8 @@ function fixesOf(result: SarifResult, scope: RunScope, skipped: DiffReviewSkip[]
 }
 
 function resolved(result: SarifResult): boolean {
-    const suppressed = (result.suppressions ?? []).some((suppression) => !OPEN_SUPPRESSIONS.has(suppression.status ?? 'accepted'));
+    // A suppression that is not an object says nothing, so it suppresses nothing.
+    const suppressed = listOf(result.suppressions).some((suppression) => isObject(suppression) && !OPEN_SUPPRESSIONS.has(suppression.status ?? 'accepted'));
     return suppressed || result.baselineState === 'absent';
 }
 
@@ -340,9 +341,12 @@ function read(data: SarifLog, ctx: DiffReviewContext, options: SarifFormatOption
             return;
         }
         const scope = runScope(run, r + 1, ctx, options, readAt);
-        (run.results ?? []).forEach((result, i) => {
-            if (!isObject(result)) skipped.push({ item: result, reason: 'not a result' });
-            const thread = result ? readResult(result, i, scope, skipped) : undefined;
+        listOf(run.results).forEach((result, i) => {
+            if (!isObject(result)) {
+                skipped.push({ item: result, reason: 'not a result' });
+                return;
+            }
+            const thread = readResult(result, i, scope, skipped);
             if (thread) threads.push(thread);
         });
     });

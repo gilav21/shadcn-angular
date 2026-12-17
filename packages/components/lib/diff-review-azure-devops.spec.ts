@@ -98,6 +98,9 @@ describe('azureDevOpsFormat', () => {
         expect(checkReviewFormat(FORMAT, [{ name: 'cart review', data: REVIEW, ctx: CART_CTX, threads: 7, skipped: 5 }])).toEqual([]);
         expect(FORMAT.read(null as never, CART_CTX)).toEqual({ threads: [], skipped: [{ item: null, reason: 'not an Azure DevOps threads list' }] });
         expect(FORMAT.read({ ...REVIEW, value: [...REVIEW.value, null] } as never, CART_CTX).skipped).toContainEqual({ item: null, reason: 'not a thread' });
+        const [first, ...rest] = REVIEW.value;
+        const withText = { ...REVIEW, value: [{ ...first, comments: ['text', ...first.comments] }, ...rest] };
+        expect(FORMAT.read(withText as never, CART_CTX).skipped).toContainEqual({ item: 'text', reason: 'not a comment' });
     });
 
     it('reads a conversation in reply order, the parent ids kept', () => {

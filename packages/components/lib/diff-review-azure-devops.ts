@@ -50,6 +50,8 @@ import {
     roundTripDrops,
     withBlock,
     objectsOf,
+    listOf,
+    isObject,
 } from './diff-review-format';
 
 /** `CommentPosition`: a 1-based line and a character offset in it. */
@@ -193,8 +195,8 @@ interface Placed {
  */
 function conversation(thread: AzureDevOpsThread, skipped: DiffReviewSkip[]): Placed[] | undefined {
     const comments: AzureDevOpsComment[] = [];
-    for (const comment of thread.comments ?? []) {
-        if (!comment) skipped.push({ item: comment, reason: 'not a comment' });
+    for (const comment of listOf(thread.comments)) {
+        if (!isObject(comment)) skipped.push({ item: comment, reason: 'not a comment' });
         else if (!comment.isDeleted && !comment.author) skipped.push({ item: comment, reason: 'comment has no author' });
         else comments.push(comment);
     }

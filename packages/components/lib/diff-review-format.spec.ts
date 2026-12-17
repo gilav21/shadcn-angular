@@ -330,7 +330,17 @@ describe('checkReviewFormat', () => {
         {
             broken: 'a read that throws on a null comment',
             format: { ...ACME, read: (data: AcmeReview, ctx: DiffReviewContext) => acmeRead({ comments: data.comments.map((comment) => ({ ...comment, path: comment.path })) }, ctx) },
-            problem: 'read threw or answered no { threads, skipped } on a null in the sample.comments',
+            problem: 'read threw or answered no { threads, skipped } on a null last in the sample.comments',
+        },
+        {
+            broken: 'a read that throws when the first comment is null',
+            format: { ...ACME, read: (data: AcmeReview, ctx: DiffReviewContext) => acmeRead({ comments: data.comments.length > 0 && data.comments[0].path ? data.comments : [] }, ctx) },
+            problem: 'read threw or answered no { threads, skipped } on a null first in the sample.comments',
+        },
+        {
+            broken: 'a read that throws on a list field holding an object',
+            format: { ...ACME, read: (data: AcmeReview, ctx: DiffReviewContext) => acmeRead({ comments: [...data.comments] }, ctx) },
+            problem: 'read threw or answered no { threads, skipped } on an object for the list the sample.comments',
         },
     ])('reports $broken', ({ format, problem }) => {
         expect(checkReviewFormat(format, SAMPLES)).toContain(`acme-review sample cart review: ${problem}`);
