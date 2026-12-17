@@ -98,7 +98,7 @@ export class NavigationMenuComponent {
     const target = event.target as HTMLElement;
     const panel = target.closest<HTMLElement>('[data-slot="navigation-menu-content"]');
     if (event.key === 'Escape') {
-      this.closeAndRefocus(target, panel);
+      this.closeAndRefocus(event, target, panel);
     } else if (panel) {
       this.onPanelKey(event, panel);
     } else {
@@ -165,9 +165,11 @@ export class NavigationMenuComponent {
     if (links.length) links[(next + links.length) % links.length].focus();
   }
 
-  private closeAndRefocus(target: HTMLElement, panel: HTMLElement | null): void {
+  private closeAndRefocus(event: KeyboardEvent, target: HTMLElement, panel: HTMLElement | null): void {
     const active = this.service.activeItem();
     if (!active) return;
+    // Consumed: an enclosing dialog or sheet must keep its own Escape for when no panel is open.
+    event.preventDefault();
     const trigger = (panel ?? target).closest('[data-item-id]')?.querySelector<HTMLElement>('[data-slot="navigation-menu-trigger"]');
     this.service.setActive(null);
     trigger?.focus();

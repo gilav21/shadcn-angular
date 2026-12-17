@@ -13,7 +13,6 @@ import {
 import { Component, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-
 type MatchMediaFn = (query: string) => MediaQueryList;
 
 /**
@@ -538,6 +537,24 @@ describe('NavigationMenu keyboard', () => {
         press(document.activeElement!, 'Escape');
         expect(panelLinks()).toEqual([]);
         expect(document.activeElement).toBe(first);
+    });
+
+    it('keeps Escape for an enclosing overlay unless a panel is open to close', () => {
+        // What an enclosing dialog or sheet sees: it dismisses on an Escape nobody consumed.
+        const reachedDocument: boolean[] = [];
+        const onDocumentKeydown = (event: KeyboardEvent): void => {
+            reachedDocument.push(!event.defaultPrevented);
+        };
+        document.addEventListener('keydown', onDocumentKeydown);
+        const [first] = triggers();
+        press(first, 'ArrowDown');
+
+        press(document.activeElement!, 'Escape');
+        press(first, 'Escape');
+        document.removeEventListener('keydown', onDocumentKeydown);
+
+        expect(panelLinks()).toEqual([]);
+        expect(reachedDocument.slice(-2)).toEqual([false, true]);
     });
 
     it('leaves Home and End to a text field inside an open panel', () => {
