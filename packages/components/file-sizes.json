@@ -2066,8 +2066,8 @@
       "lines": 505
     },
     "diff-viewer/diff-viewer.mentions.spec.ts": {
-      "bytes": 7858,
-      "lines": 106
+      "bytes": 8464,
+      "lines": 112
     },
     "diff-viewer/diff-viewer.mentions.ts": {
       "bytes": 3487,
@@ -7572,12 +7572,12 @@
       "lines": 46
     },
     "diff-review-format.spec.ts": {
-      "bytes": 47314,
-      "lines": 758
+      "bytes": 47564,
+      "lines": 760
     },
     "diff-review-format.ts": {
-      "bytes": 68682,
-      "lines": 1477
+      "bytes": 68289,
+      "lines": 1467
     },
     "diff-review-gerrit.spec.ts": {
       "bytes": 15287,
@@ -7636,8 +7636,8 @@
       "lines": 258
     },
     "diff-review.ts": {
-      "bytes": 34750,
-      "lines": 757
+      "bytes": 37804,
+      "lines": 826
     },
     "flip.spec.ts": {
       "bytes": 5667,

@@ -572,6 +572,8 @@ describe('mentions', () => {
         expect(parseMentions(body, AT_USERNAME)).toEqual(['dana', 'review-bot', 'gemini', 'ops.lead']);
         // A mention the body only quotes is written too: not every host notifies inside a quote.
         expect(withMentions('> @dana wrote this', ['dana'], AT_USERNAME)).toBe('> @dana wrote this\n\n@dana');
+        // An HTML comment the body leaves open is closed first, or the mention would be inside it.
+        expect(withMentions('<!-- template, cut off\nReview this', ['dana'], AT_USERNAME)).toBe('<!-- template, cut off\nReview this\n-->\n\n@dana');
         expect(withMentions('Agreed.', ['dana', 'gemini', 'ops.lead'], AT_USERNAME)).toBe('Agreed.\n\n@dana @gemini @ops.lead');
         // Hosts match user names in any case: @Dana already mentions dana.
         expect(withMentions('Agreed, @Dana.', ['dana'], AT_USERNAME)).toBe('Agreed, @Dana.');

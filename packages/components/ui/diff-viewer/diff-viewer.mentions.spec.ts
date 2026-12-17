@@ -66,14 +66,20 @@ describe('diff-viewer mentions', () => {
         const nested = '- the fix:\n\n    ```ts\n    // @Claude: not a call\n    ```\n\n  @Lint bot, please check.';
         expect(mentionedAgents(nested, OFFERED)).toEqual(['lint']);
         // Content five spaces past the marker is indented code in the item; an empty item's content
-        // is one column past its marker, and a tab only partly inside the item indents its text.
+        // is one column past its marker, but a blank line ends it while it is empty; a tab only
+        // partly inside the item indents its text.
         expect(mentionedAgents('-     @Claude in code', OFFERED)).toEqual([]);
         expect(mentionedAgents('-\n     @Claude please look', OFFERED)).toEqual(['claude']);
+        expect(mentionedAgents('-\n\n    @Claude in code', OFFERED)).toEqual([]);
         expect(mentionedAgents('- a\n\n\t  @Claude in code\n\n\t@Lint bot in text', OFFERED)).toEqual(['lint']);
-        // HTML comments and raw HTML blocks render nothing or code, up to their end.
-        const html = 'Done <!-- @Claude -->.\n\n<pre>\n@Claude\n</pre>\n\n<!-- @Claude\nlater -->\n@Lint bot, after it.';
+        // HTML comments and raw HTML blocks render nothing or code, up to their end; text after it renders.
+        const html = 'Done <!-- @Claude -->.\n\n<pre>\n@Claude\n</pre>\n\n<!-- @Claude\nlater --> @Lint bot, after it.';
         expect(mentionedAgents(html, OFFERED)).toEqual(['lint']);
-        // Nesting has no depth limit.
+        // `<!-->` is a whole comment, and inline the one that opens first holds: a backtick in a comment opens no span.
+        expect(mentionedAgents('<!-->\n@Claude', OFFERED)).toEqual(['claude']);
+        expect(mentionedAgents('See <!-- a ` b --> @Claude and ` here', OFFERED)).toEqual(['claude']);
+        // Markers nested past 100 deep read as text, so any body reads in linear time.
+        expect(mentionedAgents('- '.repeat(100) + '-     @Claude', OFFERED)).toEqual(['claude']);
         expect(mentionedAgents('- '.repeat(20000) + '@Claude', OFFERED)).toEqual(['claude']);
         // A code span ends with its paragraph: a list item or a setext underline ends that too.
         expect(mentionedAgents('Use `retries\n- @Claude, then` too', OFFERED)).toEqual(['claude']);

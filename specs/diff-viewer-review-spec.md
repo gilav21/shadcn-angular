@@ -2185,3 +2185,28 @@ lines, any ordinal interrupting, a blank line ending an item, no setext underlin
 paragraph line as code, no HTML blocks, an HTML block never ending, no inline comments,
 recursive opening, `withMentions` counting quotes, quotes kept), all killed. A tab taken
 whole, or measured from the reached column, is equivalent: both reach the same multiple of 4.
+
+**Round 29** (on e51d9bfe, Sonar OK, 0 new issues):
+1. **Deep nesting read in quadratic time** (fixed): each nested marker tested the whole rest of
+   the line for a thematic break, and blank lines walked every open container. Rule: at most
+   100 quotes and list items nest (as markdown-it caps it); deeper markers are text. 64 KB of
+   nested markers reads in tens of milliseconds.
+2. **Text after an HTML block's end on the same line was blanked** (fixed): the block ends with
+   its end (`-->`, `</pre>`), and the text after it renders, so it is read (its own inline
+   comments and code spans blanked).
+3. **A body left inside an open HTML block hid the mentions written after it** (fixed):
+   `withBlock` closes an open HTML block (`-->`, `</pre>`) as it closes a fence, through the
+   reader's `openBlockEnd`, which replaces the format's own fence walk. A block open inside a
+   quote or list item needs no close: the blank line and unindented text end it.
+4. **A backtick inside an HTML comment opened a code span** (fixed): inline code spans and
+   comments are read in one left-to-right pass, the first to open holding.
+5. **`<!-->` and `<!--->` did not end on their line** (fixed): the end is searched from the
+   block's start, and the inline pattern takes both forms.
+6. **An empty list item ran on over a blank line** (fixed; was there before the branch): an
+   item may begin with one blank line only, so a blank line ends it while it is still empty.
+7. **Publish order** (repeat; #474).
+
+**Mutation:** 10 mutants (no nesting cap, the end line blanked whole, the end searched after
+the opening, spans before comments, an empty item over a blank line, an open HTML block or
+fence not closed on write, an empty item's content at the line's end, no lazy lines, an HTML
+block never ending), all killed.

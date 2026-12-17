@@ -442,15 +442,22 @@ const INTERRUPTING_ITEM = /^(?:[-*+]|1[.)])[ \t]+\S/;
 const OWN_BLOCK = /^(?:#{1,6}(?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/;
 /** A setext heading's underline, which ends the paragraph text above it. */
 const SETEXT = /^(?:=+|-+)[ \t]*$/;
-/** The HTML blocks whose content never renders as text: raw text elements and comments (CommonMark 4.6, kinds 1 and 2), each with its end. */
-const HTML_BLOCKS: readonly (readonly [RegExp, RegExp])[] = [
-    [/^<(?:pre|script|style|textarea)(?:[ \t>]|$)/i, /<\/(?:pre|script|style|textarea)>/i],
-    [/^<!--/, /-->/],
+/** An HTML block whose content never renders as text (CommonMark 4.6, kinds 1 and 2): what opens it, and what ends it. */
+interface HtmlBlock {
+    readonly opens: RegExp;
+    readonly ends: RegExp;
+}
+/** Raw text elements and comments. The line holding the end is the block's last; text after the end still renders. */
+const HTML_BLOCKS: readonly HtmlBlock[] = [
+    { opens: /^<(pre|script|style|textarea)(?:[ \t>]|$)/i, ends: /<\/(?:pre|script|style|textarea)>/i },
+    { opens: /^<!--/, ends: /-->/ },
 ];
-/** An HTML comment inside paragraph text. */
-const HTML_COMMENT = /<!--[\s\S]*?-->/g;
+/** An HTML comment from its start: `<!-->` and `<!--->` are whole comments too (CommonMark 6.6). */
+const HTML_COMMENT = /^<!--(?:-?>|[\s\S]*?-->)/;
 /** The columns from which an indented line is code, not text. */
 const CODE_INDENT = 4;
+/** The most quotes and list items held one inside another; deeper markers read as text, so a hostile body reads in linear time (as markdown-it caps it). */
+const MAX_NESTING = 100;
 
 /**
  * What a markdown `body` says in its own words, at the same offsets: fenced and indented code,
@@ -460,14 +467,31 @@ const CODE_INDENT = 4;
  * `parseMentions` read mentions from this.
  */
 export function proseOf(body: string): string {
+    return readProse(body).text;
+}
+
+/**
+ * The text that closes the fenced code or HTML block `markdown` leaves open at its end (a fence,
+ * `-->`, `</pre>`), so a block appended after it is read as markdown; `undefined` when none is
+ * open, or the open one is inside a quote or list item, which a blank line and unindented text end.
+ */
+export function openBlockEnd(markdown: string): string | undefined {
+    return readProse(markdown).openEnd;
+}
+
+function readProse(body: string): ProseReader {
     // A CR becomes a space, not nothing, so a CRLF body keeps its offsets and its fences still close.
-    return new ProseReader(body.replaceAll('\r', ' ').split('\n')).read();
+    const reader = new ProseReader(body.replaceAll('\r', ' ').split('\n'));
+    reader.read();
+    return reader;
 }
 
 /** A block holding others: a quote, or a list item whose content is indented `width` columns. */
 interface Container {
     readonly quote: boolean;
     readonly width: number;
+    /** Whether the item has content yet: one that begins with a blank line ends at a second (CommonMark 5.2). */
+    filled: boolean;
 }
 
 /**
@@ -499,21 +523,27 @@ interface Piece {
  * and what is left is a leaf block's line.
  */
 class ProseReader {
+    text = '';
+    /** What closes the fence or HTML block left open at the end, outside any container. */
+    openEnd: string | undefined;
     private readonly out: string[];
     private readonly containers: Container[] = [];
     private leaf: 'paragraph' | 'fence' | 'html' | 'code' | null = null;
-    /** What ends the open fence or HTML block: a closing fence, or the HTML block's end. */
+    /** What ends the open fence (its marker) or HTML block (its end pattern), and the text that closes it. */
     private end: string | RegExp = '';
+    private closing = '';
     private paragraph: Piece[] = [];
 
     constructor(private readonly lines: readonly string[]) {
         this.out = [...lines];
     }
 
-    read(): string {
+    read(): void {
         this.lines.forEach((line, index) => this.readLine(line, index));
+        const raw = this.leaf === 'fence' || this.leaf === 'html';
+        this.openEnd = raw && this.containers.length === 0 ? this.closing : undefined;
         this.closeLeaf();
-        return this.out.join('\n');
+        this.text = this.out.join('\n');
     }
 
     private readLine(line: string, index: number): void {
@@ -528,7 +558,7 @@ class ProseReader {
             this.containers.splice(matched);
         }
         if (this.leaf === 'fence' || this.leaf === 'html') {
-            this.rawLine(restOf(line, at), index);
+            this.rawLine(line, restOf(line, at), index);
             return;
         }
         this.leafLine(line, this.opened(line, at), index);
@@ -540,7 +570,7 @@ class ProseReader {
         let at: At = { from: 0, column: 0 };
         let matched = 0;
         for (const container of this.containers) {
-            const next = container.quote ? quoteIn(line, at) : itemIn(line, at, container.width);
+            const next = container.quote ? quoteIn(line, at) : itemIn(line, at, container);
             if (next === undefined) break;
             at = next;
             matched++;
@@ -569,13 +599,14 @@ class ProseReader {
     /** Opens the quote or list item that starts at `at`, if one does; returns where its content starts. */
     private containerAt(line: string, at: At): At | undefined {
         const rest = restOf(line, at);
-        if (rest.indent >= CODE_INDENT) return undefined;
-        if (rest.text.startsWith('>')) return this.open({ quote: true, width: 0 }, afterQuote(line, rest));
+        if (rest.indent >= CODE_INDENT || this.containers.length >= MAX_NESTING) return undefined;
+        if (rest.text.startsWith('>')) return this.open({ quote: true, width: 0, filled: true }, afterQuote(line, rest));
         const marker = OWN_BLOCK.test(rest.text) ? null : LIST_MARKER.exec(rest.text);
         // A list item interrupts paragraph text only as a bullet or the ordinal 1, with content.
         if (!marker || (this.leaf === 'paragraph' && !INTERRUPTING_ITEM.test(rest.text))) return undefined;
         const content = itemContent(line, rest, marker[0].length);
-        return this.open({ quote: false, width: content.column - at.column }, content);
+        const filled = restOf(line, content).text !== '';
+        return this.open({ quote: false, width: content.column - at.column, filled }, content);
     }
 
     private open(container: Container, content: At): At {
@@ -603,14 +634,20 @@ class ProseReader {
     /** Text indented less than code: a fence, an HTML block, an underline, a heading or break, or paragraph text. */
     private blockLine(line: string, rest: Rest, index: number): void {
         const fence = FENCE_OPEN.exec(rest.text)?.[1];
-        const html = HTML_BLOCKS.find(([opens]) => opens.test(rest.text));
-        if (fence || html) {
+        const html = HTML_BLOCKS.map((block) => ({ block, tag: block.opens.exec(rest.text) })).find(({ tag }) => tag);
+        if (fence) {
             this.closeLeaf();
-            this.leaf = fence ? 'fence' : 'html';
-            this.end = fence ?? html?.[1] ?? '';
+            this.leaf = 'fence';
+            this.end = fence;
+            this.closing = fence;
             this.blank(index);
-            // An HTML block may end on the line that opens it, after its opening.
-            if (html?.[1].test(rest.text.slice(4))) this.leaf = null;
+        } else if (html) {
+            this.closeLeaf();
+            this.leaf = 'html';
+            this.end = html.block.ends;
+            this.closing = html.tag?.[1] ? `</${html.tag[1].toLowerCase()}>` : '-->';
+            // The end may be on the opening line: `<!-->` is a whole comment.
+            this.rawLine(line, rest, index);
         } else if (this.leaf === 'paragraph' && SETEXT.test(rest.text)) {
             this.closeLeaf();
         } else if (OWN_BLOCK.test(rest.text)) {
@@ -623,16 +660,23 @@ class ProseReader {
         }
     }
 
-    /** A line inside a fence or an HTML block: blanked, and the block ends where its end is. */
-    private rawLine(rest: Rest, index: number): void {
-        this.blank(index);
+    /** A line inside a fence or an HTML block: blanked up to the block's end, if it ends here; text after an HTML block's end renders. */
+    private rawLine(line: string, rest: Rest, index: number): void {
         const end = this.end;
         if (typeof end === 'string') {
+            this.blank(index);
             const close = rest.indent < CODE_INDENT ? FENCE_CLOSE.exec(rest.text)?.[1] : undefined;
             if (close?.[0] === end[0] && close.length >= end.length) this.leaf = null;
-        } else if (end.test(rest.text)) {
-            this.leaf = null;
+            return;
         }
+        const found = end.exec(rest.text);
+        if (found === null) {
+            this.blank(index);
+            return;
+        }
+        const after = rest.start + found.index + found[0].length;
+        this.out[index] = ' '.repeat(after) + blankInline(line.slice(after));
+        this.leaf = null;
     }
 
     /** Ends the open leaf block; paragraph text has its code spans and HTML comments blanked, which never cross it. */
@@ -659,7 +703,7 @@ class ProseReader {
 
 /** Whether text, not indented as code, opens a leaf block that interrupts paragraph text: a fence, an HTML block, a heading or a break. */
 function startsLeaf(text: string): boolean {
-    return FENCE_OPEN.test(text) || OWN_BLOCK.test(text) || HTML_BLOCKS.some(([opens]) => opens.test(text));
+    return FENCE_OPEN.test(text) || OWN_BLOCK.test(text) || HTML_BLOCKS.some(({ opens }) => opens.test(text));
 }
 
 /** Where `line` continues a quote from `at`, if it does: after its `>` and one column of the space or tab after it. */
@@ -674,11 +718,16 @@ function afterQuote(line: string, rest: Rest): At {
     return line[at.from] === ' ' || line[at.from] === '\t' ? advance(line, at, 1) : at;
 }
 
-/** Where a list item's content `width` columns in continues on `line`, if it does: a blank line, or one indented that far. */
-function itemIn(line: string, at: At, width: number): At | undefined {
+/**
+ * Where `item`'s content continues on `line`, if it does: a line indented to it, or a blank
+ * line, unless the item is still empty, which a blank line ends (CommonMark 5.2).
+ */
+function itemIn(line: string, at: At, item: Container): At | undefined {
     const rest = restOf(line, at);
-    if (rest.text === '') return at;
-    return rest.indent >= width ? advance(line, at, width) : undefined;
+    if (rest.text === '') return item.filled ? at : undefined;
+    if (rest.indent < item.width) return undefined;
+    item.filled = true;
+    return advance(line, at, item.width);
 }
 
 /**
@@ -714,28 +763,48 @@ function columnAfter(char: string, column: number): number {
     return char === '\t' ? column + 4 - (column % 4) : column + 1;
 }
 
-/** Code spans, then HTML comments, blanked: the line breaks inside stay, so every line keeps its place. */
+/**
+ * Code spans and HTML comments blanked, read left to right so whichever starts first holds
+ * (a backtick in a comment is no span). Line breaks inside stay, so every line keeps its place.
+ */
 function blankInline(text: string): string {
-    return blankCodeSpans(text).replace(HTML_COMMENT, (comment) => comment.replace(/[^\n]/g, ' '));
-}
-
-/** Blank each code span: a run of backticks up to the next run of the same length. */
-function blankCodeSpans(text: string): string {
     let out = '';
     let at = 0;
-    for (let open = text.indexOf('`'); open >= 0; open = text.indexOf('`', at)) {
-        const run = runAt(text, open);
-        const close = closingRun(text, open + run, run);
-        if (close < 0) {
-            out += text.slice(at, open + run);
-            at = open + run;
+    for (let open = nextInline(text, 0); open >= 0; open = nextInline(text, at)) {
+        const comment = text.startsWith('<!--', open);
+        const end = comment ? commentEnd(text, open) : codeSpanEnd(text, open);
+        if (end === undefined) {
+            // No end: the opening is literal text (a whole backtick run, or `<!--`).
+            const literal = open + (comment ? 4 : runAt(text, open));
+            out += text.slice(at, literal);
+            at = literal;
         } else {
-            // A span may run over lines of its paragraph; their breaks stay, so every line keeps its place.
-            out += text.slice(at, open) + text.slice(open, close + run).replace(/[^\n]/g, ' ');
-            at = close + run;
+            out += text.slice(at, open) + text.slice(open, end).replace(/[^\n]/g, ' ');
+            at = end;
         }
     }
     return out + text.slice(at);
+}
+
+/** Where the next backtick or `<!--` from `from` is, or -1. */
+function nextInline(text: string, from: number): number {
+    const tick = text.indexOf('`', from);
+    const comment = text.indexOf('<!--', from);
+    if (tick < 0 || comment < 0) return Math.max(tick, comment);
+    return Math.min(tick, comment);
+}
+
+/** Where the HTML comment opening at `open` ends, if it does. */
+function commentEnd(text: string, open: number): number | undefined {
+    const comment = HTML_COMMENT.exec(text.slice(open));
+    return comment ? open + comment[0].length : undefined;
+}
+
+/** Where the code span opening at `open` ends: after the next backtick run of the same length, if there is one. */
+function codeSpanEnd(text: string, open: number): number | undefined {
+    const run = runAt(text, open);
+    const close = closingRun(text, open + run, run);
+    return close < 0 ? undefined : close + run;
 }
 
 /** How many backticks run from `from`. */

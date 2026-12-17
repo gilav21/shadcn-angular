@@ -21,6 +21,7 @@ import {
     type DiffMessage,
     type DiffSeverity,
     type DiffThread,
+    openBlockEnd,
     proseOf,
 } from './diff-review';
 import { computeTextDiff, splitLines } from './text-diff';
@@ -730,27 +731,16 @@ export function writeMarkdown(message: DiffMessage, syntax: DiffMentionSyntax, f
 
 /**
  * `markdown` followed by `block` (a mention line, a suggestion fence), a blank
- * line between. A fence the markdown leaves open (a truncated or streamed body)
- * is closed first, or a reader would take the block for more of its code.
+ * line between. A fence or HTML block the markdown leaves open (a truncated or
+ * streamed body) is closed first, or a reader would take the block for more of it.
  */
 export function withBlock(markdown: string, block: string): string {
     if (markdown === '') return block;
-    const open = openFence(markdown);
+    const open = openBlockEnd(markdown);
     if (open === undefined) return `${markdown}\n\n${block}`;
     // A body cut at a line's end already ends the code's last line: one more break would add a line.
     const lineEnd = /[\r\n]$/.test(markdown) ? '' : '\n';
     return `${markdown}${lineEnd}${open}\n\n${block}`;
-}
-
-/** The marker of the fence `markdown` leaves open at its end, `undefined` when none is. */
-function openFence(markdown: string): string | undefined {
-    const lines = splitLines(markdown);
-    let marker: string | undefined;
-    for (const line of lines) {
-        if (marker === undefined) marker = fenceOpening(line)?.marker;
-        else if (closesFence(line, marker)) marker = undefined;
-    }
-    return marker;
 }
 
 /**
