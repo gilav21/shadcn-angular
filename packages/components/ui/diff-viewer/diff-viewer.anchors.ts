@@ -63,7 +63,8 @@ export function threadRow(index: DiffRowIndex, rowCount: number, anchor: DiffAnc
     const rows = anchorRows(index, anchor);
     if (rows) return rows.end;
     const lines = index[anchor.side];
-    return lines.length > 1 ? lines[lines.length - 1] : rowCount - 1;
+    const last = lines.length > 1 ? lines.at(-1) : undefined;
+    return last ?? rowCount - 1;
 }
 
 /** How an anchored line is marked: the most urgent open thread's severity, `none` for an open thread without one, `resolved` when every thread on it is resolved. */

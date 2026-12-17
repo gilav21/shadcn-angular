@@ -2022,8 +2022,8 @@
       "lines": 122
     },
     "diff-viewer/diff-viewer.anchors.ts": {
-      "bytes": 4992,
-      "lines": 105
+      "bytes": 5017,
+      "lines": 106
     },
     "diff-viewer/diff-viewer.component.browser.spec.ts": {
       "bytes": 79126,
@@ -2042,7 +2042,7 @@
       "lines": 946
     },
     "diff-viewer/diff-viewer.component.ts": {
-      "bytes": 123863,
+      "bytes": 123849,
       "lines": 2392
     },
     "diff-viewer/diff-viewer.copy.spec.ts": {
@@ -7548,7 +7548,7 @@
       "lines": 216
     },
     "diff-review-azure-devops.ts": {
-      "bytes": 16144,
+      "bytes": 16119,
       "lines": 338
     },
     "diff-review-bitbucket-cloud.spec.ts": {
@@ -7576,7 +7576,7 @@
       "lines": 692
     },
     "diff-review-format.ts": {
-      "bytes": 64995,
+      "bytes": 64960,
       "lines": 1412
     },
     "diff-review-gerrit.spec.ts": {
@@ -7804,7 +7804,7 @@
       "lines": 309
     },
     "parsers/file-type-detector.ts": {
-      "bytes": 13492,
+      "bytes": 13485,
       "lines": 344
     },
     "parsers/fonts/NotoSans-Regular.ttf": {

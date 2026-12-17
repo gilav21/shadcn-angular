@@ -673,7 +673,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     protected readonly keepThreadFocus = effect(() => {
         const order = this.threadOrder();
         const held = this.focusedThread;
-        if (!held || held.rows !== untracked(this.rows) || order.some((thread) => thread.id === held.thread.id)) return;
+        if (held?.rows !== untracked(this.rows) || order.some((thread) => thread.id === held.thread.id)) return;
         afterNextRender(() => this.refocusThread(held), { injector: this.injector });
     });
     /** The focused change, 0-based; -1 until the reader navigates, and again after the diff changes. */
@@ -1650,7 +1650,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** The reader wrote `message`, so they may edit or delete it. */
     private ownMessage(message: DiffMessage): boolean {
         const user = this.currentUser();
-        return this.canWrite() && user !== undefined && message.author.id === user.id;
+        return this.canWrite() && message.author.id === user?.id;
     }
 
     private writeClipboard(text: string, key: string): void {
@@ -1740,7 +1740,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     private foldBackFindRun(row: number): void {
         const opened = this.findOpened;
         // A new diff (new runs) dropped every opening already.
-        if (!opened || opened.runs !== this.runs()) return;
+        if (opened?.runs !== this.runs()) return;
         const run = opened.runs.find((r) => r.start === opened.key);
         if (run && row >= run.start && row < run.end) return;
         this.findOpened = null;
@@ -2277,12 +2277,12 @@ function isFindShortcut(event: KeyboardEvent): boolean {
 }
 
 /** Inputs that hold no text, so Ctrl+F there means find (the default header's Viewed checkbox, say). */
-const NON_TEXT_INPUTS = ['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image'];
+const NON_TEXT_INPUTS: ReadonlySet<string> = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image']);
 
 /** A text field of the consumer's (in a projected header, say): its keys stay its own. The find field is the viewer's. */
 function foreignField(target: EventTarget | null): boolean {
     if (!(target instanceof HTMLElement)) return false;
-    const textInput = target instanceof HTMLInputElement && !NON_TEXT_INPUTS.includes(target.type);
+    const textInput = target instanceof HTMLInputElement && !NON_TEXT_INPUTS.has(target.type);
     const editable = target.isContentEditable || textInput || target instanceof HTMLTextAreaElement;
     return editable && target.closest('[data-slot="diff-viewer-find"]') === null;
 }

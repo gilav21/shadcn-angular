@@ -525,7 +525,7 @@ function closesFence(line: string, marker: string): boolean {
     const indent = leadingSpaces(line);
     const end = runEnd(line, indent, marker[0]);
     if (indent > 3 || end - indent < marker.length) return false;
-    return [...line.slice(end)].every((char) => char === ' ' || char === '\t');
+    return /^[ \t]*$/.test(line.slice(end));
 }
 
 /** `lines` joined by `\n` without the blank lines at either end; inner indentation is kept. */

@@ -121,7 +121,7 @@ const statusName = (status: AzureDevOpsThreadStatus | undefined): string =>
 
 /** Repository-rooted paths start with `/`; the context's may not. */
 const samePath = (filePath: string | undefined, path: string): boolean =>
-    filePath !== undefined && filePath.replace(/^\/+/, '') === path.replace(/^\/+/, '');
+    filePath?.replace(/^\/+/, '') === path.replace(/^\/+/, '');
 
 const isSystem = (comment: AzureDevOpsComment): boolean =>
     comment.commentType === 'system' || comment.commentType === SYSTEM_COMMENT;

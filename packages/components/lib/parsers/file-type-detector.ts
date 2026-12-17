@@ -257,7 +257,7 @@ function isTextContent(data: Uint8Array): boolean {
 
     const text = decodeUtf8Sample(data);
     const codes = text === null
-        ? Array.from(sample, byte => (byte < 0x80 ? byte : 0x80))
+        ? Array.from(sample, byte => Math.min(byte, 0x80))
         : Array.from(text, char => char.codePointAt(0) ?? 0);
     const printable = codes.filter(isPrintable).length;
     return printable / codes.length > 0.85;
