@@ -13,7 +13,10 @@ import {
     fitEdits,
     fenceSuggestion,
     hostNumbers,
+    isObject,
     isoTime,
+    objectsOf,
+    textOf,
     parseMentions,
     parseSuggestionFence,
     PLAIN_FENCE,
@@ -29,6 +32,7 @@ import {
     type DiffReviewFormat,
     type DiffReviewRead,
     type DiffReviewSample,
+    type DiffReviewSkip,
     type DiffReviewWrite,
 } from './diff-review-format';
 
@@ -83,7 +87,7 @@ interface AcmeReview {
 }
 
 function acmeMessage(comment: AcmeComment, replyTo: string | undefined): DiffMessage {
-    const { body, suggestion } = parseSuggestionFence(comment.body);
+    const { body, suggestion } = parseSuggestionFence(textOf(comment.body));
     const { login, avatar, agent } = comment.user;
     return {
         id: String(comment.id),
@@ -98,7 +102,12 @@ function acmeMessage(comment: AcmeComment, replyTo: string | undefined): DiffMes
 function acmeRead(data: AcmeReview, ctx: DiffReviewContext): DiffReviewRead {
     const list: unknown = data?.comments;
     if (!Array.isArray(list)) return { threads: [], skipped: [{ item: data, reason: 'not an Acme review' }] };
-    const comments = list.filter((comment: AcmeComment | null) => comment?.path === ctx.path);
+    const unread: DiffReviewSkip[] = [];
+    const comments = objectsOf(list as (AcmeComment | null)[], 'a comment', unread).filter((comment) => {
+        if (comment.path !== ctx.path) return false;
+        if (!isObject(comment.user)) unread.push({ item: comment, reason: 'comment has no user' });
+        return isObject(comment.user);
+    });
     const { chains, skipped } = buildReplyChains(comments, {
         id: (comment) => comment.id,
         parentId: (comment) => comment.in_reply_to,
@@ -123,7 +132,7 @@ function acmeRead(data: AcmeReview, ctx: DiffReviewContext): DiffReviewRead {
             messages: items.map((link) => acmeMessage(link.item, link.replyTo)),
         });
     }
-    return { threads, skipped };
+    return { threads, skipped: [...unread, ...skipped] };
 }
 
 function acmeComment(thread: DiffThread, message: DiffMessage, ctx: DiffReviewContext): AcmeComment {
@@ -340,7 +349,17 @@ describe('checkReviewFormat', () => {
         {
             broken: 'a read that throws on a list field holding an object',
             format: { ...ACME, read: (data: AcmeReview, ctx: DiffReviewContext) => acmeRead({ comments: [...data.comments] }, ctx) },
-            problem: 'read threw or answered no { threads, skipped } on an object for the list the sample.comments',
+            problem: 'read threw or answered no { threads, skipped } on the sample.comments set to {}',
+        },
+        {
+            broken: 'a read that throws on a null field',
+            format: { ...ACME, read: (data: AcmeReview, ctx: DiffReviewContext) => acmeRead({ comments: data.comments.map((c) => c && { ...c, user: { ...c.user, login: c.user.login } }) }, ctx) },
+            problem: 'read threw or answered no { threads, skipped } on the sample.comments[0].user set to null',
+        },
+        {
+            broken: 'a read that throws on a number for text',
+            format: { ...ACME, read: (data: AcmeReview, ctx: DiffReviewContext) => acmeRead({ comments: data.comments.map((c) => c && { ...c, body: c.body.trimEnd() }) }, ctx) },
+            problem: 'read threw or answered no { threads, skipped } on the sample.comments[0].body set to 42',
         },
     ])('reports $broken', ({ format, problem }) => {
         expect(checkReviewFormat(format, SAMPLES)).toContain(`acme-review sample cart review: ${problem}`);

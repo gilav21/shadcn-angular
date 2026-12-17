@@ -275,7 +275,7 @@ describe('DiffViewerComponent review actions (controlled)', () => {
         const { fixture, root, events } = app();
         const thread = threadEl(root, 'people');
         press(fixture, thread, 'diff-viewer-reply');
-        write(fixture, thread, '  It does now: see the pipe.  ');
+        write(fixture, thread, ' \n  It does now: see the pipe.  \n');
         // A message to one person: Dana's answer.
         const dana = thread?.querySelectorAll('[data-slot="diff-viewer-message"]')[1];
         press(fixture, dana, 'diff-viewer-reply-to-message');
@@ -283,7 +283,7 @@ describe('DiffViewerComponent review actions (controlled)', () => {
         write(fixture, thread, 'Which pipe?');
 
         expect(events().map(([name, event]) => [name, (event as DiffMessageCreateEvent).thread.id, (event as DiffMessageCreateEvent).message])).toEqual([
-            ['messageCreate', 'people', { author: GIL, body: 'It does now: see the pipe.', createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) }],
+            ['messageCreate', 'people', { author: GIL, body: '  It does now: see the pipe.', createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) }],
             ['messageCreate', 'people', { author: GIL, body: 'Which pipe?', createdAt: expect.any(String), replyTo: 'p2' }],
         ]);
         // Controlled: the thread still shows what the app gave it.
@@ -485,13 +485,13 @@ describe('DiffViewerComponent custom threads (uiDiffThread)', () => {
             ['agentReplyRequest', 'discount', 'gemini'],
             ['threadResolve', 'people', 'resolved'],
             // Trimmed, and an empty edit is none; the agent the edit brings in is asked, the thread's is not.
-            ['messageEdit', 'discount', 'Applied in 3f2c. @Gemini review'],
+            ['messageEdit', 'discount', '  Applied in 3f2c. @Gemini review'],
             ['agentReplyRequest', 'discount', 'gemini'],
             ['suggestionAccept', 'discount', undefined],
         ]);
         // A template that passes no mentions gets the agents its text names, as the composer would.
         const posted = (fixture.componentInstance.events[0][1] as DiffMessageCreateEvent).message;
-        expect(posted).toMatchObject({ author: GIL, body: 'On it @Gemini review', replyTo: 'd1', mentions: ['gemini'] });
+        expect(posted).toMatchObject({ author: GIL, body: '  On it @Gemini review', replyTo: 'd1', mentions: ['gemini'] });
         expect((fixture.componentInstance.events[4][1] as DiffMessageEditEvent).mentions).toEqual(['gemini']);
         expect((fixture.componentInstance.events[6][1] as DiffSuggestionAcceptEvent).text).toBe(
             CART_NEW.replace(DISCOUNT_LINE, '      sum += line.quantity * line.unitPrice * (1 - Math.min(line.discount, 1));'),

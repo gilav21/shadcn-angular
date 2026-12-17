@@ -24,6 +24,7 @@ import { IconComponent } from '../../icon';
 import type { DiffViewerLocale } from '../diff-viewer.locales';
 import type { DiffAvatarContext, DiffThreadContext } from '../diff-viewer.types';
 import { DiffViewerComposerComponent, type DiffComposerSubmit } from './diff-viewer-composer.component';
+import { postedBody } from '../diff-viewer.utils';
 import { DiffViewerMessageComponent, type DiffSuggestionView } from './diff-viewer-message.component';
 
 /**
@@ -249,7 +250,7 @@ export class DiffViewerThreadComponent implements OnInit {
 
     protected saveEdit(message: DiffMessage, posted: DiffComposerSubmit): void {
         // The composer trims what it posts: an untouched body with a trailing newline is no edit.
-        if (posted.body !== message.body.trim()) this.context().edit(message, posted.body, { mentions: posted.mentions });
+        if (postedBody(posted.body) !== postedBody(message.body)) this.context().edit(message, posted.body, { mentions: posted.mentions });
         this.closeEdit(message);
     }
 

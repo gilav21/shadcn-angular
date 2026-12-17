@@ -46,6 +46,7 @@ import {
     type DiffTextRange,
     isObject,
     listOf,
+    textOf,
 } from './diff-review-format';
 import { splitLines } from './text-diff';
 
@@ -185,7 +186,7 @@ function endOf(end: RdjsonPosition, startLine: number, lines: readonly string[])
  * break is put back, unless the text deletes the lines or already ends in one.
  */
 function lineText(suggestion: RdjsonSuggestion): string {
-    const text = suggestion.text ?? '';
+    const text = textOf(suggestion.text);
     const range = setRange(suggestion.range);
     // Only a start..end range takes in a break; `start` alone is the line without its own.
     const lineWise = range?.end?.line !== undefined && range.start.column === undefined && range.end.column === undefined;

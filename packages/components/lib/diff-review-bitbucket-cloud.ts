@@ -32,6 +32,7 @@ import {
     type DiffReviewSkip,
     type DiffReviewWrite,
     objectsOf,
+    textOf,
 } from './diff-review-format';
 
 /** An `account` (a `user`, or an `app_user` for an app's bot). */
@@ -125,7 +126,7 @@ function placement(inline: BitbucketCloudInline): Placed {
 function readMessage(link: DiffReplyLink<BitbucketCloudComment>, agentOf: AgentOf): DiffMessage {
     const comment = link.item;
     const account = comment.user ?? { display_name: 'Former user' };
-    const { body, suggestion, mentions } = readMarkdown(comment.content?.raw ?? '', BITBUCKET_CLOUD_MENTION, PLAIN_FENCE);
+    const { body, suggestion, mentions } = readMarkdown(textOf(comment.content?.raw), BITBUCKET_CLOUD_MENTION, PLAIN_FENCE);
     return {
         id: link.id,
         author: buildAuthor({ id: accountId(account), name: accountName(account), avatarUrl: account.links?.avatar?.href, agent: agentOf(account) }),

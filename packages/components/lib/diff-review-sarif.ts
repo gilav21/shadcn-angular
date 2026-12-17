@@ -30,7 +30,7 @@
  *   format's `createdAt` option, else the time of reading.
  */
 
-import { SARIF_SEVERITY, buildAuthor, isObject, listOf, objectsOf, findingThread, rangeAnchor, sameFile, utf16Column, type DiffColumnUnit, type DiffFindingFix, type DiffReviewContext, type DiffReviewFormat, type DiffReviewRead, type DiffReviewSkip, type DiffTextRange } from './diff-review-format';
+import { SARIF_SEVERITY, buildAuthor, isObject, listOf, objectsOf, textOf, findingThread, rangeAnchor, sameFile, utf16Column, type DiffColumnUnit, type DiffFindingFix, type DiffReviewContext, type DiffReviewFormat, type DiffReviewRead, type DiffReviewSkip, type DiffTextRange } from './diff-review-format';
 import type { DiffAuthor, DiffThread } from './diff-review';
 import { splitLines } from './text-diff';
 
@@ -181,7 +181,7 @@ function ruleOf(result: SarifResult, run: SarifRun): SarifRule | undefined {
 function messageText(result: SarifResult, rule: SarifRule | undefined): string {
     const message = result.message ?? {};
     const template = message.id ? rule?.messageStrings?.[message.id] : undefined;
-    const text = message.markdown ?? message.text ?? template?.markdown ?? template?.text ?? '';
+    const text = textOf(message.markdown ?? message.text ?? template?.markdown ?? template?.text);
     // §3.11.5: `{{` and `}}` are literal braces; only `{n}` is a placeholder.
     return text.replaceAll(/\{\{|\}\}|\{(\d+)\}/g, (found, index: string | undefined) => {
         if (index === undefined) return found[0];
@@ -215,7 +215,7 @@ const MAX_BASES = 8;
  * repository root, so the `uri` stays as it is.
  */
 function resolvedUri(location: SarifArtifactLocation | undefined, run: SarifRun, depth: number): string | undefined {
-    const uri = location?.uri;
+    const uri = textOf(location?.uri) || undefined;
     const baseId = location?.uriBaseId;
     if (uri === undefined || !baseId || ABSOLUTE_URI.test(uri) || depth >= MAX_BASES) return uri;
     const base = resolvedUri(run.originalUriBaseIds?.[baseId], run, depth + 1);
@@ -266,7 +266,7 @@ function fixesOf(result: SarifResult, scope: RunScope, skipped: DiffReviewSkip[]
         const replacements = here ? changes.flatMap((change) => change.replacements ?? []) : [];
         const edits = replacements.flatMap((replacement) => {
             const range = regionRange(replacement?.deletedRegion, scope);
-            return range ? [{ range, text: replacement.insertedContent?.text ?? '' }] : [];
+            return range ? [{ range, text: textOf(replacement.insertedContent?.text) }] : [];
         });
         if (here && edits.length === replacements.length) fixes.push({ item: fix, edits });
         else if (here) {

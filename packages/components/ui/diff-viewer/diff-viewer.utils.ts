@@ -8,6 +8,14 @@ export type DiffRowThreads = ReadonlyMap<number, readonly DiffThreadLine[]>;
 
 const NO_THREADS: DiffRowThreads = new Map();
 
+/**
+ * The body as posted: what the reader wrote without blank lines or trailing space at either end.
+ * The first line keeps its indent: an indented fence or code block means something else at 0.
+ */
+export function postedBody(body: string): string {
+    return body.replace(/^(?:[ \t]*\r?\n)+/, '').trimEnd();
+}
+
 /** Rows one "expand up" or "expand down" press reveals. */
 export const EXPAND_STEP = 20;
 

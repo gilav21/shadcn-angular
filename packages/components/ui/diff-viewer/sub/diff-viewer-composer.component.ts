@@ -28,7 +28,7 @@ interface CaretMention extends DiffMentionQuery {
 /** The rest of the word the caret is in, which a pick replaces with the name. */
 const WORD_TAIL = /^[\p{L}\p{N}_]*/u;
 
-/** What the reader posted: the text, trimmed, and the agents they mentioned. */
+/** What the reader posted: the text as written, and the agents they mentioned. */
 export interface DiffComposerSubmit {
     readonly body: string;
     readonly mentions: readonly string[];
@@ -112,7 +112,7 @@ export class DiffViewerComposerComponent {
     /** Extra classes merged onto the composer. */
     readonly class = input('');
 
-    /** Posted: the text, trimmed, never empty. */
+    /** Posted: the text as written, never blank. */
     readonly submitted = output<DiffComposerSubmit>();
     /** Cancel or Escape. */
     readonly cancelled = output<void>();
@@ -158,8 +158,7 @@ export class DiffViewerComposerComponent {
     protected submit(event: Event): void {
         event.preventDefault();
         const text = this.value();
-        const body = text.trim();
-        if (body) this.submitted.emit({ body, mentions: mentionedAgents(text, this.agents(), this.livePicks(text)) });
+        if (text.trim()) this.submitted.emit({ body: text, mentions: mentionedAgents(text, this.agents(), this.livePicks(text)) });
     }
 
     /** Track the `@` at the caret as the reader types or moves it. */

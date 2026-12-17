@@ -32,6 +32,7 @@ import {
     objectsOf,
     listOf,
     isObject,
+    textOf,
 } from './diff-review-format';
 
 /** A GitLab user as notes carry it. `bot` is set on bot users (project, group and service accounts). */
@@ -163,7 +164,7 @@ function plainBody(markdown: string): string {
  * thread does not point at.
  */
 function readNote(note: GitLabNote, rootId: string | undefined, anchor: Placement, agentOf: AgentOf): DiffMessage {
-    const parts = readMarkdown(note.body ?? '', AT_USERNAME);
+    const parts = readMarkdown(textOf(note.body), AT_USERNAME);
     const fence = parts.suggestion;
     const fits = !!fence && anchor.endLine - fence.linesAbove === anchor.startLine && fence.linesBelow === 0;
     const applied = listOf(note.suggestions).at(-1)?.applied === true;
@@ -172,7 +173,7 @@ function readNote(note: GitLabNote, rootId: string | undefined, anchor: Placemen
     return {
         id: String(note.id),
         author: buildAuthor({ id: user.username, name: user.name, avatarUrl: user.avatar_url, agent: agentOf(user) }),
-        body: fence && !fits ? plainBody(note.body ?? '') : parts.body,
+        body: fence && !fits ? plainBody(textOf(note.body)) : parts.body,
         createdAt: note.created_at,
         ...(rootId ? { replyTo: rootId } : {}),
         ...(parts.mentions ? { mentions: parts.mentions } : {}),

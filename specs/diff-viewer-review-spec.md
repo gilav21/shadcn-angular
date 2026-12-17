@@ -1874,3 +1874,31 @@ without a message. **Mutation:** 14 mutants, all killed.
 object for a list; the Azure and Bitbucket DC contract tests gained a non-object nested entry;
 GitLab's null note expects the new reason. **Mutation:** 21 mutants, all killed (two reason
 mutants survived the first run; the Azure and Bitbucket DC lines above kill them).
+
+### 2026-12-17 — Review round 12 (lead)
+
+**Sonar gate** on 955eae3f: quality gate OK, 0 new issues.
+
+**Review round 12** (on 955eae3f):
+1. **GitHub threw on `threads: null`** (important) and **every host reader threw on a number where
+   text belongs** (important): round 11's class again, because the probe still sampled only some
+   wrong types. The probe now sets every value, at any depth, to `null` and to a value of
+   another JSON type (a number for text, text for a number or an object, an object for a list),
+   besides a `null` first or last in each list. It found 20 sites: every markdown body (GitHub,
+   GitLab, Gitea/Forgejo, both Bitbuckets, Azure DevOps), GitHub's `diff_hunk` and `threads`,
+   Azure DevOps' `filePath`, rdjson suggestion text, SARIF message text and markdown and
+   artifact `uri`, and the spec's own example app reader. Rule, alongside round 11's `listOf`: a
+   text field holding anything but text reads as empty (shared `textOf`). The example reader
+   skips a comment without a user and reads its body through `textOf`, the guards an app's own
+   reader needs.
+2. **Posting trimmed the first line's indent** (nit): an indented suggestion fence posted with its
+   opening fence at 0 and its lines still indented, so the suggestion gained the indent. The
+   posted body is now what the reader wrote without blank lines or trailing space at either end
+   (`postedBody`, shared by posting, editing and the "edit unchanged" check). The first line
+   keeps its indent.
+3. **Publish order** (repeat; #474).
+
+**Tests:** the checker table gained a reader that throws on a null field and one that throws on
+a number for text; the reply test posts a leading blank line and an indent; the custom-template
+test expects the indent kept. **Mutation:** 22 mutants, all killed (one equivalent mutant
+rewritten; the two probe mutants needed the new checker cases).

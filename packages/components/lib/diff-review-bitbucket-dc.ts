@@ -41,6 +41,7 @@ import {
     objectsOf,
     listOf,
     isObject,
+    textOf,
 } from './diff-review-format';
 
 /** A `RestApplicationUser`. `SERVICE` is an account for an app, not a person. */
@@ -153,7 +154,7 @@ function placement(anchor: BitbucketDcAnchor): Placed {
 function readMessage(link: DiffReplyLink<BitbucketDcComment>, agentOf: AgentOf): DiffMessage {
     const comment = link.item;
     const user = comment.author;
-    const { body, suggestion, mentions } = readMarkdown(comment.text ?? '', BITBUCKET_DC_MENTION, PLAIN_FENCE);
+    const { body, suggestion, mentions } = readMarkdown(textOf(comment.text), BITBUCKET_DC_MENTION, PLAIN_FENCE);
     return {
         id: link.id,
         author: buildAuthor({ id: user.name, name: user.displayName ?? user.name, avatarUrl: user.avatarUrl, agent: agentOf(user) }),

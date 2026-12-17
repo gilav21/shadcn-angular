@@ -52,6 +52,7 @@ import {
     objectsOf,
     listOf,
     isObject,
+    textOf,
 } from './diff-review-format';
 
 /** `CommentPosition`: a 1-based line and a character offset in it. */
@@ -227,7 +228,7 @@ function conversation(thread: AzureDevOpsThread, skipped: DiffReviewSkip[]): Pla
 
 function readMessage(comment: AzureDevOpsComment, replyTo: string | undefined, options: AzureDevOpsFormatOptions): DiffMessage {
     // Azure has no `suggestion:-N+M` form: read as offsets, a GitLab block would patch the wrong lines.
-    const { body, suggestion } = parseSuggestionFence(comment.content ?? '', PLAIN_FENCE);
+    const { body, suggestion } = parseSuggestionFence(textOf(comment.content), PLAIN_FENCE);
     const { author } = comment;
     return {
         id: String(comment.id),
@@ -271,7 +272,7 @@ function read(data: AzureDevOpsThreads, ctx: DiffReviewContext, options: AzureDe
     const list = threadList(data);
     if (!list) return { threads, skipped: [{ item: data, reason: 'not an Azure DevOps threads list' }] };
     for (const thread of objectsOf(list, 'a thread', skipped)) {
-        if (thread.isDeleted || !samePath(thread.threadContext?.filePath, ctx.path)) continue;
+        if (thread.isDeleted || !samePath(textOf(thread.threadContext?.filePath), ctx.path)) continue;
         const read = readThread(thread, ctx, options, skipped);
         if (read) threads.push(read);
     }

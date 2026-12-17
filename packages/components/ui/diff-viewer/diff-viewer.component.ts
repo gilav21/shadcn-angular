@@ -81,6 +81,7 @@ import {
     collapsedGaps,
     EXPAND_STEP,
     unchangedRuns,
+    postedBody,
     viewLines,
     type DiffRowThreads,
     type GapExpansion,
@@ -1569,7 +1570,7 @@ export class DiffViewerComponent implements DiffViewerHost {
             resolve: () => this.setThreadState(thread, 'resolved'),
             reopen: () => this.setThreadState(thread, 'open'),
             edit: (message, body, options) => {
-                const text = body.trim();
+                const text = postedBody(body);
                 if (!this.ownMessage(message) || text === '') return;
                 const mentions = this.mentionsOf(text, options?.mentions);
                 this.messageEdit.emit({ thread, message, body: text, mentions });
@@ -1591,7 +1592,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** A message the reader is about to post, or `null` when they may not write. */
     private draftMessage(body: string, options: DiffReplyOptions = {}): DiffNewMessage | null {
         const author = this.currentUser();
-        const text = body.trim();
+        const text = postedBody(body);
         if (!this.canWrite() || !author || text === '') return null;
         const named = this.mentionsOf(text, options.mentions);
         const mentions = named.length ? { mentions: named } : {};

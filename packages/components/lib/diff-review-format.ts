@@ -817,8 +817,8 @@ export function notAList(data: unknown, what: string): DiffReviewRead | undefine
  * The entries of a host list that are objects. Every other entry (`null`, text,
  * a number) is skipped as `not <what>`, so nothing is dropped silently.
  */
-export function objectsOf<T>(list: readonly T[], what: string, skipped: DiffReviewSkip[]): T[] {
-    return list.filter((entry) => {
+export function objectsOf<T>(list: readonly T[], what: string, skipped: DiffReviewSkip[]): NonNullable<T>[] {
+    return list.filter((entry): entry is NonNullable<T> => {
         if (isObject(entry)) return true;
         skipped.push({ item: entry, reason: `not ${what}` });
         return false;
@@ -828,6 +828,11 @@ export function objectsOf<T>(list: readonly T[], what: string, skipped: DiffRevi
 /** A host list field: the list, or no entries when the field holds anything else (`null`, an object, text). */
 export function listOf<T>(value: readonly T[] | null | undefined): readonly T[] {
     return Array.isArray(value) ? value : [];
+}
+
+/** A host text field: the text, or empty when the field holds anything else (`null`, a number, an object). */
+export function textOf(value: string | null | undefined): string {
+    return typeof value === 'string' ? value : '';
 }
 
 /** Whether host data typed as an object really is one (hosts and hand-built files send `null`, text, numbers). */
@@ -1409,8 +1414,8 @@ function roundTripProblems<TIn, TOut>(
  * naming an earlier message; every skip has a reason; the counts match the
  * sample's `threads` / `skipped`. `read` also answers, without throwing, input
  * no host sends: other JSON types, and copies of the sample broken in one place
- * at any depth (a `null` first or last in a list, an object for a list, text
- * for an object). When the format has `write`,
+ * at any depth (a value set to `null` or to another JSON type, a `null` first or
+ * last in a list). When the format has `write`,
  * `read(write(threads))` must keep every field in {@link DIFF_REVIEW_FIELDS},
  * message order included, except those its `dropped` lists for that thread.
  * Suggestions compare by their lines; reply targets by position, so a host that
@@ -1462,24 +1467,27 @@ function malformedProblems<T>(format: Pick<DiffReviewFormat<T>, 'read'>, sample:
 }
 
 /**
- * Copies of `data`, each broken in one place at any depth: a `null` first or last in one of its
- * lists, one list replaced by an object, or one object replaced by text.
+ * Copies of `data`, each broken in one place at any depth: a value replaced by `null` or by a
+ * value of another JSON type, or a `null` added first or last to a list.
  */
 function brokenCopies(data: unknown, path: string): Malformed[] {
+    const here: Malformed[] = [null, otherType(data)].map((other) => ({ data: other, what: `${path} set to ${JSON.stringify(other)}` }));
     if (Array.isArray(data)) {
         const inner = data.flatMap((item, i) =>
             brokenCopies(item, `${path}[${i}]`).map(({ data: copy, what }) => ({ data: data.map((other, j) => (j === i ? copy : other)), what })),
         );
-        return [
-            { data: [null, ...data], what: `a null first in ${path}` },
-            { data: [...data, null], what: `a null last in ${path}` },
-            { data: {}, what: `an object for the list ${path}` },
-            ...inner,
-        ];
+        return [...here, { data: [null, ...data], what: `a null first in ${path}` }, { data: [...data, null], what: `a null last in ${path}` }, ...inner];
     }
-    if (!isObject(data)) return [];
+    if (!isObject(data)) return data === null ? [] : here;
     const inner = Object.entries(data).flatMap(([key, value]) =>
         brokenCopies(value, `${path}.${key}`).map(({ data: copy, what }) => ({ data: { ...data, [key]: copy }, what })),
     );
-    return [{ data: 'text', what: `text for the object ${path}` }, ...inner];
+    return [...here, ...inner];
 }
+
+/** A value of another JSON type than `value`: text for an object or a number, a number for text, an object for a list. */
+function otherType(value: unknown): unknown {
+    if (Array.isArray(value)) return {};
+    return typeof value === 'string' ? 42 : 'text';
+}
+

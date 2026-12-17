@@ -7217,7 +7217,7 @@
             {
               "name": "submitted",
               "type": "DiffComposerSubmit",
-              "description": "Posted: the text, trimmed, never empty."
+              "description": "Posted: the text as written, never blank."
             },
             {
               "name": "valueChange",

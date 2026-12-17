@@ -31,6 +31,7 @@ import {
     type DiffReviewWrite,
     objectsOf,
     listOf,
+    textOf,
 } from './diff-review-format';
 import { splitLines } from './text-diff';
 
@@ -183,7 +184,7 @@ function placement(root: GitHubReviewComment, state: GitHubReviewThread | undefi
     const reason = unanchorable(root, side, endLine);
     if (reason) return { ...base, reason };
     const fromText = anchoredText(side === 'old' ? ctx.oldText : ctx.newText, startLine, endLine);
-    const fromHunk = hunkLines(root.diff_hunk, side, endLine - startLine + 1);
+    const fromHunk = hunkLines(textOf(root.diff_hunk), side, endLine - startLine + 1);
     // An outdated comment shows the code it was written against: the hunk's, not today's.
     const text = outdated ? fromHunk ?? fromText : fromText ?? fromHunk;
     return text === undefined ? { ...base, reason: `lines ${startLine}..${endLine} are not in ${ctx.path}` } : { ...base, text };
@@ -194,7 +195,7 @@ type AgentOf = (user: GitHubUser) => DiffAgentIdentity | undefined;
 function readMessage(link: DiffReplyLink<GitHubReviewComment>, agentOf: AgentOf): DiffMessage {
     const comment = link.item;
     const user = comment.user ?? GHOST;
-    const { body, suggestion, mentions } = readMarkdown(comment.body ?? '', GITHUB_MENTION, PLAIN_FENCE);
+    const { body, suggestion, mentions } = readMarkdown(textOf(comment.body), GITHUB_MENTION, PLAIN_FENCE);
     return {
         id: link.id,
         author: buildAuthor({ id: user.login, name: user.name ?? user.login, avatarUrl: user.avatar_url, agent: agentOf(user) }),
@@ -225,7 +226,7 @@ function readReview(data: GitHubReview, ctx: DiffReviewContext, agentOf: AgentOf
         createdAt: (comment) => comment.created_at,
     });
     skipped.unshift(...unreadable);
-    const states = threadStates(data?.threads);
+    const states = threadStates(listOf(data?.threads));
     const threads: DiffThread[] = [];
     for (const { root, items } of chains) {
         const state = states.get(root.id);

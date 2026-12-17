@@ -36,6 +36,7 @@ import {
     type DiffReviewSkip,
     type DiffReviewWrite,
     objectsOf,
+    textOf,
 } from './diff-review-format';
 
 /** The fields of a Gitea / Forgejo user a review uses. */
@@ -129,7 +130,7 @@ function conversations(comments: readonly GiteaReviewComment[], skipped: DiffRev
 
 function readComment(comment: GiteaReviewComment, rootId: string | undefined, agentOf: AgentOf): DiffMessage {
     const user = comment.user ?? GHOST;
-    const { body, suggestion, mentions } = readMarkdown(comment.body ?? '', AT_USERNAME, PLAIN_FENCE);
+    const { body, suggestion, mentions } = readMarkdown(textOf(comment.body), AT_USERNAME, PLAIN_FENCE);
     return {
         id: String(comment.id),
         author: buildAuthor({ id: user.login, name: user.full_name || user.login, avatarUrl: user.avatar_url, agent: agentOf(user) }),

@@ -235,7 +235,7 @@ export interface DiffThreadContext {
     resolve(): void;
     reopen(): void;
     /**
-     * Rewrite the reader's own `message` (trimmed; an empty body is ignored). Without `mentions`
+     * Rewrite the reader's own `message` (blank edges dropped; an empty body is ignored). Without `mentions`
      * the agents the body names are read from it. An agent the edit brings into the thread is asked to answer.
      */
     edit(message: DiffMessage, body: string, options?: Pick<DiffReplyOptions, 'mentions'>): void;
