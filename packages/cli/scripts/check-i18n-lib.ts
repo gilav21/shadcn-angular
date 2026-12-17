@@ -93,6 +93,16 @@ export const I18N_ALLOWLIST: readonly I18nAllowance[] = [
         text: 'Ctrl/Cmd + Shift + H',
         reason: 'A keyboard-shortcut tooltip in key notation, written the way the toolbar writes every shortcut (`Ctrl+B`, `Ctrl+Shift+Z`). Localizing key names is one change for all of them, not this one alone.',
     },
+    {
+        file: 'packages/components/ui/diff-viewer/diff-viewer.component.ts',
+        text: 'a',
+        reason: 'The copied patch\'s `--- a` file name when no `oldLabel` is given: git\'s path prefix, which patch tools read, not a word.',
+    },
+    {
+        file: 'packages/components/ui/diff-viewer/diff-viewer.component.ts',
+        text: 'b',
+        reason: 'The copied patch\'s `+++ b` file name when no `newLabel` is given: git\'s path prefix, which patch tools read, not a word.',
+    },
 ];
 
 const LETTER = /\p{L}/u;
