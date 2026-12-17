@@ -56,6 +56,12 @@ describe('diff-viewer mentions', () => {
         expect(mentionedAgents('> quoted\n\n@Lint bot, please look,\n    and @Claude too.', OFFERED)).toEqual(['lint', 'claude']);
         // In a list, an indented line after a blank one continues the item; after the list it is code again.
         expect(mentionedAgents('- the cache is stale\n\n    @Claude can you check?\n\nDone.\n\n    @Lint bot: code', OFFERED)).toEqual(['claude']);
+        // A quote runs on over paragraph text only: a fence, a list item or a heading ends it.
+        expect(mentionedAgents('> you wrote this\n```ts\nfoo()\n```\n@Claude please fix', OFFERED)).toEqual(['claude']);
+        expect(mentionedAgents('> earlier\n- @Claude take this', OFFERED)).toEqual(['claude']);
+        expect(mentionedAgents('> earlier\n## @Lint bot, a heading', OFFERED)).toEqual(['lint']);
+        // Indented code may follow any block but paragraph text: a closed fence or a heading.
+        expect(mentionedAgents('```\nx\n```\n    @Claude in code\n# Notes\n    @Lint bot in code', OFFERED)).toEqual([]);
         // Right after a code span is still a mention.
         expect(mentionedAgents('Set `retries`@Claude', OFFERED)).toEqual(['claude']);
     });

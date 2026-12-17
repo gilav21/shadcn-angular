@@ -2066,12 +2066,12 @@
       "lines": 505
     },
     "diff-viewer/diff-viewer.mentions.spec.ts": {
-      "bytes": 5315,
-      "lines": 79
+      "bytes": 5943,
+      "lines": 85
     },
     "diff-viewer/diff-viewer.mentions.ts": {
-      "bytes": 7750,
-      "lines": 177
+      "bytes": 8408,
+      "lines": 183
     },
     "diff-viewer/diff-viewer.review-fixtures.ts": {
       "bytes": 12049,

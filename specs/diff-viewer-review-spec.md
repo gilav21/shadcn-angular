@@ -2102,3 +2102,19 @@ rest of the library does (the branch had no other such loop).
 
 **Mutation:** 4 mutants (the list ignored for code, a list that never ends, either code box not
 wrapping), all killed. The Storybook a11y run of the diff-viewer stories passes (16).
+
+**Round 25** (on 88e1a106; the branch is pushed):
+1. **The viewer's mention reader kept a quote open past a fence, a list item or a heading**
+   (fixed), so an `@agent` after them was not asked; and it started indented code only after a
+   blank line, so code after a closed fence or a heading counted its `@name`. Rule, by
+   CommonMark's block structure: a quote runs on lazily over paragraph text only, so a fence, a
+   list item, a heading or a thematic break ends it; indented code cannot interrupt a paragraph,
+   and starts after any other block. The walk tracks whether paragraph text came last.
+2. **`printable()` on the import line** (left; nit, the #474 follow-up).
+3. **Drafts keyed by thread id outlive their file** (left; nit, as before).
+4. **An outdated GitHub comment without a `diff_hunk` shows today's lines as "written on"**
+   (left; nit): GitHub sends the hunk with every review comment.
+5. **Publish order** (repeat; #474).
+
+**Mutation:** 5 mutants (a fence, a list item or a heading keeping the quote, code only after a
+blank, a heading read as paragraph text), all killed.

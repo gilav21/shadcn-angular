@@ -20,6 +20,8 @@ const QUOTE = /^ {0,3}>/;
 const INDENTED = /^(?: {4}|\t)/;
 /** A line starting a list item, as `parseMentions` reads lists. */
 const LIST_ITEM = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
+/** An ATX heading, or a thematic break: a line that is a block of its own, never paragraph text. */
+const OWN_BLOCK = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/;
 
 /**
  * The `@` being typed before `caret`, or `null` when the caret is not in one. The query may hold
@@ -89,6 +91,8 @@ interface Walk {
     blank: boolean;
     /** Inside a list, where an indented line after a blank one continues the item (CommonMark 4.4). */
     list: boolean;
+    /** After paragraph text, which an indented line continues rather than starting code (CommonMark 4.4). */
+    paragraph: boolean;
 }
 
 /**
@@ -97,7 +101,7 @@ interface Walk {
  * shows or quotes text rather than calls anyone.
  */
 function said(body: string): string {
-    const walk: Walk = { fence: null, quote: false, code: false, blank: true, list: false };
+    const walk: Walk = { fence: null, quote: false, code: false, blank: true, list: false, paragraph: false };
     // A CR becomes a space, not nothing, so a CRLF body keeps its offsets and its fences still close.
     const lines = body.replaceAll('\r', ' ').split('\n').map((line) => {
         const blank = line.trim() === '';
@@ -116,14 +120,13 @@ function ownLine(line: string, blank: boolean, walk: Walk): boolean {
         return false;
     }
     const open = FENCE_OPEN.exec(line)?.[1];
-    if (open) {
-        walk.fence = open;
-        return false;
-    }
-    if (blank) {
+    // A fence, like a blank line, ends a quote, indented code and a paragraph.
+    if (open || blank) {
+        walk.fence = open ?? null;
         walk.quote = false;
         walk.code = false;
-        return true;
+        walk.paragraph = false;
+        return !open;
     }
     return ownTextLine(line, walk);
 }
@@ -131,12 +134,15 @@ function ownLine(line: string, blank: boolean, walk: Walk): boolean {
 /** Whether a line that is neither blank nor a fence is the message's own words; moves `walk` past it. */
 function ownTextLine(line: string, walk: Walk): boolean {
     const indented = INDENTED.test(line);
-    // Indented code starts after a blank line outside a list and runs while its lines stay indented.
-    walk.code = indented && (walk.blank || walk.code) && !walk.quote && !walk.list;
+    // Indented code cannot interrupt a paragraph, starts only outside a list, and runs while its lines stay indented.
+    walk.code = indented && (!walk.paragraph || walk.code) && !walk.quote && !walk.list;
+    const item = !indented && LIST_ITEM.test(line);
+    const ownBlock = !indented && OWN_BLOCK.test(line);
     // A list item starts a list; a paragraph after a blank line, not indented, ends it.
-    if (!indented) walk.list = LIST_ITEM.test(line) || (walk.list && !walk.blank);
-    // A quote runs on, lazily, until a blank line.
-    walk.quote ||= QUOTE.test(line);
+    if (!indented) walk.list = item || (walk.list && !walk.blank);
+    // A quote runs on lazily over paragraph text only: a list item, heading or break ends it.
+    walk.quote = QUOTE.test(line) || (walk.quote && !item && !ownBlock);
+    walk.paragraph = !walk.code && !ownBlock;
     return !walk.code && !walk.quote;
 }
 
