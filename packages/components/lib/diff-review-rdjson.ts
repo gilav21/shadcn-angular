@@ -194,7 +194,7 @@ function lineText(suggestion: RdjsonSuggestion): string {
 function suggestionFixes(diagnostic: RdjsonDiagnostic, scope: Scope, skipped: DiffReviewSkip[]): DiffFindingFix[] {
     const suggestions = diagnostic.suggestions ?? [];
     const edits = suggestions.flatMap((suggestion) => {
-        const range = toRange(suggestion.range, scope.lines);
+        const range = toRange(suggestion?.range, scope.lines);
         return range ? [{ range, text: lineText(suggestion) }] : [];
     });
     if (edits.length === suggestions.length) return edits.length > 0 ? [{ item: suggestions, edits }] : [];

@@ -96,7 +96,9 @@ function acmeMessage(comment: AcmeComment, replyTo: string | undefined): DiffMes
 }
 
 function acmeRead(data: AcmeReview, ctx: DiffReviewContext): DiffReviewRead {
-    const comments = data.comments.filter((comment) => comment.path === ctx.path);
+    const list: unknown = data?.comments;
+    if (!Array.isArray(list)) return { threads: [], skipped: [{ item: data, reason: 'not an Acme review' }] };
+    const comments = list.filter((comment: AcmeComment | null) => comment?.path === ctx.path);
     const { chains, skipped } = buildReplyChains(comments, {
         id: (comment) => comment.id,
         parentId: (comment) => comment.in_reply_to,
@@ -195,7 +197,7 @@ const SAMPLES: DiffReviewSample<AcmeReview>[] = [{ name: 'cart review', data: RE
 /** Threads as their own JSON: the format that holds every field, to break one field at a time. */
 const JSON_FORMAT: DiffReviewFormat<DiffThread[]> = {
     id: 'json',
-    read: (data) => ({ threads: structuredClone(data), skipped: [] }),
+    read: (data) => ({ threads: Array.isArray(data) ? structuredClone(data) : [], skipped: [] }),
     write: (threads) => ({ data: structuredClone([...threads]), dropped: [] }),
 };
 const AGENT_THREAD: DiffThread = {
@@ -319,6 +321,16 @@ describe('checkReviewFormat', () => {
                 return { ...read, threads: read.threads.map((t) => ({ ...t, anchor: { ...t.anchor, text: '' } })) };
             } },
             problem: 'thread 201: anchor text does not hold one line per anchored line',
+        },
+        {
+            broken: 'a read that throws on input that is not the host\'s shape',
+            format: { ...ACME, read: (data: AcmeReview, ctx: DiffReviewContext) => (Array.isArray(data.comments) ? acmeRead(data, ctx) : JSON.parse('{')) },
+            problem: 'read threw or answered no { threads, skipped } on {}',
+        },
+        {
+            broken: 'a read that throws on a null comment',
+            format: { ...ACME, read: (data: AcmeReview, ctx: DiffReviewContext) => acmeRead({ comments: data.comments.map((comment) => ({ ...comment, path: comment.path })) }, ctx) },
+            problem: 'read threw or answered no { threads, skipped } on a null in the sample.comments',
         },
     ])('reports $broken', ({ format, problem }) => {
         expect(checkReviewFormat(format, SAMPLES)).toContain(`acme-review sample cart review: ${problem}`);
@@ -536,6 +548,9 @@ describe('mentions', () => {
         // A body cut off inside a code fence: the suggestion still reads as one.
         const cut = writeMarkdown({ ...message, body: 'See:\n~~~~ts\nfoo()', mentions: undefined }, AT_USERNAME);
         expect(readMarkdown(cut, AT_USERNAME)).toEqual({ body: 'See:\n~~~~ts\nfoo()\n~~~~', suggestion: { text: 'const total = 0;', linesAbove: 0, linesBelow: 0 } });
+        // So does a mention added after it.
+        const cutMention = writeMarkdown({ ...message, body: 'See:\n```ts\nfoo()', suggestion: undefined, mentions: ['dana'] }, AT_USERNAME);
+        expect(readMarkdown(cutMention, AT_USERNAME)).toEqual({ body: 'See:\n```ts\nfoo()\n```\n\n@dana', mentions: ['dana'] });
         // A fence the body closes (a closing run may be longer than the opening one) is left as it is.
         const closed = 'Before:\n```ts\nfoo()\n````\nAfter.';
         expect(readMarkdown(writeMarkdown({ ...message, body: closed, mentions: undefined }, AT_USERNAME), AT_USERNAME).body).toBe(closed);

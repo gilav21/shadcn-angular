@@ -23,6 +23,7 @@ import {
     AT_USERNAME,
     anchoredText,
     buildAuthor,
+    notAList,
     hostNumbers,
     PLAIN_FENCE,
     readMarkdown,
@@ -140,6 +141,8 @@ function readComment(comment: GiteaReviewComment, rootId: string | undefined, ag
 }
 
 function readComments(data: readonly GiteaReviewComment[], ctx: DiffReviewContext, agentOf: AgentOf): DiffReviewRead {
+    const wrong = notAList(data, 'a Gitea review comment list');
+    if (wrong) return wrong;
     const skipped: DiffReviewSkip[] = [];
     const threads: DiffThread[] = [];
     for (const { anchor, comments } of conversations((data ?? []).filter((comment) => comment?.path === ctx.path), skipped)) {

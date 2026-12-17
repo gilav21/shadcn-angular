@@ -191,8 +191,12 @@ interface Placed {
  * answers the nearest comment above it that is shown.
  */
 function conversation(thread: AzureDevOpsThread, skipped: DiffReviewSkip[]): Placed[] | undefined {
-    const comments = thread.comments ?? [];
-    for (const comment of comments) if (!comment.isDeleted && !comment.author) skipped.push({ item: comment, reason: 'comment has no author' });
+    const comments: AzureDevOpsComment[] = [];
+    for (const comment of thread.comments ?? []) {
+        if (!comment) skipped.push({ item: comment, reason: 'not a comment' });
+        else if (!comment.isDeleted && !comment.author) skipped.push({ item: comment, reason: 'comment has no author' });
+        else comments.push(comment);
+    }
     const first = comments.find((comment) => !comment.parentCommentId);
     // Every comment is one conversation: those answering nothing follow the first one.
     const { chains, skipped: unplaced } = buildReplyChains(comments, {

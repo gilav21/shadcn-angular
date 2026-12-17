@@ -20,6 +20,7 @@ import type { DiffAgentIdentity, DiffAnchorSide, DiffMessage, DiffThread } from 
 import {
     anchoredText,
     buildAuthor,
+    notAList,
     buildReplyChains,
     hostNumbers,
     isoTime,
@@ -176,6 +177,8 @@ function readable(flat: readonly Flat[], skipped: DiffReviewSkip[]): Flat[] {
 }
 
 function readComments(data: readonly BitbucketDcComment[], ctx: DiffReviewContext, agentOf: AgentOf): DiffReviewRead {
+    const wrong = notAList(data, 'a Bitbucket Data Center comment list');
+    if (wrong) return wrong;
     const roots = (data ?? []).filter((comment) => pathOf(comment?.anchor?.path) === ctx.path);
     const skipped: DiffReviewSkip[] = [];
     const flat = readable(flatten(roots), skipped);

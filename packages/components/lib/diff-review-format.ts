@@ -747,8 +747,7 @@ export function withMentions(body: string, mentions: readonly string[] | undefin
     const present = new Set(parseMentions(body, syntax).map((id) => id.toLowerCase()));
     const missing = (mentions ?? []).filter((id) => !present.has(id.toLowerCase()));
     if (missing.length === 0) return body;
-    const line = missing.map((id) => syntax.write(id)).join(' ');
-    return body === '' ? line : `${body}\n\n${line}`;
+    return withBlock(body, missing.map((id) => syntax.write(id)).join(' '));
 }
 
 /** A host comment's markdown read into a message's parts. */
@@ -782,9 +781,9 @@ export function writeMarkdown(message: DiffMessage, syntax: DiffMentionSyntax, f
 }
 
 /**
- * `markdown` followed by the fenced `block`, a blank line between. A fence the
- * markdown leaves open (a truncated or streamed body) is closed first, or a
- * reader would take the block for more of its code.
+ * `markdown` followed by `block` (a mention line, a suggestion fence), a blank
+ * line between. A fence the markdown leaves open (a truncated or streamed body)
+ * is closed first, or a reader would take the block for more of its code.
  */
 export function withBlock(markdown: string, block: string): string {
     if (markdown === '') return block;
@@ -802,6 +801,16 @@ function openFence(markdown: string): string | undefined {
         else if (closesFence(line, marker)) marker = undefined;
     }
     return marker;
+}
+
+/**
+ * The read for `data` that is not the list a host returns (an object, text, a
+ * number): nothing read, the input skipped as `not <what>`. `undefined` when
+ * `data` is a list, or nothing at all, which reads as no comments.
+ */
+export function notAList(data: unknown, what: string): DiffReviewRead | undefined {
+    if (data === null || data === undefined || Array.isArray(data)) return undefined;
+    return { threads: [], skipped: [{ item: data, reason: `not ${what}` }] };
 }
 
 // ---------------------------------------------------------------------------
@@ -1377,7 +1386,9 @@ function roundTripProblems<TIn, TOut>(
  * line), a state, a known severity,
  * and messages with unique ids, a valid author, an ISO time, and a `replyTo`
  * naming an earlier message; every skip has a reason; the counts match the
- * sample's `threads` / `skipped`. When the format has `write`,
+ * sample's `threads` / `skipped`. `read` also answers, without throwing, input
+ * no host sends: other JSON types, and copies of the sample with a `null` in
+ * each of its lists. When the format has `write`,
  * `read(write(threads))` must keep every field in {@link DIFF_REVIEW_FIELDS},
  * message order included, except those its `dropped` lists for that thread.
  * Suggestions compare by their lines; reply targets by position, so a host that
@@ -1405,8 +1416,39 @@ export function checkReviewFormat<TIn, TOut>(
         const label = `${format.id} sample ${sample.name ?? i + 1}`;
         const { read, problem } = safeRead(format, sample.data, sample.ctx);
         if (!read) return [`${label}: ${problem}`];
-        const problems = readProblems(sample, read);
+        const problems = [...readProblems(sample, read), ...malformedProblems(format, sample)];
         if (format.write && problems.length === 0) problems.push(...roundTripProblems(format, reinput, read.threads, sample.ctx));
         return problems.map((problem) => `${label}: ${problem}`);
     });
+}
+
+/** A malformed input, and how to name it in a problem. */
+interface Malformed {
+    readonly data: unknown;
+    readonly what: string;
+}
+
+/** Input no host sends: other JSON types, and lists of nothing. */
+const MALFORMED: readonly Malformed[] = [null, {}, [], 'text', 42, [null], [42]].map((data) => ({ data, what: JSON.stringify(data) }));
+
+/** What `read` makes of malformed input: it must answer, never throw (the {@link DiffReviewRead} contract). */
+function malformedProblems<T>(format: Pick<DiffReviewFormat<T>, 'read'>, sample: DiffReviewSample<T>): string[] {
+    const inputs = [...MALFORMED, ...withNullEntries(sample.data, 'the sample')];
+    return inputs
+        .filter(({ data }) => safeRead(format, data as T, sample.ctx).problem !== undefined)
+        .map(({ what }) => `read threw or answered no { threads, skipped } on ${what}`);
+}
+
+/** Copies of `data`, each with a `null` added to one of the lists it holds, at any depth. */
+function withNullEntries(data: unknown, path: string): Malformed[] {
+    if (Array.isArray(data)) {
+        const inner = data.flatMap((item, i) =>
+            withNullEntries(item, `${path}[${i}]`).map(({ data: copy, what }) => ({ data: data.map((other, j) => (j === i ? copy : other)), what })),
+        );
+        return [{ data: [...data, null], what: `a null in ${path}` }, ...inner];
+    }
+    if (data === null || typeof data !== 'object') return [];
+    return Object.entries(data).flatMap(([key, value]) =>
+        withNullEntries(value, `${path}.${key}`).map(({ data: copy, what }) => ({ data: { ...data, [key]: copy }, what })),
+    );
 }

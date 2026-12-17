@@ -127,8 +127,8 @@ export function hunkLines(hunk: string | undefined, side: DiffAnchorSide, count:
 function threadStates(threads: readonly GitHubReviewThread[] = []): Map<string, GitHubReviewThread> {
     const byComment = new Map<string, GitHubReviewThread>();
     for (const thread of threads) {
-        for (const node of thread.comments?.nodes ?? []) {
-            const id = node.fullDatabaseId ?? node.databaseId;
+        for (const node of thread?.comments?.nodes ?? []) {
+            const id = node?.fullDatabaseId ?? node?.databaseId;
             if (id !== null && id !== undefined) byComment.set(String(id), thread);
         }
     }

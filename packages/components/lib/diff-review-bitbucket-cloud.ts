@@ -16,6 +16,7 @@ import type { DiffAgentIdentity, DiffAnchorSide, DiffMessage, DiffThread } from 
 import {
     anchoredText,
     buildAuthor,
+    notAList,
     buildReplyChains,
     hostNumbers,
     PLAIN_FENCE,
@@ -155,6 +156,8 @@ function silentDeletions(comments: readonly BitbucketCloudComment[]): Set<Bitbuc
 }
 
 function readComments(data: readonly BitbucketCloudComment[], ctx: DiffReviewContext, agentOf: AgentOf): DiffReviewRead {
+    const wrong = notAList(data, 'a Bitbucket Cloud comment list');
+    if (wrong) return wrong;
     const onPath = (data ?? []).filter((comment) => comment?.inline?.path === ctx.path);
     const silent = silentDeletions(onPath);
     const comments = onPath.filter((comment) => !silent.has(comment));

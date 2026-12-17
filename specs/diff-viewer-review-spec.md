@@ -1798,3 +1798,27 @@ from this repo's own manifest; it goes into the CLI follow-up.
 SARIF skip test gained an empty fix. **Mutation:** 3 mutants, all killed (the first server test
 survived its mutant: the effect asks for focus only once the composer exists, so it now moves
 the thread while the composer shows).
+
+### 2026-12-17 — Sonar gate and integration review round 9 (lead)
+
+**Sonar gate** on 69be7fc2: 18 new issues. Eight fixed (optional chains, a `Set`, `.at(-1)`,
+`Math.min`, a regex for a string's tail); the ten `MouseEventWithoutKeyboardEquivalentCheck` on
+`<ui-button (click)>` in the message and thread templates join the documented `uibtn`
+exclusions (a native `<button>` underneath). Re-run on 2273f736: quality gate OK, 0 new issues.
+
+**Review round 9** (on 2273f736):
+1. **Mentions written inside an open fence** (important; round 6's class, missed there).
+   Invariant: anything written after a body starts outside any fence the body left open.
+   `withMentions` now appends its line through `withBlock`, as the suggestion block does.
+2. **Publish order** (repeat; #474).
+3. **A reader threw on malformed input** (nit, fixed as a class). Invariant: `read` answers any
+   input, never throws (the `DiffReviewRead` contract). `checkReviewFormat` now holds every format
+   to it: other JSON types at the top, and copies of each sample with a `null` in each of its
+   lists. It found GitHub (null GraphQL thread or node), Azure DevOps (null comment), SARIF (null
+   rule, fix, change or replacement), rdjson (null suggestion), and GitLab, Gitea/Forgejo and both
+   Bitbuckets (a non-list at the top, now `notAList`). All fixed; the spec's example app format
+   (`acme-review`) shows the guard an app's own reader needs.
+
+**Tests:** the checker's table gained two broken readers (one throwing on a non-list, one on a
+null comment); the markdown write test gained a mention after an unclosed fence. Every format's
+existing contract test now runs the malformed probe. **Mutation:** 12 mutants, all killed.

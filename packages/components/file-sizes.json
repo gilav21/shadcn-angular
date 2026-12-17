@@ -7548,36 +7548,36 @@
       "lines": 216
     },
     "diff-review-azure-devops.ts": {
-      "bytes": 16119,
-      "lines": 338
+      "bytes": 16273,
+      "lines": 342
     },
     "diff-review-bitbucket-cloud.spec.ts": {
       "bytes": 8263,
       "lines": 122
     },
     "diff-review-bitbucket-cloud.ts": {
-      "bytes": 11752,
-      "lines": 249
+      "bytes": 11863,
+      "lines": 252
     },
     "diff-review-bitbucket-dc.spec.ts": {
       "bytes": 9751,
       "lines": 147
     },
     "diff-review-bitbucket-dc.ts": {
-      "bytes": 13928,
-      "lines": 300
+      "bytes": 14045,
+      "lines": 303
     },
     "diff-review-fixtures.ts": {
       "bytes": 1748,
       "lines": 46
     },
     "diff-review-format.spec.ts": {
-      "bytes": 42461,
-      "lines": 692
+      "bytes": 43674,
+      "lines": 707
     },
     "diff-review-format.ts": {
-      "bytes": 64960,
-      "lines": 1412
+      "bytes": 67214,
+      "lines": 1454
     },
     "diff-review-gerrit.spec.ts": {
       "bytes": 14535,
@@ -7592,15 +7592,15 @@
       "lines": 97
     },
     "diff-review-gitea.ts": {
-      "bytes": 11001,
-      "lines": 238
+      "bytes": 11109,
+      "lines": 241
     },
     "diff-review-github.spec.ts": {
       "bytes": 9789,
       "lines": 167
     },
     "diff-review-github.ts": {
-      "bytes": 14732,
+      "bytes": 14735,
       "lines": 321
     },
     "diff-review-gitlab.spec.ts": {
@@ -7608,8 +7608,8 @@
       "lines": 153
     },
     "diff-review-gitlab.ts": {
-      "bytes": 13670,
-      "lines": 300
+      "bytes": 13776,
+      "lines": 303
     },
     "diff-review-host-fixtures.ts": {
       "bytes": 4439,
@@ -7620,7 +7620,7 @@
       "lines": 160
     },
     "diff-review-rdjson.ts": {
-      "bytes": 12528,
+      "bytes": 12529,
       "lines": 270
     },
     "diff-review-sarif.spec.ts": {
@@ -7628,7 +7628,7 @@
       "lines": 197
     },
     "diff-review-sarif.ts": {
-      "bytes": 16499,
+      "bytes": 16591,
       "lines": 354
     },
     "diff-review.spec.ts": {

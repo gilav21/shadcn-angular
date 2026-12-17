@@ -174,7 +174,7 @@ function ruleOf(result: SarifResult, run: SarifRun): SarifRule | undefined {
     const rules = run.tool.driver.rules ?? [];
     const index = result.rule?.index ?? result.ruleIndex;
     const id = result.rule?.id ?? result.ruleId;
-    return (index === undefined ? undefined : rules[index]) ?? rules.find((rule) => rule.id === id);
+    return (index === undefined ? undefined : rules[index]) ?? rules.find((rule) => rule?.id === id);
 }
 
 /** The message, from the result or the rule's message strings, with `{0}`… filled in. */
@@ -257,20 +257,20 @@ function regionRange(region: SarifRegion | undefined, scope: RunScope): DiffText
 function fixesOf(result: SarifResult, scope: RunScope, skipped: DiffReviewSkip[]): DiffFindingFix[] {
     const fixes: DiffFindingFix[] = [];
     for (const fix of result.fixes ?? []) {
-        const changes = fix.artifactChanges ?? [];
-        if (changes.length === 0) {
-            skipped.push({ item: fix, reason: 'fix has no changes' });
+        const changes = fix?.artifactChanges ?? [];
+        if (changes.length === 0 || changes.some((change) => !change)) {
+            skipped.push({ item: fix, reason: changes.length === 0 ? 'fix has no changes' : 'fix has an empty change' });
             continue;
         }
         const here = changes.every((change) => sameFile(artifactUri(change.artifactLocation, scope.run), scope.ctx.path, scope.root));
         const replacements = here ? changes.flatMap((change) => change.replacements ?? []) : [];
         const edits = replacements.flatMap((replacement) => {
-            const range = regionRange(replacement.deletedRegion, scope);
+            const range = regionRange(replacement?.deletedRegion, scope);
             return range ? [{ range, text: replacement.insertedContent?.text ?? '' }] : [];
         });
         if (here && edits.length === replacements.length) fixes.push({ item: fix, edits });
         else if (here) {
-            const missed = replacements.find((replacement) => !regionRange(replacement.deletedRegion, scope));
+            const missed = replacements.find((replacement) => !regionRange(replacement?.deletedRegion, scope));
             skipped.push({ item: fix, reason: regionMiss(missed?.deletedRegion, 'fix') });
         } else skipped.push({ item: fix, reason: 'fix changes another file' });
     }

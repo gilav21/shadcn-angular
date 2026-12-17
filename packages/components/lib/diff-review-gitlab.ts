@@ -16,6 +16,7 @@ import {
     AT_USERNAME,
     anchoredText,
     buildAuthor,
+    notAList,
     hostNumbers,
     readMarkdown,
     requireTexts,
@@ -194,6 +195,8 @@ function readDiscussion(discussion: GitLabDiscussion, ctx: DiffReviewContext, ag
 }
 
 function readDiscussions(data: readonly GitLabDiscussion[], ctx: DiffReviewContext, agentOf: AgentOf): DiffReviewRead {
+    const wrong = notAList(data, 'a GitLab discussions list');
+    if (wrong) return wrong;
     const threads: DiffThread[] = [];
     const skipped: DiffReviewSkip[] = [];
     const seen = new Set<string>();
