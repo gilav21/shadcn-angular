@@ -2433,3 +2433,19 @@ fence closed too, a carried comment ignored, an unknown severity uncounted), all
 **Mutation:** 7 mutants (fences in containers counted, a closed fence left open, an outdated new
 thread kept, an unknown severity kept, the badge, thread mark and line mark on the raw severity),
 all killed.
+
+**Round 41, final review on fdac2568** (Sonar OK, 0 new issues):
+1. **A suggestion on a selection could reach the host as a different change** (fixed): the
+   selection's replacement is literal (a final line break adds a line; an empty result leaves an
+   empty line), whole-line suggestion text is not (`splitLines` drops a final break, and empty
+   text deletes the line). `suggestionsOnWholeLines` now writes the lines the replacement leaves
+   in whole-line form (`suggestionText`), so every host writer applies what the viewer shows. Rule,
+   tested at the lowest layer: a thread written on whole lines applies to the same text as the
+   thread on its selection (plain, ending in a break, emptying the line).
+2. **`let-author` in a `uiDiffAvatar` template was `any`** (fixed): the directive has the same
+   `ngTemplateContextGuard` as the thread template's, and is listed in eslint's guard exception.
+3. **Left as nits:** `afterEveryRender` re-measures a railed viewer after every app render (a cost on
+   pages with many railed viewers, no wrong result); copying an empty side says "Copied" and puts ''
+   on the clipboard.
+
+**Mutation:** writing the literal replacement again: killed.

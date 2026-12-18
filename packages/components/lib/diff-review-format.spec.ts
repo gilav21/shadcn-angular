@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DiffAnchor, DiffAuthor, DiffMessage, DiffThread } from './diff-review';
+import { applySuggestion, type DiffAnchor, type DiffAuthor, type DiffMessage, type DiffThread } from './diff-review';
 import {
     AT_USERNAME,
     DIFF_REVIEW_FIELDS,
@@ -26,6 +26,7 @@ import {
     writeMarkdown,
     rangeAnchor,
     sameFile,
+    suggestionsOnWholeLines,
     utf16Column,
     type DiffReviewContext,
     type DiffReviewDrop,
@@ -745,6 +746,22 @@ describe('editSuggestion and fitEdits', () => {
         const dropNext = { range: { startLine: 16, startColumn: 0, endLine: 17, endColumn: 0 }, text: '' };
         const onTotal: DiffAnchor = { side: 'new', startLine: 15, endLine: 15, startColumn: 13, endColumn: 18, text: CART[14] };
         expect(fitEdits(CTX.newText, onTotal, [dropNext])).toEqual({ anchor: lines, suggestion: CART[14] });
+    });
+
+    it('writes a suggestion on a selection as the whole lines it leaves, as the viewer applies it', () => {
+        // The selection's text is literal (a final break adds a line); whole-line text is not.
+        const toLineEnd: DiffAnchor = { side: 'new', startLine: 16, endLine: 16, startColumn: price, endColumn: CART[15].length, text: CART[15] };
+        const whole: DiffAnchor = { ...toLineEnd, startColumn: 0 };
+        const file = CART.join('\n') + '\n';
+        const author: DiffAuthor = { id: 'dana', name: 'Dana', kind: 'person' };
+        for (const [anchor, replacement] of [[toLineEnd, 'priceCents, 0);'], [toLineEnd, 'priceCents, 0);\n'], [whole, '']] as const) {
+            const thread: DiffThread = { id: 't', anchor, state: 'open', messages: [{ id: 'm', author, body: 'Cents.', createdAt: at(1), suggestion: { text: replacement, state: 'open' } }] };
+            const written = suggestionsOnWholeLines(thread);
+            const viewer = applySuggestion(file, thread);
+            expect(viewer).toBeDefined();
+            expect(written.anchor.startColumn).toBeUndefined();
+            expect(applySuggestion(file, written)).toBe(viewer);
+        }
     });
 });
 

@@ -2114,8 +2114,8 @@
       "lines": 74
     },
     "diff-viewer/sub/diff-viewer-avatar.directive.ts": {
-      "bytes": 575,
-      "lines": 18
+      "bytes": 766,
+      "lines": 23
     },
     "diff-viewer/sub/diff-viewer-change-actions.component.css": {
       "bytes": 308,
@@ -7580,11 +7580,11 @@
       "lines": 46
     },
     "diff-review-format.spec.ts": {
-      "bytes": 49140,
-      "lines": 775
+      "bytes": 50383,
+      "lines": 792
     },
     "diff-review-format.ts": {
-      "bytes": 68398,
+      "bytes": 68432,
       "lines": 1463
     },
     "diff-review-gerrit.spec.ts": {

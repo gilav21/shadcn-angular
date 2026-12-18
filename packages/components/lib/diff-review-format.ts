@@ -712,7 +712,7 @@ export function suggestionsOnWholeLines(thread: DiffThread): DiffThread {
         ...thread,
         anchor: { side: anchor.side, startLine: anchor.startLine, endLine: anchor.endLine, text: anchor.text },
         messages: thread.messages.map(({ suggestion, ...message }) =>
-            suggestion ? { ...message, suggestion: { ...suggestion, text: selectionReplaced(anchor, suggestion.text) } } : message,
+            suggestion ? { ...message, suggestion: { ...suggestion, text: suggestionText(selectionReplaced(anchor, suggestion.text).split(LINE_BREAK)) } } : message,
         ),
     };
 }

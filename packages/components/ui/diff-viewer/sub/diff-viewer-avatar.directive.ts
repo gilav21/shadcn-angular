@@ -15,4 +15,9 @@ import type { DiffAvatarContext } from '../diff-viewer.types';
 @Directive({ selector: 'ng-template[uiDiffAvatar]' })
 export class DiffAvatarTemplateDirective {
     readonly template = inject<TemplateRef<DiffAvatarContext>>(TemplateRef);
+
+    /** Types the template's `let-` variables. */
+    static ngTemplateContextGuard(_dir: DiffAvatarTemplateDirective, _ctx: unknown): _ctx is DiffAvatarContext {
+        return true;
+    }
 }
