@@ -43,10 +43,19 @@ export class ProgressComponent {
   locale = input<string>();
   private readonly globalLocale = inject(UI_LOCALE_ID);
 
+  /**
+   * What the native `<progress>` receives. Its `value`/`max` setters throw on a non-finite
+   * number, so a value bound before its data arrived (`undefined`) or a stray `NaN` would
+   * otherwise crash change detection; it reads as the empty/default bar instead.
+   */
+  protected readonly nativeValue = computed(() => finiteOr(this.value(), 0));
+  protected readonly nativeMax = computed(() => finiteOr(this.max(), 100));
+
   percentage = computed(() => {
-    const val = this.value();
-    const maxVal = this.max();
-    return Math.min(100, Math.max(0, (val / maxVal) * 100));
+    const ratio = this.nativeValue() / this.nativeMax();
+    // 0 / 0 (an empty bar with max 0) is NaN, which Math.min/max would carry through to a "NaN%" aria-valuetext.
+    if (Number.isNaN(ratio)) return 0;
+    return Math.min(100, Math.max(0, ratio * 100));
   });
 
   /** Locale-formatted percentage text — `'45%'` in en, `'45 %'` in fr, etc. */
@@ -65,4 +74,9 @@ export class ProgressComponent {
   toString(): string {
     return String(this.value());
   }
+}
+
+function finiteOr(value: unknown, fallback: number): number {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : fallback;
 }
