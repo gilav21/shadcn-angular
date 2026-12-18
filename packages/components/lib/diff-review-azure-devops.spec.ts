@@ -177,6 +177,8 @@ describe('azureDevOpsFormat', () => {
             state: 'open',
             messages: [{ id: '1', author: buildAuthor({ id: DANA.id, name: 'Dana Levi' }), body: 'Kept.', createdAt: reviewTime(3) }],
         };
+        // Azure holds no code: without both texts nothing could be read back to measure the drops.
+        expect(() => FORMAT.write?.([selection], { path: CART_CTX.path, newText: CART_CTX.newText })).toThrow(RangeError);
         const { data, dropped } = FORMAT.write?.([selection, kept, { ...kept, id: '1' }], CART_CTX) ?? { data: [], dropped: [] };
         expect(data).toEqual({
             count: 3,

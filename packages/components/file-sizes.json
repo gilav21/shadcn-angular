@@ -7552,12 +7552,12 @@
       "lines": 16
     },
     "diff-review-azure-devops.spec.ts": {
-      "bytes": 15049,
-      "lines": 233
+      "bytes": 15272,
+      "lines": 235
     },
     "diff-review-azure-devops.ts": {
-      "bytes": 16725,
-      "lines": 350
+      "bytes": 16782,
+      "lines": 352
     },
     "diff-review-bitbucket-cloud.spec.ts": {
       "bytes": 8660,
@@ -7588,12 +7588,12 @@
       "lines": 1463
     },
     "diff-review-gerrit.spec.ts": {
-      "bytes": 15287,
-      "lines": 230
+      "bytes": 15498,
+      "lines": 232
     },
     "diff-review-gerrit.ts": {
-      "bytes": 18494,
-      "lines": 389
+      "bytes": 18545,
+      "lines": 391
     },
     "diff-review-gitea.spec.ts": {
       "bytes": 7113,

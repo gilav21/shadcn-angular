@@ -146,6 +146,8 @@ describe('gerritFormat', () => {
                 { id: 'm2', author: buildAuthor({ id: '1000096', name: 'Dana Levi' }), body: 'Done.', createdAt: 'yesterday' },
             ],
         };
+        // Gerrit holds no code: without both texts nothing could be read back to measure the drops.
+        expect(() => FORMAT.write?.([lines], { path: PATH, newText: CART_CTX.newText })).toThrow(RangeError);
         const { data, dropped } = FORMAT.write?.([lines], CART_CTX) ?? { data: {}, dropped: [] };
         expect(data[PATH]).toEqual([
             {

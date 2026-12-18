@@ -47,6 +47,7 @@ import {
     PLAIN_FENCE,
     rangeAnchor,
     rangeEndLine,
+    requireTexts,
     roundTripDrops,
     withBlock,
     objectsOf,
@@ -317,6 +318,7 @@ function writeComment(message: DiffMessage, ids: ReadonlyMap<string, number>): A
 }
 
 function write(threads: readonly DiffThread[], ctx: DiffReviewContext, options: AzureDevOpsFormatOptions): DiffReviewWrite<AzureDevOpsThreads> {
+    requireTexts(ctx, 'Azure DevOps');
     const filePath = '/' + ctx.path.replace(/^\/+/, '');
     const threadId = threadIds(threads);
     // Azure keeps a selection, but applies a suggestion to whole lines: a thread with one it holds is written on them.

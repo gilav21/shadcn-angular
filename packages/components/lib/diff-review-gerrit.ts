@@ -48,6 +48,7 @@ import {
     editSuggestion,
     rangeAnchor,
     rangeEndLine,
+    requireTexts,
     roundTripDrops,
     type DiffReviewContext,
     type DiffReviewFormat,
@@ -372,6 +373,7 @@ function writeComment(thread: DiffThread, ids: ReadonlyMap<string, string>, i: n
 }
 
 function write(threads: readonly DiffThread[], ctx: DiffReviewContext, options: GerritFormatOptions): DiffReviewWrite<GerritComments> {
+    requireTexts(ctx, 'Gerrit');
     const ids = commentIds(threads);
     const comments = threads.flatMap((thread, t) => thread.messages.map((...[, i]) => writeComment(thread, ids[t], i, ctx.path)));
     const data = { [ctx.path]: comments };

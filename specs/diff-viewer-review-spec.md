@@ -2482,3 +2482,17 @@ markdown renderer's first import 5 s, after the pre-push run timed it out twice 
    first thread shows").
 
 **Mutation:** keeping only comments placed on the file again: killed.
+
+**Round 44, review on 2d84d350** (Sonar OK, 0 new issues):
+1. **Azure DevOps and Gerrit wrote without both texts** (fixed by the class): they keep no anchored
+   code, so their round-trip read could anchor nothing and listed every thread as dropped. Rule:
+   every writer whose host keeps no code refuses a context without both texts (`requireTexts`), as
+   GitLab, Gitea, Bitbucket Cloud and Bitbucket DC already did. Each write test asserts the throw.
+2. **Not reproduced, left:** "a focus restore after a layout change scrolls a virtual body to the
+   top when the focused thread is gone (`scrollToIndex(-1)`)". Switching to the rail while the
+   focused thread far down a virtual body was removed left the body where it was (browser).
+3. **Left as nits:** a Gerrit whole-line range whose last line is the file's empty last line ends at
+   character 0 of the line after it (Gerrit's own whole-line form; whether Gerrit accepts a line past
+   the end is unverified without a server).
+
+**Mutation:** each writer without the check: both killed.
