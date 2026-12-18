@@ -164,7 +164,7 @@ export class DiffViewerThreadComponent implements OnInit {
     ngOnInit(): void {
         const draft = this.drafts().get(this.context().thread.id);
         // An app reusing the viewer for another file may reuse the id: a draft returns only to its own thread.
-        if (!draft || draft.firstMessage !== firstMessageOf(this.context().thread)) return;
+        if (draft?.firstMessage !== firstMessageOf(this.context().thread)) return;
         this.focusComposer.set(false);
         this.replying.set(draft.replying);
         this.replyTarget.set(this.context().thread.messages.find((message) => message.id === draft.replyTo) ?? null);
