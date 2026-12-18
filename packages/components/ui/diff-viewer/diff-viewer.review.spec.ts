@@ -526,6 +526,14 @@ describe('DiffViewerComponent new threads', () => {
         const shown = composer(root);
         return shown && [shown.getAttribute('aria-label'), shown.querySelector('textarea')?.value ?? ''];
     };
+    /** Type `text` into the open new-thread composer, as the reader does. */
+    const typeNew = (root: HTMLElement, text: string): HTMLTextAreaElement => {
+        const field = composer(root)?.querySelector('textarea');
+        if (!field) throw new Error('no composer');
+        field.value = text;
+        field.dispatchEvent(new Event('input'));
+        return field;
+    };
 
     /** T-6, UC-2 */
     it('starts a thread from a line\'s "+", on the side the line shows, and posts it through the app', async () => {
@@ -606,11 +614,7 @@ describe('DiffViewerComponent new threads', () => {
         expect(composer(root)?.querySelector('textarea')?.value).toBe('');
 
         // A composer the reader left keeps nothing of focus: its going moves focus nowhere.
-        const second = composer(root)?.querySelector('textarea');
-        if (!second) throw new Error('no composer');
-        second.value = 'Half a thought';
-        second.dispatchEvent(new Event('input'));
-        second.blur();
+        typeNew(root, 'Half a thought').blur();
         // Writing revoked (the session ended): a post could not succeed, so the composer and its text go.
         fixture.componentInstance.commentable.set(false);
         await settled(fixture);
@@ -622,6 +626,20 @@ describe('DiffViewerComponent new threads', () => {
         plus(root, 'new', 14)?.click();
         await settled(fixture);
         expect(composer(root)?.querySelector('textarea')?.value).toBe('');
+
+        // A precomputed diff has no texts to follow lines through: re-sent with the lines unchanged
+        // (a poll), the thread stays with its text; lines that read otherwise drop it.
+        const server = create({ diff: computeTextDiff(CART_OLD, CART_NEW), commentable: true, currentUser: GIL });
+        const served = server.nativeElement as HTMLElement;
+        plus(served, 'new', 14)?.click();
+        await settled(server);
+        typeNew(served, 'Half a thought');
+        server.componentRef.setInput('diff', computeTextDiff(CART_OLD, CART_NEW));
+        await settled(server);
+        expect(composerShown(served)).toEqual(['New comment on new line 14', 'Half a thought']);
+        server.componentRef.setInput('diff', computeTextDiff(CART_OLD, CART_NEW.replace('clear(cartId: string)', 'empty(cartId: string)')));
+        await settled(server);
+        expect(composer(served)).toBeNull();
     });
 
     it('keeps a thread being started out of thread navigation, opens folded lines for it, and lets the keyboard reach the "+" of the current change', async () => {

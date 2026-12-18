@@ -7061,7 +7061,6 @@
     ],
     "libFiles": [
       "code-highlight.ts",
-      "diff-review-format.ts",
       "diff-review.ts",
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",

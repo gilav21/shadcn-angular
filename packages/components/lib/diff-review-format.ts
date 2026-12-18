@@ -644,8 +644,8 @@ export function fenceSuggestion(text: string, options: DiffSuggestionFenceOption
     let longest = 0;
     for (const run of text.matchAll(/`+/g)) longest = Math.max(longest, run[0].length);
     const fence = '`'.repeat(Math.max(3, longest + 1));
-    const offsets = linesAbove === undefined && linesBelow === undefined;
-    const info = offsets ? 'suggestion' : `suggestion:-${linesAbove ?? 0}+${linesBelow ?? 0}`;
+    const plain = linesAbove === undefined && linesBelow === undefined;
+    const info = plain ? 'suggestion' : `suggestion:-${linesAbove ?? 0}+${linesBelow ?? 0}`;
     return [fence + info, ...splitLines(text), fence].join('\n');
 }
 

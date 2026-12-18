@@ -2380,3 +2380,19 @@ Azure widening a declined suggestion, no text kept before or after the selection
 **Mutation:** 8 mutants (the new thread dropped on any diff, a rewritten line kept, a fresh start
 keeping old text, the moved composer losing focus, drafts never pruned, a draft returning to any
 thread with its id, a missing or denied clipboard staying silent), all killed.
+
+**Round 38, review of the whole PR on 6df04abe** (Sonar OK, 0 new issues):
+1. **With a precomputed `[diff]`, a re-sent diff dropped the thread being started** (fixed; the
+   class of round 37's item 2): there are no texts to follow lines through, so the thread now
+   stays wherever its lines still read the same, and is dropped only when they read otherwise.
+   The same check closes the texts case: a thread whose lines are not found in one place stays
+   only if its line numbers still read the same.
+2. **The base `diff-viewer` installed `diff-review-format.ts`, which no base file imports**
+   (fixed; reverses an earlier accepted nit): every converter addon lists it, so it comes with the
+   addon that needs it. Pruned by hand in both registries (sync-registry merges libFiles).
+3. **A leftover doc comment above `URL_AT`** (fixed): merged into one.
+4. **`fenceSuggestion`'s `offsets` meant "no offsets"** (fixed): renamed `plain`.
+
+**Mutation:** 3 mutants (a precomputed diff re-anchored against no text, lines that read
+otherwise kept, the thread dropped on any diff), all killed; round 37's `outdated` check became
+redundant under the text check and was removed rather than kept as an equivalent mutant.

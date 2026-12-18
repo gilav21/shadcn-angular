@@ -925,7 +925,11 @@ export class DiffViewerComponent implements DiffViewerHost {
     protected readonly drafts = new Map<string, DiffThreadDraft>();
 
     /** What a thread being started lives on: a new diff, or writing revoked (a post could not succeed), drops it. */
-    private readonly newThreadGround = computed<NewThreadGround>(() => ({ rows: this.rows(), write: this.canWrite(), oldText: this.oldText(), newText: this.newText() }));
+    private readonly newThreadGround = computed<NewThreadGround>(() => ({
+        rows: this.rows(),
+        write: this.canWrite(),
+        texts: this.diff() ? null : { oldText: this.oldText(), newText: this.newText() },
+    }));
     /**
      * The thread being started: where it points, and the stand-in that places its composer. A new
      * diff moves it with its lines, as the app moves its threads (accepting a suggestion elsewhere
@@ -2179,20 +2183,22 @@ interface NewThread {
 interface NewThreadGround {
     readonly rows: readonly DiffRow[];
     readonly write: boolean;
-    readonly oldText: string;
-    readonly newText: string;
+    /** The texts the rows were diffed from; null for a precomputed diff, which carries only its rows. */
+    readonly texts: { readonly oldText: string; readonly newText: string } | null;
 }
 
 /**
  * The thread being started, moved from the diff it was started on to `ground` as `anchorThread`
- * moves a thread: null when its lines no longer read the same in one place, or the rows do not
- * show them (a precomputed diff carries no texts to follow them through).
+ * moves a thread: null when its lines no longer read the same where it lands, or the rows do not
+ * show them. A precomputed diff carries no texts to follow lines through, so there the thread
+ * stays only where its lines still read the same.
  */
 function movedNewThread(open: NewThread, ground: NewThreadGround, before: NewThreadGround): NewThread | null {
     const side = open.anchor.side === 'old' ? 'oldText' : 'newText';
-    const moved = anchorThread(open.thread, ground[side], before[side]);
-    const anchor = moved.outdated ? null : anchorOf(ground.rows, moved.anchor);
-    return anchor ? { anchor, thread: { ...open.thread, anchor } } : null;
+    const moved = ground.texts && before.texts ? anchorThread(open.thread, ground.texts[side], before.texts[side]) : open.thread;
+    // Where the lines are not found in one place, an outdated thread keeps its numbers: it stays only if they still read the same.
+    const anchor = anchorOf(ground.rows, moved.anchor);
+    return anchor?.text === open.anchor.text ? { anchor, thread: { ...open.thread, anchor } } : null;
 }
 
 /** The "Comment" button beside a selection: what it anchors, and the viewport point at the selection's end. */

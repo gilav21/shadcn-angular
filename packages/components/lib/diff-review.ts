@@ -480,8 +480,10 @@ const HTML_BLOCKS: readonly HtmlBlock[] = [
 ];
 /** An HTML tag in raw HTML, which renders nothing. */
 const HTML_TAG = /<\/?[A-Za-z][^<>]*>/g;
-/** A URL with a scheme, from where it starts: it names no one, so an `@` in its path or query is no mention. */
-/** A URL: its end is the next space, `<`, `>`, backtick or table cell's `|`. */
+/**
+ * A URL with a scheme, from where it starts: it names no one, so an `@` in its path or query is no
+ * mention. Its end is the next space, `<`, `>`, backtick or table cell's `|`.
+ */
 const URL_AT = /[A-Za-z][A-Za-z\d+.-]{1,31}:\/\/[^\s<>`|]*/y;
 /** The parts of an inline open or closing tag (CommonMark 6.6), read in turn by `tagEnd`. */
 const TAG_NAME = /<\/?[A-Za-z][A-Za-z\d-]*/y;
