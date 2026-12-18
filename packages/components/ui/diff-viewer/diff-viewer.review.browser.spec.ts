@@ -127,6 +127,10 @@ describe('DiffViewerComponent review threads', () => {
         fixture.componentRef.setInput('threads', [CLEAR]);
         fixture.detectChanges();
         expect(root.querySelector('[data-slot="diff-viewer-thread-counts"] .sr-only')?.textContent).toBe('0 open');
+        // A severity the viewer does not know, from an app's JSON, counts as none rather than nowhere.
+        fixture.componentRef.setInput('threads', [{ ...PEOPLE, ...JSON.parse('{ "severity": "critical" }') }]);
+        fixture.detectChanges();
+        expect(root.querySelector('[data-slot="diff-viewer-thread-counts"] .sr-only')?.textContent).toBe('Open threads: Other 1');
     });
 });
 

@@ -2396,3 +2396,19 @@ thread with its id, a missing or denied clipboard staying silent), all killed.
 **Mutation:** 3 mutants (a precomputed diff re-anchored against no text, lines that read
 otherwise kept, the thread dropped on any diff), all killed; round 37's `outdated` check became
 redundant under the text check and was removed rather than kept as an equivalent mutant.
+
+**Round 39, review of the whole PR on 96cbd7f3** (Sonar OK, 0 new issues):
+1. **A suggestion written after a fence left open in a list item was lost on reading back**
+   (fixed): the writer closed only top-level fences, while the suggestion reader, which knows no
+   containers, saw the item's fence open and took the suggestion's closer for its end. Rule: a fence
+   whose line starts with only spaces (up to three) opens for both readers, so the writer closes it
+   at its opener's indent, which stays in the item for CommonMark. A fence opened after a quote or
+   list marker on its own line is invisible to the suggestion reader and is still left to end with
+   its container.
+2. **An unknown severity from app JSON counted nowhere** (fixed): it counts as none.
+3. **Boolean parameters that switch behaviour** (fixed; S2301 in CLAUDE.md): `rawHtml` takes the
+   offset to read from, with `rawHtmlInComment` for a line a comment opens inside; `markKind` no
+   longer takes `inside`.
+
+**Mutation:** 5 mutants (an item's fence left open, the closer without its indent, a marker-line
+fence closed too, a carried comment ignored, an unknown severity uncounted), all killed.

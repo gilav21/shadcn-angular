@@ -609,6 +609,12 @@ describe('mentions', () => {
         // A body cut off inside a code fence: the suggestion still reads as one.
         const cut = writeMarkdown({ ...message, body: 'See:\n~~~~ts\nfoo()', mentions: undefined }, AT_USERNAME);
         expect(readMarkdown(cut, AT_USERNAME)).toEqual({ body: 'See:\n~~~~ts\nfoo()\n~~~~', suggestion: { text: 'const total = 0;', linesAbove: 0, linesBelow: 0 } });
+        // Cut off inside a list item: a fence indented as text opens for every reader, so it is closed
+        // at its own indent, which stays in the item; one opened on the marker line ends with the item.
+        const inItem = writeMarkdown({ ...message, body: '- Steps:\n  ```ts\n  const x = 1;', mentions: undefined }, AT_USERNAME);
+        expect(readMarkdown(inItem, AT_USERNAME)).toEqual({ body: '- Steps:\n  ```ts\n  const x = 1;\n  ```', suggestion: { text: 'const total = 0;', linesAbove: 0, linesBelow: 0 } });
+        const onMarker = writeMarkdown({ ...message, body: '- ```ts\n  const x = 1;', mentions: undefined }, AT_USERNAME);
+        expect(readMarkdown(onMarker, AT_USERNAME)).toEqual({ body: '- ```ts\n  const x = 1;', suggestion: { text: 'const total = 0;', linesAbove: 0, linesBelow: 0 } });
         // So does a mention added after it, the body cut at a line's end gaining no line.
         const cutMention = writeMarkdown({ ...message, body: 'See:\n```ts\nfoo()\n', suggestion: undefined, mentions: ['dana'] }, AT_USERNAME);
         expect(readMarkdown(cutMention, AT_USERNAME)).toEqual({ body: 'See:\n```ts\nfoo()\n```\n\n@dana', mentions: ['dana'] });

@@ -114,7 +114,7 @@ export function markPieces(pieces: readonly LinePiece[], marks: readonly CellMar
             const inside = mark !== undefined && mark.start <= position;
             const boundary = inside ? mark.end : (mark?.start ?? Infinity);
             const take = Math.min(piece.text.length - at, boundary - position);
-            out.push({ ...piece, text: piece.text.slice(at, at + take), match: markKind(inside, mark) });
+            out.push({ ...piece, text: piece.text.slice(at, at + take), match: inside ? markKind(mark) : null });
             at += take;
         }
         offset += piece.text.length;
@@ -122,7 +122,6 @@ export function markPieces(pieces: readonly LinePiece[], marks: readonly CellMar
     return out;
 }
 
-function markKind(inside: boolean, mark: CellMark | undefined): MarkedPiece['match'] {
-    if (!inside) return null;
+function markKind(mark: CellMark | undefined): MarkedPiece['match'] {
     return mark?.current ? 'current' : 'hit';
 }

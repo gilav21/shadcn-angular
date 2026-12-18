@@ -514,8 +514,10 @@ export function proseOf(body: string): string {
 
 /**
  * `markdown` with the fenced code or HTML block it leaves open at its end closed, so a block
- * appended after it is read as markdown. A fence closes on a line of its own, and only at the top
- * level: inside a quote or list item, the unindented text after it ends the fence. An HTML block
+ * appended after it is read as markdown. A fence closes on a line of its own, at its opener's
+ * indent, when that line starts with only spaces (at the top level, or in a list item whose marker
+ * is on an earlier line): a reader that knows no containers, the suggestion reader, sees it open too.
+ * A fence after a quote or list marker on its line is ended by the unindented text after it. An HTML block
  * ends on the line holding its end, so `-->` or `</pre>` goes on the last line, inside any quote
  * or list item, since an unclosed comment would hide all that follows in the page.
  */
@@ -590,6 +592,12 @@ class ProseReader {
     private paragraph: Piece[] = [];
     /** Whether a comment in an HTML block that a blank line ends is open past the line read last. */
     private rawComment = false;
+    /**
+     * What precedes the open fence's marker on its line, when that is up to three spaces: such a line
+     * opens a fence for a reader that knows no containers too (the suggestion reader), so the fence
+     * must be closed even inside a list item, which a block after it would end for CommonMark only.
+     */
+    private fencePrefix: string | null = null;
     /** Set once a line would nest past the cap: the rest of the body is not read. */
     private hidden = false;
 
@@ -599,7 +607,8 @@ class ProseReader {
 
     read(): void {
         this.lines.forEach((line, index) => this.readLine(line, index));
-        const fence = this.leaf === 'fence' && this.containers.length === 0;
+        // A closer with the opener's indent stays in the opener's list item and closes it for both readers.
+        const fence = this.leaf === 'fence' && this.fencePrefix !== null;
         // A comment left open in a block a blank line ends must be closed too.
         const closing = this.leaf === 'html' && this.rawComment ? '-->' : this.closing;
         const html = this.leaf === 'html' && closing !== '';
@@ -716,7 +725,9 @@ class ProseReader {
             this.closeLeaf();
             this.leaf = 'fence';
             this.end = fence;
-            this.closing = fence;
+            const prefix = line.slice(0, rest.start);
+            this.fencePrefix = /^ {0,3}$/.test(prefix) ? prefix : null;
+            this.closing = (this.fencePrefix ?? '') + fence;
             this.blank(index);
         } else if (html) {
             this.closeLeaf();
@@ -753,7 +764,7 @@ class ProseReader {
                 this.rawComment = false;
                 return;
             }
-            const raw = rawHtml(rest.text, this.rawComment);
+            const raw = this.rawComment ? rawHtmlInComment(rest.text) : rawHtml(rest.text);
             this.out[index] = line.slice(0, rest.start) + raw.text;
             this.rawComment = raw.open;
             return;
@@ -765,7 +776,7 @@ class ProseReader {
         }
         const after = rest.start + found.index + found[0].length;
         // The rest of the line is raw HTML too: no code spans there, but a comment still renders nothing.
-        this.out[index] = ' '.repeat(after) + rawHtml(line.slice(after), false).text;
+        this.out[index] = ' '.repeat(after) + rawHtml(line.slice(after)).text;
         this.leaf = null;
     }
 
@@ -871,17 +882,19 @@ function blankInline(text: string): string {
     return new InlineScan(text).read();
 }
 
+/** A line of raw HTML that a comment from an earlier line of its block opens inside, as {@link rawHtml} reads it. */
+function rawHtmlInComment(text: string): { text: string; open: boolean } {
+    const close = text.indexOf('-->');
+    if (close < 0) return { text: ' '.repeat(text.length), open: true };
+    return rawHtml(text, close + 3);
+}
+
 /**
- * A line of raw HTML as the text it renders: its tags and comments blanked. `inComment` when a
- * comment from an earlier line of its block is still open; `open` when one is at the line's end.
+ * A line of raw HTML as the text it renders, read from `from` (blanked before it): its tags and
+ * comments blanked. `open` when a comment is open at the line's end.
  */
-function rawHtml(text: string, inComment: boolean): { text: string; open: boolean } {
-    let kept = 0;
-    if (inComment) {
-        const close = text.indexOf('-->');
-        if (close < 0) return { text: ' '.repeat(text.length), open: true };
-        kept = close + 3;
-    }
+function rawHtml(text: string, from = 0): { text: string; open: boolean } {
+    let kept = from;
     const scan = new InlineScan(text);
     let out = ' '.repeat(kept);
     for (let open = text.indexOf('<!--', kept); open >= 0; open = text.indexOf('<!--', kept)) {

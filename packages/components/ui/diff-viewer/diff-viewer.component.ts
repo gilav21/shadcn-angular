@@ -26,7 +26,7 @@ import {
 } from '@angular/core';
 import { isPlatformBrowser, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { activeSuggestion, anchorThread, applySuggestion, threadAgents, type DiffAnchor, type DiffAnchorSide, type DiffAuthor, type DiffMessage, type DiffThread, type DiffThreadState } from '../../lib/diff-review';
+import { activeSuggestion, anchorThread, applySuggestion, DIFF_SEVERITIES, threadAgents, type DiffAnchor, type DiffAnchorSide, type DiffAuthor, type DiffMessage, type DiffSeverity, type DiffThread, type DiffThreadState } from '../../lib/diff-review';
 import { mentionedAgents } from './diff-viewer.mentions';
 import { canonicalLanguage, LANGUAGE_PATTERNS, languagePatternsFor } from '../../lib/code-highlight';
 import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
@@ -2090,9 +2090,14 @@ function countThreads(threads: readonly DiffThread[]): DiffThreadCounts {
     for (const thread of threads) {
         if (thread.state === 'resolved') continue;
         counts.open++;
-        counts[thread.severity ?? 'none']++;
+        counts[severityKey(thread.severity)]++;
     }
     return counts;
+}
+
+/** A thread's severity as counted: one the viewer does not know (an app's JSON says `critical`) counts as none. */
+function severityKey(severity: DiffSeverity | undefined): DiffSeverity | 'none' {
+    return severity !== undefined && DIFF_SEVERITIES.includes(severity) ? severity : 'none';
 }
 
 function severityLabel(t: DiffViewerLocale, key: ThreadCountKey): string {
