@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DiffAuthor, DiffMessage, DiffThread } from '../../lib/diff-review';
 import { computeTextDiff } from '../../lib/text-diff';
 import { DiffViewerComponent } from './diff-viewer.component';
+import { selectedCode } from './diff-viewer.copy';
+import { selectionAnchor } from './diff-viewer.selection';
 import { DIFF_VIEWER_LOCALES } from './diff-viewer.locales';
 import { DiffAvatarTemplateDirective } from './sub/diff-viewer-avatar.directive';
 import { DiffThreadTemplateDirective } from './sub/diff-viewer-thread.directive';
@@ -507,6 +509,56 @@ describe('DiffViewerComponent custom threads (uiDiffThread)', () => {
         await settled(fixture);
         expect(threadEl(root, 'discount')?.querySelector('.accept')).toBeNull();
         expect(document.activeElement).toBe(threadEl(root, 'discount')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
+    });
+
+    /** An app that shows each thread's patch in a viewer of its own. */
+    @Component({
+        imports: [DiffViewerComponent, DiffThreadTemplateDirective],
+        template: `
+            <ui-diff-viewer [oldText]="old" [newText]="next" [threads]="threads" mode="unified" [autoUnifiedBelow]="0">
+                <ng-template uiDiffThread>
+                    <ui-diff-viewer [oldText]="patchOld" [newText]="patchNew" mode="unified" [autoUnifiedBelow]="0" />
+                </ng-template>
+            </ui-diff-viewer>
+        `,
+    })
+    class NestedApp {
+        readonly old = CART_OLD;
+        readonly next = CART_NEW;
+        readonly threads = [DISCOUNT, PEOPLE];
+        readonly patchOld = 'nested a\nkeep\nnested b\nkeep\nnested c\nkeep\nnested d\n';
+        readonly patchNew = 'NESTED A\nkeep\nNESTED B\nkeep\nNESTED C\nkeep\nNESTED D\n';
+    }
+
+    it('navigates, copies and anchors its own lines only, past a viewer an app shows in a thread', async () => {
+        const fixture = TestBed.createComponent(NestedApp);
+        await settled(fixture);
+        const root = fixture.nativeElement as HTMLElement;
+        const outer = root.querySelector<HTMLElement>('[data-slot="diff-viewer"]');
+        const own = (selector: string): HTMLElement[] =>
+            Array.from(root.querySelectorAll<HTMLElement>(selector)).filter((element) => element.closest('[data-slot="diff-viewer"]') === outer);
+        const viewer = fixture.debugElement.query((node) => node.componentInstance instanceof DiffViewerComponent).componentInstance as DiffViewerComponent;
+        const changes = own('[data-change]').length;
+        for (let index = 0; index < changes; index++) {
+            viewer.nextChange();
+            await settled(fixture);
+            expect(document.activeElement?.closest('[data-slot="diff-viewer"]')).toBe(outer);
+            expect((document.activeElement as HTMLElement).dataset['change']).toBe(String(index));
+        }
+
+        // A drag from a line of the thread's viewer to the line after the thread.
+        const thread = threadEl(root, 'discount');
+        const lines = own('[data-slot="diff-viewer-line"]');
+        const after = lines.find((line) => thread && thread.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING);
+        const nested = thread?.querySelector<HTMLElement>('[data-slot="diff-viewer-line"]');
+        const range = document.createRange();
+        range.setStart(nested?.firstChild ?? document.body, 0);
+        range.setEndAfter(after?.lastChild ?? document.body);
+        const body = own('[data-slot="diff-viewer-body"]')[0];
+        expect(selectedCode([range], body, null)).toBe(after?.textContent);
+        const textOf = (side: 'old' | 'new', line: number): string | undefined => (side === 'new' ? CART_NEW : CART_OLD).split('\n')[line - 1];
+        const anchor = selectionAnchor([range], body, null, textOf);
+        expect(anchor && textOf(anchor.side, anchor.startLine)).toBe(after?.textContent);
     });
 });
 

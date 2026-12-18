@@ -2449,3 +2449,20 @@ all killed.
    on the clipboard.
 
 **Mutation:** writing the literal replacement again: killed.
+
+**Round 42, review on d682b1a5** (Sonar OK, 0 new issues):
+1. **A viewer an app shows inside a thread was read as the outer viewer's own** (fixed by the
+   class): an app's `uiDiffThread` template may hold a `ui-diff-viewer` (a thread's patch, say). Rule:
+   every element the viewer looks up (a change, a row's "+", a thread, the new-thread composer, a
+   find match, a gap's bar, the scroll region, the rail's rows and threads, the lines a selection
+   copies or anchors) is its own, never a nested viewer's (`ownElements`, `ownElement`). Before,
+   Next change could land on the nested viewer's change of the same number, and a drag starting
+   in the thread copied and anchored the nested lines.
+2. **Rejected:** "an absent SARIF `columnKind` defaults to code points". SARIF 2.1.0 §3.14.27 (read
+   in errata01) gives no default: a producer that reports results on text files SHALL write it, so
+   reading UTF-16 when it is absent stays the documented fallback.
+3. **Left as a nit:** a scroll anywhere on the page while text is selected in the body re-runs the
+   selection check over the rendered lines and the rows (a cost on very large diffs, no wrong result).
+
+**Mutation:** change navigation, the copied lines and the selection anchor each read from the
+whole subtree again: all 3 killed.

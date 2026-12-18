@@ -87,7 +87,7 @@ import {
     type GapExpansion,
     type UnchangedRun,
 } from './diff-viewer.utils';
-import { anchorOf, selectionAnchor } from './diff-viewer.selection';
+import { anchorOf, ownElement, ownElements, selectionAnchor } from './diff-viewer.selection';
 import { DiffViewerChangeActionsComponent } from './sub/diff-viewer-change-actions.component';
 import { DiffViewerComposerComponent, type DiffComposerSubmit } from './sub/diff-viewer-composer.component';
 import { DiffViewerFindComponent } from './sub/diff-viewer-find.component';
@@ -1118,7 +1118,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** Focus the "+" of `stop` and bring it into view; `false` when it is not rendered yet. */
     private focusPlus(stop: GutterStop): boolean {
         // Matched by dataset, not a selector built from the id: jsdom, where a consumer's tests run, has no CSS.escape.
-        const row = Array.from(this.element.nativeElement.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-row"]')).find(
+        const row = ownElements(this.element.nativeElement, '[data-slot="diff-viewer-row"]').find(
             (element) => element.dataset['line'] === stop.lineId,
         );
         const button = row?.querySelector<HTMLElement>(`[data-slot="diff-viewer-cell"][data-side="${stop.side}"] [data-slot="diff-viewer-add-comment"]`);
@@ -1169,7 +1169,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         const closed = this.composerOpen && !open;
         this.composerOpen = open;
         // A view effect runs before the view renders the change, so the composer is still there to ask.
-        const held = this.element.nativeElement.querySelector('[data-slot="diff-viewer-new-thread"]')?.contains(document.activeElement);
+        const held = ownElement(this.element.nativeElement, '[data-slot="diff-viewer-new-thread"]')?.contains(document.activeElement);
         if (!closed || !held) return;
         afterNextRender(
             () => {
@@ -1181,7 +1181,7 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     /** Focus the new thread's text field; `false` when it is not rendered yet. */
     private focusNewThread(): boolean {
-        const field = this.element.nativeElement.querySelector<HTMLElement>('[data-slot="diff-viewer-new-thread"] textarea');
+        const field = ownElement(this.element.nativeElement, '[data-slot="diff-viewer-new-thread"] textarea');
         field?.focus({ preventScroll: true });
         const shown = !field || this.revealInRail(field);
         // Optional call: jsdom, where a consumer's tests run, has no scrollIntoView.
@@ -1454,8 +1454,8 @@ export class DiffViewerComponent implements DiffViewerHost {
         afterNextRender(
             () => {
                 const root = this.element.nativeElement;
-                const toggle = root.querySelector<HTMLElement>('[data-slot="diff-viewer-find-toggle"] button');
-                const body = root.querySelector<HTMLElement>(SCROLL_REGION);
+                const toggle = ownElement(root, '[data-slot="diff-viewer-find-toggle"] button');
+                const body = ownElement(root, SCROLL_REGION);
                 const opener = back?.isConnected && root.contains(back) ? back : null;
                 (opener ?? toggle ?? body)?.focus();
             },
@@ -1795,7 +1795,7 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     /** Bring the current match on line `lineId` into view; `false` when it is not rendered yet. */
     private showMatch(lineId: string): boolean {
-        const mark = this.element.nativeElement.querySelector<HTMLElement>(`[data-line="${lineId}"] [data-match="current"]`);
+        const mark = ownElement(this.element.nativeElement, `[data-line="${lineId}"] [data-match="current"]`);
         // Optional call: jsdom, where a consumer's tests run, has no scrollIntoView.
         mark?.scrollIntoView?.({ block: 'center', inline: 'nearest' });
         return mark !== null;
@@ -1814,8 +1814,8 @@ export class DiffViewerComponent implements DiffViewerHost {
     private refocusGap(key: number): void {
         const root = this.element.nativeElement;
         if (root.contains(document.activeElement) && document.activeElement !== document.body) return;
-        const bar = root.querySelector<HTMLElement>(`[data-gap="${key}"] [data-slot="diff-viewer-expand"] button`);
-        const body = root.querySelector<HTMLElement>(SCROLL_REGION);
+        const bar = ownElement(root, `[data-gap="${key}"] [data-slot="diff-viewer-expand"] button`);
+        const body = ownElement(root, SCROLL_REGION);
         (bar ?? body)?.focus();
     }
 
@@ -1990,13 +1990,13 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     /** Focus the body's scroll region, where the keyboard reads the diff from. */
     private focusBody(): void {
-        this.element.nativeElement.querySelector<HTMLElement>(SCROLL_REGION)?.focus({ preventScroll: true });
+        ownElement(this.element.nativeElement, SCROLL_REGION)?.focus({ preventScroll: true });
     }
 
     /** Focus a thread's region and bring it into view; `false` when it is not rendered yet. */
     private focusThread(id: string): boolean {
         // Matched by dataset, not a selector built from the id: jsdom, where a consumer's tests run, has no CSS.escape.
-        const thread = Array.from(this.element.nativeElement.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-thread"]')).find(
+        const thread = ownElements(this.element.nativeElement, '[data-slot="diff-viewer-thread"]').find(
             (element) => element.dataset['thread'] === id,
         );
         const frame = thread?.querySelector<HTMLElement>('[data-slot="diff-viewer-thread-frame"]') ?? null;
@@ -2033,7 +2033,7 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     /** Focus the change's first line and bring it into view; `false` when it is not rendered yet. */
     private focusChange(index: number): boolean {
-        const target = this.element.nativeElement.querySelector<HTMLElement>(`[data-change="${index}"]`);
+        const target = ownElement(this.element.nativeElement, `[data-change="${index}"]`);
         target?.focus({ preventScroll: true });
         // Centred and back at the line start: a change already on screen still moves to where the
         // eye lands, so every press visibly goes somewhere.
@@ -2164,8 +2164,7 @@ const SCROLL_REGION = '[data-slot="virtual-scroll"], [data-slot="diff-viewer-lin
 /** The elements under `root` matching `selector`, keyed by a data attribute. */
 function elementsBy(root: HTMLElement, selector: string, key: string): Map<string, HTMLElement> {
     const found = new Map<string, HTMLElement>();
-    // Array.from: a consumer's tsconfig without the DOM.Iterable lib cannot iterate a NodeList.
-    for (const element of Array.from(root.querySelectorAll<HTMLElement>(selector))) found.set(element.dataset[key] ?? '', element);
+    for (const element of ownElements(root, selector)) found.set(element.dataset[key] ?? '', element);
     return found;
 }
 

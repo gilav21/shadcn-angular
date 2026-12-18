@@ -14,6 +14,24 @@ interface CoveredLine {
     readonly shown: string;
 }
 
+const VIEWER = '[data-slot="diff-viewer"]';
+
+/**
+ * The elements under `root` (the viewer's host, or an element inside its root) matching
+ * `selector` that are this viewer's own: an app's thread template may hold a viewer of its own,
+ * whose rows, lines and threads are not this one's.
+ */
+export function ownElements<T extends HTMLElement>(root: HTMLElement, selector: string): T[] {
+    const viewer = root.querySelector(`:scope > ${VIEWER}`) ?? root.closest(VIEWER);
+    // Array.from: a consumer's tsconfig without the DOM.Iterable lib cannot iterate a NodeList.
+    return Array.from(root.querySelectorAll<T>(selector)).filter((element) => element.closest(VIEWER) === viewer);
+}
+
+/** The first of {@link ownElements}, or `null`. */
+export function ownElement<T extends HTMLElement>(root: HTMLElement, selector: string): T | null {
+    return ownElements<T>(root, selector)[0] ?? null;
+}
+
 /** The text of line `line` on `side`, as the diff holds it; `undefined` when it holds none. */
 export type DiffLineText = (side: DiffAnchorSide, line: number) => string | undefined;
 
@@ -33,7 +51,7 @@ export function selectionAnchor(ranges: readonly Range[], body: HTMLElement, col
     if (live.length === 0) return null;
     const covered: CoveredLine[] = [];
     // A split cell shows one side's number, so keeping the lines on the anchor's side keeps one column.
-    for (const line of Array.from(body.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-line"]'))) {
+    for (const line of ownElements(body, '[data-slot="diff-viewer-line"]')) {
         const part = coveredLine(line, live);
         if (part) covered.push(part);
     }

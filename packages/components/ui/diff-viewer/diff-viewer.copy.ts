@@ -1,4 +1,5 @@
 import { computeHunks, computeTextDiff, isChange, type DiffHunk, type DiffRow } from '../../lib/text-diff';
+import { ownElements } from './diff-viewer.selection';
 
 /** File names and final-newline facts {@link formatPatch} cannot read from rows. */
 export interface DiffPatchOptions {
@@ -234,7 +235,7 @@ export function selectedCode(ranges: readonly Range[], body: HTMLElement, column
         ? `[data-slot="diff-viewer-cell"][data-side="${column}"] [data-slot="diff-viewer-line"]`
         : '[data-slot="diff-viewer-line"]';
     const parts: string[] = [];
-    for (const line of Array.from(body.querySelectorAll<HTMLElement>(selector))) {
+    for (const line of ownElements(body, selector)) {
         const text = covered(line, live);
         if (text !== null) parts.push(text);
     }
