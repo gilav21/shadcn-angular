@@ -220,10 +220,14 @@ describe('DiffViewerComponent review threads', () => {
         expect(firstBody()?.textContent).toBe('A discount above 1 makes the line **negative**. Clamp it.');
         const loader = vi.fn(() => import('../rich-text-view').then((m) => m.RichTextViewComponent));
         fixture.componentRef.setInput('markdownRenderer', loader);
-        await vi.waitFor(async () => {
-            await settled(fixture);
-            expect(firstBody()?.querySelector('strong')?.textContent).toBe('negative');
-        });
+        // A cold import of the renderer under a parallel run outlasts waitFor's default second.
+        await vi.waitFor(
+            async () => {
+                await settled(fixture);
+                expect(firstBody()?.querySelector('strong')?.textContent).toBe('negative');
+            },
+            { timeout: 5000 },
+        );
         // A new set of threads reuses the loaded renderer.
         fixture.componentRef.setInput('threads', [DISCOUNT, PEOPLE]);
         await settled(fixture);
@@ -255,10 +259,14 @@ describe('DiffViewerComponent review threads', () => {
         fixture.componentRef.setInput('threads', []);
         await settled(fixture);
         fixture.componentRef.setInput('threads', [DISCOUNT]);
-        await vi.waitFor(async () => {
-            await settled(fixture);
-            expect(firstBody()?.querySelector('strong')?.textContent).toBe('negative');
-        });
+        // A cold import of the renderer under a parallel run outlasts waitFor's default second.
+        await vi.waitFor(
+            async () => {
+                await settled(fixture);
+                expect(firstBody()?.querySelector('strong')?.textContent).toBe('negative');
+            },
+            { timeout: 5000 },
+        );
     });
 
     it('quotes the columns a column anchor selects, whatever its line breaks', () => {
