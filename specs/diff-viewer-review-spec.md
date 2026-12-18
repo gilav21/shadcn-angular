@@ -2321,3 +2321,22 @@ instructions, the `/@` rule off in each of the three syntaxes and the viewer), a
 **Mutation:** 5 mutants (no URL blanking, comments not carried, tags kept, a lone tag lazy, no
 self-closing lone tag), all killed. A URL inside a word is blanked too in one variant; that
 guard only bounds the scan, so its mutant is equivalent and was dropped.
+
+**Round 35, final review** (on a038b4df, Sonar OK, 0 new issues; the owner chose to finalize after
+this round and fix only real bugs):
+1. **Round 34's item 3 was wrong: a lone tag after quoted text is lazy** (fixed; reverts it):
+   kind 7 cannot interrupt paragraph text, so cmark keeps it, and the line after it, in the
+   quote. Only an HTML block that interrupts a paragraph ends lazy continuation; `<br/>`
+   stays a lone tag.
+2. **A comment left open in a `<details>` or `<div>` hid the appended mention** (fixed): the
+   reader already knew the comment was open at the end, so the writer now closes it with
+   ` -->`, as it does for a comment block.
+3. **An `@` in an inline tag's attribute in prose counted** (fixed): inline open and closing
+   tags (CommonMark 6.6) are blanked like comments, so `<img alt="@dana">` names no one,
+   in raw HTML and in prose alike.
+4. **A URL ran on into the next cell of a compact table row** (fixed; nit): a URL ends at `|`.
+
+**Mutation:** 7 mutants (a lone tag ending a quote, an open raw-HTML comment left unclosed, no
+inline tags, attribute values skipped, a URL through `|`, no single-quoted attribute, no
+self-closing lone tag), all killed. The tag is read part by part with no backtracking, so
+pathological tags (100 000 unclosed `<a x="`, 300 000 spaces in a tag) read in 136 ms.

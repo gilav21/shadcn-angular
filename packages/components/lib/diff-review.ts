@@ -471,7 +471,14 @@ const HTML_BLOCKS: readonly HtmlBlock[] = [
 /** An HTML tag in raw HTML, which renders nothing. */
 const HTML_TAG = /<\/?[A-Za-z][^<>]*>/g;
 /** A URL with a scheme, from where it starts: it names no one, so an `@` in its path or query is no mention. */
-const URL_AT = /[A-Za-z][A-Za-z\d+.-]{1,31}:\/\/[^\s<>`]*/y;
+/** A URL: its end is the next space, `<`, `>`, backtick or table cell's `|`. */
+const URL_AT = /[A-Za-z][A-Za-z\d+.-]{1,31}:\/\/[^\s<>`|]*/y;
+/** The parts of an inline open or closing tag (CommonMark 6.6), read in turn by `tagEnd`. */
+const TAG_NAME = /<\/?[A-Za-z][A-Za-z\d-]*/y;
+const ATTRIBUTE_NAME = /\s+[A-Za-z_:][\w.:-]*/y;
+const ATTRIBUTE_VALUE = /\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*")/y;
+const OPEN_TAG_END = /\s*\/?>/y;
+const CLOSING_TAG_END = /\s*>/y;
 /** The columns from which an indented line is code, not text. */
 const CODE_INDENT = 4;
 /**
@@ -581,8 +588,10 @@ class ProseReader {
     read(): void {
         this.lines.forEach((line, index) => this.readLine(line, index));
         const fence = this.leaf === 'fence' && this.containers.length === 0;
-        const html = this.leaf === 'html' && this.closing !== '';
-        this.openBlock = fence || html ? { fence, closing: this.closing } : undefined;
+        // A comment left open in a block a blank line ends must be closed too.
+        const closing = this.leaf === 'html' && this.rawComment ? '-->' : this.closing;
+        const html = this.leaf === 'html' && closing !== '';
+        this.openBlock = fence || html ? { fence, closing } : undefined;
         this.closeLeaf();
         this.text = this.out.join('\n');
     }
@@ -781,7 +790,7 @@ class ProseReader {
 
 /** Whether text, not indented as code, opens a leaf block that interrupts paragraph text: a fence, an HTML block, a heading or a break. */
 function startsLeaf(text: string): boolean {
-    return FENCE_OPEN.test(text) || OWN_BLOCK.test(text) || HTML_BLOCKS.some(({ opens }) => opens.test(text));
+    return FENCE_OPEN.test(text) || OWN_BLOCK.test(text) || HTML_BLOCKS.some(({ opens, interrupts }) => interrupts && opens.test(text));
 }
 
 /** Where `line` continues a quote from `at`, if it does: after its `>` and one column of the space or tab after it. */
@@ -842,7 +851,7 @@ function columnAfter(char: string, column: number): number {
 }
 
 /**
- * Code spans, HTML comments and URLs blanked, read left to right so whichever opens first holds
+ * Code spans, HTML comments and tags, and URLs blanked, read left to right so whichever opens first holds
  * (a backtick in a comment is no span), and a backslash-escaped backtick or `<` opens neither.
  * Line breaks inside stay, so every line keeps its place.
  */
@@ -870,6 +879,26 @@ function rawHtml(text: string, inComment: boolean): { text: string; open: boolea
         kept = end;
     }
     return { text: out + blankTags(text.slice(kept)), open: false };
+}
+
+/**
+ * Where an inline open or closing tag starting at `at` ends, or -1 when none starts there. Each
+ * part is taken whole: giving one back could never leave a `>` next, so no backtracking is lost.
+ */
+function tagEnd(text: string, at: number): number {
+    let end = stickyEnd(TAG_NAME, text, at);
+    if (end < 0) return -1;
+    if (text[at + 1] === '/') return stickyEnd(CLOSING_TAG_END, text, end);
+    for (let name = stickyEnd(ATTRIBUTE_NAME, text, end); name >= 0; name = stickyEnd(ATTRIBUTE_NAME, text, end)) {
+        end = Math.max(name, stickyEnd(ATTRIBUTE_VALUE, text, name));
+    }
+    return stickyEnd(OPEN_TAG_END, text, end);
+}
+
+/** Where a match of the sticky `pattern` at `at` ends, or -1. */
+function stickyEnd(pattern: RegExp, text: string, at: number): number {
+    pattern.lastIndex = at;
+    return pattern.test(text) ? pattern.lastIndex : -1;
 }
 
 /** `text` with its HTML tags blanked. */
@@ -939,6 +968,8 @@ class InlineScan {
             const end = this.commentEnd(at);
             return end < 0 ? { to: at + 4, code: false } : { to: end, code: true };
         }
+        const tag = char === '<' ? tagEnd(this.text, at) : -1;
+        if (tag >= 0) return { to: tag, code: true };
         return { to: at + 1, code: false };
     }
 
