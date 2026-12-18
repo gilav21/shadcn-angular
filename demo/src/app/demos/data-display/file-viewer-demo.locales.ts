@@ -5,6 +5,7 @@ export interface FileViewerDemoLocale extends LocaleMeta {
   description: string;
   quickDemosHeading: string;
   buttonTextFile: string;
+  buttonMarkdownFile: string;
   buttonSvgImage: string;
   tryOwnFileHeading: string;
   dropzoneText: string;
@@ -22,6 +23,7 @@ export const FILE_VIEWER_DEMO_LOCALES: Record<string, FileViewerDemoLocale> = {
     description: 'A client-side file previewer supporting PDF, DOCX, XLSX, PPTX, images, text, video, and audio — no server or external packages required.',
     quickDemosHeading: 'Quick Demos',
     buttonTextFile: 'Text File',
+    buttonMarkdownFile: 'Markdown File',
     buttonSvgImage: 'SVG Image',
     tryOwnFileHeading: 'Try Your Own File',
     dropzoneText: 'Drag & drop a file here, or',
@@ -38,6 +40,7 @@ export const FILE_VIEWER_DEMO_LOCALES: Record<string, FileViewerDemoLocale> = {
     description: 'מציג קבצים בצד הלקוח התומך ב-PDF, DOCX, XLSX, PPTX, תמונות, טקסט, וידאו ואודיו — ללא שרת או חבילות חיצוניות.',
     quickDemosHeading: 'הדגמות מהירות',
     buttonTextFile: 'קובץ טקסט',
+    buttonMarkdownFile: 'קובץ Markdown',
     buttonSvgImage: 'תמונת SVG',
     tryOwnFileHeading: 'נסה את הקובץ שלך',
     dropzoneText: 'גרור & שחרר קובץ כאן, או',
@@ -54,6 +57,7 @@ export const FILE_VIEWER_DEMO_LOCALES: Record<string, FileViewerDemoLocale> = {
     description: 'معاينة ملفات من جانب العميل تدعم PDF وDOCX وXLSX وPPTX والصور والنص والفيديو والصوت — دون الحاجة إلى خادم أو حزم خارجية.',
     quickDemosHeading: 'عروض توضيحية سريعة',
     buttonTextFile: 'ملف نصي',
+    buttonMarkdownFile: 'ملف Markdown',
     buttonSvgImage: 'صورة SVG',
     tryOwnFileHeading: 'جرب ملفك الخاص',
     dropzoneText: 'اسحب وأفلت ملفاً هنا، أو',
@@ -69,6 +73,7 @@ export const FILE_VIEWER_DEMO_LOCALES: Record<string, FileViewerDemoLocale> = {
     description: 'Ein clientseitiger Datei-Vorschauer, der PDF, DOCX, XLSX, PPTX, Bilder, Text, Video und Audio unterstützt — kein Server oder externe Pakete erforderlich.',
     quickDemosHeading: 'Schnell-Demos',
     buttonTextFile: 'Textdatei',
+    buttonMarkdownFile: 'Markdown-Datei',
     buttonSvgImage: 'SVG-Bild',
     tryOwnFileHeading: 'Eigene Datei ausprobieren',
     dropzoneText: 'Datei hierher ziehen & ablegen, oder',
@@ -84,6 +89,7 @@ export const FILE_VIEWER_DEMO_LOCALES: Record<string, FileViewerDemoLocale> = {
     description: 'Un visualiseur de fichiers côté client supportant PDF, DOCX, XLSX, PPTX, images, texte, vidéo et audio — sans serveur ni packages externes.',
     quickDemosHeading: 'Démos rapides',
     buttonTextFile: 'Fichier texte',
+    buttonMarkdownFile: 'Fichier Markdown',
     buttonSvgImage: 'Image SVG',
     tryOwnFileHeading: 'Essayez votre propre fichier',
     dropzoneText: 'Glissez & déposez un fichier ici, ou',
@@ -99,6 +105,7 @@ export const FILE_VIEWER_DEMO_LOCALES: Record<string, FileViewerDemoLocale> = {
     description: 'Un previsualizador de archivos en el lado del cliente que admite PDF, DOCX, XLSX, PPTX, imágenes, texto, video y audio — sin servidor ni paquetes externos requeridos.',
     quickDemosHeading: 'Demos rápidas',
     buttonTextFile: 'Archivo de texto',
+    buttonMarkdownFile: 'Archivo Markdown',
     buttonSvgImage: 'Imagen SVG',
     tryOwnFileHeading: 'Prueba tu propio archivo',
     dropzoneText: 'Arrastra & suelta un archivo aquí, o',
@@ -114,6 +121,7 @@ export const FILE_VIEWER_DEMO_LOCALES: Record<string, FileViewerDemoLocale> = {
     description: 'PDF、DOCX、XLSX、PPTX、画像、テキスト、ビデオ、オーディオをサポートするクライアントサイドファイルプレビュー — サーバーや外部パッケージ不要。',
     quickDemosHeading: 'クイックデモ',
     buttonTextFile: 'テキストファイル',
+    buttonMarkdownFile: 'Markdown ファイル',
     buttonSvgImage: 'SVG画像',
     tryOwnFileHeading: '自分のファイルを試す',
     dropzoneText: 'ここにファイルをドラッグ＆ドロップ、または',
@@ -129,6 +137,7 @@ export const FILE_VIEWER_DEMO_LOCALES: Record<string, FileViewerDemoLocale> = {
     description: '客户端文件预览器，支持 PDF、DOCX、XLSX、PPTX、图片、文本、视频和音频 — 无需服务器或外部包。',
     quickDemosHeading: '快速演示',
     buttonTextFile: '文本文件',
+    buttonMarkdownFile: 'Markdown 文件',
     buttonSvgImage: 'SVG 图片',
     tryOwnFileHeading: '试用您自己的文件',
     dropzoneText: '拖放文件到此处，或',
@@ -144,6 +153,7 @@ export const FILE_VIEWER_DEMO_LOCALES: Record<string, FileViewerDemoLocale> = {
     description: 'Клиентский просмотрщик файлов с поддержкой PDF, DOCX, XLSX, PPTX, изображений, текста, видео и аудио — без сервера или внешних пакетов.',
     quickDemosHeading: 'Быстрые демо',
     buttonTextFile: 'Текстовый файл',
+    buttonMarkdownFile: 'Файл Markdown',
     buttonSvgImage: 'SVG-изображение',
     tryOwnFileHeading: 'Попробуйте свой файл',
     dropzoneText: 'Перетащите файл сюда или',
@@ -159,6 +169,7 @@ export const FILE_VIEWER_DEMO_LOCALES: Record<string, FileViewerDemoLocale> = {
     description: 'Um visualizador de arquivos do lado do cliente com suporte a PDF, DOCX, XLSX, PPTX, imagens, texto, vídeo e áudio — sem servidor ou pacotes externos necessários.',
     quickDemosHeading: 'Demos rápidas',
     buttonTextFile: 'Arquivo de texto',
+    buttonMarkdownFile: 'Arquivo Markdown',
     buttonSvgImage: 'Imagem SVG',
     tryOwnFileHeading: 'Experimente seu próprio arquivo',
     dropzoneText: 'Arraste & solte um arquivo aqui, ou',

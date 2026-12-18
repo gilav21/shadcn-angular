@@ -1,0 +1,124 @@
+@let th = thread();
+<section data-slot="diff-viewer-thread-frame" class="diff-thread-frame" tabindex="-1" [attr.aria-label]="label()">
+  @if (template(); as custom) {
+    <ng-container *ngTemplateOutlet="custom; context: context()" />
+  } @else {
+    <div data-slot="diff-viewer-thread-header" class="diff-thread-header flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+      @if (resolved()) {
+        <span data-slot="diff-viewer-resolved" class="diff-resolved inline-flex items-center gap-1 font-medium">
+          <ui-icon name="check" size="xs" aria-hidden="true" />{{ t().resolved }}
+        </span>
+      }
+      @if (severityLabel()) {
+        <span data-slot="diff-viewer-severity" class="inline-flex"><ui-badge variant="outline" class="diff-severity px-1.5 py-0 font-medium">{{ severityLabel() }}</ui-badge></span>
+      }
+      @if (th.outdated) {
+        <span data-slot="diff-viewer-outdated" class="inline-flex"><ui-badge variant="outline" class="diff-outdated px-1.5 py-0 font-medium">{{ t().outdated }}</ui-badge></span>
+      }
+      <span data-slot="diff-viewer-thread-lines">{{ linesLabel() }}</span>
+      @if (quote()) {
+        <q data-slot="diff-viewer-thread-quote" dir="auto" class="max-w-[120px] truncate font-mono sm:max-w-[240px]">{{ quote() }}</q>
+      }
+      <span data-slot="diff-viewer-thread-count">{{ countLabel() }}</span>
+      @if (resolved()) {
+        <ui-button
+          data-slot="diff-viewer-thread-toggle"
+          variant="ghost"
+          size="sm"
+          class="ms-auto h-6 px-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+          [aria-expanded]="expanded()"
+          (click)="expanded.set(!expanded())"
+        >{{ expanded() ? t().hideThread : t().showThread }}</ui-button>
+      }
+    </div>
+    @if (expanded()) {
+      @if (th.outdated) {
+        <figure data-slot="diff-viewer-written-on" class="diff-written-on">
+          <figcaption class="text-xs text-muted-foreground">{{ t().writtenOn }}</figcaption>
+          <pre class="font-mono text-xs" dir="ltr">{{ th.anchor.text }}</pre>
+        </figure>
+      }
+      <div data-slot="diff-viewer-messages" class="diff-messages">
+        @for (message of th.messages; track message.id) {
+          <ui-diff-viewer-message
+            [message]="message"
+            [t]="t()"
+            [markdown]="markdown()"
+            [avatarTemplate]="avatarTemplate()"
+            [canReply]="context().canWrite"
+            [own]="own(message)"
+            [editing]="editing() === message.id"
+            [anchor]="th.anchor"
+            [suggestionState]="suggestionState(message)"
+            [agents]="context().mentionable"
+            (replyTo)="openReply(message)"
+            [draft]="editing() === message.id ? editText() : null"
+            [focusEdit]="focusComposer()"
+            [now]="now()"
+            (draftChange)="editText.set($event)"
+            (editStarted)="startEdit(message)"
+            (edited)="saveEdit(message, $event)"
+            (editCancelled)="closeEdit(message)"
+            (removed)="context().remove(message)"
+          />
+        }
+      </div>
+      @if (context().canWrite) {
+        <div data-slot="diff-viewer-thread-actions" class="diff-thread-actions flex flex-wrap items-center gap-2">
+          @if (context().suggestion) {
+            @if (context().acceptBlock !== 'no-text') {
+              <ui-button
+                data-slot="diff-viewer-accept"
+                variant="outline"
+                size="sm"
+                class="border-[color-mix(in_oklab,var(--_sev-resolved)_55%,var(--border))] bg-[color-mix(in_oklab,var(--_sev-resolved)_8%,var(--background))] text-[color-mix(in_oklab,var(--_sev-resolved)_70%,var(--foreground))] pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                [disabled]="acceptReason() !== ''"
+                (click)="context().accept()"
+              ><ui-icon name="check" size="xs" aria-hidden="true" />{{ t().acceptSuggestion }}</ui-button>
+              @if (acceptReason()) {
+                <span data-slot="diff-viewer-accept-reason" class="text-xs text-muted-foreground">{{ acceptReason() }}</span>
+              }
+            }
+            <ui-button data-slot="diff-viewer-decline" variant="outline" size="sm" class="pointer-coarse:min-h-11 pointer-coarse:min-w-11" (click)="context().decline()">{{ t().declineSuggestion }}</ui-button>
+          }
+          @if (resolved()) {
+            <ui-button data-slot="diff-viewer-reopen" variant="outline" size="sm" class="pointer-coarse:min-h-11 pointer-coarse:min-w-11" (click)="context().reopen()">{{ t().reopen }}</ui-button>
+          } @else {
+            <ui-button data-slot="diff-viewer-resolve" variant="outline" size="sm" class="pointer-coarse:min-h-11 pointer-coarse:min-w-11" (click)="context().resolve()">
+              <ui-icon name="check" size="xs" aria-hidden="true" />{{ t().resolve }}
+            </ui-button>
+          }
+        </div>
+        <div class="diff-thread-reply">
+          @if (replying()) {
+            @if (replyTarget()) {
+              <p data-slot="diff-viewer-reply-target" class="mb-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+                <span dir="auto" class="max-w-[200px] truncate sm:max-w-[360px]">{{ replyTargetLabel() }}</span>
+                <ui-button variant="ghost" size="icon-sm" class="size-6 pointer-coarse:size-11" [ariaLabel]="t().cancelReplyTo" (click)="replyTarget.set(null)"><ui-icon name="x" size="xs" /></ui-button>
+              </p>
+            }
+            <ui-diff-viewer-composer
+              [t]="t()"
+              [label]="t().replyLabel"
+              [placeholder]="t().replyPlaceholder"
+              [submitLabel]="t().post"
+              [focusOnOpen]="focusComposer()"
+              [agents]="context().mentionable"
+              [(value)]="replyText"
+              (submitted)="postReply($event)"
+              (cancelled)="closeReply()"
+            />
+          } @else {
+            <ui-button
+              data-slot="diff-viewer-reply"
+              variant="outline"
+              size="sm"
+              class="w-full justify-start font-normal text-muted-foreground pointer-coarse:min-h-11"
+              (click)="openReply(null)"
+            >{{ t().replyPlaceholder }}</ui-button>
+          }
+        </div>
+      }
+    }
+  }
+</section>

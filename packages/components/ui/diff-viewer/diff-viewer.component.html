@@ -5,6 +5,7 @@
   [attr.dir]="dir()"
   [style.--diff-gutter-width]="gutterWidth()"
   [style.--diff-line-chars]="lineChars()"
+  [style.--diff-viewport-width.px]="scrollportWidth()"
 >
   @if (hasCustomHeader()) {
     <ng-content select="ui-diff-viewer-header" />
@@ -28,6 +29,59 @@
           <span data-slot="diff-viewer-added" aria-hidden="true"><ui-badge variant="outline" class="diff-badge-add">+{{ summary().added }}</ui-badge></span>
           <span data-slot="diff-viewer-removed" aria-hidden="true"><ui-badge variant="outline" class="diff-badge-remove">−{{ summary().removed }}</ui-badge></span>
         </span>
+        @if (threadCounts().total > 0) {
+          @let counts = threadCounts();
+          <span data-slot="diff-viewer-thread-counts" class="inline-flex items-center gap-1">
+            <span class="sr-only">{{ threadCountsText() }}</span>
+            <span data-slot="diff-viewer-open-threads" class="inline-flex items-center gap-1 text-xs text-muted-foreground" aria-hidden="true">
+              <ui-icon name="message-square" size="xs" />{{ interpolateCount(t().openThreads, counts.open) }}
+            </span>
+            @for (key of threadCountKeys; track key) {
+              @if (counts[key] > 0) {
+                <span aria-hidden="true"><ui-badge variant="outline" class="diff-count px-1.5" [attr.data-mark]="key">{{ counts[key] }}</ui-badge></span>
+              }
+            }
+          </span>
+        }
+        @if (threads().length > 0) {
+          <span data-slot="diff-viewer-thread-nav" class="inline-flex flex-wrap items-center gap-1">
+            <span data-slot="diff-viewer-thread-filter" class="inline-flex">
+              <ui-native-select size="sm" class="pointer-coarse:min-h-11" [ariaLabel]="t().threadFilter" [ngModel]="threadFilter()" (ngModelChange)="setThreadFilter($event)">
+                <option value="all">{{ t().filterAll }}</option>
+                <option value="open">{{ t().open }}</option>
+                <option value="resolved">{{ t().resolved }}</option>
+                <option value="outdated">{{ t().outdated }}</option>
+                <option value="error">{{ t().severityError }}</option>
+                <option value="warning">{{ t().severityWarning }}</option>
+                <option value="info">{{ t().severityInfo }}</option>
+                <option value="people">{{ t().filterPeople }}</option>
+                <option value="agents">{{ t().filterAgents }}</option>
+              </ui-native-select>
+            </span>
+            <span class="inline-flex" [uiTooltip]="t().previousThread">
+              <ui-button
+                data-slot="diff-viewer-previous-thread"
+                variant="ghost"
+                size="icon-sm"
+                class="pointer-coarse:size-11"
+                [ariaLabel]="t().previousThread"
+                [disabled]="!threadsNavigable()"
+                (click)="previousThread()"
+              ><ui-icon name="message-square" size="xs" /><ui-icon name="chevron-up" size="xs" /></ui-button>
+            </span>
+            <span class="inline-flex" [uiTooltip]="t().nextThread">
+              <ui-button
+                data-slot="diff-viewer-next-thread"
+                variant="ghost"
+                size="icon-sm"
+                class="pointer-coarse:size-11"
+                [ariaLabel]="t().nextThread"
+                [disabled]="!threadsNavigable()"
+                (click)="nextThread()"
+              ><ui-icon name="message-square" size="xs" /><ui-icon name="chevron-down" size="xs" /></ui-button>
+            </span>
+          </span>
+        }
         @if (degraded()) {
           <span data-slot="diff-viewer-degraded" class="text-xs text-muted-foreground">{{ t().degraded }}</span>
         }
@@ -81,7 +135,7 @@
             size="icon-sm"
             class="pointer-coarse:size-11"
             [ariaLabel]="copied() === 'old' ? t().copied : t().copyOld"
-            (click)="copyOld()"
+            (click)="copy('old')"
           ><ui-icon [name]="copied() === 'old' ? 'check' : 'copy'" size="sm" /></ui-button>
         </span>
         <span class="inline-flex" [uiTooltip]="copied() === 'new' ? t().copied : t().copyNew">
@@ -91,8 +145,29 @@
             size="icon-sm"
             class="pointer-coarse:size-11"
             [ariaLabel]="copied() === 'new' ? t().copied : t().copyNew"
-            (click)="copyNew()"
+            (click)="copy('new')"
           ><ui-icon [name]="copied() === 'new' ? 'check' : 'copy'" size="sm" /></ui-button>
+        </span>
+        <span class="inline-flex" [uiTooltip]="copied() === 'patch' ? t().copied : t().copyPatch">
+          <ui-button
+            data-slot="diff-viewer-copy-patch"
+            variant="ghost"
+            size="icon-sm"
+            class="pointer-coarse:size-11"
+            [ariaLabel]="copied() === 'patch' ? t().copied : t().copyPatch"
+            (click)="copy('patch')"
+          ><ui-icon [name]="copied() === 'patch' ? 'check' : 'file-diff'" size="sm" /></ui-button>
+        </span>
+        <span class="inline-flex" [uiTooltip]="t().find">
+          <ui-button
+            data-slot="diff-viewer-find-toggle"
+            variant="ghost"
+            size="icon-sm"
+            class="pointer-coarse:size-11 aria-expanded:bg-muted aria-expanded:text-foreground"
+            [ariaLabel]="t().find"
+            [aria-expanded]="findOpen()"
+            (click)="findOpen() ? closeFind() : openFind()"
+          ><ui-icon name="search" size="sm" /></ui-button>
         </span>
         @if (reviewable()) {
           <span data-slot="diff-viewer-reviewed" class="inline-flex items-center pointer-coarse:min-h-11">
@@ -103,20 +178,43 @@
     </ui-diff-viewer-header>
   }
 
+  @if (findOpen()) {
+    <ui-diff-viewer-find
+      [t]="t()"
+      [query]="findQuery()"
+      (queryChange)="findQuery.set($event)"
+      [matchCase]="findCase()"
+      (matchCaseChange)="findCase.set($event)"
+      [wholeWord]="findWord()"
+      (wholeWordChange)="findWord.set($event)"
+      [status]="findStatus()"
+      [navigable]="findResult().matches.length > 0"
+      (next)="nextMatch()"
+      (previous)="previousMatch()"
+      (closed)="closeFind()"
+    />
+  }
+
   @if (!folded()) {
     <section
+      #body
       data-slot="diff-viewer-body"
       [class]="bodyClasses()"
-      [attr.tabindex]="virtual() ? null : 0"
-      [attr.aria-label]="t().changes" [attr.data-virtual]="virtual() ? '' : null">
+      [attr.tabindex]="virtual() || linesScroll() ? null : 0"
+      [attr.aria-label]="linesScroll() ? null : t().changes" [attr.data-virtual]="virtual() ? '' : null" [attr.data-rail]="railed() ? '' : null"
+      (pointerdown)="onPointerDown($event)"
+      (focusin)="onBodyFocusIn($event)"
+      (focusout)="onBodyFocusOut($event)"
+      (pointerup)="onBodyPointerUp($event)"
+      (copy)="onCopy($event)">
       @if (virtual()) {
-        <ui-virtual-scroll [items]="lines()" [minItemHeight]="20" [hasMore]="false" [class]="wrapped() ? 'h-full' : 'h-full overflow-x-auto'">
+        <ui-virtual-scroll [items]="lines()" [minItemHeight]="20" [hasMore]="false" [class]="wrapped() ? 'h-full min-w-0' : 'h-full min-w-0 overflow-x-auto'">
           <ng-template uiVirtualItem let-line>
             <ng-container *ngTemplateOutlet="lineTemplate; context: { $implicit: line }" />
           </ng-template>
         </ui-virtual-scroll>
       } @else {
-        <div data-slot="diff-viewer-lines" [class]="wrapped() ? 'grid' : 'grid w-max min-w-full'">
+        <div data-slot="diff-viewer-lines" [class]="linesClasses()" [attr.tabindex]="linesScroll() ? 0 : null" [attr.role]="linesScroll() ? 'region' : null" [attr.aria-label]="linesScroll() ? t().changes : null">
           @for (line of lines(); track line.id) {
             <ng-container *ngTemplateOutlet="lineTemplate; context: { $implicit: line }" />
           } @empty {
@@ -124,16 +222,53 @@
           }
         </div>
       }
+      @if (railed()) {
+        <div data-slot="diff-viewer-rail" class="diff-rail" [style.min-height.px]="virtual() ? null : railExtent()">
+          <div #railTrack class="diff-rail-track">
+            @for (marker of railMarkers(); track marker.line) {
+              <span data-slot="diff-viewer-rail-marker" class="diff-rail-marker" aria-hidden="true" [attr.data-for-line]="marker.line" [style.top.px]="marker.top">{{ marker.numbers }}</span>
+            }
+            @for (entry of railShown(); track entry.line.id) {
+              <div data-slot="diff-viewer-rail-thread" class="diff-rail-thread" [attr.data-rail-line]="entry.line.id" [style.top.px]="entry.top">
+                @if (entry.number !== null) {
+                  <span data-slot="diff-viewer-rail-number" class="diff-rail-number" aria-hidden="true">{{ entry.number }}</span>
+                }
+                <ng-container *ngTemplateOutlet="threadTemplate; context: { $implicit: entry.line }" />
+              </div>
+            }
+          </div>
+        </div>
+      }
     </section>
+  }
+
+  @if (selectionComment(); as pick) {
+    <div
+      #selectionPopover
+      data-slot="diff-viewer-selection-comment"
+      popover="manual"
+      class="diff-selection-comment"
+      [class.diff-selection-comment-rtl]="pick.rtl"
+      [style.top.px]="pick.top"
+      [style.left.px]="pick.left"
+      (pointerdown)="$event.preventDefault()"
+      (mousedown)="$event.preventDefault()"
+    >
+      <ui-button size="sm" class="shadow-md pointer-coarse:min-h-11 pointer-coarse:min-w-11" [ariaLabel]="t().commentOnSelection" (click)="commentOnSelection(pick.range)">{{ t().post }}</ui-button>
+    </div>
   }
 
   <div data-slot="diff-viewer-status" class="sr-only" aria-live="polite" aria-atomic="true">{{ status() }}</div>
 </div>
 
 <ng-template #lineTemplate let-line>
-  @if (line.type === 'gap') {
+  @if (line.type === 'thread') {
+    <div data-slot="diff-viewer-thread-line" class="diff-thread-line">
+      <ng-container *ngTemplateOutlet="threadTemplate; context: { $implicit: line }" />
+    </div>
+  } @else if (line.type === 'gap') {
     @let hidden = line.gap.end - line.gap.start;
-    <div data-slot="diff-viewer-collapsed" [attr.data-gap]="line.gap.key" class="diff-collapsed flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+    <div data-slot="diff-viewer-collapsed" [attr.data-gap]="line.gap.key" [attr.data-line]="line.id" class="diff-collapsed flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
       @if (line.gap.afterChange && hidden > expandStep) {
         <span class="inline-flex" [uiTooltip]="expandLabel(t().expandDown)">
           <ui-button
@@ -150,7 +285,7 @@
         data-slot="diff-viewer-expand"
         variant="ghost"
         size="sm"
-        class="h-7 pointer-coarse:min-h-11 font-normal"
+        class="h-7 pointer-coarse:min-h-11 pointer-coarse:min-w-11 font-normal"
         aria-expanded="false"
         (click)="expandGap(line.gap)"
       ><ui-icon name="chevrons-up-down" size="sm" aria-hidden="true" />{{ gapLabel(line.gap) }}</ui-button>
@@ -168,6 +303,16 @@
       }
     </div>
   } @else {
+    @if (line.change !== undefined) {
+      <ui-diff-viewer-change-actions
+        [index]="line.change"
+        [hasOld]="changeSides()[line.change].old"
+        [hasNew]="changeSides()[line.change].new"
+        [copied]="changeCopied(line.change)"
+        [t]="t()"
+        (copySide)="copyChange(line.change, $event)"
+      />
+    }
     <ui-diff-viewer-row
       [line]="line"
       [patterns]="patterns()"
@@ -176,7 +321,45 @@
       [lineNumbers]="lineNumbers()"
       [wrap]="wrapped()"
       [current]="line.change !== undefined && line.change === changeIndex()"
+      [marks]="findMarks().get(line.id) ?? null"
+      [currentMark]="currentMatch()?.lineId === line.id ? currentMatch() : null"
+      [threadMarks]="lineThreadMarks().get(line.id) ?? null"
+      [commentable]="canWrite()"
+      [armed]="armedLine() === line.id"
+      [plusStop]="plusStopOf(line)"
       [t]="t()"
+      (commentLine)="commentOnLine($event)"
+    />
+  }
+</ng-template>
+
+<!-- A thread, or the composer of one being started: the same inline and in the rail. -->
+<ng-template #threadTemplate let-line>
+  @if (line.thread === newThread()?.thread) {
+    <section data-slot="diff-viewer-new-thread" class="diff-new-thread grid gap-2 text-sm" [attr.aria-label]="newThreadLabel()">
+      <p class="text-xs text-muted-foreground">{{ newThreadLabel() }}</p>
+      <ui-diff-viewer-composer
+        [t]="t()"
+        [(value)]="newThreadText"
+        [focusOnOpen]="false"
+        [label]="t().newThreadField"
+        [placeholder]="t().newThreadPlaceholder"
+        [submitLabel]="t().post"
+        [agents]="agents()"
+        (submitted)="createThread($event)"
+        (cancelled)="closeNewThread()"
+      />
+    </section>
+  } @else if (threadContexts().get(line.thread); as context) {
+    <ui-diff-viewer-thread
+      [context]="context"
+      [t]="t()"
+      [markdown]="markdownComponent()"
+      [avatarTemplate]="avatarTemplate()"
+      [template]="threadTemplateRef()"
+      [drafts]="drafts"
+      [now]="now()"
+      [current]="currentThreadId() === line.thread.id"
     />
   }
 </ng-template>

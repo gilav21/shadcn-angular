@@ -28,6 +28,19 @@ export interface OptionalDependency {
 }
 
 /**
+ * What `apply` does with an addon once it is installed.
+ *
+ * - `'directive'` — the addon is an attribute directive on the parent's tag:
+ *   `apply` adds `selector` to the chosen `<ui-{parent}>` usages and the symbol
+ *   to that component's `imports`.
+ * - `'import'` — the addon is code the consumer calls or places themselves (a
+ *   constant, a function, a component used under another tag), so no template
+ *   edit is correct: `apply` installs it and prints the import line, and edits
+ *   no template and no `imports` array.
+ */
+export type AddonAttachKind = 'directive' | 'import';
+
+/**
  * How `apply` wires an addon into a consumer's `<ui-{parent}>` usage. The CLI
  * never reads or edits app code on `add` — only `apply` consumes this.
  */
@@ -40,12 +53,24 @@ export interface AddonAttach {
   readonly import: string;
   /**
    * The attribute added to the base usage tag to activate the addon
-   * (e.g. `dtExport` → `<ui-data-table dtExport>`).
+   * (e.g. `dtExport` → `<ui-data-table dtExport>`). Unused for `kind: 'import'`,
+   * where it conventionally repeats the imported symbol.
    */
   readonly selector: string;
   /**
-   * Optional override for the paste-snippet shown when `apply` can't safely
-   * auto-edit. Defaults to a snippet derived from `import` + `selector`.
+   * See {@link AddonAttachKind}; absent means `'directive'`. Additive on
+   * purpose: an older CLI ignores the field, and its validator still needs
+   * `import` and `selector` on every addon, so an import-only addon keeps
+   * both. A CLI that meets a kind it does not know refuses to wire that
+   * addon instead of rejecting the registry. A kind is always a string: a
+   * non-string kind fails the manifest validator from this CLI on.
+   */
+  readonly kind?: AddonAttachKind;
+  /**
+   * For `kind: 'import'`: how to use the imported symbol, shown by `apply`
+   * after the import line (e.g. which `imports[]` it joins and where its tag
+   * goes). Plain text; control characters are escaped before printing.
+   * Unused for directive addons.
    */
   readonly snippet?: string;
 }
@@ -676,7 +701,10 @@ export const registry = defineRegistry({
     description: 'In-browser viewer rendering PDF, DOCX, XLSX, images, and other documents.',
     tags: ['file-viewer', 'preview', 'pdf', 'document', 'docx', 'viewer'],
     files: ['file-viewer/file-viewer.component.css', 'file-viewer/file-viewer.component.html', 'file-viewer/file-viewer.component.ts', 'file-viewer/file-viewer.locales.ts', 'file-viewer/index.ts'],
-    dependencies: ['spinner'],
+    dependencies: ['spinner', 'toggle-group'],
+    optionalDependencies: [
+      { name: 'rich-text-view', description: 'Renders markdown files (pass it as markdownRenderer) with a Rendered / Text toggle' },
+    ],
     testFiles: ['file-viewer/file-viewer.component.spec.ts', 'file-viewer/file-viewer.locales.spec.ts'],
     libFiles: ['custom-mode.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'parsers/byte-sink.ts', 'parsers/doc-enhanced-parser.ts', 'parsers/docx-parser.ts', 'parsers/file-type-detector.ts', 'parsers/image-validator.ts', 'parsers/inflate.ts', 'parsers/limits.ts', 'parsers/markup-safety.ts', 'parsers/ole2-reader.ts', 'parsers/pdf-parser.ts', 'parsers/pdf-pixel-perfect.ts', 'parsers/ppt-parser.ts', 'parsers/pptx-parser.ts', 'parsers/svg-sanitizer.ts', 'parsers/ttf-builder.ts', 'parsers/ttf-parser.ts', 'parsers/xlsx-reader.ts', 'parsers/zip-reader.ts'],
     breaking: [
@@ -2125,6 +2153,7 @@ export const registry = defineRegistry({
     attach: {
       import: "subgraphNodeType from './ui/infinite-canvas/addons/node-editor-subgraph'",
       selector: 'subgraphNodeType',
+      kind: 'import',
     },
   },
   'infinite-canvas/node-editor-context-menu': {
@@ -2140,6 +2169,8 @@ export const registry = defineRegistry({
     attach: {
       import: "NodeEditorContextMenuDirective from './ui/infinite-canvas/addons/node-editor-context-menu'",
       selector: 'uiNodeEditorContextMenu',
+      kind: 'import',
+      snippet: 'add NodeEditorContextMenuDirective to @Component imports, then add a <ui-context-menu #menu> (ContextMenuComponent and its parts in imports too) and put [uiNodeEditorContextMenu]="menu" on <ui-node-editor>',
     },
   },
   'infinite-canvas/node-editor-groups': {
@@ -2155,6 +2186,8 @@ export const registry = defineRegistry({
     attach: {
       import: "NodeEditorGroupsComponent from './ui/infinite-canvas/addons/node-editor-groups'",
       selector: 'ui-node-editor-groups',
+      kind: 'import',
+      snippet: 'add NodeEditorGroupsComponent to @Component imports, then place <ui-node-editor-groups> in a <div uiNodeEditorUnderlay class="contents"> inside <ui-node-editor>',
     },
   },
   'infinite-canvas/node-editor-history': {
@@ -2170,6 +2203,8 @@ export const registry = defineRegistry({
     attach: {
       import: "NodeEditorHistoryComponent from './ui/infinite-canvas/addons/node-editor-history'",
       selector: 'ui-node-editor-history',
+      kind: 'import',
+      snippet: 'add NodeEditorHistoryComponent to @Component imports, then place <ui-node-editor-history> in your template',
     },
   },
   'infinite-canvas/node-editor-layout': {
@@ -2184,6 +2219,7 @@ export const registry = defineRegistry({
     attach: {
       import: "layoutGraph from './ui/infinite-canvas/addons/node-editor-layout'",
       selector: 'layoutGraph',
+      kind: 'import',
     },
   },
   'infinite-canvas/node-editor-minimap': {
@@ -2199,6 +2235,8 @@ export const registry = defineRegistry({
     attach: {
       import: "NodeEditorMinimapComponent from './ui/infinite-canvas/addons/node-editor-minimap'",
       selector: 'ui-node-editor-minimap',
+      kind: 'import',
+      snippet: 'add NodeEditorMinimapComponent to @Component imports, then place <ui-node-editor-minimap> in your template',
     },
   },
   'infinite-canvas/node-editor-palette': {
@@ -2214,6 +2252,8 @@ export const registry = defineRegistry({
     attach: {
       import: "NodeEditorPaletteComponent from './ui/infinite-canvas/addons/node-editor-palette'",
       selector: 'ui-node-editor-palette',
+      kind: 'import',
+      snippet: 'add NodeEditorPaletteComponent to @Component imports, then place <ui-node-editor-palette> in your template',
     },
   },
   'infinite-canvas/node-editor-problems': {
@@ -2229,6 +2269,8 @@ export const registry = defineRegistry({
     attach: {
       import: "NodeEditorProblemsComponent from './ui/infinite-canvas/addons/node-editor-problems'",
       selector: 'ui-node-editor-problems',
+      kind: 'import',
+      snippet: 'add NodeEditorProblemsComponent to @Component imports, then place <ui-node-editor-problems> in your template',
     },
   },
   'infinite-canvas/node-editor': {
@@ -2244,6 +2286,8 @@ export const registry = defineRegistry({
     attach: {
       import: "NodeEditorComponent from './ui/infinite-canvas/addons/node-editor'",
       selector: 'ui-node-editor',
+      kind: 'import',
+      snippet: 'add NodeEditorComponent to @Component imports, then place <ui-node-editor> in your template',
     },
     addons: ['infinite-canvas/node-editor-stdlib', 'infinite-canvas/node-editor-text-output', 'infinite-canvas/node-editor-context-menu', 'infinite-canvas/node-editor-groups', 'infinite-canvas/node-editor-subgraph', 'infinite-canvas/node-editor-history', 'infinite-canvas/node-editor-layout', 'infinite-canvas/node-editor-minimap', 'infinite-canvas/node-editor-palette', 'infinite-canvas/node-editor-problems'],
   },
@@ -2280,6 +2324,7 @@ export const registry = defineRegistry({
     attach: {
       import: "STDLIB_NODE_TYPES from './ui/infinite-canvas/addons/node-editor-stdlib'",
       selector: 'STDLIB_NODE_TYPES',
+      kind: 'import',
     },
   },
   'infinite-canvas/node-editor-text-output': {
@@ -2294,6 +2339,7 @@ export const registry = defineRegistry({
     attach: {
       import: "TEXT_OUTPUT_NODE from './ui/infinite-canvas/addons/node-editor-text-output'",
       selector: 'TEXT_OUTPUT_NODE',
+      kind: 'import',
     },
   },
   'diff-viewer': {
@@ -2301,9 +2347,148 @@ export const registry = defineRegistry({
     category: 'editor',
     description: 'Side-by-side or unified text diff with word emphasis, collapsed unchanged runs, syntax highlighting and change navigation.',
     tags: ['diff-viewer', 'diff', 'compare', 'changes', 'code'],
-    files: ['diff-viewer/diff-viewer.component.css', 'diff-viewer/diff-viewer.component.html', 'diff-viewer/diff-viewer.component.ts', 'diff-viewer/diff-viewer.locales.ts', 'diff-viewer/diff-viewer.types.ts', 'diff-viewer/diff-viewer.utils.ts', 'diff-viewer/index.ts', 'diff-viewer/sub/diff-viewer-header.component.css', 'diff-viewer/sub/diff-viewer-header.component.ts', 'diff-viewer/sub/diff-viewer-row.component.css', 'diff-viewer/sub/diff-viewer-row.component.html', 'diff-viewer/sub/diff-viewer-row.component.ts'],
-    libFiles: ['code-highlight.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'text-diff.ts'],
-    dependencies: ['badge', 'button', 'checkbox', 'icon', 'toggle-group', 'tooltip', 'virtual-scroll'],
+    files: ['diff-viewer/diff-viewer.anchors.ts', 'diff-viewer/diff-viewer.component.css', 'diff-viewer/diff-viewer.component.html', 'diff-viewer/diff-viewer.component.ts', 'diff-viewer/diff-viewer.copy.ts', 'diff-viewer/diff-viewer.find.ts', 'diff-viewer/diff-viewer.locales.ts', 'diff-viewer/diff-viewer.mentions.ts', 'diff-viewer/diff-viewer.selection.ts', 'diff-viewer/diff-viewer.types.ts', 'diff-viewer/diff-viewer.utils.ts', 'diff-viewer/index.ts', 'diff-viewer/sub/diff-viewer-avatar.component.css', 'diff-viewer/sub/diff-viewer-avatar.component.ts', 'diff-viewer/sub/diff-viewer-avatar.directive.ts', 'diff-viewer/sub/diff-viewer-change-actions.component.css', 'diff-viewer/sub/diff-viewer-change-actions.component.ts', 'diff-viewer/sub/diff-viewer-composer.component.ts', 'diff-viewer/sub/diff-viewer-find.component.css', 'diff-viewer/sub/diff-viewer-find.component.ts', 'diff-viewer/sub/diff-viewer-header.component.css', 'diff-viewer/sub/diff-viewer-header.component.ts', 'diff-viewer/sub/diff-viewer-message.component.css', 'diff-viewer/sub/diff-viewer-message.component.html', 'diff-viewer/sub/diff-viewer-message.component.ts', 'diff-viewer/sub/diff-viewer-row.component.css', 'diff-viewer/sub/diff-viewer-row.component.html', 'diff-viewer/sub/diff-viewer-row.component.ts', 'diff-viewer/sub/diff-viewer-thread.component.css', 'diff-viewer/sub/diff-viewer-thread.component.html', 'diff-viewer/sub/diff-viewer-thread.component.ts', 'diff-viewer/sub/diff-viewer-thread.directive.ts'],
+    libFiles: ['code-highlight.ts', 'diff-review.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'text-diff.ts'],
+    dependencies: ['avatar', 'badge', 'button', 'checkbox', 'icon', 'input', 'native-select', 'textarea', 'toggle-group', 'tooltip', 'virtual-scroll'],
+    optionalDependencies: [
+      { name: 'rich-text-view', description: 'Renders review message bodies as markdown (pass it as markdownRenderer)' },
+    ],
+    addons: ['diff-viewer/github', 'diff-viewer/gitlab', 'diff-viewer/gitea', 'diff-viewer/bitbucket-cloud', 'diff-viewer/bitbucket-dc', 'diff-viewer/azure-devops', 'diff-viewer/gerrit', 'diff-viewer/sarif', 'diff-viewer/rdjson'],
+  },
+  'diff-viewer/github': {
+    name: 'diff-viewer/github',
+    type: 'addon',
+    parent: 'diff-viewer',
+    category: 'editor',
+    description: "GitHub's pull request review comments as diff-viewer threads and back: ranges, replies, resolved, outdated, suggestions, @mentions.",
+    tags: ['diff-viewer', 'github', 'code-review', 'review-comments', 'addon'],
+    files: ['diff-viewer/addons/github/index.ts'],
+    libFiles: ['diff-review-format.ts', 'diff-review-github.ts', 'diff-review.ts', 'text-diff.ts'],
+    attach: {
+      import: "GITHUB_REVIEW_FORMAT from './ui/diff-viewer/addons/github'",
+      selector: 'GITHUB_REVIEW_FORMAT',
+      kind: 'import',
+    },
+  },
+  'diff-viewer/gitlab': {
+    name: 'diff-viewer/gitlab',
+    type: 'addon',
+    parent: 'diff-viewer',
+    category: 'editor',
+    description: "GitLab merge request discussions as diff-viewer threads and back: line ranges, resolved state, suggestion:-N+M, @mentions.",
+    tags: ['diff-viewer', 'gitlab', 'code-review', 'merge-request', 'addon'],
+    files: ['diff-viewer/addons/gitlab/index.ts'],
+    libFiles: ['diff-review-format.ts', 'diff-review-gitlab.ts', 'diff-review.ts', 'text-diff.ts'],
+    attach: {
+      import: "GITLAB_REVIEW_FORMAT from './ui/diff-viewer/addons/gitlab'",
+      selector: 'GITLAB_REVIEW_FORMAT',
+      kind: 'import',
+    },
+  },
+  'diff-viewer/gitea': {
+    name: 'diff-viewer/gitea',
+    type: 'addon',
+    parent: 'diff-viewer',
+    category: 'editor',
+    description: "Gitea and Forgejo pull request review comments as diff-viewer threads and back: conversations, ranges (Forgejo), resolved, @mentions.",
+    tags: ['diff-viewer', 'gitea', 'forgejo', 'code-review', 'addon'],
+    files: ['diff-viewer/addons/gitea/index.ts'],
+    libFiles: ['diff-review-format.ts', 'diff-review-gitea.ts', 'diff-review.ts', 'text-diff.ts'],
+    attach: {
+      import: "GITEA_REVIEW_FORMAT from './ui/diff-viewer/addons/gitea'",
+      selector: 'GITEA_REVIEW_FORMAT',
+      kind: 'import',
+    },
+  },
+  'diff-viewer/bitbucket-cloud': {
+    name: 'diff-viewer/bitbucket-cloud',
+    type: 'addon',
+    parent: 'diff-viewer',
+    category: 'editor',
+    description: "Bitbucket Cloud pull request comments as diff-viewer threads and back: line ranges, nested replies, resolved state, drafts, @mentions.",
+    tags: ['diff-viewer', 'bitbucket', 'code-review', 'pull-request', 'addon'],
+    files: ['diff-viewer/addons/bitbucket-cloud/index.ts'],
+    libFiles: ['diff-review-format.ts', 'diff-review-bitbucket-cloud.ts', 'diff-review.ts', 'text-diff.ts'],
+    attach: {
+      import: "BITBUCKET_CLOUD_REVIEW_FORMAT from './ui/diff-viewer/addons/bitbucket-cloud'",
+      selector: 'BITBUCKET_CLOUD_REVIEW_FORMAT',
+      kind: 'import',
+    },
+  },
+  'diff-viewer/bitbucket-dc': {
+    name: 'diff-viewer/bitbucket-dc',
+    type: 'addon',
+    parent: 'diff-viewer',
+    category: 'editor',
+    description: "Bitbucket Data Center pull request comments as diff-viewer threads and back: ranges, nested replies, resolved, orphaned, suggestions.",
+    tags: ['diff-viewer', 'bitbucket', 'bitbucket-server', 'code-review', 'addon'],
+    files: ['diff-viewer/addons/bitbucket-dc/index.ts'],
+    libFiles: ['diff-review-format.ts', 'diff-review-bitbucket-dc.ts', 'diff-review.ts', 'text-diff.ts'],
+    attach: {
+      import: "BITBUCKET_DC_REVIEW_FORMAT from './ui/diff-viewer/addons/bitbucket-dc'",
+      selector: 'BITBUCKET_DC_REVIEW_FORMAT',
+      kind: 'import',
+    },
+  },
+  'diff-viewer/azure-devops': {
+    name: 'diff-viewer/azure-devops',
+    type: 'addon',
+    parent: 'diff-viewer',
+    category: 'editor',
+    description: 'Azure DevOps (Repos) pull request threads to diff-viewer review threads and back: line and column ranges, replies, status, suggestions.',
+    tags: ['azure-devops', 'review', 'pull-request', 'comments', 'converter', 'addon'],
+    files: ['diff-viewer/addons/azure-devops/index.ts'],
+    libFiles: ['diff-review-azure-devops.ts', 'diff-review-format.ts', 'diff-review.ts', 'text-diff.ts'],
+    attach: {
+      import: "azureDevOpsFormat from './ui/diff-viewer/addons/azure-devops'",
+      selector: 'azureDevOpsFormat',
+      kind: 'import',
+    },
+  },
+  'diff-viewer/gerrit': {
+    name: 'diff-viewer/gerrit',
+    type: 'addon',
+    parent: 'diff-viewer',
+    category: 'editor',
+    description: 'Gerrit change comments to diff-viewer review threads and back: lines and character ranges, replies, unresolved state, fix suggestions.',
+    tags: ['gerrit', 'review', 'code-review', 'comments', 'converter', 'addon'],
+    files: ['diff-viewer/addons/gerrit/index.ts'],
+    libFiles: ['diff-review-format.ts', 'diff-review-gerrit.ts', 'diff-review.ts', 'text-diff.ts'],
+    attach: {
+      import: "gerritFormat from './ui/diff-viewer/addons/gerrit'",
+      selector: 'gerritFormat',
+      kind: 'import',
+    },
+  },
+  'diff-viewer/sarif': {
+    name: 'diff-viewer/sarif',
+    type: 'addon',
+    parent: 'diff-viewer',
+    category: 'editor',
+    description: 'Import SARIF 2.1.0 static-analysis results as diff-viewer review threads: the tool as an agent, severity, regions, fixes as suggestions.',
+    tags: ['sarif', 'static-analysis', 'linter', 'review', 'converter', 'addon'],
+    files: ['diff-viewer/addons/sarif/index.ts'],
+    libFiles: ['diff-review-format.ts', 'diff-review-sarif.ts', 'diff-review.ts', 'text-diff.ts'],
+    attach: {
+      import: "sarifFormat from './ui/diff-viewer/addons/sarif'",
+      selector: 'sarifFormat',
+      kind: 'import',
+    },
+  },
+  'diff-viewer/rdjson': {
+    name: 'diff-viewer/rdjson',
+    type: 'addon',
+    parent: 'diff-viewer',
+    category: 'editor',
+    description: 'Import reviewdog rdjson / rdjsonl diagnostics as diff-viewer review threads: the tool as an agent, severity, UTF-8 ranges, suggestions.',
+    tags: ['reviewdog', 'rdjson', 'linter', 'review', 'converter', 'addon'],
+    files: ['diff-viewer/addons/rdjson/index.ts'],
+    libFiles: ['diff-review-format.ts', 'diff-review-rdjson.ts', 'diff-review.ts', 'text-diff.ts'],
+    attach: {
+      import: "rdjsonFormat from './ui/diff-viewer/addons/rdjson'",
+      selector: 'rdjsonFormat',
+      kind: 'import',
+    },
   },
   'query-builder': {
     name: 'query-builder',

@@ -6,6 +6,9 @@ import { ApplyError, resolveAddonInfo, wireAddonCore, applyCore } from './apply-
 import { getDefaultConfig } from '../utils/config.js';
 import { emptyMergeReport } from './merge.js';
 import { performInstall } from './install.js';
+import { registry, type AddonAttach, type ComponentDefinition } from '../registry/index.js';
+
+const STDLIB = 'infinite-canvas/node-editor-stdlib';
 
 // The real installer, except where a test scripts its result.
 vi.mock('./install.js', async (importOriginal) => {
@@ -36,6 +39,22 @@ describe('resolveAddonInfo', () => {
 
   it('throws ApplyError (not process.exit) for a non-addon component', () => {
     expect(() => resolveAddonInfo('button', 'src/app/ui')).toThrow(ApplyError);
+  });
+
+  it('refuses an addon whose attach kind this CLI does not know, without wiring it as a directive', () => {
+    const mutable = registry as unknown as Record<string, ComponentDefinition>;
+    const real = registry[STDLIB];
+    const attach = { ...real.attach, kind: 'route\u001b[2J' } as unknown as AddonAttach;
+    mutable[STDLIB] = { ...real, attach };
+    try {
+      expect(() => resolveAddonInfo(STDLIB, 'src/app/ui')).toThrow(ApplyError);
+      const message = (() => { try { resolveAddonInfo(STDLIB, 'src/app/ui'); return ''; } catch (e) { return (e as Error).message; } })();
+      // The kind comes from the untrusted live manifest: printed escaped, never raw.
+      expect(message).toContain(String.raw`addon of kind "route\u001b[2J"`);
+      expect(message).toContain(`npx @gilav21/shadcn-angular@latest apply ${STDLIB}`);
+    } finally {
+      mutable[STDLIB] = real;
+    }
   });
 });
 
@@ -83,6 +102,18 @@ export class ${className} {}
     expect(result.totalWired).toBe(1);
     expect(result.targets[0].className).toBe('BarComponent');
     expect(await fs.readFile(file, 'utf-8')).toContain('uiDtContextMenu');
+  });
+
+  it('wires nothing for an import-only addon, even when called directly', async () => {
+    const file = path.join(dir, 'graph.component.ts');
+    const original = COMPONENT('<ui-infinite-canvas class="h-96" />', 'GraphComponent');
+    await fs.writeFile(file, original);
+
+    const addon = resolveAddonInfo(STDLIB, 'src/app/ui');
+    const result = await wireAddonCore(addon, ['GraphComponent'], { branch: 'master', all: true }, dir, []);
+
+    expect(result).toEqual({ targets: [], totalWired: 0 });
+    expect(await fs.readFile(file, 'utf-8')).toBe(original);
   });
 
   it('wires every component that uses the base, in any file and each in its own imports', async () => {
@@ -152,6 +183,51 @@ export class ${className} {}
 
     expect(second.totalWired).toBe(0);
     expect(await fs.readFile(file, 'utf-8')).toBe(afterFirst);
+  });
+});
+
+describe('applyCore on an import-only addon', () => {
+  let dir: string;
+  beforeEach(async () => { dir = await fs.mkdtemp(path.join(os.tmpdir(), 'apply-core-import-')); });
+  afterEach(async () => { await fs.remove(dir); });
+
+  it('leaves every usage of the parent untouched and returns the import line', async () => {
+    const file = path.join(dir, 'graph.component.ts');
+    const original = `import { Component } from '@angular/core';
+import { InfiniteCanvasComponent } from './ui/infinite-canvas';
+
+@Component({
+  selector: 'app-graph',
+  standalone: true,
+  imports: [InfiniteCanvasComponent],
+  template: \`<ui-infinite-canvas class="h-96" />\`,
+})
+export class GraphComponent {}
+`;
+    await fs.writeFile(file, original);
+    vi.mocked(performInstall).mockResolvedValueOnce({
+      installed: [], current: [], behind: [], skipped: [], declined: [], pruned: [], warnings: [],
+      mergeReport: emptyMergeReport(), failures: [], unchecked: [],
+    });
+
+    const result = await applyCore(STDLIB, ['GraphComponent'], { branch: 'master', yes: true, all: true, class: 'h-96' }, dir, getDefaultConfig());
+
+    expect(await fs.readFile(file, 'utf-8')).toBe(original);
+    expect(result).toMatchObject({ kind: 'import', installed: true, targets: [], totalWired: 0 });
+    // An MCP caller cannot see a console warning: the result names what had no effect.
+    expect(result.ignored).toEqual(['GraphComponent', 'all', 'class']);
+    // No selector/tag: they would read as "put STDLIB_NODE_TYPES on <ui-infinite-canvas>".
+    expect(result.snippet).toEqual({ import: "import { STDLIB_NODE_TYPES } from '@/components/ui/infinite-canvas/addons/node-editor-stdlib';" });
+  });
+
+  it('says where an import-only component or directive goes, in the tags of the configured prefix', async () => {
+    const config = { ...getDefaultConfig(), prefix: 'acme' };
+
+    const result = await applyCore('infinite-canvas/node-editor-context-menu', [], { branch: 'master', dryRun: true }, dir, config);
+
+    // A prefixed install renames the tags but never the attribute selectors.
+    expect(result.snippet.usage).toBe('add NodeEditorContextMenuDirective to @Component imports, then add a <acme-context-menu #menu> (ContextMenuComponent and its parts in imports too) and put [uiNodeEditorContextMenu]="menu" on <acme-node-editor>');
+    expect(result).not.toHaveProperty('ignored');
   });
 });
 

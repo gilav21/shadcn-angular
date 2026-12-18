@@ -75,6 +75,7 @@ describe('extractApiDocs', () => {
                 outputsClass: [{ name: 'closed', type: 'void' }],
             }),
             raw({ name: 'DemoComponent', file: 'demo/src/app/demo.component.ts' }),
+            raw({ name: 'ReviewApp', file: 'packages/components/ui/box/box.review-fixtures.ts' }),
         ],
         directives: [
             raw({
@@ -87,7 +88,7 @@ describe('extractApiDocs', () => {
 
     const extract = extractApiDocs(docs, noSource);
 
-    it('keeps only library sources, dropping demo and app classes', () => {
+    it('keeps only library sources, dropping demo and app classes and test hosts', () => {
         expect(extract.classes.map(c => c.name)).toEqual(['BoxComponent', 'FlashDirective']);
     });
 

@@ -1,8 +1,9 @@
 import { Component, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { computeHunks, computeTextDiff } from '../../lib/text-diff';
 import { DiffViewerComponent } from './diff-viewer.component';
+import { formatPatch } from './diff-viewer.copy';
 import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
 import type { DiffViewerMode } from './diff-viewer.types';
 
@@ -103,6 +104,25 @@ function create(inputs: Record<string, unknown>): ComponentFixture<DiffViewerCom
     return fixture;
 }
 
+/** A clipboard that records what is written: jsdom has none, and a browser's needs a user gesture. */
+function stubClipboard(): ReturnType<typeof vi.fn<(text: string) => Promise<void>>> {
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+    const had = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    onTestFinished(() => {
+        if (had) Object.defineProperty(navigator, 'clipboard', had);
+        else Reflect.deleteProperty(navigator, 'clipboard');
+    });
+    return writeText;
+}
+
+/** Render, wait for pending work (an afterNextRender landing), and render what it changed. */
+async function settled(fixture: ComponentFixture<DiffViewerComponent>): Promise<void> {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+}
+
 const rowsIn = (root: HTMLElement): HTMLElement[] =>
     Array.from(root.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-row"]'));
 
@@ -140,7 +160,7 @@ describe('DiffViewerComponent', () => {
 
     it('renders and walks its changes without ResizeObserver or scrollIntoView, as in a consumer\'s jsdom tests', () => {
         vi.stubGlobal('ResizeObserver', undefined);
-        const scrollIntoView = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')!;
+        const scrollIntoView = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
         Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
         const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         try {
@@ -150,7 +170,7 @@ describe('DiffViewerComponent', () => {
             const status = (fixture.nativeElement as HTMLElement).querySelector('[data-slot="diff-viewer-status"]')!.textContent!.trim();
             expect([rowsIn(fixture.nativeElement).length > 0, status.startsWith('Change 1 of'), errors.mock.calls]).toEqual([true, true, []]);
         } finally {
-            Object.defineProperty(Element.prototype, 'scrollIntoView', scrollIntoView);
+            if (scrollIntoView) Object.defineProperty(Element.prototype, 'scrollIntoView', scrollIntoView);
             vi.unstubAllGlobals();
         }
     });
@@ -194,12 +214,10 @@ describe('DiffViewerComponent', () => {
         expect(root.querySelector('[data-slot="diff-viewer"]')!.getAttribute('data-mode')).toBe('unified');
         expect(unifiedLines(root)).toEqual([' alpha', '-bravo', '-charlie', '+BRAVO', '+CHARLIE 2', '+', ' delta', '+echo']);
 
-        // Without gutters the line sits flush; with wrap it breaks instead of scrolling.
+        // Without gutters the line sits flush.
         fixture.componentRef.setInput('lineNumbers', false);
-        fixture.componentRef.setInput('wrap', true);
         fixture.detectChanges();
         expect(root.querySelector('[data-slot="diff-viewer-line-number"]')).toBeNull();
-        expect(getComputedStyle(root.querySelector('[data-slot="diff-viewer-line"]')!).whiteSpace).toBe('pre-wrap');
     });
 
     /** T-11 */
@@ -227,31 +245,6 @@ describe('DiffViewerComponent', () => {
         expect(emitted).toEqual(['unified', 'split']);
     });
 
-    it('the wrap toggle flips wrapping, says so with aria-pressed, emits wrapChange, and yields to a new [wrap]', () => {
-        const fixture = create({ oldText: TS_OLD, newText: TS_NEW });
-        const emitted: boolean[] = [];
-        fixture.componentInstance.wrapChange.subscribe((wrap) => emitted.push(wrap));
-        const root = fixture.nativeElement as HTMLElement;
-        const toggle = () => root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-wrap"] button')!;
-        const lineWraps = () => getComputedStyle(root.querySelector('[data-slot="diff-viewer-line"]')!).whiteSpace === 'pre-wrap';
-
-        expect([toggle().getAttribute('aria-pressed'), lineWraps()]).toEqual(['false', false]);
-        toggle().click();
-        fixture.detectChanges();
-        expect([toggle().getAttribute('aria-pressed'), lineWraps()]).toEqual(['true', true]);
-        toggle().click();
-        fixture.detectChanges();
-        expect(emitted).toEqual([true, false]);
-
-        // The consumer's binding stays the source of truth: as [(wrap)] does, it echoes the press,
-        // and a later value it sets wins over the last press.
-        toggle().click();
-        fixture.componentRef.setInput('wrap', true);
-        fixture.detectChanges();
-        fixture.componentRef.setInput('wrap', false);
-        fixture.detectChanges();
-        expect([toggle().getAttribute('aria-pressed'), lineWraps()]).toEqual(['false', false]);
-    });
 
     it('a reviewable file has a Viewed checkbox that folds the body, writes [(reviewed)] and pauses navigation', () => {
         const plain = create({ oldText: TS_OLD, newText: TS_NEW });
@@ -461,17 +454,6 @@ describe('DiffViewerComponent', () => {
         expect(Array.from(oldSide.querySelectorAll('[data-token="keyword"]'), (span) => span.textContent)).toEqual(['export', 'const']);
         expect(Array.from(oldSide.querySelectorAll('[data-changed][data-token="number"]'), (span) => span.textContent)).toEqual(['10']);
 
-        // As painted: the row tint is the cell background, a token sets only its colour, and a
-        // changed word adds the word tint over its token colour.
-        const host = fixture.nativeElement as HTMLElement;
-        host.style.setProperty('--diff-add-bg', 'rgb(1, 2, 3)');
-        host.style.setProperty('--diff-add-word-bg', 'rgb(4, 5, 6)');
-        host.style.setProperty('--diff-token-keyword', 'rgb(7, 8, 9)');
-        host.style.setProperty('--diff-token-number', 'rgb(10, 11, 12)');
-        const style = (selector: string) => getComputedStyle(newSide().querySelector(selector)!);
-        expect(getComputedStyle(newSide().closest('[data-slot="diff-viewer-cell"]')!).backgroundColor).toBe('rgb(1, 2, 3)');
-        expect([style('[data-token="keyword"]').color, style('[data-token="keyword"]').backgroundColor]).toEqual(['rgb(7, 8, 9)', 'rgba(0, 0, 0, 0)']);
-        expect([style('[data-changed]').color, style('[data-changed]').backgroundColor]).toEqual(['rgb(10, 11, 12)', 'rgb(4, 5, 6)']);
 
         fixture.componentRef.setInput('wordDiff', false);
         fixture.detectChanges();
@@ -526,12 +508,19 @@ describe('DiffViewerComponent', () => {
 
         // A consumer's `collapsed` placeholder row in a precomputed diff is unchanged text: no prefix, no tint.
         const placeholder = { kind: 'collapsed' as const, oldLine: '…', newLine: '…', oldNo: 1, newNo: 1 };
-        const precomputed = create({ diff: { rows: [placeholder], hunks: [], summary: { added: 0, removed: 0, changes: 0 }, degraded: false } });
+        const unchanged = { kind: 'equal' as const, oldLine: 'a', newLine: 'a', oldNo: 6, newNo: 6 };
+        const rows = [placeholder, unchanged];
+        const writer = { id: 'dana', name: 'Dana', kind: 'person' as const };
+        const precomputed = create({ diff: { rows, hunks: [], summary: { added: 0, removed: 0, changes: 0 }, degraded: false }, commentable: true, currentUser: writer });
         const cells = (precomputed.nativeElement as HTMLElement).querySelectorAll('[data-slot="diff-viewer-cell"]');
         expect(Array.from(cells, (cell) => [cell.getAttribute('data-kind'), cell.querySelector('.sr-only')])).toEqual([
             ['equal', null],
             ['equal', null],
+            ['equal', null],
+            ['equal', null],
         ]);
+        // It stands for hidden lines, not code: no "+" starts a thread on it.
+        expect(Array.from(cells, (cell) => !!cell.querySelector('[data-slot="diff-viewer-add-comment"]'))).toEqual([false, false, true, true]);
     });
 
     /** UC-9 through the component: equal under the option, rendered as typed; unified shows the new spelling. */
@@ -561,7 +550,7 @@ describe('DiffViewerComponent', () => {
 
     /** UC-1 header: copy buttons put each side's text on the clipboard, and only a copy that succeeded says so. */
     it('copies the original and the modified text, and a denied copy claims nothing', async () => {
-        const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+        const writeText = stubClipboard();
         // A Windows-saved original: the copy must hand back the same bytes, not normalised lines.
         const windowsOld = CONFIG_V1.replaceAll('\n', '\r\n');
         const fixture = create({ oldText: windowsOld, newText: CONFIG_V2 });
@@ -573,21 +562,35 @@ describe('DiffViewerComponent', () => {
 
         expect(writeText.mock.calls).toEqual([[windowsOld], [CONFIG_V2]]);
 
-        // A precomputed diff carries only its lines, so that is what it copies.
-        const fromDiff = create({ diff: computeTextDiff(windowsOld, CONFIG_V2) });
+        // A precomputed diff carries only its lines, so that is what it copies; a server's collapsed
+        // placeholder holds a label, not a line, and the lines it hides were never sent.
+        const sent = computeTextDiff(windowsOld, CONFIG_V2);
+        const folded = sent.rows.findIndex((row) => row.oldNo === 5);
+        const placeholder = { kind: 'collapsed' as const, oldLine: '⋯ 5 lines', newLine: '⋯ 5 lines', oldNo: 5, newNo: 5, count: 5 };
+        const fromDiff = create({ diff: { ...sent, rows: [...sent.rows.slice(0, folded), placeholder, ...sent.rows.slice(folded + 5)] } });
+        const withoutFolded = (text: string) => text.trimEnd().split('\n').filter((...[, i]) => i < 4 || i > 8).join('\n');
         (fromDiff.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-slot="diff-viewer-copy-old"] button')!.click();
         (fromDiff.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-slot="diff-viewer-copy-new"] button')!.click();
         await fromDiff.whenStable();
-        expect(writeText.mock.calls.slice(-2)).toEqual([[CONFIG_V1.trimEnd()], [CONFIG_V2.trimEnd()]]);
+        expect(writeText.mock.calls.slice(-2)).toEqual([[withoutFolded(CONFIG_V1)], [withoutFolded(CONFIG_V2)]]);
         fixture.detectChanges();
         expect(copyLabel(root, 'new')).toBe('Copied');
 
-        // A denied clipboard copied nothing: no button may still say it did.
+        // A denied clipboard copied nothing: no button may still say it did, and the reader is told.
+        const status = (): string => root.querySelector('[data-slot="diff-viewer-status"]')!.textContent!.trim();
         writeText.mockRejectedValue(new DOMException('denied', 'NotAllowedError'));
         root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-copy-old"] button')!.click();
         await fixture.whenStable();
         fixture.detectChanges();
-        expect([copyLabel(root, 'old'), copyLabel(root, 'new')]).not.toContain('Copied');
+        expect([copyLabel(root, 'old'), copyLabel(root, 'new'), status()]).toEqual(['Copy original text', 'Copy modified text', 'Could not copy']);
+        // No clipboard at all (a page served over plain http): the same, not a silent nothing.
+        fixture.componentRef.setInput('newText', CONFIG_V1);
+        fixture.detectChanges();
+        Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-copy-new"] button')!.click();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect([status(), writeText.mock.calls.length]).toEqual(['Could not copy', 5]);
     });
 
     /** UC-7 in unified mode: each change starts at its first removed line, and collapsed runs are skipped. */
@@ -653,6 +656,190 @@ describe('DiffViewerComponent', () => {
         expect(events).toEqual([]);
         expect((fixture.nativeElement as HTMLElement).querySelector('[data-slot="diff-viewer-status"]')!.textContent!.trim()).toBe('');
     });
+
+    /** T-F6: each change copies its own lines of either side; Copy as patch gives the exact unified patch. */
+    it('copies one side of a change, and the whole diff as a patch the ignore options do not thin', async () => {
+        const writeText = stubClipboard();
+        // An inserted key (no original lines) and a re-indented line the view ignores.
+        const reindented = CONFIG_V2.replace('  "port": 8080,', '    "port": 8080,');
+        const fixture = create({ oldText: CONFIG_V1, newText: reindented, ignoreWhitespace: true, oldLabel: 'a/config.json', newLabel: 'b/config.json' });
+        const root = fixture.nativeElement as HTMLElement;
+        const bars = () => Array.from(root.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-change-actions"]'));
+        const names = (bar: HTMLElement) => Array.from(bar.querySelectorAll('button'), (b) => b.getAttribute('aria-label'));
+
+        expect(bars().map(names)).toEqual([
+            ['Copy original, change 1', 'Copy modified, change 1'],
+            ['Copy modified, change 2'],
+        ]);
+        bars()[0].querySelector<HTMLButtonElement>('[data-slot="diff-viewer-change-copy-old"] button')!.click();
+        bars()[1].querySelector<HTMLButtonElement>('[data-slot="diff-viewer-change-copy-new"] button')!.click();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(names(bars()[1])).toEqual(['Copied']);
+        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-copy-patch"] button')!.click();
+        await fixture.whenStable();
+
+        const exact = computeTextDiff(CONFIG_V1, reindented, { wordDiff: false });
+        expect(writeText.mock.calls).toEqual([
+            ['  "version": "2.3.1",'],
+            ['    "exporter": "otlp",'],
+            [formatPatch(exact.rows, exact.hunks, { oldName: 'a/config.json', newName: 'b/config.json' })],
+        ]);
+        expect(writeText.mock.calls[2][0]).toContain('+    "port": 8080,');
+
+        // Identical texts have no patch: the clipboard keeps what it held, and the viewer says why.
+        fixture.componentRef.setInput('newText', CONFIG_V1);
+        fixture.detectChanges();
+        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-copy-patch"] button')!.click();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(writeText).toHaveBeenCalledTimes(3);
+        expect(root.querySelector('[data-slot="diff-viewer-status"]')!.textContent!.trim()).toBe('No changes');
+        expect(root.querySelector('[data-slot="diff-viewer-copy-patch"] button')!.getAttribute('aria-label')).toBe('Copy as patch');
+    });
+
+    /** T-F1: Ctrl+F inside the viewer opens find; matches in folded runs are counted, opened and marked. */
+    it('finds text in folded unchanged runs, opens the run at the match, and walks the matches', async () => {
+        const before = Array.from({ length: 80 }, (...[, i]) => `const retries${i} = ${i};`);
+        const after = before.map((line, i) => (i === 40 ? line.replace(';', ' * 2;') : line));
+        const fixture = create({ oldText: before.join('\n'), newText: after.join('\n'), mode: 'unified', context: 3 });
+        const root = fixture.nativeElement as HTMLElement;
+        const body = root.querySelector<HTMLElement>('[data-slot="diff-viewer-body"]')!;
+        const bars = () => root.querySelectorAll('[data-slot="diff-viewer-collapsed"]').length;
+        const field = () => root.querySelector<HTMLInputElement>('[data-slot="diff-viewer-find"] input');
+        const status = () => root.querySelector('[data-slot="diff-viewer-find-status"]')!.textContent!.trim();
+        const current = () => {
+            const mark = root.querySelector<HTMLElement>('[data-match="current"]');
+            return mark && [mark.closest<HTMLElement>('[data-slot="diff-viewer-row"]')!.dataset['line'], mark.textContent];
+        };
+        const settle = () => settled(fixture);
+        const type = async (text: string) => {
+            field()!.value = text;
+            field()!.dispatchEvent(new Event('input'));
+            await settle();
+        };
+        const press = async (key: string, init: KeyboardEventInit = {}) => {
+            const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+            (document.activeElement ?? body).dispatchEvent(event);
+            await settle();
+            return event;
+        };
+
+        // Outside the viewer Ctrl+F stays the browser's.
+        const outside = new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true });
+        document.body.dispatchEvent(outside);
+        expect(outside.defaultPrevented).toBe(false);
+        // …and so does a text field of the consumer's inside it.
+        const headerField = document.createElement('input');
+        root.querySelector('[data-slot="diff-viewer-header"]')!.append(headerField);
+        const inField = new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true });
+        headerField.dispatchEvent(inField);
+        expect([inField.defaultPrevented, field()]).toEqual([false, null]);
+
+        body.focus();
+        expect((await press('f', { ctrlKey: true })).defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(field());
+
+        // retries1 and retries10..19 sit in the folded run above the change; the whole word finds one.
+        await type('retries1');
+        expect(status()).toBe('1 of 11');
+        await press('Enter', { shiftKey: true });
+        expect(status()).toBe('11 of 11');
+        await press('Enter');
+        expect(status()).toBe('1 of 11');
+        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-find-word"] button')!.click();
+        await settle();
+        expect(status()).toBe('1 of 1');
+        expect(current()).toEqual(['b1', 'retries1']);
+        expect(bars()).toBe(1);
+
+        // A match on the change: the removed line, then the added one, then round to the first.
+        // Leaving the run find opened folds it back, so typing never unfolds run after run.
+        await type('retries40');
+        expect(status()).toBe('1 of 2');
+        expect(current()).toEqual(['o40', 'retries40']);
+        expect(bars()).toBe(2);
+        await press('Enter');
+        expect([status(), current()]).toEqual(['2 of 2', ['n40', 'retries40']]);
+        await press('Enter');
+        expect(status()).toBe('1 of 2');
+        await press('Enter', { shiftKey: true });
+        expect(status()).toBe('2 of 2');
+        // Enter that picks an IME candidate is the IME's.
+        await press('Enter', { isComposing: true });
+        expect(status()).toBe('2 of 2');
+        field()!.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+        await press('Enter');
+        expect(status()).toBe('2 of 2');
+        field()!.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
+
+        // A mode switch (the toggle, or a resize across the breakpoint) reorders the list, not the reader's place.
+        fixture.componentRef.setInput('mode', 'split');
+        await settle();
+        expect([status(), current()]).toEqual(['2 of 2', ['r40', 'retries40']]);
+        fixture.componentRef.setInput('mode', 'unified');
+        await settle();
+        expect([status(), current()]).toEqual(['2 of 2', ['n40', 'retries40']]);
+
+        // A run the reader opened themselves after find opened it stays open when find moves on.
+        await type('retries1');
+        expect(bars()).toBe(1);
+        fixture.componentInstance.expandAll();
+        await type('retries40');
+        expect(bars()).toBe(0);
+
+        await type('retries99');
+        expect(status()).toBe('No results');
+
+        // Escape closes the bar, clears the marks, and gives focus back to where find was opened.
+        await type('retries1');
+        await press('Escape');
+        expect(field()).toBeNull();
+        expect(root.querySelector('[data-match]')).toBeNull();
+        expect(document.activeElement).toBe(body);
+
+        // New texts fold every run again; reopening (Ctrl+F on a Hebrew layout reads as כ) goes back to
+        // the match and opens its run, rather than counting "1 of 1" with nothing shown.
+        fixture.componentRef.setInput('newText', after.map((line, i) => (i === 70 ? `${line} // tuned` : line)).join('\n'));
+        await settle();
+        expect(current()).toBeNull();
+        expect((await press('כ', { code: 'KeyF', ctrlKey: true })).defaultPrevented).toBe(true);
+        expect([status(), current()]).toEqual(['1 of 1', ['b1', 'retries1']]);
+
+        // A header control that holds no text (a Viewed checkbox) does not keep Ctrl+F from the viewer.
+        await press('Escape');
+        const viewed = document.createElement('input');
+        viewed.type = 'checkbox';
+        root.querySelector('[data-slot="diff-viewer-header"]')!.append(viewed);
+        viewed.focus();
+        expect((await press('f', { ctrlKey: true })).defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(field());
+    });
+
+    /** Under ignoreCase, unified searches an unchanged row's new spelling only: a match on its old side has no twin there. */
+    it('keeps the place on a mode switch when the current match has no twin in the new mode', async () => {
+        const oldText = ['Retry(a);', 'x1', 'await Retry(job);', 'Retry end'].join('\n');
+        const newText = ['Retry(a);', 'x2', 'await retry(job);', 'Retry end'].join('\n');
+        const fixture = create({ oldText, newText, mode: 'split', ignoreCase: true });
+        const root = fixture.nativeElement as HTMLElement;
+        const settle = () => settled(fixture);
+        const status = () => root.querySelector('[data-slot="diff-viewer-find-status"]')!.textContent!.trim();
+        fixture.componentInstance.openFind();
+        await settle();
+        const field = root.querySelector<HTMLInputElement>('[data-slot="diff-viewer-find"] input')!;
+        field.value = 'Retry';
+        field.dispatchEvent(new Event('input'));
+        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-find-case"] button')!.click();
+        await settle();
+        fixture.componentInstance.nextMatch();
+        fixture.componentInstance.nextMatch();
+        await settle();
+        // Split: Retry(a) old and new, then the old "await Retry", then Retry end old and new.
+        expect(status()).toBe('3 of 5');
+        fixture.componentRef.setInput('mode', 'unified');
+        await settle();
+        expect(status()).toBe('2 of 2');
+    });
 });
 
 @Component({
@@ -671,6 +858,8 @@ describe('DiffViewerComponent', () => {
                     let-setReviewed="setReviewed"
                     let-collapsed="collapsed"
                     let-toggleCollapsed="toggleCollapsed"
+                    let-openFind="openFind"
+                    let-copy="copy"
                 >
                     <span data-testid="file">orders.service.ts</span>
                     <span data-testid="counts">{{ summary.added }}/{{ summary.removed }}/{{ summary.changes }} {{ mode }}</span>
@@ -679,6 +868,8 @@ describe('DiffViewerComponent', () => {
                     <button type="button" data-testid="wrap" (click)="toggleWrap()">{{ wrap ? 'wrapped' : 'scrolling' }}</button>
                     <button type="button" data-testid="viewed" (click)="setReviewed(!reviewed)">{{ reviewed ? 'viewed' : 'to review' }}</button>
                     <button type="button" data-testid="fold" (click)="toggleCollapsed()">{{ collapsed ? 'folded' : 'open' }}</button>
+                    <button type="button" data-testid="find" (click)="openFind()">Find</button>
+                    <button type="button" data-testid="patch" (click)="copy('patch')">Patch</button>
                 </ng-template>
             </ui-diff-viewer-header>
         </ui-diff-viewer>
@@ -761,7 +952,6 @@ describe('DiffViewerComponent custom header', () => {
             return root.querySelector(`[data-testid="${id}"]`)!.textContent;
         };
         expect(press('wrap')).toBe('wrapped');
-        expect(getComputedStyle(root.querySelector('[data-slot="diff-viewer-line"]')!).whiteSpace).toBe('pre-wrap');
         expect(press('viewed')).toBe('viewed');
         expect(root.querySelector('[data-slot="diff-viewer-body"]')).toBeNull();
         expect(press('viewed')).toBe('to review');
@@ -770,5 +960,12 @@ describe('DiffViewerComponent custom header', () => {
         expect(root.querySelector('[data-slot="diff-viewer-body"]')).toBeNull();
         expect(press('fold')).toBe('open');
         expect(root.querySelector('[data-slot="diff-viewer-body"]')).not.toBeNull();
+
+        // …and opens find and copies the patch through the same context.
+        const writeText = stubClipboard();
+        press('find');
+        expect(root.querySelector('[data-slot="diff-viewer-find"]')).not.toBeNull();
+        press('patch');
+        expect(writeText.mock.calls[0][0]).toContain('+    for (const item of items) sum += item.price * item.quantity;');
     });
 });

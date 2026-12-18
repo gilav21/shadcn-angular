@@ -11,11 +11,12 @@ import {
 } from '../../../../../packages/components/ui';
 import { interpolate, UI_LOCALE_ID } from '../../../../../packages/components/lib/i18n';
 import { DIFF_VIEWER_DEMO_LOCALES } from './diff-viewer-demo.locales';
+import { DiffViewerReviewDemoComponent } from './diff-viewer-review-demo.component';
 
 @Component({
   selector: 'app-diff-viewer-demo',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DiffViewerComponent, DiffViewerHeaderComponent, BadgeComponent, ButtonComponent, CodeBlockComponent],
+  imports: [DiffViewerComponent, DiffViewerHeaderComponent, DiffViewerReviewDemoComponent, BadgeComponent, ButtonComponent, CodeBlockComponent],
   template: `
     <section class="space-y-4">
       <h2 id="diff-viewer" class="text-2xl font-semibold scroll-m-20">{{ t().heading }}</h2>
@@ -89,6 +90,11 @@ import { DIFF_VIEWER_DEMO_LOCALES } from './diff-viewer-demo.locales';
       </div>
       <ui-code-block [code]="snippets.files" language="html" />
 
+      <h3 class="mt-4 font-semibold">{{ t().labelFindCopy }}</h3>
+      <p class="text-sm text-muted-foreground">{{ t().findCopyHint }}</p>
+      <ui-diff-viewer [oldText]="routesBefore" [newText]="routesAfter" language="typescript" oldLabel="a/routes.ts" newLabel="b/routes.ts" />
+      <ui-code-block [code]="snippets.findCopy" language="html" />
+
       <h3 class="mt-4 font-semibold">{{ t().labelCustomHeader }}</h3>
       <ui-diff-viewer [oldText]="configBefore" [newText]="configAfter" language="json">
         <ui-diff-viewer-header>
@@ -107,6 +113,8 @@ import { DIFF_VIEWER_DEMO_LOCALES } from './diff-viewer-demo.locales';
         </ui-diff-viewer-header>
       </ui-diff-viewer>
       <ui-code-block [code]="snippets.customHeader" language="html" />
+
+      <app-diff-viewer-review-demo [before]="serviceBefore" [after]="serviceAfter" />
 
       <h3 class="mt-4 font-semibold">{{ t().labelUsage }}</h3>
       <ui-code-block [code]="usage" language="html" />
@@ -239,6 +247,13 @@ order by name;
 תודה לכל התורמים!
 `;
 
+  /** A 400-route table with three edits far apart: most of it folds away, and find still reaches it. */
+  protected readonly routesBefore = Array.from({ length: 400 }, (...[, i]) => `  { path: 'page-${i}', loadComponent: () => import('./pages/page-${i}') },`).join('\n');
+  protected readonly routesAfter = this.routesBefore
+    .replace("'page-12'", "'page-12', canActivate: [authGuard]")
+    .replace("path: 'page-200'", "path: 'pages/200'")
+    .replace("'./pages/page-388'", "'./pages/legacy/page-388'");
+
   /** The files of a small pull request, each with its own Viewed checkbox. */
   protected readonly prFiles = [
     { name: 'cart.service.ts', before: this.serviceBefore, after: this.serviceAfter, language: 'typescript' },
@@ -266,6 +281,9 @@ order by name;
     [oldLabel]="file.name" [newLabel]="file.name" reviewable
     [reviewed]="viewed().has(file.name)" (reviewedChange)="setViewed(file.name, $event)" />
 }`,
+    findCopy: `<!-- The labels name the sides in "Copy as patch": a/ and b/ make it git-apply ready. -->
+<ui-diff-viewer [oldText]="before" [newText]="after" language="typescript"
+  oldLabel="a/routes.ts" newLabel="b/routes.ts" />`,
     code: `<ui-diff-viewer [oldText]="before" [newText]="after" language="typescript"
   oldLabel="cart.service.ts" newLabel="cart.service.ts" [(mode)]="mode" />`,
     json: `<ui-diff-viewer [oldText]="before" [newText]="after" language="json" mode="unified"

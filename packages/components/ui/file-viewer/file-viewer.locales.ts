@@ -36,6 +36,12 @@ export interface FileViewerLocale extends LocaleMeta {
     invalidSvg: string;
     /** Title-bar name when neither `filename` nor a `File` supplies one. */
     defaultFilename: string;
+    /** `aria-label` on the Rendered / Text toggle shown for a markdown file. */
+    markdownView: string;
+    /** Toggle item that shows a markdown file rendered. */
+    markdownRendered: string;
+    /** Toggle item that shows a markdown file as its source text. */
+    markdownText: string;
 }
 
 export const FILE_VIEWER_LOCALES: Record<string, FileViewerLocale> = {
@@ -58,6 +64,9 @@ export const FILE_VIEWER_LOCALES: Record<string, FileViewerLocale> = {
         processFailed: 'Failed to process file',
         invalidSvg: 'Invalid or unsafe SVG file',
         defaultFilename: 'File',
+        markdownView: 'Markdown view',
+        markdownRendered: 'Rendered',
+        markdownText: 'Text',
     },
     he: {
         code: 'he', rtl: true,
@@ -78,6 +87,9 @@ export const FILE_VIEWER_LOCALES: Record<string, FileViewerLocale> = {
         processFailed: 'עיבוד הקובץ נכשל',
         invalidSvg: 'קובץ SVG לא תקין או לא בטוח',
         defaultFilename: 'קובץ',
+        markdownView: 'תצוגת Markdown',
+        markdownRendered: 'מעוצב',
+        markdownText: 'טקסט',
     },
     ar: {
         code: 'ar', rtl: true,
@@ -98,6 +110,9 @@ export const FILE_VIEWER_LOCALES: Record<string, FileViewerLocale> = {
         processFailed: 'تعذرت معالجة الملف',
         invalidSvg: 'ملف SVG غير صالح أو غير آمن',
         defaultFilename: 'ملف',
+        markdownView: 'عرض Markdown',
+        markdownRendered: 'منسَّق',
+        markdownText: 'نص',
     },
     de: {
         code: 'de',
@@ -118,6 +133,9 @@ export const FILE_VIEWER_LOCALES: Record<string, FileViewerLocale> = {
         processFailed: 'Datei konnte nicht verarbeitet werden',
         invalidSvg: 'Ungültige oder unsichere SVG-Datei',
         defaultFilename: 'Datei',
+        markdownView: 'Markdown-Ansicht',
+        markdownRendered: 'Gerendert',
+        markdownText: 'Text',
     },
     fr: {
         code: 'fr',
@@ -138,6 +156,9 @@ export const FILE_VIEWER_LOCALES: Record<string, FileViewerLocale> = {
         processFailed: 'Échec du traitement du fichier',
         invalidSvg: 'Fichier SVG invalide ou non sécurisé',
         defaultFilename: 'Fichier',
+        markdownView: 'Affichage Markdown',
+        markdownRendered: 'Rendu',
+        markdownText: 'Texte',
     },
     es: {
         code: 'es',
@@ -158,6 +179,9 @@ export const FILE_VIEWER_LOCALES: Record<string, FileViewerLocale> = {
         processFailed: 'No se pudo procesar el archivo',
         invalidSvg: 'Archivo SVG no válido o no seguro',
         defaultFilename: 'Archivo',
+        markdownView: 'Vista de Markdown',
+        markdownRendered: 'Renderizado',
+        markdownText: 'Texto',
     },
     ja: {
         code: 'ja',
@@ -178,6 +202,9 @@ export const FILE_VIEWER_LOCALES: Record<string, FileViewerLocale> = {
         processFailed: 'ファイルを処理できませんでした',
         invalidSvg: '無効または安全でない SVG ファイルです',
         defaultFilename: 'ファイル',
+        markdownView: 'Markdown の表示',
+        markdownRendered: 'レンダリング',
+        markdownText: 'テキスト',
     },
     zh: {
         code: 'zh',
@@ -198,6 +225,9 @@ export const FILE_VIEWER_LOCALES: Record<string, FileViewerLocale> = {
         processFailed: '文件处理失败',
         invalidSvg: 'SVG 文件无效或不安全',
         defaultFilename: '文件',
+        markdownView: 'Markdown 视图',
+        markdownRendered: '渲染',
+        markdownText: '文本',
     },
     ru: {
         code: 'ru',
@@ -218,6 +248,9 @@ export const FILE_VIEWER_LOCALES: Record<string, FileViewerLocale> = {
         processFailed: 'Не удалось обработать файл',
         invalidSvg: 'Недопустимый или небезопасный файл SVG',
         defaultFilename: 'Файл',
+        markdownView: 'Вид Markdown',
+        markdownRendered: 'Оформленный',
+        markdownText: 'Текст',
     },
     pt: {
         code: 'pt',
@@ -238,5 +271,8 @@ export const FILE_VIEWER_LOCALES: Record<string, FileViewerLocale> = {
         processFailed: 'Falha ao processar o arquivo',
         invalidSvg: 'Arquivo SVG inválido ou inseguro',
         defaultFilename: 'Arquivo',
+        markdownView: 'Visualização de Markdown',
+        markdownRendered: 'Renderizado',
+        markdownText: 'Texto',
     },
 };

@@ -105,6 +105,8 @@ whose native `<button>` sits inside the clickable element.
 | `data-table/sub/data-table-pagination.component.html` | First/previous/next/last `<ui-pagination-link (click)>` — native `<button>` underneath. The redundant Enter/Space bindings paged twice per press (#165). |
 | `tour/tour.component.html` | Skip/Previous/Next are `<ui-button (click)>` — native `<button>` underneath. The redundant Enter/Space bindings advanced the tour twice per Enter, and Enter on Previous also ran `next()`; native activation alone is correct. |
 | `diff-viewer/diff-viewer.component.html` | 9: the fold chevron, the wrap toggle, previous/next change, copy old/new, and the three expand buttons on a collapsed run are `<ui-button (click)>` — native `<button>` underneath, Enter/Space already fire click. |
+| `diff-viewer/sub/diff-viewer-message.component.html` | 3: reply, edit and delete are `<ui-button (click)>` — native `<button>` underneath, Enter/Space already fire click. |
+| `diff-viewer/sub/diff-viewer-thread.component.html` | 7: the collapse toggle, accept, decline, reopen, resolve, cancel-reply-target and reply are `<ui-button (click)>` — native `<button>` underneath, Enter/Space already fire click. |
 
 **The one raw-`<div>` exception — the `file-upload` dropzone.** It is
 `role="presentation"` and its `(click)`/drag handlers are a *pointer convenience*,
