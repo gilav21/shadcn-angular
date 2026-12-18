@@ -2340,3 +2340,25 @@ this round and fix only real bugs):
 inline tags, attribute values skipped, a URL through `|`, no single-quoted attribute, no
 self-closing lone tag), all killed. The tag is read part by part with no backtracking, so
 pathological tags (100 000 unclosed `<a x="`, 300 000 spaces in a tag) read in 136 ms.
+
+**Round 36, review of the whole PR** (on 9c80bc7f, Sonar OK, 0 new issues):
+1. **A suggestion on a selection was posted to whole-line hosts as is** (fixed): accepting it
+   on the host replaced the anchored lines with the selection's text, losing the code around
+   it. Rule: a host applies a suggestion to whole lines, so `suggestionsOnWholeLines` writes
+   a selection's suggestion as those lines with its text in place of the selection
+   (`selectionReplaced`, which the viewer's preview now shares), on GitHub, GitLab,
+   Gitea/Forgejo, Bitbucket Cloud and Data Center. Azure DevOps keeps the selection, so a thread
+   with a suggestion it posts (an open one) is written on whole lines too. Gerrit holds the
+   selection in its fix ranges and is unchanged. The shared host fixture had a whole-lines
+   suggestion on a selection, the very mismatch; it now replaces only the selection.
+2. **The CLI registry marks addons `attach.kind: "import"` before a CLI that reads it is out**
+   (repeat; publish order #474, then the CLI publish, then this PR).
+3. **Real CSS inline in `styles:`** (fixed): the find bar and change actions have their
+   `.css` files, as the trio convention asks.
+4. **`ApplyCoreResult.ignored` did not name `scan`** (fixed, doc). The MCP tool takes no
+   `scan` input, so its description stands.
+5. **Gerrit's colliding ids start at `-2`** (fixed, doc): the doc now says so; the ids are
+   unique and read back.
+
+**Mutation:** 10 mutants (each of the six hosts writing the selection's text, the columns kept,
+Azure widening a declined suggestion, no text kept before or after the selection), all killed.

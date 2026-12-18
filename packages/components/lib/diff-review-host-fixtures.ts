@@ -55,6 +55,9 @@ export const CENTS = [
 export const DANA: DiffAuthor = { id: 'dana', name: 'Dana Levi', kind: 'person' };
 export const BOT: DiffAuthor = { id: 'review-bot', name: 'Review bot', kind: 'agent', agent: { product: 'Claude Code', model: 'Opus 5.5' } };
 
+/** Where the viewer's selection on lines 15..16 starts: after `    readonly `, through the end of line 16. */
+const SELECTION_START = 13;
+
 /**
  * Threads as the viewer writes them, with everything a host may not hold: a
  * column selection, severities, an agent with its model, a reply to a reply,
@@ -64,7 +67,7 @@ export const BOT: DiffAuthor = { id: 'review-bot', name: 'Review bot', kind: 'ag
 export const VIEWER_THREADS: readonly DiffThread[] = [
     {
         id: 't-total',
-        anchor: { side: 'new', startLine: 15, endLine: 16, startColumn: 13, endColumn: 88, text: CART.slice(14, 16).join('\n') },
+        anchor: { side: 'new', startLine: 15, endLine: 16, startColumn: SELECTION_START, endColumn: CART[15].length, text: CART.slice(14, 16).join('\n') },
         severity: 'warning',
         state: 'open',
         messages: [
@@ -74,7 +77,8 @@ export const VIEWER_THREADS: readonly DiffThread[] = [
                 body: 'Floating-point money. @dana, integer cents?',
                 createdAt: at(1),
                 mentions: ['dana'],
-                suggestion: { text: CENTS, state: 'open' },
+                // A suggestion on a selection replaces only the selection; hosts get the whole lines, CENTS.
+                suggestion: { text: CENTS.slice(SELECTION_START), state: 'open' },
             },
             { id: 'm-2', author: DANA, body: 'Agreed, but keep `total` for the template.', createdAt: at(2), replyTo: 'm-1' },
             {
@@ -83,7 +87,7 @@ export const VIEWER_THREADS: readonly DiffThread[] = [
                 body: 'Then only the reducer changes.',
                 createdAt: at(3),
                 replyTo: 'm-2',
-                suggestion: { text: CART[14] + '\n        sumCents(this.lines()),', state: 'declined' },
+                suggestion: { text: CART[14].slice(SELECTION_START) + '\n        sumCents(this.lines()),', state: 'declined' },
             },
         ],
     },

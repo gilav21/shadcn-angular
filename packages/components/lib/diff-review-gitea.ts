@@ -37,6 +37,7 @@ import {
     type DiffReviewWrite,
     objectsOf,
     textOf,
+    suggestionsOnWholeLines,
     validRead,
 } from './diff-review-format';
 
@@ -232,7 +233,7 @@ export function giteaReviewFormat(options: GiteaFormatOptions = {}): DiffReviewF
     const write = (threads: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<readonly GiteaReviewComment[]> => {
         requireTexts(ctx, ranges ? 'Forgejo' : 'Gitea');
         const numbers = hostNumbers(threads);
-        const data = threads.flatMap((thread, i) => writeComments(thread, numbers[i], ctx.path, ranges ? LINE_RANGE : ONE_LINE));
+        const data = threads.flatMap((thread, i) => writeComments(suggestionsOnWholeLines(thread), numbers[i], ctx.path, ranges ? LINE_RANGE : ONE_LINE));
         return { data, dropped: roundTripDrops(threads, read(data, ctx).threads) };
     };
     return { id: ranges ? 'forgejo' : 'gitea', read, write };

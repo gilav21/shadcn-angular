@@ -38,20 +38,7 @@ import type { DiffViewerLocale } from '../diff-viewer.locales';
             }
         </div>
     `,
-    styles: `
-        :host {
-            display: block;
-        }
-        /* Pinned to the visible start of a body that scrolls sideways, so the buttons never scroll away. */
-        .diff-change-actions-buttons {
-            inset-inline-start: 0;
-        }
-        @layer components {
-            .diff-change-actions-buttons {
-                padding-inline: calc(0.25rem * var(--_d, 1));
-            }
-        }
-    `,
+    styleUrl: './diff-viewer-change-actions.component.css',
     host: {
         '[class]': 'classes()',
         '[attr.data-slot]': '"diff-viewer-change-actions"',

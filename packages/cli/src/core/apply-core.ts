@@ -306,7 +306,7 @@ export interface ApplyCoreResult {
     readonly addon: string;
     /** `'import'`: nothing was wired (by design); `snippet.import` is the line to add. */
     readonly kind: AddonAttachKind;
-    /** Import-only addons: the component names, then the `all` / `class` / `id` option names, that were ignored, if any. */
+    /** Import-only addons: the component names, then the `scan` / `all` / `class` / `id` option names, that were ignored, if any. */
     readonly ignored?: readonly string[];
     readonly installed: boolean;
     readonly targets: WiredTarget[];

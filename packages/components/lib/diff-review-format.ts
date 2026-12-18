@@ -23,6 +23,7 @@ import {
     type DiffThread,
     closeOpenBlock,
     proseOf,
+    selectionReplaced,
 } from './diff-review';
 import { computeTextDiff, splitLines } from './text-diff';
 
@@ -715,6 +716,25 @@ export function readMarkdown(markdown: string, syntax: DiffMentionSyntax, fence?
     const { body, suggestion } = parseSuggestionFence(markdown, fence);
     const mentions = parseMentions(body, syntax);
     return { body, ...(suggestion ? { suggestion } : {}), ...(mentions.length > 0 ? { mentions } : {}) };
+}
+
+/**
+ * `thread` as a host that applies a suggestion to whole lines must write it. When a message
+ * suggests a change to a selection, the anchor takes the selection's whole lines and each
+ * suggestion becomes those lines with its text in place of the selection, so accepting it on
+ * the host keeps the code around the selection.
+ */
+export function suggestionsOnWholeLines(thread: DiffThread): DiffThread {
+    const { anchor } = thread;
+    const selection = anchor.startColumn !== undefined || anchor.endColumn !== undefined;
+    if (!selection || !thread.messages.some((message) => message.suggestion)) return thread;
+    return {
+        ...thread,
+        anchor: { side: anchor.side, startLine: anchor.startLine, endLine: anchor.endLine, text: anchor.text },
+        messages: thread.messages.map(({ suggestion, ...message }) =>
+            suggestion ? { ...message, suggestion: { ...suggestion, text: selectionReplaced(anchor, suggestion.text) } } : message,
+        ),
+    };
 }
 
 /**

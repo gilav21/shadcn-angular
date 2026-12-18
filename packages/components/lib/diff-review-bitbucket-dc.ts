@@ -42,6 +42,7 @@ import {
     listOf,
     isObject,
     textOf,
+    suggestionsOnWholeLines,
     validRead,
 } from './diff-review-format';
 
@@ -299,7 +300,7 @@ export function bitbucketDcReviewFormat(options: BitbucketDcFormatOptions = {}):
         const numbers = hostNumbers(threads);
         const unchanged = unchangedLinePairs(ctx);
         // A thread without messages has nothing to post: `roundTripDrops` lists it whole.
-        const data = threads.flatMap((thread, i) => (thread.messages.length > 0 ? [writeThread(thread, numbers[i], writeAnchor(thread, ctx.path, unchanged))] : []));
+        const data = threads.map(suggestionsOnWholeLines).flatMap((thread, i) => (thread.messages.length > 0 ? [writeThread(thread, numbers[i], writeAnchor(thread, ctx.path, unchanged))] : []));
         return { data, dropped: roundTripDrops(threads, read(data, ctx).threads) };
     };
     return { id: 'bitbucket-dc', read, write };

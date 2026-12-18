@@ -33,6 +33,7 @@ import {
     listOf,
     isObject,
     textOf,
+    suggestionsOnWholeLines,
     validRead,
 } from './diff-review-format';
 
@@ -306,7 +307,7 @@ export function gitlabReviewFormat(options: GitLabFormatOptions = {}): DiffRevie
         requireTexts(ctx, 'GitLab');
         const numbers = hostNumbers(threads);
         const unchanged = unchangedLinePairs(ctx);
-        const data = threads.map((thread, i) => writeDiscussion(thread, numbers[i], ctx.path, unchanged));
+        const data = threads.map((thread, i) => writeDiscussion(suggestionsOnWholeLines(thread), numbers[i], ctx.path, unchanged));
         return { data, dropped: roundTripDrops(threads, read(data, ctx).threads) };
     };
     return { id: 'gitlab', read, write };

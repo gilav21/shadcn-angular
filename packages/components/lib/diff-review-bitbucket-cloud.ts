@@ -33,6 +33,7 @@ import {
     type DiffReviewWrite,
     objectsOf,
     textOf,
+    suggestionsOnWholeLines,
     validRead,
 } from './diff-review-format';
 
@@ -247,7 +248,7 @@ export function bitbucketCloudReviewFormat(options: BitbucketCloudFormatOptions 
     const write = (threads: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<readonly BitbucketCloudComment[]> => {
         requireTexts(ctx, 'Bitbucket Cloud');
         const numbers = hostNumbers(threads);
-        const data = threads.flatMap((thread, i) => writeComments(thread, numbers[i], ctx.path));
+        const data = threads.flatMap((thread, i) => writeComments(suggestionsOnWholeLines(thread), numbers[i], ctx.path));
         return { data, dropped: roundTripDrops(threads, read(data, ctx).threads) };
     };
     return { id: 'bitbucket-cloud', read, write };

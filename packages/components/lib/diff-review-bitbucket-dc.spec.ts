@@ -127,6 +127,8 @@ describe('Bitbucket Data Center review format', () => {
         const [money, qty, count] = data;
         // Lines 15..16 read the same in both texts: CONTEXT. Line 6 of the old file changed: REMOVED.
         expect(money.anchor).toMatchObject({ line: 16, lineType: 'CONTEXT', fileType: 'TO', multilineMarker: { startLine: 15, startLineType: 'CONTEXT' } });
+        // The suggestion replaces a selection; the host replaces whole lines, so it is written as them.
+        expect(money.text).toContain('```suggestion\n' + CENTS + '\n```');
         expect(money.comments?.map((reply) => [reply.author.name, reply.comments?.map((nested) => nested.author.name)])).toEqual([['dana', ['review-bot']]]);
         expect(qty).toMatchObject({ threadResolved: true, anchor: { line: 6, lineType: 'REMOVED', fileType: 'FROM' }, text: '`qty` was unclear; thanks for renaming it.\n\n@review-bot' });
         expect(count.anchor).toMatchObject({ orphaned: true });

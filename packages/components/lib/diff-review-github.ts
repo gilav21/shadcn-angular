@@ -32,6 +32,7 @@ import {
     objectsOf,
     listOf,
     textOf,
+    suggestionsOnWholeLines,
     validRead,
 } from './diff-review-format';
 import { splitLines } from './text-diff';
@@ -253,7 +254,7 @@ function readReview(data: GitHubReview, ctx: DiffReviewContext, agentOf: AgentOf
 function writeReview(threads: readonly DiffThread[], ctx: DiffReviewContext): GitHubReview {
     const numbers = hostNumbers(threads);
     return {
-        comments: threads.flatMap((thread, i) => threadComments(thread, numbers[i], ctx.path)),
+        comments: threads.flatMap((thread, i) => threadComments(suggestionsOnWholeLines(thread), numbers[i], ctx.path)),
         threads: threads.map((thread, i) => ({
             isResolved: thread.state === 'resolved',
             isOutdated: thread.outdated === true,

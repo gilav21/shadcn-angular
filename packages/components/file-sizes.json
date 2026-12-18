@@ -2117,17 +2117,25 @@
       "bytes": 575,
       "lines": 18
     },
+    "diff-viewer/sub/diff-viewer-change-actions.component.css": {
+      "bytes": 308,
+      "lines": 12
+    },
     "diff-viewer/sub/diff-viewer-change-actions.component.ts": {
-      "bytes": 3831,
-      "lines": 85
+      "bytes": 3466,
+      "lines": 72
     },
     "diff-viewer/sub/diff-viewer-composer.component.ts": {
       "bytes": 13561,
       "lines": 285
     },
+    "diff-viewer/sub/diff-viewer-find.component.css": {
+      "bytes": 315,
+      "lines": 14
+    },
     "diff-viewer/sub/diff-viewer-find.component.ts": {
-      "bytes": 6926,
-      "lines": 161
+      "bytes": 6528,
+      "lines": 146
     },
     "diff-viewer/sub/diff-viewer-header.component.css": {
       "bytes": 394,
@@ -2146,8 +2154,8 @@
       "lines": 80
     },
     "diff-viewer/sub/diff-viewer-message.component.ts": {
-      "bytes": 7898,
-      "lines": 170
+      "bytes": 7823,
+      "lines": 169
     },
     "diff-viewer/sub/diff-viewer-row.component.css": {
       "bytes": 7531,
@@ -7544,28 +7552,28 @@
       "lines": 16
     },
     "diff-review-azure-devops.spec.ts": {
-      "bytes": 14216,
-      "lines": 220
+      "bytes": 15049,
+      "lines": 233
     },
     "diff-review-azure-devops.ts": {
-      "bytes": 16395,
-      "lines": 347
+      "bytes": 16725,
+      "lines": 350
     },
     "diff-review-bitbucket-cloud.spec.ts": {
-      "bytes": 8419,
-      "lines": 123
+      "bytes": 8608,
+      "lines": 125
     },
     "diff-review-bitbucket-cloud.ts": {
-      "bytes": 12036,
-      "lines": 257
+      "bytes": 12090,
+      "lines": 258
     },
     "diff-review-bitbucket-dc.spec.ts": {
-      "bytes": 10194,
-      "lines": 151
+      "bytes": 10374,
+      "lines": 153
     },
     "diff-review-bitbucket-dc.ts": {
-      "bytes": 14213,
-      "lines": 309
+      "bytes": 14271,
+      "lines": 310
     },
     "diff-review-fixtures.ts": {
       "bytes": 1748,
@@ -7576,44 +7584,44 @@
       "lines": 768
     },
     "diff-review-format.ts": {
-      "bytes": 68027,
-      "lines": 1463
+      "bytes": 69040,
+      "lines": 1483
     },
     "diff-review-gerrit.spec.ts": {
       "bytes": 15287,
       "lines": 230
     },
     "diff-review-gerrit.ts": {
-      "bytes": 18482,
+      "bytes": 18494,
       "lines": 389
     },
     "diff-review-gitea.spec.ts": {
-      "bytes": 6881,
-      "lines": 98
+      "bytes": 7113,
+      "lines": 100
     },
     "diff-review-gitea.ts": {
-      "bytes": 11228,
-      "lines": 245
+      "bytes": 11282,
+      "lines": 246
     },
     "diff-review-github.spec.ts": {
       "bytes": 10514,
       "lines": 172
     },
     "diff-review-github.ts": {
-      "bytes": 15638,
-      "lines": 338
+      "bytes": 15692,
+      "lines": 339
     },
     "diff-review-gitlab.spec.ts": {
       "bytes": 10839,
       "lines": 164
     },
     "diff-review-gitlab.ts": {
-      "bytes": 14395,
-      "lines": 316
+      "bytes": 14449,
+      "lines": 317
     },
     "diff-review-host-fixtures.ts": {
-      "bytes": 4439,
-      "lines": 113
+      "bytes": 4761,
+      "lines": 117
     },
     "diff-review-rdjson.spec.ts": {
       "bytes": 10242,
@@ -7636,8 +7644,8 @@
       "lines": 258
     },
     "diff-review.ts": {
-      "bytes": 46715,
-      "lines": 1003
+      "bytes": 47283,
+      "lines": 1013
     },
     "flip.spec.ts": {
       "bytes": 5667,

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, type TemplateRef, type Type } from '@angular/core';
 import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
-import type { DiffAnchor, DiffAuthor, DiffMessage } from '../../../lib/diff-review';
+import { selectionReplaced, type DiffAnchor, type DiffAuthor, type DiffMessage } from '../../../lib/diff-review';
 import { interpolate } from '../../../lib/i18n';
 import { splitLines } from '../../../lib/text-diff';
 import { cn } from '../../../lib/utils';
@@ -144,8 +144,7 @@ export function suggestionPreview(anchor: DiffAnchor, replacement: string): { re
     const removed = anchor.text.split(/\r\n|\r|\n/);
     const selection = anchor.startColumn !== undefined || anchor.endColumn !== undefined;
     if (!selection) return { removed, added: splitLines(replacement) };
-    const text = removed[0].slice(0, anchor.startColumn ?? 0) + replacement + (removed.at(-1) ?? '').slice(anchor.endColumn ?? Infinity);
-    return { removed, added: text.split(/\r\n|\r|\n/) };
+    return { removed, added: selectionReplaced(anchor, replacement).split(/\r\n|\r|\n/) };
 }
 
 const UNITS: readonly [Intl.RelativeTimeFormatUnit, number][] = [

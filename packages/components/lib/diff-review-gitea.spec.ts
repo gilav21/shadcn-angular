@@ -78,6 +78,8 @@ describe('Gitea / Forgejo review format', () => {
             't-count': ['id', 'anchor.text', 'severity', 'outdated', 'messages.id', 'messages.author'],
         });
         expect(forgejo.data[0]).toMatchObject({ position: 15, original_position: 0, extra_lines_count: 1, user: { login: 'review-bot', full_name: 'Review bot' } });
+        // The suggestion replaces a selection; the host replaces whole lines, so it is written as them.
+        expect(forgejo.data[0].body).toBe('Floating-point money. @dana, integer cents?\n\n```suggestion\n' + CENTS + '\n```');
         expect(forgejo.data[3]).toMatchObject({ position: 0, original_position: 6, resolver: { login: 'Ghost' }, body: '`qty` was unclear; thanks for renaming it.\n\n@review-bot' });
 
         const gitea = GITEA_REVIEW_FORMAT.write!(VIEWER_THREADS, CART_CTX);

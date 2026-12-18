@@ -48,6 +48,16 @@ export interface DiffAnchor {
     readonly text: string;
 }
 
+/**
+ * The anchored lines as they read with `replacement` in place of the selection: the text before
+ * it on the first line and after it on the last stay. A whole-line anchor is `replacement` itself.
+ */
+export function selectionReplaced(anchor: DiffAnchor, replacement: string): string {
+    if (anchor.startColumn === undefined && anchor.endColumn === undefined) return replacement;
+    const lines = anchor.text.split(/\r\n|\r|\n/);
+    return lines[0].slice(0, anchor.startColumn ?? 0) + replacement + (lines.at(-1) ?? '').slice(anchor.endColumn ?? Infinity);
+}
+
 /** What an author is. People and agents carry the same fields; `kind` says which. */
 export type DiffAuthorKind = 'person' | 'agent';
 

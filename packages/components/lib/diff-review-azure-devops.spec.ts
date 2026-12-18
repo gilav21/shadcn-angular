@@ -160,7 +160,7 @@ describe('azureDevOpsFormat', () => {
     it('writes threads as Azure DevOps holds them, and lists what it cannot', () => {
         const selection: DiffThread = {
             id: 't-total',
-            anchor: { side: 'new', startLine: 16, endLine: 16, startColumn: 0, endColumn: CART_LINES[15].length, text: CART_LINES[15] },
+            anchor: { side: 'new', startLine: 16, endLine: 16, startColumn: 8, endColumn: CART_LINES[15].length, text: CART_LINES[15] },
             severity: 'warning',
             state: 'resolved',
             outdated: true,
@@ -184,7 +184,7 @@ describe('azureDevOpsFormat', () => {
                 {
                     id: 2,
                     status: 'fixed',
-                    threadContext: { filePath: '/src/app/cart.service.ts', rightFileStart: { line: 16, offset: 1 }, rightFileEnd: { line: 16, offset: CART_LINES[15].length + 1 } },
+                    threadContext: { filePath: '/src/app/cart.service.ts', rightFileStart: { line: 16, offset: 9 }, rightFileEnd: { line: 16, offset: CART_LINES[15].length + 1 } },
                     comments: [
                         { id: 1, parentCommentId: 0, author: { id: 'gemini', displayName: 'Gemini' }, content: 'Use cents. @dana?', publishedDate: reviewTime(1), commentType: 'text' },
                         { id: 2, parentCommentId: 1, author: { id: DANA.id, displayName: 'Dana Levi' }, content: 'Done:\n\n```suggestion\nx\n```', publishedDate: reviewTime(2), commentType: 'text' },
@@ -194,7 +194,20 @@ describe('azureDevOpsFormat', () => {
                 expect.objectContaining({ id: 3 }),
             ],
         });
-        expect(dropped.map((drop) => drop.field)).toEqual(['id', 'anchor.columns', 'severity', 'outdated', 'messages.id', 'messages.author', 'messages.body', 'messages.mentions', 'messages.suggestion', 'id']);
+        expect(dropped.map((drop) => drop.field)).toEqual(['id', 'severity', 'outdated', 'messages.id', 'messages.author', 'messages.body', 'messages.mentions', 'messages.suggestion', 'id']);
+        // Azure keeps a selection but applies a suggestion to whole lines: a selection's suggestion is
+        // written as its whole lines, and the thread on them.
+        const rename: DiffThread = {
+            ...kept,
+            anchor: { side: 'new', startLine: 2, endLine: 2, startColumn: 14, endColumn: 21, text: CART_LINES[1] },
+            messages: [{ ...kept.messages[0], body: 'Both:', suggestion: { text: 'Price, Product', state: 'open' } }],
+        };
+        expect(FORMAT.write?.([rename], CART_CTX).data).toMatchObject({
+            value: [{
+                threadContext: { rightFileStart: { line: 2, offset: 1 }, rightFileEnd: { line: 2, offset: CART_LINES[1].length + 1 } },
+                comments: [{ content: "Both:\n\n```suggestion\nimport type { Price, Product } from './product';\n```" }],
+            }],
+        });
         // A body that only gains a suggestion on the way back loses that suggestion's absence.
         const gains: DiffThread = { ...kept, messages: [{ ...kept.messages[0], body: 'See:\n\n```suggestion\nx\n```' }] };
         expect(FORMAT.write?.([gains], CART_CTX).dropped.map((drop) => drop.field)).toEqual(['messages.body', 'messages.suggestion']);

@@ -84,22 +84,7 @@ import { ImeKeys } from '../diff-viewer.utils';
             </span>
         </div>
     `,
-    styles: `
-        :host {
-            --_d: var(--density-diff-viewer, var(--density, 1));
-            display: block;
-        }
-        @layer components {
-            :host {
-                padding: calc(0.25rem * var(--_d)) calc(0.5rem * var(--_d));
-            }
-            @media (min-width: 640px) {
-                :host {
-                    padding-inline: calc(0.75rem * var(--_d));
-                }
-            }
-        }
-    `,
+    styleUrl: './diff-viewer-find.component.css',
     host: {
         '[class]': 'classes()',
         '[attr.data-slot]': '"diff-viewer-find"',

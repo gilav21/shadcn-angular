@@ -108,6 +108,8 @@ describe('Bitbucket Cloud review format', () => {
             't-qty': ['id', 'messages.id', 'messages.body'],
             't-count': ['id', 'anchor.text', 'severity', 'outdated', 'messages.id', 'messages.author'],
         });
+        // The suggestion replaces a selection; the host replaces whole lines, so it is written as them.
+        expect(data[0].content.raw).toContain('```suggestion\n' + CENTS + '\n```');
         expect(data[2]).toMatchObject({ parent: { id: 2 }, inline: { to: 16, start_to: 15 } });
         expect(data[3]).toMatchObject({
             inline: { from: 6, to: null },

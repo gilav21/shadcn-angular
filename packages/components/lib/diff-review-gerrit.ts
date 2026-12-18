@@ -327,7 +327,7 @@ function writeAccount(message: DiffMessage): GerritAccount {
 
 /**
  * The comment id each thread's messages are written with. A message keeps its id unless an
- * earlier thread in the file has it: then it is `<id>-<n>`, the first `n` no message uses.
+ * earlier thread in the file has it: then it is `<id>-<n>`, the first `n` from 2 that no message uses.
  * `write` sees one file: an app that merges several files into one review gives its messages
  * ids unique across them.
  */

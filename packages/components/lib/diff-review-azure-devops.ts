@@ -53,6 +53,7 @@ import {
     listOf,
     isObject,
     textOf,
+    suggestionsOnWholeLines,
     validRead,
 } from './diff-review-format';
 
@@ -318,7 +319,9 @@ function writeComment(message: DiffMessage, ids: ReadonlyMap<string, number>): A
 function write(threads: readonly DiffThread[], ctx: DiffReviewContext, options: AzureDevOpsFormatOptions): DiffReviewWrite<AzureDevOpsThreads> {
     const filePath = '/' + ctx.path.replace(/^\/+/, '');
     const threadId = threadIds(threads);
-    const value = threads.map((thread, i): AzureDevOpsThread => {
+    // Azure keeps a selection, but applies a suggestion to whole lines: a thread with one it holds is written on them.
+    const held = (thread: DiffThread): DiffThread => (thread.messages.some((message) => message.suggestion?.state === 'open') ? suggestionsOnWholeLines(thread) : thread);
+    const value = threads.map(held).map((thread, i): AzureDevOpsThread => {
         const ids = commentIds(thread);
         const { start, end } = anchorSpan(thread.anchor);
         const span = thread.anchor.side === 'new' ? { rightFileStart: start, rightFileEnd: end } : { leftFileStart: start, leftFileEnd: end };
