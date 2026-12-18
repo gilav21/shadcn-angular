@@ -160,11 +160,28 @@ function silentDeletions(comments: readonly BitbucketCloudComment[]): Set<Bitbuc
     return silent;
 }
 
+/**
+ * Where a comment sits: its own inline place, else (a reply returned without one) the place of the
+ * comment it answers, so a reply follows its thread's file. `undefined` on a comment on the whole
+ * pull request, or a reply whose chain reaches no placed comment.
+ */
+function placeOf(comment: BitbucketCloudComment, byId: ReadonlyMap<number, BitbucketCloudComment>): BitbucketCloudInline | undefined {
+    const seen = new Set<BitbucketCloudComment>();
+    let at: BitbucketCloudComment | undefined = comment;
+    while (at && !at.inline && !seen.has(at)) {
+        seen.add(at);
+        at = at.parent ? byId.get(at.parent.id) : undefined;
+    }
+    return at?.inline ?? undefined;
+}
+
 function readComments(data: readonly BitbucketCloudComment[], ctx: DiffReviewContext, agentOf: AgentOf): DiffReviewRead {
     const wrong = notAList(data, 'a Bitbucket Cloud comment list');
     if (wrong) return wrong;
     const unreadable: DiffReviewSkip[] = [];
-    const onPath = objectsOf(data ?? [], 'a comment', unreadable).filter((comment) => comment.inline?.path === ctx.path);
+    const all = objectsOf(data ?? [], 'a comment', unreadable);
+    const byId = new Map(all.map((comment) => [comment.id, comment]));
+    const onPath = all.filter((comment) => placeOf(comment, byId)?.path === ctx.path);
     const silent = silentDeletions(onPath);
     const comments = onPath.filter((comment) => !silent.has(comment));
     const { chains, skipped } = buildReplyChains(comments, {

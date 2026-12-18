@@ -1990,8 +1990,8 @@
       "lines": 13
     },
     "diff-viewer/addons/bitbucket-dc/index.ts": {
-      "bytes": 411,
-      "lines": 13
+      "bytes": 437,
+      "lines": 14
     },
     "diff-viewer/addons/gerrit/index.ts": {
       "bytes": 277,
@@ -2082,8 +2082,8 @@
       "lines": 583
     },
     "diff-viewer/diff-viewer.review.spec.ts": {
-      "bytes": 80668,
-      "lines": 1315
+      "bytes": 80994,
+      "lines": 1323
     },
     "diff-viewer/diff-viewer.selection.ts": {
       "bytes": 7705,
@@ -7560,12 +7560,12 @@
       "lines": 350
     },
     "diff-review-bitbucket-cloud.spec.ts": {
-      "bytes": 8608,
-      "lines": 125
+      "bytes": 8660,
+      "lines": 126
     },
     "diff-review-bitbucket-cloud.ts": {
-      "bytes": 12090,
-      "lines": 258
+      "bytes": 12883,
+      "lines": 275
     },
     "diff-review-bitbucket-dc.spec.ts": {
       "bytes": 10374,

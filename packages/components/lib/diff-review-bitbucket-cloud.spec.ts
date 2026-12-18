@@ -37,7 +37,8 @@ const COMMENTS: BitbucketCloudComment[] = [
     comment({ id: 401, inline: right(19), content: raw('Should `remove` also clear the discount? @{712020:review-bot} and @{{5c1e1a5e-7f0f-4c3e-9a51-0d4c2d6e1b11}}'), user: DANA, created_on: at(1) }),
     comment({ id: 402, inline: right(16, 15), content: raw('Floating-point money.\n\n```suggestion\n' + CENTS + '\n```'), user: BOT, created_on: at(2) }),
     comment({ id: 403, parent: { id: 401 }, inline: right(19), content: raw('Yes: a line can carry a discount.'), user: BOT, created_on: at(4) }),
-    comment({ id: 404, parent: { id: 403 }, inline: right(19), content: raw('Which discount, @{712020:review-bot}?'), user: DANA, created_on: at(6) }),
+    // A reply Bitbucket returns without its place takes its thread's.
+    comment({ id: 404, parent: { id: 403 }, content: raw('Which discount, @{712020:review-bot}?'), user: DANA, created_on: at(6) }),
     comment({ id: 405, parent: { id: 401 }, inline: right(19), content: raw(DRAFT), user: DANA, created_on: at(9), pending: true }),
     comment({
         id: 406,

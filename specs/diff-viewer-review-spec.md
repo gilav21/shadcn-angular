@@ -2466,3 +2466,19 @@ all killed.
 
 **Mutation:** change navigation, the copied lines and the selection anchor each read from the
 whole subtree again: all 3 killed.
+
+**Round 43, review on 96a7a2b9** (Sonar OK, 0 new issues; the commit before it gives the lazy
+markdown renderer's first import 5 s, after the pre-push run timed it out twice under load):
+1. **A Bitbucket Cloud reply returned without its own `inline` vanished** (fixed): the reader kept
+   only comments whose own place was the file, so such a reply was in neither `threads` nor
+   `skipped`. Rule, as in the GitHub, Gerrit and Bitbucket DC readers: a reply follows its thread's
+   file (`placeOf` walks to the nearest placed comment it answers). The read fixture's nested
+   reply now has no `inline`.
+2. **`BITBUCKET_DC_MENTION` was not exported by its addon** (fixed): the Bitbucket DC barrel
+   exports it, as the GitHub and Bitbucket Cloud barrels export theirs.
+3. **Left as nits:** an inline (not railed) viewer still runs one `querySelector` per app render in
+   `measureRail` before it finds no rail (same family as round 41's rail nit); `markdownRenderer`
+   loads when there are threads, even when the filter hides them all (the doc says "when the
+   first thread shows").
+
+**Mutation:** keeping only comments placed on the file again: killed.
