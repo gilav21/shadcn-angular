@@ -521,6 +521,11 @@ describe('DiffViewerComponent new threads', () => {
         return root.querySelector<HTMLButtonElement>(`[data-slot="diff-viewer-cell"]${cell} [data-slot="diff-viewer-add-comment"]`);
     };
     const composer = (root: HTMLElement): HTMLElement | null => root.querySelector<HTMLElement>('[data-slot="diff-viewer-new-thread"]');
+    /** The open new-thread composer as the reader meets it: its name and its text. */
+    const composerShown = (root: HTMLElement): [string | null, string] | null => {
+        const shown = composer(root);
+        return shown && [shown.getAttribute('aria-label'), shown.querySelector('textarea')?.value ?? ''];
+    };
 
     /** T-6, UC-2 */
     it('starts a thread from a line\'s "+", on the side the line shows, and posts it through the app', async () => {
@@ -578,16 +583,22 @@ describe('DiffViewerComponent new threads', () => {
         expect(events()).toEqual([]);
         expect(document.activeElement).toBe(root.querySelector('[data-slot="diff-viewer-body"]'));
 
-        // A new diff drops a thread being started and its text, as it drops the reader's place.
+        // A new diff moves a thread being started with its lines, and its text with it (the app set the
+        // text on accepting a suggestion elsewhere); a diff that no longer has its lines drops it.
         plus(root, 'new', 14)?.click();
         await settled(fixture);
         const field = composer(root)?.querySelector('textarea');
         if (!field) throw new Error('no composer');
         field.value = 'Half a thought';
         field.dispatchEvent(new Event('input'));
-        fixture.componentInstance.next.set(`${CART_NEW}\n`);
+        fixture.componentInstance.next.set(`// Cart\n${CART_NEW}`);
+        await settled(fixture);
+        expect(composerShown(root)).toEqual(['New comment on new line 15', 'Half a thought']);
+        fixture.componentInstance.next.set(`// Cart\n${CART_NEW.replace('clear(cartId: string)', 'empty(cartId: string)')}`);
         await settled(fixture);
         expect(composer(root)).toBeNull();
+        fixture.componentInstance.next.set(CART_NEW);
+        await settled(fixture);
         // It held focus: focus stays in the diff, not on the page.
         expect(document.activeElement).toBe(root.querySelector('[data-slot="diff-viewer-body"]'));
         plus(root, 'new', 14)?.click();

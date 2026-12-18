@@ -24,6 +24,8 @@ export interface DiffViewerLocale extends LocaleMeta {
     copyOld: string;
     copyNew: string;
     copied: string;
+    /** Announced when the browser copied nothing: no clipboard here (a page not served over https), or it was denied. */
+    copyFailed: string;
     oldLabel: string;
     newLabel: string;
     summary: string;
@@ -168,6 +170,7 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         copyOld: 'Copy original text',
         copyNew: 'Copy modified text',
         copied: 'Copied',
+        copyFailed: 'Could not copy',
         oldLabel: 'Original',
         newLabel: 'Modified',
         summary: '{added}, {removed}',
@@ -283,6 +286,7 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         copyOld: 'העתק את הטקסט המקורי',
         copyNew: 'העתק את הטקסט המעודכן',
         copied: 'הועתק',
+        copyFailed: 'לא ניתן להעתיק',
         oldLabel: 'מקור',
         newLabel: 'מעודכן',
         summary: '{added}, {removed}',
@@ -398,6 +402,7 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         copyOld: 'نسخ النص الأصلي',
         copyNew: 'نسخ النص المعدل',
         copied: 'تم النسخ',
+        copyFailed: 'تعذر النسخ',
         oldLabel: 'الأصلي',
         newLabel: 'المعدل',
         summary: '{added}، {removed}',

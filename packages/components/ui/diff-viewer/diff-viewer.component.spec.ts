@@ -576,12 +576,21 @@ describe('DiffViewerComponent', () => {
         fixture.detectChanges();
         expect(copyLabel(root, 'new')).toBe('Copied');
 
-        // A denied clipboard copied nothing: no button may still say it did.
+        // A denied clipboard copied nothing: no button may still say it did, and the reader is told.
+        const status = (): string => root.querySelector('[data-slot="diff-viewer-status"]')!.textContent!.trim();
         writeText.mockRejectedValue(new DOMException('denied', 'NotAllowedError'));
         root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-copy-old"] button')!.click();
         await fixture.whenStable();
         fixture.detectChanges();
-        expect([copyLabel(root, 'old'), copyLabel(root, 'new')]).not.toContain('Copied');
+        expect([copyLabel(root, 'old'), copyLabel(root, 'new'), status()]).toEqual(['Copy original text', 'Copy modified text', 'Could not copy']);
+        // No clipboard at all (a page served over plain http): the same, not a silent nothing.
+        fixture.componentRef.setInput('newText', CONFIG_V1);
+        fixture.detectChanges();
+        Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-copy-new"] button')!.click();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect([status(), writeText.mock.calls.length]).toEqual(['Could not copy', 5]);
     });
 
     /** UC-7 in unified mode: each change starts at its first removed line, and collapsed runs are skipped. */

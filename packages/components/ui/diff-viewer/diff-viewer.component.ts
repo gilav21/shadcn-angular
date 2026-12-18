@@ -26,7 +26,7 @@ import {
 } from '@angular/core';
 import { isPlatformBrowser, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { activeSuggestion, applySuggestion, threadAgents, type DiffAnchor, type DiffAnchorSide, type DiffAuthor, type DiffMessage, type DiffThread, type DiffThreadState } from '../../lib/diff-review';
+import { activeSuggestion, anchorThread, applySuggestion, threadAgents, type DiffAnchor, type DiffAnchorSide, type DiffAuthor, type DiffMessage, type DiffThread, type DiffThreadState } from '../../lib/diff-review';
 import { mentionedAgents } from './diff-viewer.mentions';
 import { canonicalLanguage, LANGUAGE_PATTERNS, languagePatternsFor } from '../../lib/code-highlight';
 import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
@@ -545,6 +545,15 @@ export class DiffViewerComponent implements DiffViewerHost {
         this.linesScroll();
         this.virtual();
         this.railed();
+        this.keepFocusThroughRender();
+    });
+    /** A thread being started that a new diff moves is rendered anew at its lines: the reader typing in it keeps typing. */
+    protected readonly keepMovedThreadFocus = effect(() => {
+        if (this.newThread() === null || !this.browser) return;
+        if (document.activeElement?.closest('[data-slot="diff-viewer-new-thread"]')) this.keepFocusThroughRender();
+    });
+    /** Give focus back to what holds it now if the coming render drops it to the page. */
+    private keepFocusThroughRender(): void {
         // Server rendering has no document; there is no focus to keep there.
         if (!this.browser) return;
         // A view effect runs before the view renders the change, so what held focus is still there to ask.
@@ -556,7 +565,7 @@ export class DiffViewerComponent implements DiffViewerHost {
             },
             { injector: this.injector },
         );
-    });
+    }
     /** The mark of every anchored line, keyed by row and side. */
     protected readonly threadMarks = computed(() => {
         // The lines a new thread is being written on are marked as a thread's are.
@@ -916,11 +925,26 @@ export class DiffViewerComponent implements DiffViewerHost {
     protected readonly drafts = new Map<string, DiffThreadDraft>();
 
     /** What a thread being started lives on: a new diff, or writing revoked (a post could not succeed), drops it. */
-    private readonly newThreadGround = computed(() => ({ rows: this.rows(), write: this.canWrite() }));
-    /** The thread being started: where it points, and the stand-in that places its composer. */
-    protected readonly newThread = linkedSignal<unknown, NewThread | null>({ source: this.newThreadGround, computation: () => null });
-    /** The new thread's text, kept while its composer scrolls out of a virtualized body and back; dropped with the thread. */
-    protected readonly newThreadText = linkedSignal<unknown, string>({ source: this.newThreadGround, computation: () => '' });
+    private readonly newThreadGround = computed<NewThreadGround>(() => ({ rows: this.rows(), write: this.canWrite(), oldText: this.oldText(), newText: this.newText() }));
+    /**
+     * The thread being started: where it points, and the stand-in that places its composer. A new
+     * diff moves it with its lines, as the app moves its threads (accepting a suggestion elsewhere
+     * must not lose what the reader is typing); lines it no longer finds, or writing revoked, drop it.
+     */
+    protected readonly newThread = linkedSignal<NewThreadGround, NewThread | null>({
+        source: this.newThreadGround,
+        computation: (ground, previous) => (ground.write && previous?.value ? movedNewThread(previous.value, ground, previous.source) : null),
+    });
+    /**
+     * The new thread's text, kept while its composer scrolls out of a virtualized body and back, moves,
+     * or is started again on other lines; a thread started when none is open starts empty.
+     */
+    protected readonly newThreadText = signal('');
+    /** A draft is kept by thread id while that thread is shown: one the app removed is forgotten. */
+    protected readonly pruneDrafts = effect(() => {
+        const shown = new Set(this.threads().map((thread) => thread.id));
+        for (const id of this.drafts.keys()) if (!shown.has(id)) this.drafts.delete(id);
+    });
     /** Where the new thread points, for its composer's name: "New comment on new lines 8–10". */
     protected readonly newThreadLabel = computed(() => {
         const anchor = this.newThread()?.anchor;
@@ -984,6 +1008,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         if (!anchor) return;
         const thread: DiffThread = { id: NEW_THREAD_LINE, anchor, state: 'open', messages: [] };
         if (this.folded()) this.toggleCollapsed();
+        if (this.newThread() === null) this.newThreadText.set('');
         this.newThread.set({ anchor, thread });
         this.selectionComment.set(null);
         this.armedLine.set(null);
@@ -1659,16 +1684,22 @@ export class DiffViewerComponent implements DiffViewerHost {
         return this.canWrite() && message.author.id === user?.id;
     }
 
+    /** Every copy either says it copied or says it could not: a silent miss would be pasted as if it had. */
     private writeClipboard(text: string, key: string): void {
-        navigator.clipboard?.writeText(text).then(
-            () => {
-                clearTimeout(this.copiedTimer);
-                this.copied.set(key);
-                this.copiedTimer = setTimeout(() => this.copied.set(null), COPIED_MS);
-            },
-            // A denied clipboard copied nothing, so no button may claim it did.
-            () => this.copied.set(null),
-        );
+        const failed = (): void => {
+            this.copied.set(null);
+            this.status.set(this.t().copyFailed);
+        };
+        // No clipboard API off a secure origin (plain http): nothing can be copied.
+        if (!navigator.clipboard) {
+            failed();
+            return;
+        }
+        navigator.clipboard.writeText(text).then(() => {
+            clearTimeout(this.copiedTimer);
+            this.copied.set(key);
+            this.copiedTimer = setTimeout(() => this.copied.set(null), COPIED_MS);
+        }, failed);
     }
 
     /**
@@ -2142,6 +2173,26 @@ function sameTops(a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>
 interface NewThread {
     readonly anchor: DiffAnchor;
     readonly thread: DiffThread;
+}
+
+/** What a thread being started lives on: the diff's rows and texts, and whether the reader may write. */
+interface NewThreadGround {
+    readonly rows: readonly DiffRow[];
+    readonly write: boolean;
+    readonly oldText: string;
+    readonly newText: string;
+}
+
+/**
+ * The thread being started, moved from the diff it was started on to `ground` as `anchorThread`
+ * moves a thread: null when its lines no longer read the same in one place, or the rows do not
+ * show them (a precomputed diff carries no texts to follow them through).
+ */
+function movedNewThread(open: NewThread, ground: NewThreadGround, before: NewThreadGround): NewThread | null {
+    const side = open.anchor.side === 'old' ? 'oldText' : 'newText';
+    const moved = anchorThread(open.thread, ground[side], before[side]);
+    const anchor = moved.outdated ? null : anchorOf(ground.rows, moved.anchor);
+    return anchor ? { anchor, thread: { ...open.thread, anchor } } : null;
 }
 
 /** The "Comment" button beside a selection: what it anchors, and the viewport point at the selection's end. */

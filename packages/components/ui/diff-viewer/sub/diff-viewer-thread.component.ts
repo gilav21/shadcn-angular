@@ -15,7 +15,7 @@ import {
     type Type,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import type { DiffAnchor, DiffMessage, DiffSeverity } from '../../../lib/diff-review';
+import type { DiffAnchor, DiffMessage, DiffSeverity, DiffThread } from '../../../lib/diff-review';
 import { interpolate } from '../../../lib/i18n';
 import { cn } from '../../../lib/utils';
 import { BadgeComponent } from '../../badge';
@@ -129,6 +129,7 @@ export class DiffViewerThreadComponent implements OnInit {
     protected readonly keepDraft = effect(() => {
         const id = this.context().thread.id;
         const draft: DiffThreadDraft = {
+            firstMessage: firstMessageOf(this.context().thread),
             replying: this.replying(),
             replyTo: this.replyTarget()?.id ?? null,
             replyText: this.replyText(),
@@ -162,7 +163,8 @@ export class DiffViewerThreadComponent implements OnInit {
 
     ngOnInit(): void {
         const draft = this.drafts().get(this.context().thread.id);
-        if (!draft) return;
+        // An app reusing the viewer for another file may reuse the id: a draft returns only to its own thread.
+        if (!draft || draft.firstMessage !== firstMessageOf(this.context().thread)) return;
         this.focusComposer.set(false);
         this.replying.set(draft.replying);
         this.replyTarget.set(this.context().thread.messages.find((message) => message.id === draft.replyTo) ?? null);
@@ -278,11 +280,19 @@ export class DiffViewerThreadComponent implements OnInit {
 
 /** A thread's open composers and their text. */
 export interface DiffThreadDraft {
+    /** Which thread it was typed in, beyond its id: {@link firstMessageOf}. */
+    readonly firstMessage: string;
     readonly replying: boolean;
     readonly replyTo: string | null;
     readonly replyText: string;
     readonly editing: string | null;
     readonly editText: string | null;
+}
+
+/** A thread's first message, by id and time: the same thread under an app's reused id has the same one. */
+function firstMessageOf(thread: DiffThread): string {
+    const [first] = thread.messages;
+    return first ? `${first.id} ${first.createdAt}` : '';
 }
 
 /** "Person" or "Agent". */

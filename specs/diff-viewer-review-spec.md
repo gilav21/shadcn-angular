@@ -2362,3 +2362,21 @@ pathological tags (100 000 unclosed `<a x="`, 300 000 spaces in a tag) read in 1
 
 **Mutation:** 10 mutants (each of the six hosts writing the selection's text, the columns kept,
 Azure widening a declined suggestion, no text kept before or after the selection), all killed.
+
+**Round 37, review of the whole PR on dca09904** (Sonar OK, 0 new issues):
+1. **Import-only addons in the registry before a CLI that reads them** (repeat; publish order).
+2. **A new diff threw away a thread being started, typed text and all** (fixed): accepting a
+   suggestion in another thread sets a new text, and the reader lost what they were typing. Rule:
+   a thread being started moves with its lines as `anchorThread` moves the app's threads, keeps its
+   text and focus, and is dropped only when its lines no longer read the same in one place (or the
+   diff is precomputed, with no texts to follow). Its text starts empty when a thread is started
+   with none open, and moves with it when another is started.
+3. **A reply draft could reopen in another file's thread under a reused id** (fixed): a draft
+   returns only to the thread it was typed in (its id and its first message), and drafts of
+   threads the app removed are forgotten.
+4. **A copy that copied nothing said nothing** (fixed): with no clipboard (a page on plain http)
+   or a denied one, the live region announces "Could not copy" (`copyFailed`, all three locales).
+
+**Mutation:** 8 mutants (the new thread dropped on any diff, a rewritten line kept, a fresh start
+keeping old text, the moved composer losing focus, drafts never pruned, a draft returning to any
+thread with its id, a missing or denied clipboard staying silent), all killed.

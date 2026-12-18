@@ -145,6 +145,22 @@ describe('DiffViewerComponent review actions (controlled)', () => {
         await scroll('start');
         expect(threadEl(root, 'virtual')?.querySelector('textarea')?.value).toBe('Half a thought');
         expect(document.activeElement).toBe(document.body);
+
+        // A draft returns only to its own thread: not to another file's thread under the same id, and
+        // not once the app has removed its thread.
+        const [own] = fixture.componentInstance.threads();
+        const reopen = async (threads: readonly DiffThread[]): Promise<HTMLTextAreaElement | null | undefined> => {
+            await scroll('end');
+            fixture.componentRef.setInput('threads', threads);
+            await settled(fixture);
+            await scroll('start');
+            return threadEl(root, 'virtual')?.querySelector('textarea');
+        };
+        const other = { ...own, messages: DISCOUNT.messages };
+        expect(await reopen([other])).toBeNull();
+        press(fixture, threadEl(root, 'virtual'), 'diff-viewer-reply');
+        await reopen([]);
+        expect(await reopen([other])).toBeNull();
     });
 
     it('pulls nothing back when a thread the virtual body recycled while it held focus is hidden later', async () => {
