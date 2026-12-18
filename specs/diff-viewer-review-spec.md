@@ -2412,3 +2412,24 @@ redundant under the text check and was removed rather than kept as an equivalent
 
 **Mutation:** 5 mutants (an item's fence left open, the closer without its indent, a marker-line
 fence closed too, a carried comment ignored, an unknown severity uncounted), all killed.
+
+**Round 40, review of the whole PR on b8e6c089** (Sonar OK, 0 new issues):
+1. **Round 39's fix closed only fences CommonMark still had open** (fixed by the class; reverts round
+   39's writer change): a list item ended by text after it had closed its fence for CommonMark, not
+   for the suggestion reader, which knows no containers. Rule: the suggestion reader and the prose
+   reader see the same fences. The suggestion is now found among the fenced blocks outside any
+   quote or list item as `ProseReader` reads them (`topLevelFences`), so a fence a list item leaves
+   open ends with the item for both, and a fence inside an item is never the suggestion (a writer
+   appends its block at the top level). The writer again closes only top-level fences.
+2. **Round 38's fallback kept a thread being started on a copy of its line** (fixed): with texts,
+   lines `anchorThread` finds rewritten or in more than one place drop it, as before; only a
+   precomputed diff keeps it where its lines still read the same.
+3. **An unknown severity was normalised only in the count** (fixed by the class): `knownSeverity`
+   (lib) is the one rule, used by the count, the thread's badge and `data-mark`, the line mark (so
+   an error thread on the same line keeps its colour) and the navigation announcement.
+4. **`DiffMessageEditEvent.mentions` pointed at `parseMentions` the base no longer installs**
+   (fixed, doc): it names `lib/diff-review-format.ts`, which every host converter addon installs.
+
+**Mutation:** 7 mutants (fences in containers counted, a closed fence left open, an outdated new
+thread kept, an unknown severity kept, the badge, thread mark and line mark on the raw severity),
+all killed.

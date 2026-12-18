@@ -22,6 +22,11 @@ export type DiffSeverity = 'error' | 'warning' | 'info';
 /** Every {@link DiffSeverity}, most urgent first. */
 export const DIFF_SEVERITIES: readonly DiffSeverity[] = ['error', 'warning', 'info'];
 
+/** `severity` when it is one of {@link DIFF_SEVERITIES}; one an app's data names otherwise (`critical`) is none. */
+export function knownSeverity(severity: DiffSeverity | undefined): DiffSeverity | undefined {
+    return severity !== undefined && DIFF_SEVERITIES.includes(severity) ? severity : undefined;
+}
+
 /** A thread is open until someone resolves it. Outdated is separate: see {@link DiffThread.outdated}. */
 export type DiffThreadState = 'open' | 'resolved';
 
@@ -514,10 +519,8 @@ export function proseOf(body: string): string {
 
 /**
  * `markdown` with the fenced code or HTML block it leaves open at its end closed, so a block
- * appended after it is read as markdown. A fence closes on a line of its own, at its opener's
- * indent, when that line starts with only spaces (at the top level, or in a list item whose marker
- * is on an earlier line): a reader that knows no containers, the suggestion reader, sees it open too.
- * A fence after a quote or list marker on its line is ended by the unindented text after it. An HTML block
+ * appended after it is read as markdown. A fence closes on a line of its own, and only at the top
+ * level: inside a quote or list item, the unindented text after it ends the fence. An HTML block
  * ends on the line holding its end, so `-->` or `</pre>` goes on the last line, inside any quote
  * or list item, since an unclosed comment would hide all that follows in the page.
  */
@@ -533,6 +536,22 @@ export function closeOpenBlock(markdown: string): string {
         return `${markdown}${lineEnd}${open.closing}`;
     }
     return `${markdown.slice(0, end)} ${open.closing}`;
+}
+
+/** A fenced code block: its opening line, and its closing line or -1 when it runs to the end. */
+export interface FencedBlock {
+    readonly start: number;
+    end: number;
+}
+
+/**
+ * The fenced code blocks of `lines` outside any quote or list item, as CommonMark reads them: a
+ * fence inside a container ends with it, and a fence's content is never read for others.
+ */
+export function topLevelFences(lines: readonly string[]): readonly FencedBlock[] {
+    const reader = new ProseReader(lines);
+    reader.read();
+    return reader.fences;
 }
 
 function readProse(body: string): ProseReader {
@@ -592,12 +611,10 @@ class ProseReader {
     private paragraph: Piece[] = [];
     /** Whether a comment in an HTML block that a blank line ends is open past the line read last. */
     private rawComment = false;
-    /**
-     * What precedes the open fence's marker on its line, when that is up to three spaces: such a line
-     * opens a fence for a reader that knows no containers too (the suggestion reader), so the fence
-     * must be closed even inside a list item, which a block after it would end for CommonMark only.
-     */
-    private fencePrefix: string | null = null;
+    /** Every fenced code block outside any quote or list item, by its opening and closing line; `end` -1 when open at the end. */
+    readonly fences: FencedBlock[] = [];
+    /** The top-level fence open now, if any. */
+    private topFence: FencedBlock | undefined;
     /** Set once a line would nest past the cap: the rest of the body is not read. */
     private hidden = false;
 
@@ -607,8 +624,7 @@ class ProseReader {
 
     read(): void {
         this.lines.forEach((line, index) => this.readLine(line, index));
-        // A closer with the opener's indent stays in the opener's list item and closes it for both readers.
-        const fence = this.leaf === 'fence' && this.fencePrefix !== null;
+        const fence = this.leaf === 'fence' && this.containers.length === 0;
         // A comment left open in a block a blank line ends must be closed too.
         const closing = this.leaf === 'html' && this.rawComment ? '-->' : this.closing;
         const html = this.leaf === 'html' && closing !== '';
@@ -725,9 +741,12 @@ class ProseReader {
             this.closeLeaf();
             this.leaf = 'fence';
             this.end = fence;
-            const prefix = line.slice(0, rest.start);
-            this.fencePrefix = /^ {0,3}$/.test(prefix) ? prefix : null;
-            this.closing = (this.fencePrefix ?? '') + fence;
+            this.closing = fence;
+            this.topFence = undefined;
+            if (this.containers.length === 0) {
+                this.topFence = { start: index, end: -1 };
+                this.fences.push(this.topFence);
+            }
             this.blank(index);
         } else if (html) {
             this.closeLeaf();
@@ -753,7 +772,10 @@ class ProseReader {
         if (this.leaf === 'fence') {
             this.blank(index);
             const close = rest.indent < CODE_INDENT ? FENCE_CLOSE.exec(rest.text)?.[1] : undefined;
-            if (close?.[0] === this.end[0] && close.length >= this.end.length) this.leaf = null;
+            if (close?.[0] === this.end[0] && close.length >= this.end.length) {
+                this.leaf = null;
+                if (this.topFence) this.topFence.end = index;
+            }
             return;
         }
         const ends = this.html?.ends;

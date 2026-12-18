@@ -24,6 +24,7 @@ import {
     closeOpenBlock,
     proseOf,
     selectionReplaced,
+    topLevelFences,
 } from './diff-review';
 import { computeTextDiff, splitLines } from './text-diff';
 
@@ -521,17 +522,6 @@ function fenceOpening(line: string): FenceOpening | undefined {
     return { indent, marker: line.slice(indent, end), info: info.trim() };
 }
 
-/**
- * Whether `line` closes a fence opened with `marker`: up to three spaces, at
- * least as many of the same character, then only spaces or tabs.
- */
-function closesFence(line: string, marker: string): boolean {
-    const indent = leadingSpaces(line);
-    const end = runEnd(line, indent, marker[0]);
-    if (indent > 3 || end - indent < marker.length) return false;
-    return /^[ \t]*$/.test(line.slice(end));
-}
-
 /** `lines` joined by `\n` without the blank lines at either end; inner indentation is kept. */
 function withoutBlankEdges(lines: readonly string[]): string {
     const filled = (line: string): boolean => line.trim() !== '';
@@ -540,14 +530,6 @@ function withoutBlankEdges(lines: readonly string[]): string {
     let last = lines.length - 1;
     while (!filled(lines[last])) last--;
     return lines.slice(first, last + 1).join('\n');
-}
-
-/** The index of the line closing the fence opened at `open`, or -1 when it runs to the end. */
-function fenceEnd(lines: readonly string[], open: number, marker: string): number {
-    for (let i = open + 1; i < lines.length; i++) {
-        if (closesFence(lines[i], marker)) return i;
-    }
-    return -1;
 }
 
 /** A content line with up to `indent` leading spaces removed, as CommonMark does inside an indented fence. */
@@ -576,20 +558,18 @@ interface SuggestionBlock {
 }
 
 /**
- * The last closed suggestion block of `lines`, other fenced blocks skipped
- * whole; none when a suggestion fence after it is left open.
+ * The last closed suggestion block of `lines`, among the fenced blocks outside any quote or list
+ * item, read as CommonMark reads them (a writer appends its block there, and a fence a list item
+ * leaves open ends with the item); none when a suggestion fence after it is left open.
  */
 function lastSuggestionBlock(lines: readonly string[], infoPattern: RegExp): SuggestionBlock | undefined {
     let found: SuggestionBlock | undefined;
-    let i = 0;
-    while (i < lines.length) {
-        const opening = fenceOpening(lines[i]);
-        const end = opening ? fenceEnd(lines, i, opening.marker) : i;
+    for (const { start, end } of topLevelFences(lines)) {
+        const opening = fenceOpening(lines[start]);
         const info = opening && infoPattern.exec(opening.info);
         // A later suggestion cut off revises the earlier ones into something unknown: none acts.
         if (end < 0) return info ? undefined : found;
-        if (opening && info) found = { start: i, end, opening, info };
-        i = end + 1;
+        if (opening && info) found = { start, end, opening, info };
     }
     return found;
 }

@@ -2022,7 +2022,7 @@
       "lines": 127
     },
     "diff-viewer/diff-viewer.anchors.ts": {
-      "bytes": 5017,
+      "bytes": 5062,
       "lines": 106
     },
     "diff-viewer/diff-viewer.component.browser.spec.ts": {
@@ -2042,8 +2042,8 @@
       "lines": 971
     },
     "diff-viewer/diff-viewer.component.ts": {
-      "bytes": 127855,
-      "lines": 2462
+      "bytes": 127603,
+      "lines": 2459
     },
     "diff-viewer/diff-viewer.copy.spec.ts": {
       "bytes": 6487,
@@ -2078,12 +2078,12 @@
       "lines": 270
     },
     "diff-viewer/diff-viewer.review.browser.spec.ts": {
-      "bytes": 34369,
-      "lines": 576
+      "bytes": 35110,
+      "lines": 583
     },
     "diff-viewer/diff-viewer.review.spec.ts": {
-      "bytes": 77027,
-      "lines": 1253
+      "bytes": 77567,
+      "lines": 1263
     },
     "diff-viewer/diff-viewer.selection.ts": {
       "bytes": 6839,
@@ -2094,8 +2094,8 @@
       "lines": 671
     },
     "diff-viewer/diff-viewer.types.ts": {
-      "bytes": 12211,
-      "lines": 305
+      "bytes": 12354,
+      "lines": 306
     },
     "diff-viewer/diff-viewer.utils.ts": {
       "bytes": 10422,
@@ -2174,11 +2174,11 @@
       "lines": 104
     },
     "diff-viewer/sub/diff-viewer-thread.component.html": {
-      "bytes": 6337,
+      "bytes": 6341,
       "lines": 124
     },
     "diff-viewer/sub/diff-viewer-thread.component.ts": {
-      "bytes": 15109,
+      "bytes": 15169,
       "lines": 326
     },
     "diff-viewer/sub/diff-viewer-thread.directive.ts": {
@@ -7580,12 +7580,12 @@
       "lines": 46
     },
     "diff-review-format.spec.ts": {
-      "bytes": 49204,
-      "lines": 774
+      "bytes": 49140,
+      "lines": 775
     },
     "diff-review-format.ts": {
-      "bytes": 69036,
-      "lines": 1483
+      "bytes": 68398,
+      "lines": 1463
     },
     "diff-review-gerrit.spec.ts": {
       "bytes": 15287,
@@ -7644,8 +7644,8 @@
       "lines": 258
     },
     "diff-review.ts": {
-      "bytes": 48274,
-      "lines": 1028
+      "bytes": 48865,
+      "lines": 1050
     },
     "flip.spec.ts": {
       "bytes": 5667,

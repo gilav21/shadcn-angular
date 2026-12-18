@@ -26,7 +26,7 @@ import {
 } from '@angular/core';
 import { isPlatformBrowser, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { activeSuggestion, anchorThread, applySuggestion, DIFF_SEVERITIES, threadAgents, type DiffAnchor, type DiffAnchorSide, type DiffAuthor, type DiffMessage, type DiffSeverity, type DiffThread, type DiffThreadState } from '../../lib/diff-review';
+import { activeSuggestion, anchorThread, applySuggestion, knownSeverity, threadAgents, type DiffAnchor, type DiffAnchorSide, type DiffAuthor, type DiffMessage, type DiffThread, type DiffThreadState } from '../../lib/diff-review';
 import { mentionedAgents } from './diff-viewer.mentions';
 import { canonicalLanguage, LANGUAGE_PATTERNS, languagePatternsFor } from '../../lib/code-highlight';
 import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
@@ -2090,14 +2090,9 @@ function countThreads(threads: readonly DiffThread[]): DiffThreadCounts {
     for (const thread of threads) {
         if (thread.state === 'resolved') continue;
         counts.open++;
-        counts[severityKey(thread.severity)]++;
+        counts[knownSeverity(thread.severity) ?? 'none']++;
     }
     return counts;
-}
-
-/** A thread's severity as counted: one the viewer does not know (an app's JSON says `critical`) counts as none. */
-function severityKey(severity: DiffSeverity | undefined): DiffSeverity | 'none' {
-    return severity !== undefined && DIFF_SEVERITIES.includes(severity) ? severity : 'none';
 }
 
 function severityLabel(t: DiffViewerLocale, key: ThreadCountKey): string {
@@ -2194,14 +2189,15 @@ interface NewThreadGround {
 
 /**
  * The thread being started, moved from the diff it was started on to `ground` as `anchorThread`
- * moves a thread: null when its lines no longer read the same where it lands, or the rows do not
+ * moves a thread: null when its lines are rewritten or no longer found in one place, or the rows do not
  * show them. A precomputed diff carries no texts to follow lines through, so there the thread
  * stays only where its lines still read the same.
  */
 function movedNewThread(open: NewThread, ground: NewThreadGround, before: NewThreadGround): NewThread | null {
     const side = open.anchor.side === 'old' ? 'oldText' : 'newText';
     const moved = ground.texts && before.texts ? anchorThread(open.thread, ground.texts[side], before.texts[side]) : open.thread;
-    // Where the lines are not found in one place, an outdated thread keeps its numbers: it stays only if they still read the same.
+    // Its own lines rewritten or not found in one place: a copy elsewhere is never taken for them.
+    if (moved.outdated) return null;
     const anchor = anchorOf(ground.rows, moved.anchor);
     return anchor?.text === open.anchor.text ? { anchor, thread: { ...open.thread, anchor } } : null;
 }
@@ -2273,9 +2269,10 @@ function threadShown(thread: DiffThread, filter: Exclude<DiffThreadFilter, 'all'
 /** "Thread 2 of 5, Error, Resolved, by Review bot": what navigating to a thread says. */
 function threadAnnouncement(t: DiffViewerLocale, thread: DiffThread, index: number, total: number): string {
     const author = thread.messages[0]?.author;
+    const severity = knownSeverity(thread.severity);
     return [
         interpolate(t.threadPosition, { index: index + 1, total }),
-        thread.severity ? severityName(t, thread.severity) : '',
+        severity ? severityName(t, severity) : '',
         thread.state === 'resolved' ? t.resolved : '',
         thread.outdated ? t.outdated : '',
         author ? interpolate(t.threadBy, { name: author.name }) : '',

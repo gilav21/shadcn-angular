@@ -1,4 +1,4 @@
-import type { DiffAnchor, DiffAnchorSide, DiffSeverity, DiffThread } from '../../lib/diff-review';
+import { knownSeverity, type DiffAnchor, type DiffAnchorSide, type DiffSeverity, type DiffThread } from '../../lib/diff-review';
 import type { DiffRow } from '../../lib/text-diff';
 
 /**
@@ -95,7 +95,7 @@ export function lineMarks(index: DiffRowIndex, threads: readonly DiffThread[]): 
         if (!rows) continue;
         const { side, startLine } = thread.anchor;
         const lines = index[side];
-        const mark: DiffLineMark = thread.state === 'resolved' ? 'resolved' : (thread.severity ?? 'none');
+        const mark: DiffLineMark = thread.state === 'resolved' ? 'resolved' : (knownSeverity(thread.severity) ?? 'none');
         // By line number, not by row range: a row between two anchored lines may hold only the other side.
         for (let n = startLine, row = lines.at(n); row !== undefined && row <= rows.end; n++, row = lines.at(n)) {
             const key = markKey(row, side);

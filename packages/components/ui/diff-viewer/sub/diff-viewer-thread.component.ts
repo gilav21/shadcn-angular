@@ -15,7 +15,7 @@ import {
     type Type,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import type { DiffAnchor, DiffMessage, DiffSeverity, DiffThread } from '../../../lib/diff-review';
+import { knownSeverity, type DiffAnchor, type DiffMessage, type DiffSeverity, type DiffThread } from '../../../lib/diff-review';
 import { interpolate } from '../../../lib/i18n';
 import { cn } from '../../../lib/utils';
 import { BadgeComponent } from '../../badge';
@@ -74,10 +74,10 @@ export class DiffViewerThreadComponent implements OnInit {
     protected readonly expanded = linkedSignal({ source: this.resolved, computation: (resolved) => !resolved });
 
     /** The colour key: the severity of an open thread, `none` without one, `resolved` once resolved. */
-    protected readonly mark = computed(() => (this.resolved() ? 'resolved' : (this.thread().severity ?? 'none')));
+    protected readonly mark = computed(() => (this.resolved() ? 'resolved' : (knownSeverity(this.thread().severity) ?? 'none')));
 
     protected readonly severityLabel = computed(() => {
-        const severity = this.thread().severity;
+        const severity = knownSeverity(this.thread().severity);
         return severity ? severityName(this.t(), severity) : '';
     });
 

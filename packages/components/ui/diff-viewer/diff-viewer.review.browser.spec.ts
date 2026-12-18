@@ -127,10 +127,17 @@ describe('DiffViewerComponent review threads', () => {
         fixture.componentRef.setInput('threads', [CLEAR]);
         fixture.detectChanges();
         expect(root.querySelector('[data-slot="diff-viewer-thread-counts"] .sr-only')?.textContent).toBe('0 open');
-        // A severity the viewer does not know, from an app's JSON, counts as none rather than nowhere.
-        fixture.componentRef.setInput('threads', [{ ...PEOPLE, ...JSON.parse('{ "severity": "critical" }') }]);
+        // A severity the viewer does not know, from an app's JSON, is none everywhere: counted, badged, coloured.
+        // Beside an error thread on the same line, the error still colours the line.
+        const critical: DiffThread = { ...PEOPLE, ...JSON.parse('{ "severity": "critical" }') };
+        fixture.componentRef.setInput('threads', [critical, { ...PEOPLE, id: 'people-error', severity: 'error', state: 'resolved' }]);
         fixture.detectChanges();
         expect(root.querySelector('[data-slot="diff-viewer-thread-counts"] .sr-only')?.textContent).toBe('Open threads: Other 1');
+        expect([threadEl(root, 'people')?.dataset['mark'], threadEl(root, 'people')?.querySelector('[data-slot="diff-viewer-severity"]')]).toEqual(['none', null]);
+        expect(edge('people')).toBe(colourOf('var(--_sev-none)'));
+        fixture.componentRef.setInput('threads', [critical, { ...PEOPLE, id: 'people-error', severity: 'error' }]);
+        fixture.detectChanges();
+        expect(getComputedStyle(cell('sum += line.quantity * line.unitPrice;') as Element).boxShadow).toContain(colourOf('var(--_sev-error)'));
     });
 });
 

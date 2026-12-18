@@ -640,6 +640,16 @@ describe('DiffViewerComponent new threads', () => {
         server.componentRef.setInput('diff', computeTextDiff(CART_OLD, CART_NEW.replace('clear(cartId: string)', 'empty(cartId: string)')));
         await settled(server);
         expect(composer(served)).toBeNull();
+
+        // With texts, lines the change deleted drop it, though a copy of them sits at the old numbers.
+        const braces = create({ oldText: 'x\n', newText: 'a\n}\nb\n}\n', commentable: true, currentUser: GIL });
+        const bracesRoot = braces.nativeElement as HTMLElement;
+        plus(bracesRoot, 'new', 2)?.click();
+        await settled(braces);
+        typeNew(bracesRoot, 'This brace');
+        braces.componentRef.setInput('newText', 'b\n}\n');
+        await settled(braces);
+        expect(composer(bracesRoot)).toBeNull();
     });
 
     it('keeps a thread being started out of thread navigation, opens folded lines for it, and lets the keyboard reach the "+" of the current change', async () => {

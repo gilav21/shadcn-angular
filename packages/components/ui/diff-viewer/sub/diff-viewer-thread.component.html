@@ -9,7 +9,7 @@
           <ui-icon name="check" size="xs" aria-hidden="true" />{{ t().resolved }}
         </span>
       }
-      @if (th.severity) {
+      @if (severityLabel()) {
         <span data-slot="diff-viewer-severity" class="inline-flex"><ui-badge variant="outline" class="diff-severity px-1.5 py-0 font-medium">{{ severityLabel() }}</ui-badge></span>
       }
       @if (th.outdated) {
