@@ -4074,16 +4074,16 @@
       "lines": 2
     },
     "number-ticker/number-ticker.component.html": {
-      "bytes": 204,
-      "lines": 5
+      "bytes": 303,
+      "lines": 8
     },
     "number-ticker/number-ticker.component.spec.ts": {
-      "bytes": 18321,
-      "lines": 475
+      "bytes": 19792,
+      "lines": 513
     },
     "number-ticker/number-ticker.component.ts": {
-      "bytes": 5966,
-      "lines": 156
+      "bytes": 6274,
+      "lines": 163
     },
     "number-ticker/number-ticker.stories.ts": {
       "bytes": 3198,
