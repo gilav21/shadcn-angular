@@ -204,6 +204,60 @@ describe('NumberTickerComponent — animation (deterministic frames)', () => {
         expect(span).toBeTruthy();
     });
 
+    it('names the target number once for assistive technology, mid-count included, and hides the digit cells', async () => {
+        const fixture = await makeTicker({ value: 1234, duration: 1, decimalPlaces: 1 });
+
+        vi.advanceTimersByTime(1);
+        flushFrame(0);
+        flushFrame(500);
+        fixture.detectChanges();
+
+        const root = fixture.nativeElement as HTMLElement;
+        const label = root.querySelector('.sr-only');
+        expect(fixture.componentInstance.displayValue()).not.toBe('1,234.0');
+        expect(label?.textContent).toBe('1,234.0');
+        expect(label?.closest('[aria-hidden="true"]')).toBeNull();
+        const digits = root.querySelectorAll('ui-number-ticker-digit');
+        expect(digits.length).toBeGreaterThan(0);
+        for (const digit of Array.from(digits)) {
+            expect(digit.closest('[aria-hidden="true"]')).not.toBeNull();
+        }
+    });
+
+    it('counts a real value from zero after a non-finite one (a number still loading), announcing nothing meanwhile', async () => {
+        const fixture = await makeTicker({ value: Number.NaN, duration: 1 });
+        const cmp = fixture.componentInstance;
+        expect(fixture.nativeElement.querySelector('.sr-only').textContent).toBe('');
+
+        vi.advanceTimersByTime(1);
+        flushFrame(0);
+        flushFrame(1000);
+        expect(cmp.displayValue()).toBe('NaN');
+
+        fixture.componentRef.setInput('value', 50);
+        fixture.detectChanges();
+        vi.advanceTimersByTime(1);
+        flushFrame(0);
+        flushFrame(500);
+        const mid = Number(cmp.displayValue());
+        expect(mid).toBeGreaterThan(0);
+        expect(mid).toBeLessThan(50);
+        flushFrame(1000);
+        expect(cmp.displayValue()).toBe('50');
+    });
+
+    it('keeps rendering, with the plain number as its name, when the format options are invalid', async () => {
+        const fixture = await makeTicker({ value: 5, decimalPlaces: -1 });
+
+        expect(fixture.nativeElement.querySelector('.sr-only').textContent).toBe('5');
+    });
+
+    it('names an infinite value as the visible digits show it', async () => {
+        const fixture = await makeTicker({ value: Number.POSITIVE_INFINITY });
+
+        expect(fixture.nativeElement.querySelector('.sr-only').textContent).toBe('∞');
+    });
+
     it('waits for the configured delay before scheduling frames', async () => {
         const fixture = await makeTicker({ value: 50, duration: 1, delay: 2 });
         const cmp = fixture.componentInstance;

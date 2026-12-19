@@ -52,9 +52,28 @@ export class NumberTickerComponent implements OnDestroy {
     /** Effective locale id used for Intl.NumberFormat. */
     readonly resolvedLocale = computed(() => this.locale() ?? this.globalLocale());
 
-    classes = computed(() => cn('inline-block tabular-nums tracking-wider text-foreground', this.class()));
+    classes = computed(() => cn('relative inline-block tabular-nums tracking-wider text-foreground', this.class()));
 
     displayValue = signal<string>('0');
+    /**
+     * The target number as text, for assistive technology. The visible digit
+     * cells are decorative and aria-hidden: every cell stacks the previous and
+     * the current digit, so reading them gives each digit twice, and mid-count
+     * they hold intermediate numbers. Empty while the value is NaN (still
+     * loading), so nothing is announced instead of "NaN".
+     */
+    readonly accessibleValue = computed(() => {
+        const value = this.value();
+        if (Number.isNaN(value)) return '';
+        try {
+            return this.format(value);
+        } catch {
+            // Intl rejects a negative or out-of-range `decimalPlaces` and a malformed
+            // `locale`. The count reports that from its own effect and frames; the
+            // template must still render.
+            return String(value);
+        }
+    });
     displayDigits = computed(() => this.displayValue().split(''));
     /**
      * The `--motion` scale for the current count, read once when it starts and
@@ -82,17 +101,16 @@ export class NumberTickerComponent implements OnDestroy {
         this._stopAnimation();
 
         this._endValue = value;
-        this._startValue = this._currentValue;
+        // A non-finite number (a value still loading arrives as NaN) is shown as-is,
+        // but must not become the start of every later count, which would stay NaN.
+        this._startValue = Number.isFinite(this._currentValue) ? this._currentValue : 0;
 
         const scale = motionScale();
         this.runMotionScale.set(scale);
         if (scale === 0) {
             this._currentValue = value;
             this._startValue = value;
-            this.displayValue.set(new Intl.NumberFormat(this.resolvedLocale(), {
-                minimumFractionDigits: this.decimalPlaces(),
-                maximumFractionDigits: this.decimalPlaces(),
-            }).format(value));
+            this.displayValue.set(this.format(value));
             return;
         }
 
@@ -122,22 +140,23 @@ export class NumberTickerComponent implements OnDestroy {
 
         this._currentValue = this._startValue + (this._endValue - this._startValue) * easedProgress;
 
-        this.displayValue.set(new Intl.NumberFormat(this.resolvedLocale(), {
-            minimumFractionDigits: this.decimalPlaces(),
-            maximumFractionDigits: this.decimalPlaces(),
-        }).format(this._currentValue));
+        this.displayValue.set(this.format(this._currentValue));
 
         if (progress < 1) {
             this._animationFrameId = requestAnimationFrame(this._animate);
         } else {
             this._currentValue = this._endValue;
-            this.displayValue.set(new Intl.NumberFormat(this.resolvedLocale(), {
-                minimumFractionDigits: this.decimalPlaces(),
-                maximumFractionDigits: this.decimalPlaces(),
-            }).format(this._endValue));
+            this.displayValue.set(this.format(this._endValue));
             this._startValue = this._endValue;
         }
     };
+
+    private format(value: number): string {
+        return new Intl.NumberFormat(this.resolvedLocale(), {
+            minimumFractionDigits: this.decimalPlaces(),
+            maximumFractionDigits: this.decimalPlaces(),
+        }).format(value);
+    }
 
     private _stopAnimation(): void {
         if (this._delayTimeoutId !== null) {
