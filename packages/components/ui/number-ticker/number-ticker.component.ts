@@ -52,19 +52,19 @@ export class NumberTickerComponent implements OnDestroy {
     /** Effective locale id used for Intl.NumberFormat. */
     readonly resolvedLocale = computed(() => this.locale() ?? this.globalLocale());
 
-    classes = computed(() => cn('inline-block tabular-nums tracking-wider text-foreground', this.class()));
+    classes = computed(() => cn('relative inline-block tabular-nums tracking-wider text-foreground', this.class()));
 
     displayValue = signal<string>('0');
     /**
      * The target number as text, for assistive technology. The visible digit
      * cells are decorative and aria-hidden: every cell stacks the previous and
      * the current digit, so reading them gives each digit twice, and mid-count
-     * they hold intermediate numbers. Empty while the value is not a finite
-     * number (still loading), so nothing is announced instead of "NaN".
+     * they hold intermediate numbers. Empty while the value is NaN (still
+     * loading), so nothing is announced instead of "NaN".
      */
     readonly accessibleValue = computed(() => {
         const value = this.value();
-        if (!Number.isFinite(value)) return '';
+        if (Number.isNaN(value)) return '';
         try {
             return this.format(value);
         } catch {

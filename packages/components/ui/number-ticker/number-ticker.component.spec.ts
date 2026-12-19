@@ -252,6 +252,12 @@ describe('NumberTickerComponent — animation (deterministic frames)', () => {
         expect(fixture.nativeElement.querySelector('.sr-only').textContent).toBe('5');
     });
 
+    it('names an infinite value as the visible digits show it', async () => {
+        const fixture = await makeTicker({ value: Number.POSITIVE_INFINITY });
+
+        expect(fixture.nativeElement.querySelector('.sr-only').textContent).toBe('∞');
+    });
+
     it('waits for the configured delay before scheduling frames', async () => {
         const fixture = await makeTicker({ value: 50, duration: 1, delay: 2 });
         const cmp = fixture.componentInstance;
