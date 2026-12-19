@@ -204,6 +204,44 @@ describe('NumberTickerComponent — animation (deterministic frames)', () => {
         expect(span).toBeTruthy();
     });
 
+    it('names the target number once for assistive technology, mid-count included, and hides the digit cells', async () => {
+        const fixture = await makeTicker({ value: 1234, duration: 1, decimalPlaces: 1 });
+
+        vi.advanceTimersByTime(1);
+        flushFrame(0);
+        flushFrame(500);
+        fixture.detectChanges();
+
+        const root = fixture.nativeElement as HTMLElement;
+        expect(root.querySelector('.sr-only')?.textContent).toBe('1,234.0');
+        const digits = root.querySelectorAll('ui-number-ticker-digit');
+        expect(digits.length).toBeGreaterThan(0);
+        for (const digit of Array.from(digits)) {
+            expect(digit.closest('[aria-hidden="true"]')).not.toBeNull();
+        }
+    });
+
+    it('counts a real value from zero after a non-finite one (a number still loading)', async () => {
+        const fixture = await makeTicker({ value: Number.NaN, duration: 1 });
+        const cmp = fixture.componentInstance;
+
+        vi.advanceTimersByTime(1);
+        flushFrame(0);
+        flushFrame(1000);
+        expect(cmp.displayValue()).toBe('NaN');
+
+        fixture.componentRef.setInput('value', 50);
+        fixture.detectChanges();
+        vi.advanceTimersByTime(1);
+        flushFrame(0);
+        flushFrame(500);
+        const mid = Number(cmp.displayValue());
+        expect(mid).toBeGreaterThan(0);
+        expect(mid).toBeLessThan(50);
+        flushFrame(1000);
+        expect(cmp.displayValue()).toBe('50');
+    });
+
     it('waits for the configured delay before scheduling frames', async () => {
         const fixture = await makeTicker({ value: 50, duration: 1, delay: 2 });
         const cmp = fixture.componentInstance;

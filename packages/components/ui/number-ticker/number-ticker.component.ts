@@ -55,6 +55,13 @@ export class NumberTickerComponent implements OnDestroy {
     classes = computed(() => cn('inline-block tabular-nums tracking-wider text-foreground', this.class()));
 
     displayValue = signal<string>('0');
+    /**
+     * The target number as text, for assistive technology. The visible digit
+     * cells are decorative and aria-hidden: every cell stacks the previous and
+     * the current digit, so reading them gives each digit twice, and mid-count
+     * they hold intermediate numbers.
+     */
+    readonly accessibleValue = computed(() => this.format(this.value()));
     displayDigits = computed(() => this.displayValue().split(''));
     /**
      * The `--motion` scale for the current count, read once when it starts and
@@ -82,17 +89,16 @@ export class NumberTickerComponent implements OnDestroy {
         this._stopAnimation();
 
         this._endValue = value;
-        this._startValue = this._currentValue;
+        // A non-finite number (a value still loading arrives as NaN) is shown as-is,
+        // but must not become the start of every later count, which would stay NaN.
+        this._startValue = Number.isFinite(this._currentValue) ? this._currentValue : 0;
 
         const scale = motionScale();
         this.runMotionScale.set(scale);
         if (scale === 0) {
             this._currentValue = value;
             this._startValue = value;
-            this.displayValue.set(new Intl.NumberFormat(this.resolvedLocale(), {
-                minimumFractionDigits: this.decimalPlaces(),
-                maximumFractionDigits: this.decimalPlaces(),
-            }).format(value));
+            this.displayValue.set(this.format(value));
             return;
         }
 
@@ -122,22 +128,23 @@ export class NumberTickerComponent implements OnDestroy {
 
         this._currentValue = this._startValue + (this._endValue - this._startValue) * easedProgress;
 
-        this.displayValue.set(new Intl.NumberFormat(this.resolvedLocale(), {
-            minimumFractionDigits: this.decimalPlaces(),
-            maximumFractionDigits: this.decimalPlaces(),
-        }).format(this._currentValue));
+        this.displayValue.set(this.format(this._currentValue));
 
         if (progress < 1) {
             this._animationFrameId = requestAnimationFrame(this._animate);
         } else {
             this._currentValue = this._endValue;
-            this.displayValue.set(new Intl.NumberFormat(this.resolvedLocale(), {
-                minimumFractionDigits: this.decimalPlaces(),
-                maximumFractionDigits: this.decimalPlaces(),
-            }).format(this._endValue));
+            this.displayValue.set(this.format(this._endValue));
             this._startValue = this._endValue;
         }
     };
+
+    private format(value: number): string {
+        return new Intl.NumberFormat(this.resolvedLocale(), {
+            minimumFractionDigits: this.decimalPlaces(),
+            maximumFractionDigits: this.decimalPlaces(),
+        }).format(value);
+    }
 
     private _stopAnimation(): void {
         if (this._delayTimeoutId !== null) {
