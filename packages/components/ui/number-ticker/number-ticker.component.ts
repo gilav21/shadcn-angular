@@ -59,9 +59,21 @@ export class NumberTickerComponent implements OnDestroy {
      * The target number as text, for assistive technology. The visible digit
      * cells are decorative and aria-hidden: every cell stacks the previous and
      * the current digit, so reading them gives each digit twice, and mid-count
-     * they hold intermediate numbers.
+     * they hold intermediate numbers. Empty while the value is not a finite
+     * number (still loading), so nothing is announced instead of "NaN".
      */
-    readonly accessibleValue = computed(() => this.format(this.value()));
+    readonly accessibleValue = computed(() => {
+        const value = this.value();
+        if (!Number.isFinite(value)) return '';
+        try {
+            return this.format(value);
+        } catch {
+            // Intl rejects a negative or out-of-range `decimalPlaces` and a malformed
+            // `locale`. The count reports that from its own effect and frames; the
+            // template must still render.
+            return String(value);
+        }
+    });
     displayDigits = computed(() => this.displayValue().split(''));
     /**
      * The `--motion` scale for the current count, read once when it starts and

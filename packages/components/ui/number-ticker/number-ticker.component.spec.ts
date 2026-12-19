@@ -213,7 +213,10 @@ describe('NumberTickerComponent — animation (deterministic frames)', () => {
         fixture.detectChanges();
 
         const root = fixture.nativeElement as HTMLElement;
-        expect(root.querySelector('.sr-only')?.textContent).toBe('1,234.0');
+        const label = root.querySelector('.sr-only');
+        expect(fixture.componentInstance.displayValue()).not.toBe('1,234.0');
+        expect(label?.textContent).toBe('1,234.0');
+        expect(label?.closest('[aria-hidden="true"]')).toBeNull();
         const digits = root.querySelectorAll('ui-number-ticker-digit');
         expect(digits.length).toBeGreaterThan(0);
         for (const digit of Array.from(digits)) {
@@ -221,9 +224,10 @@ describe('NumberTickerComponent — animation (deterministic frames)', () => {
         }
     });
 
-    it('counts a real value from zero after a non-finite one (a number still loading)', async () => {
+    it('counts a real value from zero after a non-finite one (a number still loading), announcing nothing meanwhile', async () => {
         const fixture = await makeTicker({ value: Number.NaN, duration: 1 });
         const cmp = fixture.componentInstance;
+        expect(fixture.nativeElement.querySelector('.sr-only').textContent).toBe('');
 
         vi.advanceTimersByTime(1);
         flushFrame(0);
@@ -240,6 +244,12 @@ describe('NumberTickerComponent — animation (deterministic frames)', () => {
         expect(mid).toBeLessThan(50);
         flushFrame(1000);
         expect(cmp.displayValue()).toBe('50');
+    });
+
+    it('keeps rendering, with the plain number as its name, when the format options are invalid', async () => {
+        const fixture = await makeTicker({ value: 5, decimalPlaces: -1 });
+
+        expect(fixture.nativeElement.querySelector('.sr-only').textContent).toBe('5');
     });
 
     it('waits for the configured delay before scheduling frames', async () => {

@@ -4078,12 +4078,12 @@
       "lines": 8
     },
     "number-ticker/number-ticker.component.spec.ts": {
-      "bytes": 19792,
-      "lines": 513
+      "bytes": 20366,
+      "lines": 523
     },
     "number-ticker/number-ticker.component.ts": {
-      "bytes": 6274,
-      "lines": 163
+      "bytes": 6780,
+      "lines": 175
     },
     "number-ticker/number-ticker.stories.ts": {
       "bytes": 3198,
