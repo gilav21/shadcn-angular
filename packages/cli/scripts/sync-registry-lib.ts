@@ -491,24 +491,40 @@ function extractObjectLiteral(source: string, open: number): string | null {
     return null;
 }
 
+/** One top-level property of an object literal; offsets index the literal itself. */
+interface PropertySpan {
+    readonly value: string;
+    /** Where the key starts, past any whitespace and comments before it. */
+    readonly keyStart: number;
+    readonly valueStart: number;
+    /** Just past the value's last character. */
+    readonly valueEnd: number;
+}
+
 /**
  * Split an object literal (including its braces) into its top-level
- * `key: value` properties. Nested objects/arrays and string/comment content
- * are treated as opaque value text.
+ * `key: value` properties and where each sits. Nested objects/arrays and
+ * string/comment content are treated as opaque value text.
  */
-function topLevelProperties(objectLiteral: string): Map<string, string> {
-    const props = new Map<string, string>();
+function topLevelSpans(objectLiteral: string): Map<string, PropertySpan> {
+    const spans = new Map<string, PropertySpan>();
     const body = objectLiteral.slice(1, -1);
     let depth = 0;
     let segmentStart = 0;
     let i = 0;
 
     const commit = (end: number): void => {
-        const segment = stripLeadingComments(body.slice(segmentStart, end));
+        const raw = body.slice(segmentStart, end);
+        const segment = stripLeadingComments(raw);
         const colon = segment.indexOf(':');
         if (colon !== -1) {
             const key = segment.slice(0, colon).trim().replaceAll(/^['"]|['"]$/g, '');
-            if (key) props.set(key, segment.slice(colon + 1).trim());
+            const rawValue = segment.slice(colon + 1);
+            const value = rawValue.trim();
+            // The body starts one past the literal's `{`, and the segment is a suffix of `raw`.
+            const keyStart = 1 + segmentStart + raw.length - segment.length;
+            const valueStart = keyStart + colon + 1 + rawValue.length - rawValue.trimStart().length;
+            if (key) spans.set(key, { value, keyStart, valueStart, valueEnd: valueStart + value.length });
         }
         segmentStart = end + 1;
     };
@@ -532,7 +548,12 @@ function topLevelProperties(objectLiteral: string): Map<string, string> {
         i += 1;
     }
     commit(body.length);
-    return props;
+    return spans;
+}
+
+/** The top-level `key: value` properties of an object literal, as value text. */
+function topLevelProperties(objectLiteral: string): Map<string, string> {
+    return new Map(Array.from(topLevelSpans(objectLiteral), ([key, span]) => [key, span.value]));
 }
 
 /** Strip leading whitespace and line/block comments from a property segment. */
@@ -565,24 +586,6 @@ function quotedStrings(raw: string | undefined): string[] {
     return [...raw.matchAll(/['"]([^'"]+)['"]/g)].map(m => m[1]);
 }
 
-/**
- * Parse registry entries from the `index.ts` source. Entries are identified by
- * their `name:` value (not the object key), so addon entries keyed
- * `parent/addon` — whose `name` contains a `/` — are recognised.
- *
- * Object literals are extracted with a brace-balanced, string-aware scan and
- * split into top-level properties, so nested object fields (`breaking`,
- * `attach`, `shortcutDefinitions`, `optionalDependencies`) never corrupt the
- * parse regardless of where they sit relative to `files:`. A candidate block
- * without both a top-level `name` and `files` is not an entry and is skipped
- * (its interior is still scanned, so nothing is missed).
- *
- * Known limitations, fine for the machine-generated registry source: the
- * candidate-key scan itself is not string-aware (a string literal containing
- * `key: {` starts a balanced scan mid-string — the name/files gate filters
- * any ghost), and template-literal interpolation / regex literals are not
- * tokenized.
- */
 /**
  * The content of the first complete string literal in `raw`, matching the
  * opening quote to its OWN closing quote so an embedded quote of the other kind
@@ -619,6 +622,8 @@ interface EntryLiteral {
     readonly block: string;
     readonly name: string;
     readonly props: Map<string, string>;
+    /** The same properties with their offsets in `block`. */
+    readonly spans: Map<string, PropertySpan>;
 }
 
 /**
@@ -636,15 +641,34 @@ function* entryLiterals(source: string): Generator<EntryLiteral> {
         const block = extractObjectLiteral(source, open);
         if (!block) continue;
 
-        const props = topLevelProperties(block);
+        const spans = topLevelSpans(block);
+        const props = new Map(Array.from(spans, ([key, span]) => [key, span.value]));
         const name = quotedStrings(props.get('name'))[0];
         if (!name || !props.has('files')) continue;
 
-        yield { start: open, block, name, props };
+        yield { start: open, block, name, props, spans };
         keyRegex.lastIndex = open + block.length;
     }
 }
 
+/**
+ * Parse registry entries from the `index.ts` source. Entries are identified by
+ * their `name:` value (not the object key), so addon entries keyed
+ * `parent/addon` — whose `name` contains a `/` — are recognised.
+ *
+ * Object literals are extracted with a brace-balanced, string-aware scan and
+ * split into top-level properties, so nested object fields (`breaking`,
+ * `attach`, `shortcutDefinitions`, `optionalDependencies`) never corrupt the
+ * parse regardless of where they sit relative to `files:`. A candidate block
+ * without both a top-level `name` and `files` is not an entry and is skipped
+ * (its interior is still scanned, so nothing is missed).
+ *
+ * Known limitations, fine for the machine-generated registry source: the
+ * candidate-key scan itself is not string-aware (a string literal containing
+ * `key: {` starts a balanced scan mid-string — the name/files gate filters
+ * any ghost), and template-literal interpolation / regex literals are not
+ * tokenized.
+ */
 export function parseRegistrySource(source: string): RegistryEntry[] {
     const entries: RegistryEntry[] = [];
     for (const { name, props } of entryLiterals(source)) {
@@ -1255,10 +1279,12 @@ export function formatCompositeReport(analysis: CompositeAnalysis): string[] {
 // ── Registry source rewriting ───────────────────────────────────────────
 
 /**
- * The named entry's own object literal. Every rewrite below searches only
- * inside it: the first `name: 'x'` in the source can be an item of another
- * entry's `optionalDependencies`, and a search running past the entry's
- * closing brace edits whichever entry follows.
+ * The named entry's own object literal. Every rewrite below edits only that
+ * entry's top-level properties, at the offsets the parser read them from: the
+ * first `name: 'x'` in the source can be an item of another entry's
+ * `optionalDependencies`, a search past the entry's closing brace edits
+ * whichever entry follows, and a `key: [` inside a nested object or a string
+ * (a `breaking` note) is not the property.
  */
 function findEntry(source: string, name: string): EntryLiteral | null {
     for (const entry of entryLiterals(source)) {
@@ -1267,30 +1293,34 @@ function findEntry(source: string, name: string): EntryLiteral | null {
     return null;
 }
 
-/** Replace the contents of the array that opens at `arrayOpen` (just past its `[`). */
-function replaceArrayContents(source: string, arrayOpen: number, contents: string): string {
-    const end = source.indexOf(']', arrayOpen);
-    return source.slice(0, arrayOpen) + contents + source.slice(end);
+/** An array property's brackets as source offsets: `open` just past its `[`, `close` at its `]`. */
+interface ArraySpan {
+    readonly open: number;
+    readonly close: number;
 }
 
-/** Insert `,\n    key: [contents]` after the array that opens at `arrayOpen`. */
-function insertArrayAfter(source: string, arrayOpen: number, key: string, contents: string): string {
-    const end = source.indexOf(']', arrayOpen);
-    return source.slice(0, end + 1) + `,\n    ${key}: [${contents}]` + source.slice(end + 1);
+/** The entry's top-level `key: [...]` array, or null when the key is absent or not an array. */
+function arrayIn(entry: EntryLiteral, key: string): ArraySpan | null {
+    const span = entry.spans.get(key);
+    if (!span?.value.startsWith('[') || !span.value.endsWith(']')) return null;
+    return { open: entry.start + span.valueStart + 1, close: entry.start + span.valueEnd - 1 };
 }
 
-/** Where the entry's `key: [` array opens (just past the `[`), or -1. */
-function arrayOpenIn(entry: EntryLiteral, key: string): number {
-    const marker = `${key}: [`;
-    const offset = entry.block.indexOf(marker);
-    return offset === -1 ? -1 : entry.start + offset + marker.length;
+function replaceArrayContents(source: string, array: ArraySpan, contents: string): string {
+    return source.slice(0, array.open) + contents + source.slice(array.close);
+}
+
+/** Insert `,\n    key: [contents]` after `array`. */
+function insertArrayAfter(source: string, array: ArraySpan, key: string, contents: string): string {
+    const end = array.close + 1;
+    return source.slice(0, end) + `,\n    ${key}: [${contents}]` + source.slice(end);
 }
 
 /** Replace the entry's `files: [...]` contents with `filesArrayStr`. */
 export function replaceFilesArray(source: string, name: string, filesArrayStr: string): string {
     const entry = findEntry(source, name);
-    const filesOpen = entry ? arrayOpenIn(entry, 'files') : -1;
-    return filesOpen === -1 ? source : replaceArrayContents(source, filesOpen, filesArrayStr);
+    const files = entry ? arrayIn(entry, 'files') : null;
+    return files ? replaceArrayContents(source, files, filesArrayStr) : source;
 }
 
 /** Replace the entry's `libFiles: [...]`, inserting the key after `files` if absent. */
@@ -1308,16 +1338,15 @@ export function removeDependencies(source: string, name: string): string {
     return removeEntryArray(source, name, 'dependencies');
 }
 
+const WHITESPACE = /\s/;
+
 function quoted(values: readonly string[]): string {
     return values.map(v => `'${v}'`).join(', ');
 }
 
 /**
  * Replace the entry's `<key>: [...]` contents, inserting the key after the
- * first present anchor key when absent. Keys are camelCase-distinct
- * (`testFiles` never collides with `files: [` and `testDependencies` never
- * collides with `dependencies: [` — the embedded capital letter breaks the
- * lowercase marker match), so plain `indexOf` markers stay unambiguous.
+ * first present anchor key when absent.
  */
 export function updateEntryArray(
     source: string,
@@ -1329,12 +1358,12 @@ export function updateEntryArray(
     const entry = findEntry(source, name);
     if (!entry) return source;
 
-    const open = arrayOpenIn(entry, key);
-    if (open !== -1) return replaceArrayContents(source, open, arrayStr);
+    const own = arrayIn(entry, key);
+    if (own) return replaceArrayContents(source, own, arrayStr);
 
     for (const anchor of insertAfter) {
-        const anchorOpen = arrayOpenIn(entry, anchor);
-        if (anchorOpen !== -1) return insertArrayAfter(source, anchorOpen, key, arrayStr);
+        const anchorArray = arrayIn(entry, anchor);
+        if (anchorArray) return insertArrayAfter(source, anchorArray, key, arrayStr);
     }
     return source;
 }
@@ -1342,14 +1371,22 @@ export function updateEntryArray(
 /** Drop the entry's `<key>: [...]` property entirely (used when it derives to empty). */
 export function removeEntryArray(source: string, name: string, key: string): string {
     const entry = findEntry(source, name);
-    if (!entry) return source;
+    const span = entry?.spans.get(key);
+    if (!entry || !span) return source;
 
-    const keyRegex = new RegExp(String.raw`,?\s{0,4096}\b${key}:\s{0,4096}\[[^\]]{0,100000}\]`);
-    const keyMatch = keyRegex.exec(entry.block);
-    if (!keyMatch) return source;
-
-    const absStart = entry.start + keyMatch.index;
-    return source.slice(0, absStart) + source.slice(absStart + keyMatch[0].length);
+    let start = entry.start + span.keyStart;
+    let end = entry.start + span.valueEnd;
+    let beforeKey = start;
+    while (beforeKey > 0 && WHITESPACE.test(source[beforeKey - 1])) beforeKey -= 1;
+    // Take the comma that separates it from the property before; with none
+    // there (a comment, or the first property), take the one after and the
+    // space up to the next property.
+    if (source[beforeKey - 1] === ',') start = beforeKey - 1;
+    else if (source[end] === ',') {
+        end += 1;
+        while (end < source.length && WHITESPACE.test(source[end])) end += 1;
+    }
+    return source.slice(0, start) + source.slice(end);
 }
 
 const TEST_FILES_ANCHORS = ['dependencies', 'libFiles', 'files'] as const;

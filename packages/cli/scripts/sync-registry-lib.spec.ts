@@ -1358,10 +1358,17 @@ describe('updateDependencies', () => {
 });
 
 describe('removeDependencies', () => {
-    it('drops the dependencies key entirely', () => {
-        const out = removeDependencies(SOURCE_FULL, 'card');
-        expect(out).not.toContain('dependencies');
-        expect(out).toContain("libFiles: ['old.ts']");
+    it('drops the dependencies key entirely, leaving a comment before it in place', () => {
+        const source = `export const registry = {
+  card: {
+    name: 'card',
+    files: ['card/index.ts'],
+    // installed alongside
+    dependencies: ['button'],
+    libFiles: ['old.ts'],
+  },
+};`;
+        expect(removeDependencies(source, 'card')).toBe(source.replace("dependencies: ['button'],\n    ", ''));
     });
 
     it('is a no-op when the entry has no dependencies', () => {
@@ -1426,7 +1433,7 @@ describe('applyUpdatesToSource', () => {
         expect(parsed.find(e => e.name === 'card')?.dependencies).toEqual(['button', 'badge']);
     });
 
-    it('edits only the named entry when other entries name it inside their own objects', () => {
+    it("edits only the named entry's own properties, never another entry or text nested in it", () => {
         const source = `export const registry = {
   'file-viewer': {
     name: 'file-viewer',
@@ -1443,6 +1450,9 @@ describe('applyUpdatesToSource', () => {
   },
   'rich-text-view': {
     name: 'rich-text-view',
+    breaking: [
+      { kind: 'input', from: 'html', to: 'content', note: 'The old testFiles: [view.spec.ts] and dependencies: [editor] are gone.' },
+    ],
     files: ['rich-text-view/index.ts'],
     optionalDependencies: [
       { name: 'hover-card', description: 'Previews links' },
@@ -1471,9 +1481,11 @@ describe('applyUpdatesToSource', () => {
         const next = '  spinner: {';
         expect(out.slice(0, out.indexOf(own))).toBe(source.slice(0, source.indexOf(own)));
         expect(out.slice(out.indexOf(next))).toBe(source.slice(source.indexOf(next)));
+        const note = "note: 'The old testFiles: [view.spec.ts] and dependencies: [editor] are gone.'";
         const entry = out.slice(out.indexOf(own), out.indexOf(next));
+        expect(entry).toContain(note);
         for (const key of ['files', 'libFiles', 'dependencies', 'testFiles', 'testDependencies']) {
-            expect([...entry.matchAll(new RegExp(String.raw`\b${key}: \[`, 'g'))]).toHaveLength(1);
+            expect([...entry.replace(note, '').matchAll(new RegExp(String.raw`\b${key}: \[`, 'g'))]).toHaveLength(1);
         }
         expect(parseRegistrySource(out).find(e => e.name === 'rich-text-view')).toMatchObject(update);
 
