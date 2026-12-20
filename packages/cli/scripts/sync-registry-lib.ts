@@ -613,8 +613,21 @@ function parseAttachProps(attachRaw: string | undefined): { import?: string; sel
     };
 }
 
-export function parseRegistrySource(source: string): RegistryEntry[] {
-    const entries: RegistryEntry[] = [];
+/** One registry entry's object literal, where it starts in the source, and its top-level properties. */
+interface EntryLiteral {
+    readonly start: number;
+    readonly block: string;
+    readonly name: string;
+    readonly props: Map<string, string>;
+}
+
+/**
+ * Every `key: { name, files, … }` entry literal, in source order. The scan
+ * resumes after each entry, so an object nested inside one (an
+ * `optionalDependencies` item naming another component) is never taken for
+ * an entry of its own.
+ */
+function* entryLiterals(source: string): Generator<EntryLiteral> {
     const keyRegex = /['"]?[\w/-]{1,256}['"]?\s{0,64}:\s{0,64}\{/g;
     let match: RegExpExecArray | null;
 
@@ -625,9 +638,17 @@ export function parseRegistrySource(source: string): RegistryEntry[] {
 
         const props = topLevelProperties(block);
         const name = quotedStrings(props.get('name'))[0];
-        const filesRaw = props.get('files');
-        if (!name || !filesRaw) continue;
+        if (!name || !props.has('files')) continue;
 
+        yield { start: open, block, name, props };
+        keyRegex.lastIndex = open + block.length;
+    }
+}
+
+export function parseRegistrySource(source: string): RegistryEntry[] {
+    const entries: RegistryEntry[] = [];
+    for (const { name, props } of entryLiterals(source)) {
+        const filesRaw = props.get('files');
         const type = quotedStrings(props.get('type'))[0];
         const attach = parseAttachProps(props.get('attach'));
         entries.push({
@@ -643,9 +664,7 @@ export function parseRegistrySource(source: string): RegistryEntry[] {
             testFiles: quotedStrings(props.get('testFiles')),
             testDependencies: quotedStrings(props.get('testDependencies')),
         });
-        keyRegex.lastIndex = open + block.length;
     }
-
     return entries;
 }
 
@@ -1235,87 +1254,58 @@ export function formatCompositeReport(analysis: CompositeAnalysis): string[] {
 
 // ── Registry source rewriting ───────────────────────────────────────────
 
-function findNamePos(source: string, name: string): number {
-    const singleQuote = source.indexOf(`name: '${name}'`);
-    if (singleQuote >= 0) return singleQuote;
-    return source.indexOf(`name: "${name}"`);
+/**
+ * The named entry's own object literal. Every rewrite below searches only
+ * inside it: the first `name: 'x'` in the source can be an item of another
+ * entry's `optionalDependencies`, and a search running past the entry's
+ * closing brace edits whichever entry follows.
+ */
+function findEntry(source: string, name: string): EntryLiteral | null {
+    for (const entry of entryLiterals(source)) {
+        if (entry.name === name) return entry;
+    }
+    return null;
 }
 
-/** The source slice covering one entry's object literal, from its `name:` on. */
-function entryBlock(source: string, name: string, namePos: number): string {
-    const nextNamePos = source.indexOf('name: ', namePos + name.length + 8);
-    return source.slice(namePos, nextNamePos === -1 ? source.length : nextNamePos);
+/** Replace the contents of the array that opens at `arrayOpen` (just past its `[`). */
+function replaceArrayContents(source: string, arrayOpen: number, contents: string): string {
+    const end = source.indexOf(']', arrayOpen);
+    return source.slice(0, arrayOpen) + contents + source.slice(end);
+}
+
+/** Insert `,\n    key: [contents]` after the array that opens at `arrayOpen`. */
+function insertArrayAfter(source: string, arrayOpen: number, key: string, contents: string): string {
+    const end = source.indexOf(']', arrayOpen);
+    return source.slice(0, end + 1) + `,\n    ${key}: [${contents}]` + source.slice(end + 1);
+}
+
+/** Where the entry's `key: [` array opens (just past the `[`), or -1. */
+function arrayOpenIn(entry: EntryLiteral, key: string): number {
+    const marker = `${key}: [`;
+    const offset = entry.block.indexOf(marker);
+    return offset === -1 ? -1 : entry.start + offset + marker.length;
 }
 
 /** Replace the entry's `files: [...]` contents with `filesArrayStr`. */
 export function replaceFilesArray(source: string, name: string, filesArrayStr: string): string {
-    const namePos = findNamePos(source, name);
-    if (namePos === -1) return source;
-
-    const filesStart = source.indexOf('files: [', namePos);
-    if (filesStart === -1) return source;
-    const filesEnd = source.indexOf(']', filesStart + 8);
-    if (filesEnd === -1) return source;
-
-    return source.slice(0, filesStart + 8) + filesArrayStr + source.slice(filesEnd);
+    const entry = findEntry(source, name);
+    const filesOpen = entry ? arrayOpenIn(entry, 'files') : -1;
+    return filesOpen === -1 ? source : replaceArrayContents(source, filesOpen, filesArrayStr);
 }
 
 /** Replace the entry's `libFiles: [...]`, inserting the key after `files` if absent. */
 export function updateLibFiles(source: string, name: string, libArrayStr: string): string {
-    const updatedNamePos = findNamePos(source, name);
-    if (updatedNamePos === -1) return source;
-    const blockSlice = entryBlock(source, name, updatedNamePos);
-
-    const libOffset = blockSlice.indexOf('libFiles: [');
-    if (libOffset >= 0) {
-        const absLibStart = updatedNamePos + libOffset;
-        const libEnd = source.indexOf(']', absLibStart + 11);
-        return source.slice(0, absLibStart + 11) + libArrayStr + source.slice(libEnd);
-    }
-
-    const absFilesStart = source.indexOf('files: [', updatedNamePos);
-    const absFilesEnd = source.indexOf(']', absFilesStart + 8);
-    return source.slice(0, absFilesEnd + 1) + `,\n    libFiles: [${libArrayStr}]` + source.slice(absFilesEnd + 1);
+    return updateEntryArray(source, name, 'libFiles', libArrayStr, ['files']);
 }
 
 /** Replace the entry's `dependencies: [...]`, inserting the key after libFiles/files if absent. */
 export function updateDependencies(source: string, name: string, depsArrayStr: string): string {
-    const updatedNamePos = findNamePos(source, name);
-    if (updatedNamePos === -1) return source;
-    const blockSlice = entryBlock(source, name, updatedNamePos);
-
-    const depsOffset = blockSlice.indexOf('dependencies: [');
-    if (depsOffset >= 0) {
-        const absDepsStart = updatedNamePos + depsOffset;
-        const depsEnd = source.indexOf(']', absDepsStart + 15);
-        return source.slice(0, absDepsStart + 15) + depsArrayStr + source.slice(depsEnd);
-    }
-
-    const libOffset = blockSlice.indexOf('libFiles: [');
-    if (libOffset >= 0) {
-        const absLibStart = updatedNamePos + libOffset;
-        const libEnd = source.indexOf(']', absLibStart + 11);
-        return source.slice(0, libEnd + 1) + `,\n    dependencies: [${depsArrayStr}]` + source.slice(libEnd + 1);
-    }
-
-    const absFilesStart = source.indexOf('files: [', updatedNamePos);
-    const absFilesEnd = source.indexOf(']', absFilesStart + 8);
-    return source.slice(0, absFilesEnd + 1) + `,\n    dependencies: [${depsArrayStr}]` + source.slice(absFilesEnd + 1);
+    return updateEntryArray(source, name, 'dependencies', depsArrayStr, ['libFiles', 'files']);
 }
 
 /** Drop the entry's `dependencies: [...]` key entirely (used when it derives to empty). */
 export function removeDependencies(source: string, name: string): string {
-    const namePos = findNamePos(source, name);
-    if (namePos === -1) return source;
-    const blockSlice = entryBlock(source, name, namePos);
-
-    const depsRegex = /,?\s{0,4096}dependencies:\s{0,4096}\[[^\]]{0,100000}\]/;
-    const depsMatch = depsRegex.exec(blockSlice);
-    if (!depsMatch) return source;
-
-    const absStart = namePos + depsMatch.index;
-    const absEnd = absStart + depsMatch[0].length;
-    return source.slice(0, absStart) + source.slice(absEnd);
+    return removeEntryArray(source, name, 'dependencies');
 }
 
 function quoted(values: readonly string[]): string {
@@ -1336,40 +1326,29 @@ export function updateEntryArray(
     arrayStr: string,
     insertAfter: readonly string[],
 ): string {
-    const namePos = findNamePos(source, name);
-    if (namePos === -1) return source;
-    const blockSlice = entryBlock(source, name, namePos);
+    const entry = findEntry(source, name);
+    if (!entry) return source;
 
-    const marker = `${key}: [`;
-    const offset = blockSlice.indexOf(marker);
-    if (offset >= 0) {
-        const absStart = namePos + offset + marker.length;
-        const end = source.indexOf(']', absStart);
-        return source.slice(0, absStart) + arrayStr + source.slice(end);
-    }
+    const open = arrayOpenIn(entry, key);
+    if (open !== -1) return replaceArrayContents(source, open, arrayStr);
 
     for (const anchor of insertAfter) {
-        const anchorMarker = `${anchor}: [`;
-        const anchorOffset = blockSlice.indexOf(anchorMarker);
-        if (anchorOffset >= 0) {
-            const end = source.indexOf(']', namePos + anchorOffset + anchorMarker.length);
-            return source.slice(0, end + 1) + `,\n    ${key}: [${arrayStr}]` + source.slice(end + 1);
-        }
+        const anchorOpen = arrayOpenIn(entry, anchor);
+        if (anchorOpen !== -1) return insertArrayAfter(source, anchorOpen, key, arrayStr);
     }
     return source;
 }
 
 /** Drop the entry's `<key>: [...]` property entirely (used when it derives to empty). */
 export function removeEntryArray(source: string, name: string, key: string): string {
-    const namePos = findNamePos(source, name);
-    if (namePos === -1) return source;
-    const blockSlice = entryBlock(source, name, namePos);
+    const entry = findEntry(source, name);
+    if (!entry) return source;
 
     const keyRegex = new RegExp(String.raw`,?\s{0,4096}\b${key}:\s{0,4096}\[[^\]]{0,100000}\]`);
-    const keyMatch = keyRegex.exec(blockSlice);
+    const keyMatch = keyRegex.exec(entry.block);
     if (!keyMatch) return source;
 
-    const absStart = namePos + keyMatch.index;
+    const absStart = entry.start + keyMatch.index;
     return source.slice(0, absStart) + source.slice(absStart + keyMatch[0].length);
 }
 

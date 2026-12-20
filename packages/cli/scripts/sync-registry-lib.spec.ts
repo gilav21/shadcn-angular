@@ -1425,6 +1425,68 @@ describe('applyUpdatesToSource', () => {
         expect(parsed.find(e => e.name === 'button')?.files).toEqual(['button/b.ts', 'button/index.ts']);
         expect(parsed.find(e => e.name === 'card')?.dependencies).toEqual(['button', 'badge']);
     });
+
+    it('edits only the named entry when other entries name it inside their own objects', () => {
+        const source = `export const registry = {
+  'file-viewer': {
+    name: 'file-viewer',
+    files: ['file-viewer/index.ts'],
+    dependencies: ['spinner'],
+    optionalDependencies: [
+      { name: 'rich-text-view', description: 'Renders markdown files' },
+    ],
+    libFiles: ['parsers/pdf-parser.ts'],
+  },
+  'hover-card': {
+    name: 'hover-card',
+    files: ['hover-card/index.ts'],
+  },
+  'rich-text-view': {
+    name: 'rich-text-view',
+    files: ['rich-text-view/index.ts'],
+    optionalDependencies: [
+      { name: 'hover-card', description: 'Previews links' },
+    ],
+    libFiles: ['old.ts'],
+  },
+  spinner: {
+    name: 'spinner',
+    files: ['spinner/index.ts'],
+    dependencies: ['icon'],
+    testFiles: ['spinner/spinner.component.spec.ts'],
+    testDependencies: ['button'],
+  },
+};`;
+        const update: ComponentUpdate = {
+            name: 'rich-text-view',
+            files: ['rich-text-view/index.ts', 'rich-text-view/rich-text-view.component.ts'],
+            libFiles: ['markdown.ts'],
+            dependencies: ['button'],
+            testFiles: ['rich-text-view/rich-text-view.component.spec.ts'],
+            testDependencies: ['badge'],
+        };
+        const out = applyUpdatesToSource(source, [update]);
+
+        const own = "  'rich-text-view': {";
+        const next = '  spinner: {';
+        expect(out.slice(0, out.indexOf(own))).toBe(source.slice(0, source.indexOf(own)));
+        expect(out.slice(out.indexOf(next))).toBe(source.slice(source.indexOf(next)));
+        const entry = out.slice(out.indexOf(own), out.indexOf(next));
+        for (const key of ['files', 'libFiles', 'dependencies', 'testFiles', 'testDependencies']) {
+            expect([...entry.matchAll(new RegExp(String.raw`\b${key}: \[`, 'g'))]).toHaveLength(1);
+        }
+        expect(parseRegistrySource(out).find(e => e.name === 'rich-text-view')).toMatchObject(update);
+
+        const removals = applyUpdatesToSource(source, [{
+            name: 'rich-text-view',
+            files: ['rich-text-view/index.ts'],
+            libFiles: ['old.ts'],
+            dependencies: [],
+            testFiles: [],
+            testDependencies: [],
+        }]);
+        expect(removals).toBe(source);
+    });
 });
 
 // ---------------------------------------------------------------------------
