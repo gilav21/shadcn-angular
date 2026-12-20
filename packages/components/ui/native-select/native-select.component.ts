@@ -8,6 +8,7 @@ import {
   inject,
   ElementRef,
   ViewChild,
+  AfterContentChecked,
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn } from '../../lib/utils';
@@ -39,7 +40,7 @@ import { cn } from '../../lib/utils';
     '[attr.aria-label]': 'null',
   },
 })
-export class NativeSelectComponent implements ControlValueAccessor {
+export class NativeSelectComponent implements ControlValueAccessor, AfterContentChecked {
   @ViewChild('select') selectEl!: ElementRef<HTMLSelectElement>;
 
   /** Extra classes merged onto the inner `<select>`, not onto the positioning wrapper that holds the chevron. */
@@ -83,6 +84,20 @@ export class NativeSelectComponent implements ControlValueAccessor {
     this.invalid() && 'ring-destructive/20 border-destructive',
     this.class()
   ));
+
+  /**
+   * The `[value]` binding only runs when the stored value changes, but the
+   * projected `<option>`s can arrive later (an `@for` over data still loading).
+   * A value written before its option exists matches nothing, and the browser
+   * then selects the first option when the options land, so the select would
+   * show one choice while the form holds another. Re-applying the stored value
+   * after every content check keeps the two in step.
+   */
+  ngAfterContentChecked(): void {
+    const el = this.selectEl?.nativeElement;
+    const value = this.innerValue();
+    if (el && el.value !== value) el.value = value;
+  }
 
   /** Reads the newly picked option's value off the native `change` event, stores it and notifies the form. Touched is raised separately on blur. */
   onSelectChange(event: Event): void {

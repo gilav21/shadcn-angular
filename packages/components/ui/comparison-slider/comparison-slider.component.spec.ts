@@ -46,6 +46,15 @@ describe('ComparisonSliderComponent', () => {
         expect(component.position()).toBe(51);
     });
 
+    it('follows a value change that arrives as an input event (screen-reader adjust, PageUp/PageDown)', () => {
+        const handle: HTMLInputElement = fixture.nativeElement.querySelector('input[type="range"]');
+        handle.value = '80';
+        handle.dispatchEvent(new Event('input', { bubbles: true }));
+        fixture.detectChanges();
+        expect(component.position()).toBe(80);
+        expect(handle.getAttribute('aria-valuetext')).toBe('80% before, 20% after');
+    });
+
     it('should decrement position on ArrowLeft', () => {
         const handle: HTMLElement = fixture.nativeElement.querySelector('input[type="range"]');
         fixture.componentRef.setInput('position', 50);

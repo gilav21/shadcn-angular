@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { By } from '@angular/platform-browser';
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -67,5 +67,36 @@ describe('NativeSelectComponent', () => {
         expect(customSelect.getAttribute('data-size')).toBe('sm'); // size="sm" => data-size attribute drives the scoped density CSS
         expect(customSelect.classList.contains('border-destructive')).toBe(true); // invalid=true
         expect(customSelect.classList.contains('custom-class')).toBe(true);
+    });
+});
+
+@Component({
+    template: `
+    <ui-native-select [formControl]="control">
+        @for (option of options(); track option) {
+            <option [value]="option">{{ option }}</option>
+        }
+    </ui-native-select>
+  `,
+    imports: [NativeSelectComponent, ReactiveFormsModule]
+})
+class LateOptionsHostComponent {
+    readonly control = new FormControl('b');
+    readonly options = signal<string[]>([]);
+}
+
+describe('NativeSelectComponent with options that load after the value', () => {
+    it('shows the stored value once its option arrives, then follows a later change', async () => {
+        const fixture = TestBed.createComponent(LateOptionsHostComponent);
+        fixture.detectChanges();
+
+        fixture.componentInstance.options.set(['a', 'b', 'c']);
+        fixture.detectChanges();
+        const select: HTMLSelectElement = fixture.nativeElement.querySelector('select');
+        expect(select.value).toBe('b');
+
+        fixture.componentInstance.control.setValue('c');
+        fixture.detectChanges();
+        expect(select.value).toBe('c');
     });
 });
