@@ -111,12 +111,8 @@ export class NativeSelectComponent implements ControlValueAccessor, AfterContent
     const el = this.selectEl?.nativeElement;
     const value = this.innerValue();
     if (!this.applyWritten || !el || el.value === value) return;
-    for (const option of el.options) {
-      if (option.value === value) {
-        el.value = value;
-        return;
-      }
-    }
+    // Array.from, not for-of: HTMLOptionsCollection is only iterable with the dom.iterable lib, which a consumer's tsconfig may not include.
+    if (Array.from(el.options).some(option => option.value === value)) el.value = value;
   }
 
   /**
