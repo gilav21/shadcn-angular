@@ -3962,16 +3962,16 @@
       "lines": 16
     },
     "native-select/native-select.component.html": {
-      "bytes": 1076,
-      "lines": 36
+      "bytes": 1116,
+      "lines": 37
     },
     "native-select/native-select.component.spec.ts": {
-      "bytes": 3876,
-      "lines": 102
+      "bytes": 4763,
+      "lines": 126
     },
     "native-select/native-select.component.ts": {
-      "bytes": 5000,
-      "lines": 128
+      "bytes": 5676,
+      "lines": 141
     },
     "native-select/native-select.stories.ts": {
       "bytes": 4816,
