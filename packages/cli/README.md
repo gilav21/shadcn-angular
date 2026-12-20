@@ -191,7 +191,7 @@ After you `add` a component, the CLI lists the addons available for it:
 npx @gilav21/shadcn-angular add data-table
 # Optional addons available (not installed):
 #   data-table/context-menu — ...
-#   Wire one in with: npx @gilav21/shadcn-angular apply data-table/context-menu
+#   Add one with: npx @gilav21/shadcn-angular apply data-table/context-menu
 ```
 
 Use `apply` to install an addon (if it isn't already present) **and** wire it into
@@ -208,6 +208,13 @@ specific instances, or `--scan` to search the whole app and choose interactively
 `apply` reads your components with the TypeScript your app has installed, so a
 component is found whatever its file is called (`app.ts` included). Where it
 cannot wire one safely, it prints the three lines to add by hand.
+
+Some addons are code you call or place yourself rather than an attribute on the
+base tag, such as the `infinite-canvas` node-editor addons. For those, `apply`
+installs the files and prints the import line to add (and, for a component or
+directive, where it goes), and edits no template or `imports` array. `why <addon>` shows which kind an addon is. (CLI versions up to
+0.0.57 predate this and wire these addons like directives, which breaks the
+build; update the CLI first.)
 
 Related `add` flags:
 

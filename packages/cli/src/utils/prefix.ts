@@ -66,7 +66,7 @@ function rewriteSelectorMetadata(content: string, newPrefix: string): string {
  * whitespace) so we only touch real tag positions, not arbitrary `<ui-`
  * substrings that might appear in text content or comments.
  */
-function rewriteTemplateTags(content: string, newPrefix: string): string {
+export function rewriteTemplateTags(content: string, newPrefix: string): string {
     return content.replaceAll(
         /(<\/?)ui-([a-z][a-z0-9-]*)(?=[\s/>])/g,
         `$1${newPrefix}-$2`,

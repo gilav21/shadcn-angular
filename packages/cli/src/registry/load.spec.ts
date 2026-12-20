@@ -272,6 +272,22 @@ describe('isValidRegistryShape', () => {
                     selector: 'dtExport',
                 },
             },
+            'data-table/csv': {
+                name: 'data-table/csv',
+                files: ['data-table/addons/csv/index.ts'],
+                type: 'addon',
+                parent: 'data-table',
+                attach: { import: "toCsv from './ui/data-table/addons/csv'", selector: 'toCsv', kind: 'import' },
+            },
+            // A kind a later CLI adds must not make this one reject the whole
+            // registry; apply refuses that one addon instead.
+            'data-table/future': {
+                name: 'data-table/future',
+                files: ['data-table/addons/future/index.ts'],
+                type: 'addon',
+                parent: 'data-table',
+                attach: { import: "Future from './ui/data-table/addons/future'", selector: 'Future', kind: 'route' },
+            },
         };
         expect(isValidRegistryShape(manifest)).toBe(true);
     });
@@ -283,6 +299,22 @@ describe('isValidRegistryShape', () => {
                 files: ['data-table/addons/export/export.directive.ts'],
                 type: 'addon',
                 attach: { import: "DataTableExport from './x'", selector: 'dtExport' },
+            },
+        };
+        expect(isValidRegistryShape(manifest)).toBe(false);
+    });
+
+    it.each([
+        ['a non-string kind', { kind: null }],
+        ['a non-string snippet', { kind: 'import', snippet: 42 }],
+    ])('rejects an addon entry whose attach has %s', (...[, extra]) => {
+        const manifest = {
+            'data-table/csv': {
+                name: 'data-table/csv',
+                files: ['data-table/addons/csv/index.ts'],
+                type: 'addon',
+                parent: 'data-table',
+                attach: { import: "toCsv from './x'", selector: 'toCsv', ...extra },
             },
         };
         expect(isValidRegistryShape(manifest)).toBe(false);
