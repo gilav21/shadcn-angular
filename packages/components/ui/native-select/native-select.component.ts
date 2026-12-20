@@ -87,16 +87,29 @@ export class NativeSelectComponent implements ControlValueAccessor, AfterContent
 
   /**
    * The `[value]` binding only runs when the stored value changes, but the
-   * projected `<option>`s can arrive later (an `@for` over data still loading).
-   * A value written before its option exists matches nothing, and the browser
-   * then selects the first option when the options land, so the select would
-   * show one choice while the form holds another. Re-applying the stored value
-   * after every content check keeps the two in step.
+   * projected `<option>`s can arrive later or be re-rendered (an `@for` over
+   * data still loading or refetched). A value written before its option exists
+   * matches nothing, and the browser then selects the first option once the
+   * options land, so the select would show one choice while the form holds
+   * another. Re-applying the stored value after a content check keeps the two
+   * in step. It does nothing while no option carries the value: forcing it
+   * would blank the select (`selectedIndex = -1`) after the picked option was
+   * removed and the browser fell back to its first option.
    */
   ngAfterContentChecked(): void {
     const el = this.selectEl?.nativeElement;
     const value = this.innerValue();
-    if (el && el.value !== value) el.value = value;
+    if (!el || el.value === value) return;
+    if (Array.from(el.options).some(option => option.value === value)) el.value = value;
+  }
+
+  /**
+   * Tracks the native value as the user moves through it. Some browsers change
+   * it on arrow keys before `change` fires, and a check in between must not
+   * snap it back. The form is still notified from {@link onSelectChange}.
+   */
+  onSelectInput(event: Event): void {
+    this.innerValue.set((event.target as HTMLSelectElement).value);
   }
 
   /** Reads the newly picked option's value off the native `change` event, stores it and notifies the form. Touched is raised separately on blur. */
@@ -108,7 +121,7 @@ export class NativeSelectComponent implements ControlValueAccessor, AfterContent
 
   /** Pushes a form value into the `<select>`, coercing `null`/`undefined` to `''` so it falls back to the empty/placeholder option. */
   writeValue(value: string): void {
-    this.innerValue.set(value ?? '');
+    this.innerValue.set(String(value ?? ''));
   }
 
   /** Stores the form's change callback, invoked from {@link onSelectChange}. */

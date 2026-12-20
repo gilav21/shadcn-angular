@@ -74,29 +74,53 @@ describe('NativeSelectComponent', () => {
     template: `
     <ui-native-select [formControl]="control">
         @for (option of options(); track option) {
-            <option [value]="option">{{ option }}</option>
+            <option [value]="option.id">{{ option.id }}</option>
         }
     </ui-native-select>
   `,
     imports: [NativeSelectComponent, ReactiveFormsModule]
 })
-class LateOptionsHostComponent {
+class LiveOptionsHostComponent {
     readonly control = new FormControl('b');
-    readonly options = signal<string[]>([]);
+    readonly options = signal<{ id: string }[]>([]);
+    readonly load = (...ids: string[]) => this.options.set(ids.map(id => ({ id })));
 }
 
-describe('NativeSelectComponent with options that load after the value', () => {
-    it('shows the stored value once its option arrives, then follows a later change', async () => {
-        const fixture = TestBed.createComponent(LateOptionsHostComponent);
-        fixture.detectChanges();
+describe('NativeSelectComponent with options that change after the value', () => {
+    let fixture: ComponentFixture<LiveOptionsHostComponent>;
+    let select: HTMLSelectElement;
 
-        fixture.componentInstance.options.set(['a', 'b', 'c']);
+    beforeEach(() => {
+        fixture = TestBed.createComponent(LiveOptionsHostComponent);
         fixture.detectChanges();
-        const select: HTMLSelectElement = fixture.nativeElement.querySelector('select');
+        select = fixture.nativeElement.querySelector('select');
+    });
+
+    it('shows the stored value once its option arrives, and keeps it when the list is refetched', () => {
+        fixture.componentInstance.load('a', 'b', 'c');
+        fixture.detectChanges();
+        expect(select.value).toBe('b');
+
+        fixture.componentInstance.load('a', 'b', 'c');
+        fixture.detectChanges();
         expect(select.value).toBe('b');
 
         fixture.componentInstance.control.setValue('c');
         fixture.detectChanges();
         expect(select.value).toBe('c');
+    });
+
+    it('keeps a value the browser moved before it fired change when a check runs in between', () => {
+        fixture.componentInstance.load('a', 'b', 'c');
+        fixture.detectChanges();
+
+        select.value = 'c';
+        select.dispatchEvent(new Event('input', { bubbles: true }));
+        fixture.componentInstance.load('a', 'b', 'c');
+        fixture.detectChanges();
+        expect(select.value).toBe('c');
+
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        expect(fixture.componentInstance.control.value).toBe('c');
     });
 });
