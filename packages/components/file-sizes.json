@@ -1358,8 +1358,8 @@
       "lines": 221
     },
     "comparison-slider/comparison-slider.component.ts": {
-      "bytes": 9207,
-      "lines": 226
+      "bytes": 9394,
+      "lines": 228
     },
     "comparison-slider/comparison-slider.interaction.spec.ts": {
       "bytes": 6488,
@@ -3966,12 +3966,12 @@
       "lines": 37
     },
     "native-select/native-select.component.spec.ts": {
-      "bytes": 4763,
-      "lines": 126
+      "bytes": 5908,
+      "lines": 155
     },
     "native-select/native-select.component.ts": {
-      "bytes": 5676,
-      "lines": 141
+      "bytes": 5880,
+      "lines": 148
     },
     "native-select/native-select.stories.ts": {
       "bytes": 4816,

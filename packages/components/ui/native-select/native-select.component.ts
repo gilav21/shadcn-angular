@@ -94,13 +94,20 @@ export class NativeSelectComponent implements ControlValueAccessor, AfterContent
    * another. Re-applying the stored value after a content check keeps the two
    * in step. It does nothing while no option carries the value: forcing it
    * would blank the select (`selectedIndex = -1`) after the picked option was
-   * removed and the browser fell back to its first option.
+   * removed and the browser fell back to its first option. The select then
+   * shows that fallback while the form keeps the old value, which is a gap the
+   * owner of the options has to close by writing the form value.
    */
   ngAfterContentChecked(): void {
     const el = this.selectEl?.nativeElement;
     const value = this.innerValue();
     if (!el || el.value === value) return;
-    if (Array.from(el.options).some(option => option.value === value)) el.value = value;
+    for (const option of el.options) {
+      if (option.value === value) {
+        el.value = value;
+        return;
+      }
+    }
   }
 
   /**

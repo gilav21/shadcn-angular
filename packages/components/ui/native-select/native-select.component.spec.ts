@@ -81,9 +81,9 @@ describe('NativeSelectComponent', () => {
     imports: [NativeSelectComponent, ReactiveFormsModule]
 })
 class LiveOptionsHostComponent {
-    readonly control = new FormControl('b');
-    readonly options = signal<{ id: string }[]>([]);
-    readonly load = (...ids: string[]) => this.options.set(ids.map(id => ({ id })));
+    readonly control = new FormControl<string | number>('b');
+    readonly options = signal<{ id: string | number }[]>([]);
+    readonly load = (...ids: (string | number)[]) => this.options.set(ids.map(id => ({ id })));
 }
 
 describe('NativeSelectComponent with options that change after the value', () => {
@@ -96,18 +96,47 @@ describe('NativeSelectComponent with options that change after the value', () =>
         select = fixture.nativeElement.querySelector('select');
     });
 
-    it('shows the stored value once its option arrives, and keeps it when the list is refetched', () => {
+    it('shows the stored value once its option arrives', () => {
         fixture.componentInstance.load('a', 'b', 'c');
         fixture.detectChanges();
         expect(select.value).toBe('b');
+    });
 
+    it('matches a numeric form value against option values', () => {
+        fixture.componentInstance.control.setValue(2);
+        fixture.detectChanges();
+        fixture.componentInstance.load(1, 2, 3);
+        fixture.detectChanges();
+        expect(select.value).toBe('2');
+    });
+
+    it('keeps the value when the list is refetched as new objects', () => {
+        fixture.componentInstance.load('a', 'b', 'c');
+        fixture.detectChanges();
         fixture.componentInstance.load('a', 'b', 'c');
         fixture.detectChanges();
         expect(select.value).toBe('b');
+    });
 
+    it('follows a later form value', () => {
+        fixture.componentInstance.load('a', 'b', 'c');
+        fixture.detectChanges();
         fixture.componentInstance.control.setValue('c');
         fixture.detectChanges();
         expect(select.value).toBe('c');
+    });
+
+    it('leaves the browser fallback in place when the picked option is removed, instead of blanking the select', () => {
+        fixture.componentInstance.load('a', 'b', 'c');
+        fixture.detectChanges();
+        select.value = 'c';
+        select.dispatchEvent(new Event('input', { bubbles: true }));
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        fixture.detectChanges();
+
+        fixture.componentInstance.load('a', 'b');
+        fixture.detectChanges();
+        expect(select.selectedIndex).toBe(0);
     });
 
     it('keeps a value the browser moved before it fired change when a check runs in between', () => {
