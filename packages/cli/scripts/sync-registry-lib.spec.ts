@@ -1337,13 +1337,17 @@ describe('updateLibFiles', () => {
 });
 
 describe('updateDependencies', () => {
-    it('rewrites an existing dependencies array, a comment after it included, and never adds the key twice', () => {
+    it('rewrites an existing dependencies array, a comment after it included', () => {
         expect(updateDependencies(SOURCE_FULL, 'card', "'input'")).toContain("dependencies: ['input']");
         const commented = `{ card: { name: 'card', files: ['c.ts'], dependencies: ['button'] // keep
   } };`;
         expect(updateDependencies(commented, 'card', "'input'")).toBe(commented.replace("['button']", "['input']"));
+    });
+
+    it('leaves a dependencies value that is not an array as written, on update and on removal', () => {
         const shared = `{ card: { name: 'card', files: ['c.ts'], dependencies: SHARED_DEPS } };`;
         expect(updateDependencies(shared, 'card', "'input'")).toBe(shared);
+        expect(removeDependencies(shared, 'card')).toBe(shared);
     });
 
     it('inserts dependencies after libFiles when the entry has libFiles but no deps', () => {

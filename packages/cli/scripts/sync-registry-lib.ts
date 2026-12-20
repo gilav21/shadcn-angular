@@ -1400,7 +1400,8 @@ export function updateEntryArray(
 export function removeEntryArray(source: string, name: string, key: string): string {
     const entry = findEntry(source, name);
     const span = entry?.spans.get(key);
-    if (!entry || !span) return source;
+    // A value that is not a plain array is left alone, as an update leaves it.
+    if (!entry || !span || !arrayIn(entry, key)) return source;
 
     let start = entry.start + span.keyStart;
     let end = entry.start + span.valueEnd;
