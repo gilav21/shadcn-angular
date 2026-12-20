@@ -501,6 +501,34 @@ interface PropertySpan {
     readonly valueEnd: number;
 }
 
+const WHITESPACE = /\s/;
+
+/**
+ * Just past the last code character of `text`: a comment after a value
+ * (`dependencies: ['button'] // keep` as an entry's last property) is not
+ * part of it.
+ */
+function codeEnd(text: string): number {
+    let end = 0;
+    let i = 0;
+    while (i < text.length) {
+        const ch = text[i];
+        if (ch === "'" || ch === '"' || ch === '`') {
+            i = skipStringLiteral(text, i);
+            end = i;
+            continue;
+        }
+        const next = skipComment(text, i);
+        if (next !== i) {
+            i = next;
+            continue;
+        }
+        if (!WHITESPACE.test(ch)) end = i + 1;
+        i += 1;
+    }
+    return end;
+}
+
 /**
  * Split an object literal (including its braces) into its top-level
  * `key: value` properties and where each sits. Nested objects/arrays and
@@ -520,10 +548,11 @@ function topLevelSpans(objectLiteral: string): Map<string, PropertySpan> {
         if (colon !== -1) {
             const key = segment.slice(0, colon).trim().replaceAll(/^['"]|['"]$/g, '');
             const rawValue = segment.slice(colon + 1);
-            const value = rawValue.trim();
+            const lead = rawValue.length - rawValue.trimStart().length;
+            const value = rawValue.slice(lead, codeEnd(rawValue));
             // The body starts one past the literal's `{`, and the segment is a suffix of `raw`.
             const keyStart = 1 + segmentStart + raw.length - segment.length;
-            const valueStart = keyStart + colon + 1 + rawValue.length - rawValue.trimStart().length;
+            const valueStart = keyStart + colon + 1 + lead;
             if (key) spans.set(key, { value, keyStart, valueStart, valueEnd: valueStart + value.length });
         }
         segmentStart = end + 1;
@@ -619,10 +648,9 @@ function parseAttachProps(attachRaw: string | undefined): { import?: string; sel
 /** One registry entry's object literal, where it starts in the source, and its top-level properties. */
 interface EntryLiteral {
     readonly start: number;
-    readonly block: string;
     readonly name: string;
     readonly props: Map<string, string>;
-    /** The same properties with their offsets in `block`. */
+    /** The same properties with their offsets from `start`. */
     readonly spans: Map<string, PropertySpan>;
 }
 
@@ -646,7 +674,7 @@ function* entryLiterals(source: string): Generator<EntryLiteral> {
         const name = quotedStrings(props.get('name'))[0];
         if (!name || !props.has('files')) continue;
 
-        yield { start: open, block, name, props, spans };
+        yield { start: open, name, props, spans };
         keyRegex.lastIndex = open + block.length;
     }
 }
@@ -1338,8 +1366,6 @@ export function removeDependencies(source: string, name: string): string {
     return removeEntryArray(source, name, 'dependencies');
 }
 
-const WHITESPACE = /\s/;
-
 function quoted(values: readonly string[]): string {
     return values.map(v => `'${v}'`).join(', ');
 }
@@ -1360,6 +1386,8 @@ export function updateEntryArray(
 
     const own = arrayIn(entry, key);
     if (own) return replaceArrayContents(source, own, arrayStr);
+    // A key whose value is not a plain array is left alone, never added twice.
+    if (entry.spans.has(key)) return source;
 
     for (const anchor of insertAfter) {
         const anchorArray = arrayIn(entry, anchor);
@@ -1380,12 +1408,13 @@ export function removeEntryArray(source: string, name: string, key: string): str
     while (beforeKey > 0 && WHITESPACE.test(source[beforeKey - 1])) beforeKey -= 1;
     // Take the comma that separates it from the property before; with none
     // there (a comment, or the first property), take the one after and the
-    // space up to the next property.
+    // space up to the next property; with neither (the only property after a
+    // comment), take the space before it so no blank line is left.
     if (source[beforeKey - 1] === ',') start = beforeKey - 1;
     else if (source[end] === ',') {
         end += 1;
         while (end < source.length && WHITESPACE.test(source[end])) end += 1;
-    }
+    } else start = beforeKey;
     return source.slice(0, start) + source.slice(end);
 }
 
