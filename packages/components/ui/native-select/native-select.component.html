@@ -12,7 +12,7 @@
         [disabled]="isDisabled()"
         [attr.aria-label]="resolvedAriaLabel()"
         [attr.aria-invalid]="invalid() || null"
-        (input)="onSelectInput($event)"
+        (input)="onSelectInput()"
         (change)="onSelectChange($event)"
         (blur)="onTouched()"
     >

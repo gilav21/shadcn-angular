@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Component, signal } from '@angular/core';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { By } from '@angular/platform-browser';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { NativeSelectComponent } from './native-select.component';
@@ -77,10 +77,12 @@ describe('NativeSelectComponent', () => {
             <option [value]="option.id">{{ option.id }}</option>
         }
     </ui-native-select>
+    <span>{{ checks() }}</span>
   `,
     imports: [NativeSelectComponent, ReactiveFormsModule]
 })
 class LiveOptionsHostComponent {
+    readonly checks = signal(0);
     readonly control = new FormControl<string | number>('b');
     readonly options = signal<{ id: string | number }[]>([]);
     readonly load = (...ids: (string | number)[]) => this.options.set(ids.map(id => ({ id })));
@@ -126,12 +128,10 @@ describe('NativeSelectComponent with options that change after the value', () =>
         expect(select.value).toBe('c');
     });
 
-    it('leaves the browser fallback in place when the picked option is removed, instead of blanking the select', () => {
+    it('leaves the browser fallback in place when the written value loses its option, instead of blanking the select', () => {
         fixture.componentInstance.load('a', 'b', 'c');
         fixture.detectChanges();
-        select.value = 'c';
-        select.dispatchEvent(new Event('input', { bubbles: true }));
-        select.dispatchEvent(new Event('change', { bubbles: true }));
+        fixture.componentInstance.control.setValue('c');
         fixture.detectChanges();
 
         fixture.componentInstance.load('a', 'b');
@@ -139,13 +139,13 @@ describe('NativeSelectComponent with options that change after the value', () =>
         expect(select.selectedIndex).toBe(0);
     });
 
-    it('keeps a value the browser moved before it fired change when a check runs in between', () => {
+    it('does not snap back a value the browser moved before it fired change when a check runs in between', () => {
         fixture.componentInstance.load('a', 'b', 'c');
         fixture.detectChanges();
 
         select.value = 'c';
         select.dispatchEvent(new Event('input', { bubbles: true }));
-        fixture.componentInstance.load('a', 'b', 'c');
+        fixture.componentInstance.checks.update(n => n + 1);
         fixture.detectChanges();
         expect(select.value).toBe('c');
 
@@ -178,5 +178,41 @@ describe('NativeSelectComponent without a form control', () => {
         fixture.detectChanges();
         const select: HTMLSelectElement = fixture.nativeElement.querySelector('select');
         expect(select.value).toBe('b');
+    });
+});
+
+@Component({
+    template: `
+    <ui-native-select [ngModel]="''" (ngModelChange)="picked.push($event)">
+        <option value="">Add link</option>
+        @for (option of options(); track option) {
+            <option [value]="option">{{ option }}</option>
+        }
+    </ui-native-select>
+  `,
+    imports: [NativeSelectComponent, FormsModule]
+})
+class OneWayHostComponent {
+    readonly picked: string[] = [];
+    readonly options = signal<string[]>(['x', 'y']);
+}
+
+describe('NativeSelectComponent behind a one-way binding that never echoes a pick', () => {
+    it('does not bring a picked option back when the host removes it and later offers it again', async () => {
+        const fixture = TestBed.createComponent(OneWayHostComponent);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const select: HTMLSelectElement = fixture.nativeElement.querySelector('select');
+
+        select.value = 'x';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        fixture.detectChanges();
+        fixture.componentInstance.options.set(['y']);
+        fixture.detectChanges();
+        fixture.componentInstance.options.set(['x', 'y']);
+        fixture.detectChanges();
+
+        expect(fixture.componentInstance.picked).toEqual(['x']);
+        expect(select.value).toBe('');
     });
 });

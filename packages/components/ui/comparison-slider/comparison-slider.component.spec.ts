@@ -63,6 +63,7 @@ describe('ComparisonSliderComponent', () => {
         handle.dispatchEvent(new Event('input', { bubbles: true }));
         fixture.detectChanges();
         expect(component.position()).toBe(60);
+        expect(fixture.nativeElement.querySelector('[data-slot="comparison-slider"] > div:nth-child(2)').style.height).toBe('60%');
     });
 
     it('should decrement position on ArrowLeft', () => {
