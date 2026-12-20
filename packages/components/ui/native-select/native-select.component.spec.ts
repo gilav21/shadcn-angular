@@ -153,3 +153,30 @@ describe('NativeSelectComponent with options that change after the value', () =>
         expect(fixture.componentInstance.control.value).toBe('c');
     });
 });
+
+@Component({
+    template: `
+    <ui-native-select>
+        <option value="">Pick</option>
+        @for (option of options(); track option) {
+            <option [value]="option" [selected]="option === 'b'">{{ option }}</option>
+        }
+    </ui-native-select>
+  `,
+    imports: [NativeSelectComponent]
+})
+class UncontrolledHostComponent {
+    readonly options = signal<string[]>([]);
+}
+
+describe('NativeSelectComponent without a form control', () => {
+    it('leaves an option the markup marks as selected alone when the options load late', () => {
+        const fixture = TestBed.createComponent(UncontrolledHostComponent);
+        fixture.detectChanges();
+
+        fixture.componentInstance.options.set(['a', 'b', 'c']);
+        fixture.detectChanges();
+        const select: HTMLSelectElement = fixture.nativeElement.querySelector('select');
+        expect(select.value).toBe('b');
+    });
+});

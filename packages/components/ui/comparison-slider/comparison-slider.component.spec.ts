@@ -55,6 +55,16 @@ describe('ComparisonSliderComponent', () => {
         expect(handle.getAttribute('aria-valuetext')).toBe('80% before, 20% after');
     });
 
+    it('moves the divider towards the end edge on an input-driven increase, also when vertical', () => {
+        fixture.componentRef.setInput('orientation', 'vertical');
+        fixture.detectChanges();
+        const handle: HTMLInputElement = fixture.nativeElement.querySelector('input[type="range"]');
+        handle.value = '60';
+        handle.dispatchEvent(new Event('input', { bubbles: true }));
+        fixture.detectChanges();
+        expect(component.position()).toBe(60);
+    });
+
     it('should decrement position on ArrowLeft', () => {
         const handle: HTMLElement = fixture.nativeElement.querySelector('input[type="range"]');
         fixture.componentRef.setInput('position', 50);

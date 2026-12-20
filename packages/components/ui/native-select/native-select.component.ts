@@ -69,6 +69,8 @@ export class NativeSelectComponent implements ControlValueAccessor, AfterContent
   invalid = input(false);
 
   protected innerValue = signal('');
+  /** False until the form writes a value or the user picks one: before that the markup (`[selected]`) owns the selection. */
+  private hasValue = false;
 
   private readonly formDisabled = signal(false);
   isDisabled = computed(() => this.disabled() || this.formDisabled());
@@ -101,7 +103,7 @@ export class NativeSelectComponent implements ControlValueAccessor, AfterContent
   ngAfterContentChecked(): void {
     const el = this.selectEl?.nativeElement;
     const value = this.innerValue();
-    if (!el || el.value === value) return;
+    if (!this.hasValue || !el || el.value === value) return;
     for (const option of el.options) {
       if (option.value === value) {
         el.value = value;
@@ -116,18 +118,21 @@ export class NativeSelectComponent implements ControlValueAccessor, AfterContent
    * snap it back. The form is still notified from {@link onSelectChange}.
    */
   onSelectInput(event: Event): void {
+    this.hasValue = true;
     this.innerValue.set((event.target as HTMLSelectElement).value);
   }
 
   /** Reads the newly picked option's value off the native `change` event, stores it and notifies the form. Touched is raised separately on blur. */
   onSelectChange(event: Event): void {
     const value = (event.target as HTMLSelectElement).value;
+    this.hasValue = true;
     this.innerValue.set(value);
     this.onChange(value);
   }
 
   /** Pushes a form value into the `<select>`, coercing `null`/`undefined` to `''` so it falls back to the empty/placeholder option. */
   writeValue(value: string): void {
+    this.hasValue = true;
     this.innerValue.set(String(value ?? ''));
   }
 
