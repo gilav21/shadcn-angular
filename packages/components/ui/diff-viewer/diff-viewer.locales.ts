@@ -100,7 +100,7 @@ export interface DiffViewerLocale extends LocaleMeta {
     openThreadsBy: string;
     threadCountItem: string;
     noSeverity: string;
-    /** Thread actions. `replyTo` names the message a reply answers; `cancelReplyTo` drops that. */
+    /** Thread actions. `replyTo` names the message a reply answers, while it is written and once posted; `cancelReplyTo` drops that. */
     reply: string;
     replyPlaceholder: string;
     replyLabel: string;

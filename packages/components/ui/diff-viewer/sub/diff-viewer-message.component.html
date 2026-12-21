@@ -15,6 +15,15 @@
       <span data-slot="diff-viewer-draft" class="inline-flex"><ui-badge variant="outline" class="px-1 py-0 font-medium">{{ t().draft }}</ui-badge></span>
     }
   </div>
+  @if (answers(); as answered) {
+    <p data-slot="diff-viewer-answers" class="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+      <ui-icon name="reply" size="xs" class="shrink-0 rtl:-scale-x-100" aria-hidden="true" />
+      <span dir="auto" class="max-w-[60%] shrink-0 truncate">{{ answersLabel() }}</span>
+      @if (firstWords(answered.body); as words) {
+        <q dir="auto" class="min-w-0 truncate">{{ words }}</q>
+      }
+    </p>
+  }
   @if (editing()) {
     <ui-diff-viewer-composer
       class="mt-1"

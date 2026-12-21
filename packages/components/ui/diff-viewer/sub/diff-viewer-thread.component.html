@@ -42,6 +42,7 @@
         @for (message of th.messages; track message.id) {
           <ui-diff-viewer-message
             [message]="message"
+            [answers]="answeredBy(message, $index)"
             [t]="t()"
             [markdown]="markdown()"
             [avatarTemplate]="avatarTemplate()"

@@ -156,6 +156,13 @@ export class DiffViewerThreadComponent implements OnInit {
         return target ? interpolate(this.t().replyTo, { name: target.author.name }) : '';
     });
 
+    /** The message that `message`, at `index`, answers; `null` when it is the one right above, where its place says so. */
+    protected answeredBy(message: DiffMessage, index: number): DiffMessage | null {
+        const { messages } = this.thread();
+        const at = message.replyTo === undefined ? -1 : messages.findIndex(({ id }) => id === message.replyTo);
+        return at >= 0 && at < index - 1 ? messages[at] : null;
+    }
+
     private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly injector = inject(Injector);
 

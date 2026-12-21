@@ -52,6 +52,8 @@ export class DiffViewerMessageComponent {
     readonly markdown = input<Type<unknown> | null>(null);
     /** The app's own avatar template (`uiDiffAvatar`), or `null` for the default. */
     readonly avatarTemplate = input<TemplateRef<DiffAvatarContext> | null>(null);
+    /** The earlier message this one answers, to name above the body; `null` shows nothing. */
+    readonly answers = input<DiffMessage | null>(null);
     /** The reader may answer this message. */
     readonly canReply = input(false);
     /** The reader wrote this message, so may edit or delete it. */
@@ -109,6 +111,9 @@ export class DiffViewerMessageComponent {
         return state === 'revised' ? t.suggestionRevised : '';
     });
 
+    protected readonly answersLabel = computed(() => interpolate(this.t().replyTo, { name: this.answers()?.author.name ?? '' }));
+    protected readonly firstWords = firstWords;
+
     protected readonly replyLabel = computed(() => interpolate(this.t().replyToMessage, { name: this.message().author.name }));
 
     protected readonly classes = computed(() => cn('diff-message grid min-w-0 grid-cols-[1.5rem_minmax(0,1fr)] gap-2', this.class()));
@@ -131,6 +136,12 @@ export class DiffViewerMessageComponent {
         const { author } = this.message();
         return { $implicit: author, author };
     });
+}
+
+/** A body's first line of text, enough to recognise it by: no fence, bold or code marks. */
+function firstWords(body: string): string {
+    const line = body.split(/\r\n|\r|\n/).find((text) => text.trim() !== '' && !/^\s*(?:`{3}|~{3})/.test(text)) ?? '';
+    return line.slice(0, 200).replace(/\*\*|`/g, '').trim();
 }
 
 /** How a message's suggestion shows. */

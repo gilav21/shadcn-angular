@@ -309,9 +309,17 @@ describe('DiffViewerComponent review actions (controlled)', () => {
         // Controlled: the thread still shows what the app gave it.
         expect(messagesOf(thread)).toEqual(['Why did this never round?', 'It rounds in the template.']);
         const posted = (events()[1][1] as DiffMessageCreateEvent).message;
-        fixture.componentInstance.threads.set([{ ...PEOPLE, messages: [...PEOPLE.messages, { ...posted, id: 'p3' }] }]);
+        const [first, ...rest] = PEOPLE.messages;
+        const opener = { ...first, body: '```suggestion\n```\nWhy did **`total`** never round?' };
+        const late = { ...posted, id: 'p4', body: 'It does now.', replyTo: 'p1' };
+        fixture.componentInstance.threads.set([{ ...PEOPLE, messages: [opener, ...rest, { ...posted, id: 'p3' }, late] }]);
         fixture.detectChanges();
-        expect(messagesOf(threadEl(root, 'people'))).toEqual(['Why did this never round?', 'It rounds in the template.', 'Which pipe?']);
+        const shown = threadEl(root, 'people');
+        expect(messagesOf(shown).slice(1)).toEqual(['It rounds in the template.', 'Which pipe?', 'It does now.']);
+        // A reply away from the message it answers names it; right below it, its place says so.
+        const answers = Array.from(shown?.querySelectorAll('[data-slot="diff-viewer-message"]') ?? [], (msg) =>
+            Array.from(msg.querySelectorAll('[data-slot="diff-viewer-answers"] > :is(span, q)'), (part) => part.textContent));
+        expect(answers).toEqual([[], [], [], [`Replying to ${GIL.name}`, 'Why did total never round?']]);
     });
 
     /** T-6 */

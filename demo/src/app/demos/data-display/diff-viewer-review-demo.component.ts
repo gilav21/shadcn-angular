@@ -315,7 +315,10 @@ export class DiffViewerReviewDemoComponent {
   }
 
   protected remove(event: DiffMessageDeleteEvent): void {
-    this.update(event.thread, { messages: this.current(event.thread).messages.filter((message) => message.id !== event.message.id) });
+    const messages = this.current(event.thread).messages.filter((message) => message.id !== event.message.id);
+    if (messages.length > 0) this.update(event.thread, { messages });
+    // As on GitHub, a thread goes with its last message, rather than staying as an empty card.
+    else this.threads.update((threads) => threads.filter((thread) => thread.id !== event.thread.id));
   }
 
   protected accept(event: DiffSuggestionAcceptEvent): void {

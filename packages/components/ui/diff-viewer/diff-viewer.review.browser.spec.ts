@@ -571,7 +571,7 @@ describe('DiffViewerComponent review at 320 px', () => {
         const threads = REVIEW.map((thread): DiffThread => {
             if (thread.id === 'discount') {
                 const [first, ...rest] = thread.messages;
-                return { ...thread, messages: [{ ...first, suggestion: longSuggestion }, ...rest, message('d5', longAgent, longWord)] };
+                return { ...thread, messages: [{ ...first, suggestion: longSuggestion }, ...rest, message('d5', longAgent, longWord, { replyTo: 'd1' })] };
             }
             return thread.id === 'checkout' ? { ...thread, anchor: { ...thread.anchor, text: longCode, startColumn: 2, endColumn: longCode.length } } : thread;
         });

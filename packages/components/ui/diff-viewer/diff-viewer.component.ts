@@ -266,7 +266,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     readonly messageCreate = output<DiffMessageCreateEvent>();
     /** The reader rewrote one of their own messages. */
     readonly messageEdit = output<DiffMessageEditEvent>();
-    /** The reader deleted one of their own messages. */
+    /** The reader deleted one of their own messages. Drop the thread with its last one, or an empty card stays. */
     readonly messageDelete = output<DiffMessageDeleteEvent>();
     /** Resolve or Reopen was pressed. */
     readonly threadResolve = output<DiffThreadResolveEvent>();
