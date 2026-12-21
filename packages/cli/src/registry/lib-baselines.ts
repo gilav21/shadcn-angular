@@ -128,6 +128,45 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
   "custom-mode.ts": [
     "06a9a43a3580cb41de7127efbf8e3b3282ef3c12ff78dc42074bd7f5fcce6c24"
   ],
+  "diff-review-azure-devops.ts": [
+    "09497bd86cd4abfe74208a0f45288e38ea6ecbd23d179933d8299980f2b1e037"
+  ],
+  "diff-review-bitbucket-cloud.ts": [
+    "f1120fb9f6bed0bd380da194db7412ee5039b402870bca895b8dad9e27847e97"
+  ],
+  "diff-review-bitbucket-dc.ts": [
+    "01a8e56115d2063b867d14679a46d1f133192088a638c28d49ea01045fafa106"
+  ],
+  "diff-review-fixtures.ts": [
+    "9fe646e225f0b8e959026bddb4eb09da8552ea11d8439c1a17cfa3f9e2d6b44a"
+  ],
+  "diff-review-format.ts": [
+    "9a7c42924bc9a43bb8f3432ae4d464608300cc320f52e2eb494346b1adf278f2"
+  ],
+  "diff-review-gerrit.ts": [
+    "39da530031a2c8f42bec1f8515fc1cb7e43c1a5ca2b19f31f9e1e3d808a502e1"
+  ],
+  "diff-review-gitea.ts": [
+    "92f5c9c621032a74a363f60ba6fc713bc4e078cfd707bf75fa924a4e00ac6de8"
+  ],
+  "diff-review-github.ts": [
+    "18ce8c4a4a365818bfb35d4a3eaa907c1838dea342e975072b6a99fd88abe991"
+  ],
+  "diff-review-gitlab.ts": [
+    "53071d1e12d6282b8766c6eb0732f879b4330258e3b25061403993d47acdd321"
+  ],
+  "diff-review-host-fixtures.ts": [
+    "8ab7cdf4fa7c46f5b1d8415b40ce8f1192daa0f68bcc54dc7d4f4b1b7185fad5"
+  ],
+  "diff-review-rdjson.ts": [
+    "08a895192684a5bae66bd638d2b2cfadf3215a09b66f1bd6dd185899cde07684"
+  ],
+  "diff-review-sarif.ts": [
+    "0874a61f979d1606d4b499750120e192c22792122fb4eae462cdc0afd45b4583"
+  ],
+  "diff-review.ts": [
+    "43fcca6febf0cda02612078588d1e24e85ec0863830571a26c120fce4efec0c2"
+  ],
   "doc-enhanced-parser.ts": [
     "2ebc96cfbd3f4c5cbaefb8c7bf921c86d8ba558cfd9e422685d473710a4da30f"
   ],
@@ -324,7 +363,8 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
   ],
   "parsers/file-type-detector.ts": [
     "3a529026aa2e25b025a15fcefb92ae0c0f90d5a86f5afb1380445426d2a19932",
-    "3f023943c9dc040b543cbfb8f2a5e829156a3cc03e63d2739f899a7fb81e86ca"
+    "3f023943c9dc040b543cbfb8f2a5e829156a3cc03e63d2739f899a7fb81e86ca",
+    "fbbe43e328512f0f1c93d16a15ceb7fdfd3fcf9d58e6e4cf68fd6f48d435c434"
   ],
   "parsers/image-validator.ts": [
     "3761cb93eec5f61bb2bec9637d61c7e7e1f4e7e695c97356cd773a36cce8da13",
