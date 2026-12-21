@@ -2543,3 +2543,24 @@ finds CommonMark's end of a comment block, which `--!>` is not, and nothing reli
 
 **Mutation:** 18 mutants. Five survived the first tests; four of those tests were fixed and kill them, and the
 fifth (arguments still copied past the cap) changes only the memory used, not the result.
+
+**Round 48, third review of the whole change, on 36fb19dd** (Sonar: 1 new issue, fixed):
+1. **A half-written reply could move into another file's thread** (fixed by the class): an app that swaps
+   the diff's file can give the thread in view another's id, as a linter's log numbers its findings
+   per file. Rule: what the reader has open belongs to the conversation, not to the id; it is the same one
+   while its first message (id and time) and either its code or its words stay (`sameConversation`).
+2. **SARIF rules were looked up in the driver only** (fixed): CodeQL's rule packs are extensions
+   (§3.52), and an index leading to a rule of another id is no longer taken. Rules are found by id
+   through a map, not a scan per result.
+3. **A rule id could end its code span and add markdown** (fixed): the span is longer than any run of
+   backticks in the id, and holds no line break.
+4. **A small log could copy the file, or one rule's text, until the memory was full** (fixed by the class):
+   one read copies 50 million characters at most (`takeText`); what comes after is skipped, and said so.
+   This closes round 47's nit.
+5. **Writing to Gerrit took quadratic time** when every thread starts with the same id (fixed).
+6. **Carrying the opened lines over took quadratic time** on a diff of thousands of changes (fixed; same
+   result as before on 20,000 random diffs).
+7. **Left:** rdjson messages stay markdown (round 46); the small sub-components keep inline templates,
+   as 200 others in the library do.
+
+**Mutation:** 18 mutants, two surviving the first tests, which were then extended: all killed.

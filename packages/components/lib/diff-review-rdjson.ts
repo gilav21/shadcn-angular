@@ -41,6 +41,7 @@ import {
     contextLines,
     withRule,
     idText,
+    takeText,
     type DiffFindingFix,
     type DiffReviewContext,
     type DiffReviewFormat,
@@ -236,6 +237,7 @@ function readDiagnostic(diagnostic: RdjsonDiagnostic, index: number, scope: Scop
     if (!textOf(diagnostic.message)) return skip('diagnostic has no message');
     if (!anchor) return skip('diagnostic range is not in the file');
     const name = diagnostic.source?.name || scope.result?.source?.name || scope.source;
+    if (!takeText(textOf(name).length)) return skip('the name of the source is too long to repeat for every diagnostic');
     const finding = {
         id: `${name}#${index + 1}`,
         anchor,

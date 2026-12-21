@@ -340,13 +340,16 @@ function writeAccount(message: DiffMessage): GerritAccount {
 function commentIds(threads: readonly DiffThread[]): Map<string, string>[] {
     const used = new Set(threads.flatMap((thread) => thread.messages.map((message) => message.id)));
     const taken = new Set<string>();
+    // Where each id's search stopped: started over, a review of one repeated id takes quadratic time.
+    const last = new Map<string, number>();
     return threads.map((thread) => {
         const ids = new Map<string, string>();
         for (const { id } of thread.messages) {
             if (ids.has(id)) continue;
             let written = id;
-            let n = 1;
+            let n = last.get(id) ?? 1;
             while (taken.has(written) || (written !== id && used.has(written))) written = `${id}-${++n}`;
+            last.set(id, n);
             taken.add(written);
             ids.set(id, written);
         }

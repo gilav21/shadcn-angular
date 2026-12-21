@@ -70,8 +70,18 @@ export class DiffViewerThreadComponent implements OnInit {
     protected readonly thread = computed(() => this.context().thread);
     protected readonly resolved = computed(() => this.thread().state === 'resolved');
 
+    /**
+     * The conversation shown: the same object while its thread changes, a new one once an app that
+     * swaps the diff's file gives another thread the id this component is kept by.
+     */
+    private readonly conversation = linkedSignal<DiffThread, object>({
+        source: this.thread,
+        computation: (thread, previous) => (previous && sameConversation(previous.source, thread) ? previous.value : {}),
+    });
+    private readonly foldInputs = computed(() => ({ resolved: this.resolved(), conversation: this.conversation() }));
+
     /** A resolved thread folds to its header; a thread resolved or reopened later folds or opens again. */
-    protected readonly expanded = linkedSignal({ source: this.resolved, computation: (resolved) => !resolved });
+    protected readonly expanded = linkedSignal({ source: this.foldInputs, computation: ({ resolved }) => !resolved });
 
     /** The colour key: the severity of an open thread, `none` without one, `resolved` once resolved. */
     protected readonly mark = computed(() => (this.resolved() ? 'resolved' : (knownSeverity(this.thread().severity) ?? 'none')));
@@ -114,14 +124,14 @@ export class DiffViewerThreadComponent implements OnInit {
     readonly now = input(Date.now());
 
     /** The reply composer is open. */
-    protected readonly replying = signal(false);
+    protected readonly replying = linkedSignal({ source: this.conversation, computation: () => false });
     /** The message the open reply answers, or `null` for the thread as a whole. */
-    protected readonly replyTarget = signal<DiffMessage | null>(null);
+    protected readonly replyTarget = linkedSignal<object, DiffMessage | null>({ source: this.conversation, computation: () => null });
     /** The id of the reader's message open in the editor. */
-    protected readonly editing = signal<string | null>(null);
-    protected readonly replyText = signal('');
+    protected readonly editing = linkedSignal<object, string | null>({ source: this.conversation, computation: () => null });
+    protected readonly replyText = linkedSignal({ source: this.conversation, computation: () => '' });
     /** The editor's text once the reader types, `null` while it shows the body. */
-    protected readonly editText = signal<string | null>(null);
+    protected readonly editText = linkedSignal<object, string | null>({ source: this.conversation, computation: () => null });
     /** A composer takes focus when the reader opens it, not when it comes back with a kept draft. */
     protected readonly focusComposer = signal(true);
 
@@ -129,7 +139,7 @@ export class DiffViewerThreadComponent implements OnInit {
     protected readonly keepDraft = effect(() => {
         const id = this.context().thread.id;
         const draft: DiffThreadDraft = {
-            firstMessage: firstMessageOf(this.context().thread),
+            thread: this.context().thread,
             replying: this.replying(),
             replyTo: this.replyTarget()?.id ?? null,
             replyText: this.replyText(),
@@ -164,7 +174,7 @@ export class DiffViewerThreadComponent implements OnInit {
     ngOnInit(): void {
         const draft = this.drafts().get(this.context().thread.id);
         // An app reusing the viewer for another file may reuse the id: a draft returns only to its own thread.
-        if (draft?.firstMessage !== firstMessageOf(this.context().thread)) return;
+        if (!draft || !sameConversation(draft.thread, this.context().thread)) return;
         this.focusComposer.set(false);
         this.replying.set(draft.replying);
         this.replyTarget.set(this.context().thread.messages.find((message) => message.id === draft.replyTo) ?? null);
@@ -280,8 +290,8 @@ export class DiffViewerThreadComponent implements OnInit {
 
 /** A thread's open composers and their text. */
 export interface DiffThreadDraft {
-    /** Which thread it was typed in, beyond its id: {@link firstMessageOf}. */
-    readonly firstMessage: string;
+    /** The thread it was typed in: {@link sameConversation} tells it from another under its id. */
+    readonly thread: DiffThread;
     readonly replying: boolean;
     readonly replyTo: string | null;
     readonly replyText: string;
@@ -289,10 +299,15 @@ export interface DiffThreadDraft {
     readonly editText: string | null;
 }
 
-/** A thread's first message, by id and time: the same thread under an app's reused id has the same one. */
-function firstMessageOf(thread: DiffThread): string {
-    const [first] = thread.messages;
-    return first ? `${first.id} ${first.createdAt}` : '';
+/**
+ * Whether two threads of one id are one conversation at two moments: the same first message, on the
+ * same code or, where that was read anew, with the same words. Its id and time are not enough: a
+ * linter's log numbers its findings per file and dates them all alike.
+ */
+function sameConversation(a: DiffThread, b: DiffThread): boolean {
+    const [x] = a.messages;
+    const [y] = b.messages;
+    return x?.id === y?.id && x?.createdAt === y?.createdAt && (a.anchor.text === b.anchor.text || x?.body === y?.body);
 }
 
 /** "Person" or "Agent". */

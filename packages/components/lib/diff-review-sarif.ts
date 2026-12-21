@@ -30,7 +30,7 @@
  *   format's `createdAt` option, else the time of reading.
  */
 
-import { SARIF_SEVERITY, buildAuthor, isObject, listOf, objectsOf, textOf, readHost, findingThread, rangeAnchor, sameFile, utf16Column, contextLines, idText, withRule, type DiffColumnUnit, type DiffFindingFix, type DiffReviewContext, type DiffReviewFormat, type DiffReviewRead, type DiffReviewSkip, type DiffTextRange } from './diff-review-format';
+import { SARIF_SEVERITY, buildAuthor, isObject, listOf, objectsOf, textOf, readHost, findingThread, rangeAnchor, sameFile, utf16Column, contextLines, idText, takeText, withRule, type DiffColumnUnit, type DiffFindingFix, type DiffReviewContext, type DiffReviewFormat, type DiffReviewRead, type DiffReviewSkip, type DiffTextRange } from './diff-review-format';
 import type { DiffAuthor, DiffThread } from './diff-review';
 
 /** `message` / `multiformatMessageString`. */
@@ -90,11 +90,25 @@ export interface SarifSuppression {
 
 export type SarifLevel = 'none' | 'note' | 'warning' | 'error';
 
+/** `toolComponentReference`: the part of the tool that holds a rule; without one, its driver. */
+export interface SarifToolComponentReference {
+    readonly name?: string;
+    readonly index?: number;
+    readonly guid?: string;
+}
+
+/** `reportingDescriptorReference`. */
+export interface SarifRuleReference {
+    readonly id?: string;
+    readonly index?: number;
+    readonly toolComponent?: SarifToolComponentReference;
+}
+
 /** `result`. */
 export interface SarifResult {
     readonly ruleId?: string;
     readonly ruleIndex?: number;
-    readonly rule?: { readonly id?: string; readonly index?: number };
+    readonly rule?: SarifRuleReference;
     readonly kind?: 'pass' | 'open' | 'informational' | 'notApplicable' | 'review' | 'fail';
     readonly level?: SarifLevel;
     readonly message: SarifMessage;
@@ -117,6 +131,7 @@ export interface SarifRule {
 /** `toolComponent`. */
 export interface SarifToolComponent {
     readonly name: string;
+    readonly guid?: string;
     readonly fullName?: string;
     readonly version?: string;
     readonly semanticVersion?: string;
@@ -126,7 +141,8 @@ export interface SarifToolComponent {
 
 /** `run`. */
 export interface SarifRun {
-    readonly tool: { readonly driver: SarifToolComponent };
+    /** `extensions`: plugins and rule packs with rules of their own. */
+    readonly tool: { readonly driver: SarifToolComponent; readonly extensions?: readonly SarifToolComponent[] | null };
     readonly results?: readonly SarifResult[] | null;
     readonly columnKind?: 'utf16CodeUnits' | 'unicodeCodePoints';
     readonly invocations?: readonly { readonly startTimeUtc?: string; readonly endTimeUtc?: string }[];
@@ -154,12 +170,13 @@ export interface SarifFormatOptions {
     readonly root?: string;
 }
 
-const NOT_FINDINGS: ReadonlySet<string> = new Set(['pass', 'notApplicable']);
+const NOT_FINDINGS: ReadonlySet<string | undefined> = new Set(['pass', 'notApplicable']);
 const OPEN_SUPPRESSIONS: ReadonlySet<string> = new Set(['underReview', 'rejected']);
 
 /** What a run's results share: the tool, its rules, its column unit, its time. */
 interface RunScope {
     readonly run: SarifRun;
+    readonly ruleOf: (result: SarifResult) => SarifRule | undefined;
     readonly number: number;
     readonly author: DiffAuthor;
     readonly unit: DiffColumnUnit;
@@ -169,11 +186,41 @@ interface RunScope {
     readonly root?: string;
 }
 
-function ruleOf(result: SarifResult, run: SarifRun): SarifRule | undefined {
-    const rules = listOf(run.tool.driver.rules);
-    const index = result.rule?.index ?? result.ruleIndex;
-    const id = result.rule?.id ?? result.ruleId;
-    return (index === undefined ? undefined : rules[index]) ?? rules.find((rule) => rule?.id === id);
+/** `items` by a text key, the first of each: looked up once per result, so not searched each time. */
+function byKey<T>(items: readonly T[], keyOf: (item: T) => unknown): ReadonlyMap<unknown, T> {
+    const found = new Map<unknown, T>();
+    for (const item of items) {
+        const key = isObject(item) ? keyOf(item) : undefined;
+        if (typeof key === 'string' && !found.has(key)) found.set(key, item);
+    }
+    return found;
+}
+
+/** §3.27.5: a result's id is its rule's, or has one more part (`CA1000/1` of `CA1000`). */
+const parentId = (id: string): string => id.slice(0, Math.max(0, id.lastIndexOf('/')));
+
+/**
+ * Finds the rule of each result of `run`: in the extension the result names (§3.52, CodeQL's
+ * rule packs) or else in the driver, by its index, or by its id when the index leads to another rule.
+ */
+function ruleFinder(run: SarifRun): (result: SarifResult) => SarifRule | undefined {
+    const extensions = listOf(run.tool.extensions);
+    const byGuid = byKey(extensions, (extension) => extension.guid);
+    const byName = byKey(extensions, (extension) => extension.name);
+    const rulesById = new Map<SarifToolComponent, ReadonlyMap<unknown, SarifRule>>();
+    const holderOf = ({ index, guid, name }: SarifToolComponentReference): SarifToolComponent =>
+        (index === undefined ? undefined : extensions[index]) ?? byGuid.get(guid) ?? byName.get(name) ?? run.tool.driver;
+    return (result) => {
+        const holder = holderOf(result.rule?.toolComponent ?? {});
+        const rules = listOf(holder.rules);
+        const index = result.rule?.index ?? result.ruleIndex;
+        const id = idText(result.rule?.id ?? result.ruleId);
+        const indexed = index === undefined ? undefined : rules[index];
+        if (isObject(indexed) && (!id || indexed.id === id || indexed.id === parentId(id))) return indexed;
+        const known = rulesById.get(holder) ?? byKey(rules, (rule) => rule.id);
+        rulesById.set(holder, known);
+        return known.get(id) ?? known.get(parentId(id));
+    };
 }
 
 /**
@@ -282,6 +329,13 @@ function messageText(result: SarifResult, rule: SarifRule | undefined): string |
     return mapText(text, (label, target, whole) => (LOCATION_ID.test(target) ? label : whole), (part) => part);
 }
 
+/** How much of what the log says once a result's thread repeats: the tool's name, its rule and the rule's message. */
+function sharedText(result: SarifResult, rule: SarifRule | undefined, scope: RunScope): number {
+    const template = result.message?.id ? rule?.messageStrings?.[result.message.id] : undefined;
+    const shared = [scope.author.name, rule?.id, rule?.helpUri, template?.text, template?.markdown];
+    return shared.reduce((length, text) => length + textOf(text).length, 0);
+}
+
 function body(result: SarifResult, rule: SarifRule | undefined, text: string): string {
     const id = idText(result.ruleId ?? result.rule?.id ?? rule?.id);
     if (!id) return text;
@@ -379,17 +433,17 @@ function resolved(result: SarifResult): boolean {
 function readResult(result: SarifResult, index: number, scope: RunScope, skipped: DiffReviewSkip[]): DiffThread | undefined {
     const physical = result.locations?.[0]?.physicalLocation;
     if (!sameFile(artifactUri(physical?.artifactLocation, scope.run), scope.ctx.path, scope.root)) return undefined;
-    const rule = ruleOf(result, scope.run);
-    const text = messageText(result, rule);
-    const range = regionRange(physical?.region, scope);
-    const anchor = range && rangeAnchor('new', scope.lines, range);
     const skip = (reason: string): undefined => {
         skipped.push({ item: result, reason });
         return undefined;
     };
-    if (NOT_FINDINGS.has(result.kind ?? 'fail')) return skip(`a ${result.kind} result is not a finding`);
-    if (text === undefined) return skip(`the message's arguments add more than ${MAX_ARGUMENT_TEXT} characters`);
-    if (!text) return skip('result has no message');
+    const rule = scope.ruleOf(result);
+    if (!takeText(sharedText(result, rule, scope))) return skip('the texts of the rules are too long to repeat for every result');
+    const text = messageText(result, rule);
+    const range = regionRange(physical?.region, scope);
+    const anchor = range && rangeAnchor('new', scope.lines, range);
+    if (NOT_FINDINGS.has(result.kind)) return skip(`a ${result.kind} result is not a finding`);
+    if (!text) return skip(text === undefined ? `the message's arguments add more than ${MAX_ARGUMENT_TEXT} characters` : 'result has no message');
     if (!anchor) return skip(regionMiss(physical?.region, 'result'));
     const finding = {
         id: result.guid ?? `${scope.author.name}#${scope.number}.${index + 1}`,
@@ -410,6 +464,7 @@ function runScope(run: SarifRun, number: number, ctx: DiffReviewContext, options
     const invocation = run.invocations?.[0];
     return {
         run,
+        ruleOf: ruleFinder(run),
         number,
         author: buildAuthor({ id: driver.name, name: driver.name, agent: { product: driver.name, ...(model ? { model } : {}) } }),
         unit: run.columnKind === 'unicodeCodePoints' ? 'codePoint' : 'utf16',

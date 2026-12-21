@@ -119,10 +119,19 @@ export function carryExpansions(
 ): Map<number, GapExpansion> {
     const hiddenBefore = collapsedGaps(before, rowCount, opened);
     const carried = new Map<number, GapExpansion>();
+    // Both lists are in row order, so they are walked together: a large diff has thousands of each.
+    const firstFrom = (from: number, found: (gap: DiffGap) => boolean): number => {
+        let i = from;
+        while (i < hiddenBefore.length && !found(hiddenBefore[i])) i++;
+        return i;
+    };
+    let from = 0;
     for (const run of runs) {
-        const hidden = hiddenBefore.filter((gap) => gap.start < run.end && gap.end > run.start);
-        const first = hidden.at(0);
-        const last = hidden.at(-1);
+        from = firstFrom(from, (gap) => gap.end > run.start);
+        const to = firstFrom(from, (gap) => gap.start >= run.end);
+        const [first, last] = to > from ? [hiddenBefore[from], hiddenBefore[to - 1]] : [];
+        // The last one may reach into the next run too.
+        from = Math.max(from, to - 1);
         const top = first ? Math.max(first.start - run.start, 0) : run.end - run.start;
         const bottom = last ? Math.max(run.end - last.end, 0) : 0;
         if (top > 0 || bottom > 0) carried.set(run.start, { top, bottom });

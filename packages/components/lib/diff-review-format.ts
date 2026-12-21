@@ -122,6 +122,23 @@ export interface DiffReviewFormat<TIn, TOut = TIn> {
 // Anchors
 // ---------------------------------------------------------------------------
 
+/**
+ * The most text one read may copy out of the file and out of what a log says once for many results.
+ * A few bytes of a hostile payload can ask for the whole file, ten thousand times over.
+ */
+const MAX_COPIED_TEXT = 50_000_000;
+
+/** What is left of {@link MAX_COPIED_TEXT} in the read running now; none runs outside {@link readHost}, which never waits. */
+let copyBudget: { left: number } | null = null;
+
+/** Count `length` characters about to be copied into a thread, `false` when this read has copied all it may. */
+export function takeText(length: number): boolean {
+    if (!copyBudget) return true;
+    if (copyBudget.left <= 0) return false;
+    copyBudget.left -= length;
+    return true;
+}
+
 /** A side's text, or its lines already split: what a read that places many threads on it passes ({@link contextLines}). */
 export type DiffLines = string | readonly string[];
 
@@ -148,13 +165,16 @@ export function contextLines(ctx: DiffReviewContext, side: DiffAnchorSide): read
 /**
  * Lines `startLine..endLine` (1-based, inclusive) of `text`, joined by `\n`:
  * the `anchor.text` a converter fills in from the context's texts. `undefined`
- * when there is no text or the range is not inside it.
+ * when there is no text, the range is not inside it, or the read has copied all it may ({@link takeText}).
  */
 export function anchoredText(text: DiffLines | undefined, startLine: number, endLine: number): string | undefined {
     if (text === undefined || !Number.isInteger(startLine) || !Number.isInteger(endLine)) return undefined;
     const lines = asLines(text);
     if (startLine < 1 || endLine < startLine || endLine > lines.length) return undefined;
-    return lines.slice(startLine - 1, endLine).join('\n');
+    if (!takeText(0)) return undefined;
+    const anchored = lines.slice(startLine - 1, endLine).join('\n');
+    takeText(anchored.length);
+    return anchored;
 }
 
 /** The lines both texts share: each side's line number mapped to the other side's. */
@@ -299,7 +319,7 @@ export const anchorLastLine = (anchor: DiffAnchor): string => anchor.text.split(
  * or the edits leave the last line without its break.
  */
 export function editSuggestion(anchor: DiffAnchor, edits: readonly DiffTextEdit[]): string | undefined {
-    if (edits.length === 0) return undefined;
+    if (edits.length === 0 || !takeText(anchor.text.length)) return undefined;
     const lines = anchor.text.split(LINE_BREAK);
     const starts = lineStarts(lines);
     const block = lines.join('\n') + '\n';
@@ -645,9 +665,7 @@ export function fenceSuggestion(text: string, options: DiffSuggestionFenceOption
             throw new RangeError(`suggestion line offset ${offset} is not a whole number of lines`);
         }
     }
-    let longest = 0;
-    for (const run of text.matchAll(/`+/g)) longest = Math.max(longest, run[0].length);
-    const fence = '`'.repeat(Math.max(3, longest + 1));
+    const fence = '`'.repeat(Math.max(3, longestTicks(text) + 1));
     const plain = linesAbove === undefined && linesBelow === undefined;
     const info = plain ? 'suggestion' : `suggestion:-${linesAbove ?? 0}+${linesBelow ?? 0}`;
     return [fence + info, ...splitLines(text), fence].join('\n');
@@ -816,18 +834,34 @@ export function skipAll(skipped: DiffReviewSkip[], items: readonly unknown[], re
 
 const WEB_ADDRESS = /^https?:\/\//i;
 
+/** The length of the longest run of backticks in `text`. */
+function longestTicks(text: string): number {
+    let longest = 0;
+    for (const run of text.matchAll(/`+/g)) longest = Math.max(longest, run[0].length);
+    return longest;
+}
+
+/** `text` as a code span no backtick or line break in it can end. */
+function codeSpan(text: string): string {
+    const line = text.replaceAll(/[\r\n]+/g, ' ');
+    const ticks = '`'.repeat(longestTicks(line) + 1);
+    // CommonMark takes one space off each end, which parts the text's own backticks from the span's.
+    const pad = line.startsWith('`') || line.endsWith('`') ? ' ' : '';
+    return ticks + pad + line + pad + ticks;
+}
+
 /**
  * `body` with the rule a finding broke named under it, linked when `url` is a web address: a log
  * can hold any other (`javascript:`), which not every markdown renderer refuses.
  */
 export function withRule(body: string, rule: string, url: unknown): string {
-    if (typeof url !== 'string' || !WEB_ADDRESS.test(url)) return `${body}\n\nRule: \`${rule}\``;
+    if (typeof url !== 'string' || !WEB_ADDRESS.test(url)) return `${body}\n\nRule: ${codeSpan(rule)}`;
     // What would end the link early.
     const address = url.replaceAll(/[\s()<>\\]/gu, (char) => {
         const encoded = encodeURIComponent(char);
         return encoded === char ? `%${char.codePointAt(0)?.toString(16)}` : encoded;
     });
-    return `${body}\n\nRule: [\`${rule}\`](${address})`;
+    return `${body}\n\nRule: [${codeSpan(rule)}](${address})`;
 }
 
 /** Whether host data typed as an object really is one (hosts and hand-built files send `null`, text, numbers). */
@@ -1269,15 +1303,23 @@ const GAVE_UP = 'the data could not be read';
 /**
  * How every format reads: `read` is given data it can take at its word ({@link printable}), what it
  * answers is checked ({@link validRead}), and skipped items are the ones the app passed in. Should
- * it throw all the same, the data is skipped whole with the reason: `read` always answers.
+ * it throw all the same, the data is skipped whole with the reason: `read` always answers. What it
+ * may copy is limited ({@link takeText}); past that, what is left out is listed, and why.
  */
 export function readHost<T>(data: T, read: (data: T) => DiffReviewRead): DiffReviewRead {
+    const outer = copyBudget;
+    const budget = { left: MAX_COPIED_TEXT };
+    copyBudget = budget;
     try {
         const safe = printable(data);
         const { threads, skipped } = validRead(read(safe.data));
-        return { threads, skipped: skipped.map((skip) => ({ ...skip, item: safe.originals.get(skip.item) ?? skip.item })) };
+        const items = skipped.map((skip) => ({ ...skip, item: safe.originals.get(skip.item) ?? skip.item }));
+        if (budget.left <= 0) items.push({ item: data, reason: `the threads hold over ${MAX_COPIED_TEXT} characters of code and rule text: what came after is left out` });
+        return { threads, skipped: items };
     } catch (error) {
         return { threads: [], skipped: [{ item: data, reason: `${GAVE_UP}: ${thrown(error)}` }] };
+    } finally {
+        copyBudget = outer;
     }
 }
 
@@ -1458,7 +1500,7 @@ function matcher(after: readonly DiffThread[]): (thread: DiffThread) => DiffThre
     }
     const firstLeft = (key: string): number => {
         const list = byKey.get(key) ?? [];
-        while (list.length > 0 && !left.has(list[list.length - 1])) list.pop();
+        while (list.length > 0 && !left.has(list.at(-1) ?? -1)) list.pop();
         return list.at(-1) ?? Infinity;
     };
     return (thread) => {

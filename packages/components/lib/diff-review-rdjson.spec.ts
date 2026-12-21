@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DiffThread } from './diff-review';
-import { buildAuthor, checkReviewFormat } from './diff-review-format';
+import { anchoredText, buildAuthor, checkReviewFormat } from './diff-review-format';
 import { CART_CTX, CART_LINES, reviewTime } from './diff-review-fixtures';
 import { rdjsonFormat, type RdjsonRange, type RdjsonResult } from './diff-review-rdjson';
 
@@ -169,5 +169,17 @@ describe('rdjsonFormat', () => {
         );
         expect([threads.length, skipped.length]).toEqual([long.length, count]);
         expect(threads.at(-1)?.anchor.text).toBe(long.at(-1));
+
+        // Each on the whole file, with a fix: together they would copy it until the memory is full.
+        const whole = { start: { line: 1 }, end: { line: long.length } };
+        const fixed = { message: 'Too long.', location: { path, range: whole }, suggestions: [{ range: { start: { line: 1, column: 1 }, end: { line: 1, column: 1 } }, text: '// ' }] };
+        const read = FORMAT.read(Array.from({ length: 3_000 }, () => fixed), { path, newText: long.join('\n') });
+        const copied = read.threads.reduce((sum, found) => sum + found.anchor.text.length + (found.messages[0].suggestion?.text.length ?? 0), 0);
+        expect(copied).toBeGreaterThan(10_000_000);
+        expect(copied).toBeLessThan(60_000_000);
+        expect(read.skipped.at(-1)?.reason).toContain('what came after is left out');
+        // The limit is that read's alone.
+        expect(anchoredText(long[0], 1, 1)).toBe(long[0]);
+        expect(FORMAT.read([fixed], { path, newText: long.join('\n') }).skipped).toEqual([]);
     });
 });

@@ -135,6 +135,18 @@ describe('gerritFormat', () => {
         ]);
     });
 
+    it('writes a review whose threads all start with the same id, each comment under an id of its own', () => {
+        const thread: DiffThread = {
+            id: 't',
+            anchor: { side: 'new', startLine: 13, endLine: 13, text: CART_LINES[12] },
+            state: 'open',
+            messages: [{ id: '1', author: buildAuthor({ id: '1000096', name: 'Dana Levi' }), body: 'Done.', createdAt: reviewTime(1) }],
+        };
+        const written = FORMAT.write?.(Array.from({ length: 30_000 }, () => thread), CART_CTX).data[PATH] ?? [];
+        expect(written.slice(0, 3).map((comment) => comment.id)).toEqual(['1', '1-2', '1-3']);
+        expect(new Set(written.map((comment) => comment.id)).size).toBe(30_000);
+    });
+
     it('writes comments as Gerrit holds them, and lists what it cannot', () => {
         const lines: DiffThread = {
             id: 't-total',

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DiffThread } from './diff-review';
 import { buildAuthor, checkReviewFormat } from './diff-review-format';
 import { CART_CTX, CART_LINES, reviewTime } from './diff-review-fixtures';
-import { sarifFormat, type SarifLog, type SarifResult } from './diff-review-sarif';
+import { sarifFormat, type SarifLog, type SarifResult, type SarifRule } from './diff-review-sarif';
 
 const FORMAT = sarifFormat({ createdAt: reviewTime(30) });
 const LABEL_LINE = CART_LINES[19];
@@ -155,6 +155,12 @@ describe('sarifFormat', () => {
         expect(thread('CodeQL#2.2')).toMatchObject({ state: 'resolved', messages: [{ body: 'Money as **floating point**.\n\nRule: `js/float-money`' }] });
         expect(thread('CodeQL#2.2')?.severity).toBeUndefined();
         expect(thread('CodeQL#2.3')?.messages[0].body).toBe('Unused import `signal`.\n\nRule: `js/unused-import`');
+        // An id cannot end its code span, and so cannot add markdown of its own.
+        const named = (ruleId: string): string | undefined => {
+            const result: SarifResult = { ruleId, message: { text: 'Bad.' }, locations: [{ physicalLocation: { artifactLocation: { uri: 'src/app/cart.service.ts' }, region: { startLine: 3 } } }] };
+            return FORMAT.read({ version: '2.1.0', runs: [{ tool: { driver: { name: 'Lint' } }, results: [result] }] }, CART_CTX).threads[0]?.messages[0].body;
+        };
+        expect(named('x` ![p](https://evil.test/t.png)\n\n`')).toBe('Bad.\n\nRule: `` x` ![p](https://evil.test/t.png) ` ``');
         // Only a web address is linked, with what would end the link early encoded.
         const helped = (helpUri: string): string | undefined => {
             const result: SarifResult = { ruleId: 'x', message: { text: 'Bad.' }, locations: [{ physicalLocation: { artifactLocation: { uri: 'src/app/cart.service.ts' }, region: { startLine: 3 } } }] };
@@ -162,6 +168,43 @@ describe('sarifFormat', () => {
         };
         expect(helped('javascript:alert(1)')).toBe('Bad.\n\nRule: `x`');
         expect(helped('https://lint.dev/a (b)')).toBe('Bad.\n\nRule: [`x`](https://lint.dev/a%20%28b%29)');
+    });
+
+    it('takes a rule from the extension its result names, and never one of another id', () => {
+        const rule = (id: string, level: 'note' | 'error'): SarifRule => ({ id, helpUri: `https://rules.dev/${id}`, defaultConfiguration: { level } });
+        const at = { locations: [{ physicalLocation: { artifactLocation: { uri: 'src/app/cart.service.ts' }, region: { startLine: 3 } } }], message: { text: 'Bad.' } };
+        const results: SarifResult[] = [
+            { ...at, ruleId: 'js/xss', rule: { id: 'js/xss', index: 1, toolComponent: { index: 0 } } },
+            { ...at, rule: { id: 'js/xss', toolComponent: { name: 'codeql/javascript-queries' } } },
+            // The driver's rule at that index is another one: its level and page are not this result's.
+            { ...at, ruleId: 'own/unlisted', ruleIndex: 0 },
+            { ...at, ruleId: 'own/first/2', ruleIndex: 0 },
+            { ...at, ruleId: 'own/first/3' },
+            { ...at, ruleId: 'own/first' },
+        ];
+        const log: SarifLog = {
+            version: '2.1.0',
+            runs: [{ tool: { driver: { name: 'CodeQL', rules: [rule('own/first', 'note')] }, extensions: [{ name: 'codeql/javascript-queries', rules: [rule('js/sqli', 'note'), rule('js/xss', 'error')] }] }, results }],
+        };
+        const { threads } = FORMAT.read(log, CART_CTX);
+        expect(threads.map((found) => [found.severity, /https:[^)]*/.exec(found.messages[0].body)?.[0]])).toEqual([
+            ['error', 'https://rules.dev/js/xss'],
+            ['error', 'https://rules.dev/js/xss'],
+            ['warning', undefined],
+            ['info', 'https://rules.dev/own/first'],
+            ['info', 'https://rules.dev/own/first'],
+            ['info', 'https://rules.dev/own/first'],
+        ]);
+        // One long rule text, repeated for every result, would fill the memory.
+        const long = { ...rule('long', 'error'), messageStrings: { default: { text: 'x'.repeat(1_000_000) } } };
+        const repeated = Array.from({ length: 2_000 }, () => ({ ...at, ruleId: 'long', message: { id: 'default' } }));
+        const kept = FORMAT.read({ version: '2.1.0', runs: [{ tool: { driver: { name: 'Lint', rules: [long] } }, results: repeated }] }, CART_CTX);
+        expect([kept.threads.length > 10, kept.threads.length < 100]).toEqual([true, true]);
+        expect(kept.skipped.at(-1)?.reason).toContain('what came after is left out');
+        // As many rules as results, each named by id alone.
+        const many = Array.from({ length: 40_000 }, (...[, i]) => `r${i}`);
+        const run = { tool: { driver: { name: 'Lint', rules: many.map((id) => rule(id, 'error')) } }, results: many.map((ruleId) => ({ ...at, ruleId })) };
+        expect(FORMAT.read({ version: '2.1.0', runs: [run] }, CART_CTX).threads.every((found) => found.severity === 'error')).toBe(true);
     });
 
     it('shows a plain-text message as written, and its links to log locations as their text', () => {

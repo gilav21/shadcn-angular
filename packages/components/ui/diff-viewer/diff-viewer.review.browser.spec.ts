@@ -169,7 +169,29 @@ describe('DiffViewerComponent review actions (controlled)', () => {
         };
         const other = { ...own, messages: DISCOUNT.messages };
         expect(await reopen([other])).toBeNull();
+        // Nor when the app gives the thread in view another's under its id: a linter's log numbers its
+        // findings per file and dates them alike. The same thread, moved or with its code read anew, keeps it.
+        const type = async (text: string): Promise<void> => {
+            press(fixture, threadEl(root, 'virtual'), 'diff-viewer-reply');
+            await settled(fixture);
+            const reply = threadEl(root, 'virtual')?.querySelector('textarea');
+            if (!reply) throw new Error('no composer');
+            reply.value = text;
+            reply.dispatchEvent(new Event('input'));
+            fixture.detectChanges();
+        };
+        const shownAfter = async (thread: DiffThread): Promise<string | undefined> => {
+            fixture.componentRef.setInput('threads', [thread]);
+            await settled(fixture);
+            return threadEl(root, 'virtual')?.querySelector('textarea')?.value;
+        };
+        const [first] = other.messages;
+        await type('For this file');
+        expect(await shownAfter({ ...other, messages: [{ ...first, body: 'Edited by its author.' }] })).toBe('For this file');
+        expect(await shownAfter({ ...other, anchor: { ...other.anchor, text: 'const read = "anew";' }, messages: [{ ...first, body: 'Edited by its author.' }] })).toBe('For this file');
+        expect(await shownAfter({ ...other, messages: [{ ...first, body: 'Of another file.' }] })).toBeUndefined();
         press(fixture, threadEl(root, 'virtual'), 'diff-viewer-reply');
+        expect(threadEl(root, 'virtual')?.querySelector('textarea')?.value).toBe('');
         await reopen([]);
         expect(await reopen([other])).toBeNull();
     });
