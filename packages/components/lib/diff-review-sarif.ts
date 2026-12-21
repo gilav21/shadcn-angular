@@ -310,7 +310,7 @@ function plainAsMarkdown(text: string): string {
 /** The most text a message's arguments may add: a few placeholders and one long argument could otherwise fill the memory. */
 const MAX_ARGUMENT_TEXT = 100_000;
 
-/** The message, from the result or the rule's message strings, with `{0}`… filled in, as markdown; `undefined` when its arguments add more than {@link MAX_ARGUMENT_TEXT}. */
+/** The message, from the result or the rule's message strings, with `{0}`… filled in, as markdown; `undefined` when its arguments add more than {@link MAX_ARGUMENT_TEXT}, or than the read may copy. */
 function messageText(result: SarifResult, rule: SarifRule | undefined): string | undefined {
     const message = result.message ?? {};
     const template = message.id ? rule?.messageStrings?.[message.id] : undefined;
@@ -324,7 +324,7 @@ function messageText(result: SarifResult, rule: SarifRule | undefined): string |
         added += argument.length;
         return added > MAX_ARGUMENT_TEXT ? '' : argument;
     });
-    if (added > MAX_ARGUMENT_TEXT) return undefined;
+    if (added > MAX_ARGUMENT_TEXT || !takeText(added)) return undefined;
     if (markdown === undefined) return plainAsMarkdown(text);
     return mapText(text, (label, target, whole) => (LOCATION_ID.test(target) ? label : whole), (part) => part);
 }
@@ -378,6 +378,14 @@ function artifactUri(location: SarifArtifactLocation | undefined, run: SarifRun)
     return resolvedUri(location?.uri ? location : indexed, run, 0);
 }
 
+/** Whether a location is in the review's file. Addresses the run gives once are put together for every result, so they count as text taken. */
+function isHere(location: SarifArtifactLocation | undefined, scope: RunScope): boolean {
+    if (!takeText(0)) return false;
+    const uri = artifactUri(location, scope.run);
+    takeText(textOf(uri).length);
+    return sameFile(uri, scope.ctx.path, scope.root);
+}
+
 /** Why a region gave no range: character offsets alone (§3.30.2), which are not read, or lines outside the file. */
 const regionMiss = (region: SarifRegion | undefined, what: string): string =>
     region && !region.startLine && region.charOffset !== undefined
@@ -412,7 +420,7 @@ function fixesOf(result: SarifResult, scope: RunScope, skipped: DiffReviewSkip[]
             skipped.push({ item: fix, reason: changes.length === 0 ? 'fix has no changes' : 'fix has an empty change' });
             continue;
         }
-        const here = changes.every((change) => sameFile(artifactUri(change.artifactLocation, scope.run), scope.ctx.path, scope.root));
+        const here = changes.every((change) => isHere(change.artifactLocation, scope));
         const replacements = here ? changes.flatMap((change) => change.replacements ?? []) : [];
         const edits = replacements.flatMap((replacement) => {
             const range = regionRange(replacement?.deletedRegion, scope);
@@ -422,21 +430,22 @@ function fixesOf(result: SarifResult, scope: RunScope, skipped: DiffReviewSkip[]
         else if (here) {
             const missed = replacements.find((replacement) => !regionRange(replacement?.deletedRegion, scope));
             skipped.push({ item: fix, reason: skipReason(regionMiss(missed?.deletedRegion, 'fix')) });
-        } else skipped.push({ item: fix, reason: 'fix changes another file' });
+        } else skipped.push({ item: fix, reason: skipReason('fix changes another file') });
     }
     return fixes;
 }
 
 function resolved(result: SarifResult): boolean {
-    // A suppression that is not an object says nothing, so it suppresses nothing.
-    const suppressed = listOf(result.suppressions).some((suppression) => isObject(suppression) && !OPEN_SUPPRESSIONS.has(suppression.status ?? 'accepted'));
+    // A suppression that is not an object says nothing. One rejected or under review leaves the finding open, whatever the others say.
+    const suppressions = listOf(result.suppressions).filter((suppression) => isObject(suppression));
+    const suppressed = suppressions.length > 0 && suppressions.every(({ status }) => !OPEN_SUPPRESSIONS.has(status ?? 'accepted'));
     return suppressed || result.baselineState === 'absent';
 }
 
 /** One result as a thread, `undefined` when it is about another file, or skipped with its reason. */
 function readResult(result: SarifResult, index: number, scope: RunScope, skipped: DiffReviewSkip[]): DiffThread | undefined {
     const physical = result.locations?.[0]?.physicalLocation;
-    if (!sameFile(artifactUri(physical?.artifactLocation, scope.run), scope.ctx.path, scope.root)) return undefined;
+    if (!isHere(physical?.artifactLocation, scope)) return undefined;
     const skip = (reason: string): undefined => {
         skipped.push({ item: result, reason: skipReason(reason) });
         return undefined;

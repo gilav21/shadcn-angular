@@ -405,19 +405,22 @@ const relativePath = (path: string): string => path.replaceAll('\\', '/').replac
 /** An absolute path or URI: `/home/…`, `C:/…`, `file:///…`. */
 const ABSOLUTE = /^(?:\/|[A-Za-z]:\/|[A-Za-z][\w+.-]*:)/;
 
+/** `value` with its percent-escapes decoded; a stray `%` is a literal character in a plain path, not an escape. */
+function decodedPath(value: string): string {
+    try {
+        return decodeURIComponent(value);
+    } catch {
+        return value;
+    }
+}
+
 /**
- * A path or URI in one spelling: percent-escapes decoded, `/` separators, a
- * local `file:` URI as its path (`file:///p`, `file://localhost/p`, `file:/p`),
- * no `/` before a drive, and the drive letter lower-cased (drives ignore case).
+ * A path or URI in one spelling: `/` separators, a local `file:` URI as its
+ * path (`file:///p`, `file://localhost/p`, `file:/p`), no `/` before a drive,
+ * and the drive letter lower-cased (drives ignore case).
  */
 function plainPath(value: string): string {
-    let decoded = value;
-    try {
-        decoded = decodeURIComponent(value);
-    } catch {
-        // A stray `%` is a literal character in a plain path, not an escape.
-    }
-    return decoded
+    return value
         .replaceAll('\\', '/')
         .replace(/^file:(?:\/\/(?:localhost)?)?(?=\/)/i, '')
         .replace(/^\/?([A-Za-z]):\//, (...[, drive]: string[]) => `${drive.toLowerCase()}:/`);
@@ -429,15 +432,20 @@ function plainPath(value: string): string {
  * root path, a drive path, a `file://` URI) must be `root` + `/` + it when
  * the repository root the tool ran in is given; without one it must end in
  * `/` + it, which in a monorepo also matches another package's file of the
- * same relative path. Windows separators and percent-escapes are read as such.
+ * same relative path. Windows separators are read as such, and a percent-escape
+ * as its character or, in a plain path (`docs/a%20b.md`), as it stands.
  */
 export function sameFile(reported: string | undefined, path: string, root?: string): boolean {
-    if (!reported) return false;
+    if (typeof reported !== 'string' || reported === '') return false;
+    const decoded = decodedPath(reported);
+    return isPathOf(plainPath(decoded), path, root) || (decoded !== reported && isPathOf(plainPath(reported), path, root));
+}
+
+function isPathOf(got: string, path: string, root: string | undefined): boolean {
     const want = relativePath(path);
-    const got = plainPath(reported);
     if (!ABSOLUTE.test(got)) return relativePath(got) === want;
     if (root === undefined) return got.endsWith('/' + want);
-    let base = plainPath(root);
+    let base = plainPath(decodedPath(root));
     while (base.endsWith('/')) base = base.slice(0, -1);
     return got === base + '/' + want;
 }
@@ -948,8 +956,10 @@ export interface DiffSeverityMap<T extends string> {
 export function severityMap<T extends string>(levels: Readonly<Record<T, DiffSeverity | undefined>>): DiffSeverityMap<T> {
     const entries = Object.entries(levels) as [T, DiffSeverity | undefined][];
     const byName = new Map(entries.map(([name, severity]) => [name.toLowerCase(), severity]));
+    const longest = Math.max(...entries.map(([name]) => name.length));
     return {
-        read: (level) => (typeof level === 'string' ? byName.get(level.toLowerCase()) : undefined),
+        // A log's own level is read for every finding: a longer one than any name is not walked for each.
+        read: (level) => (typeof level === 'string' && level.length <= longest ? byName.get(level.toLowerCase()) : undefined),
         write: (severity) => entries.find(([, mapped]) => mapped === severity)?.[0],
     };
 }
@@ -1121,7 +1131,8 @@ function orderReplies<T>(rootId: string, replies: Indexed<T>[]): Indexed<T>[] {
             const { id } = at.entry.link;
             ordered.push(at.entry);
             placed.add(id);
-            for (const reply of waiting.get(id) ?? []) insertOldestLast(free, reply);
+            // Newest first, so each goes at or near the end: inserted at the front, thousands take quadratic time.
+            for (const reply of (waiting.get(id) ?? []).reverse()) insertOldestLast(free, reply);
             waiting.delete(id);
         }
     }

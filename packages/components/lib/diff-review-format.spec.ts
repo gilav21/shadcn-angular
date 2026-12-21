@@ -579,6 +579,14 @@ describe('buildReplyChains', () => {
             expect([chains.length, skipped.length]).toEqual([1, 0]);
             expect(chains[0].items.every((link, i) => link.id === String(i))).toBe(true);
         }
+        // All answering one comment stamped after them.
+        const early = Array.from({ length: 200_000 }, (...[, i]) => ({ id: i + 2, parent: 1, at: i }));
+        const { chains } = buildReplyChains([{ id: 0, parent: undefined, at: 0 }, { id: 1, parent: 0, at: 1e9 }, ...early], {
+            id: (c) => c.id,
+            parentId: (c) => c.parent,
+            createdAt: (c) => new Date(c.at).toISOString(),
+        });
+        expect(chains[0].items.every((link, i) => link.id === String(i))).toBe(true);
     });
 
     it('skips more comments at once than a call takes arguments', () => {
@@ -845,6 +853,9 @@ describe('sameFile', () => {
     it('matches a relative path exactly, and an absolute one under the root or, without one, by its end', () => {
         const path = 'src/app/cart.service.ts';
         expect(sameFile('./src/app/cart.service.ts', path)).toBe(true);
+        // A file really named with an escape, as a plain path and in a URI that escapes its `%`.
+        for (const reported of ['docs/a%20b.md', 'file:///home/ci/docs/a%2520b.md']) expect(sameFile(reported, 'docs/a%20b.md')).toBe(true);
+        expect(sameFile('docs/a%20b.md', 'docs/a b.md')).toBe(true);
         expect(sameFile('packages/admin/src/app/cart.service.ts', path)).toBe(false);
         expect(sameFile('file:///home/ci/shop/packages/admin/src/app/cart.service.ts', path)).toBe(true);
         expect(sameFile('file:///home/ci/shop/packages/admin/src/app/cart.service.ts', path, '/home/ci/shop')).toBe(false);

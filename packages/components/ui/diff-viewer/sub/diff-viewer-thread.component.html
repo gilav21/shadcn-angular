@@ -94,7 +94,7 @@
             @if (replyTarget()) {
               <p data-slot="diff-viewer-reply-target" class="mb-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
                 <span dir="auto" class="max-w-[200px] truncate sm:max-w-[360px]">{{ replyTargetLabel() }}</span>
-                <ui-button variant="ghost" size="icon-sm" class="size-6 pointer-coarse:size-11" [ariaLabel]="t().cancelReplyTo" (click)="replyTarget.set(null)"><ui-icon name="x" size="xs" /></ui-button>
+                <ui-button variant="ghost" size="icon-sm" class="size-6 pointer-coarse:size-11" [ariaLabel]="t().cancelReplyTo" (click)="replyTargetId.set(null)"><ui-icon name="x" size="xs" /></ui-button>
               </p>
             }
             <ui-diff-viewer-composer

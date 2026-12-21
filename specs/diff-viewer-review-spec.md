@@ -2577,3 +2577,17 @@ fifth (arguments still copied past the cap) changes only the memory used, not th
    left out, and colliding written ids next to 2^53 (`freeNumbers`).
 
 **Mutation:** 10 mutants: all killed.
+
+**Round 50, fifth review of the whole change, on 7583ddad:**
+1. **A SARIF log could still grow a hundredfold** (fixed; the class swept): every text a log gives once and a
+   read repeats, or that its own placeholders repeat, now counts against `takeText`: arguments, addresses
+   put together from bases, rule and tool names, rule messages, and a level longer than any real one is
+   not walked. rdjson's shared fields (source name, severity) are covered the same way.
+2. **A reply could answer a message deleted while it was written** (fixed): what it answers is looked up in
+   the thread by id, and when it is gone the reply is to the thread.
+3. **Nits fixed:** a finding with one rejected suppression stays open; a file really named `a%20b` is found;
+   many replies stamped before their parent are ordered in no quadratic time; Escape in a composer no
+   longer closes a dialog around the viewer.
+4. **Left:** the two marker directives sit in `sub/` (as `field-mapper`'s do), and round 48's two.
+
+**Mutation:** 11 mutants: 9 killed, two change only the time taken.

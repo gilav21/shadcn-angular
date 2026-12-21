@@ -154,6 +154,12 @@ describe('sarifFormat', () => {
         });
         expect(thread('CodeQL#2.2')).toMatchObject({ state: 'resolved', messages: [{ body: 'Money as **floating point**.\n\nRule: `js/float-money`' }] });
         expect(thread('CodeQL#2.2')?.severity).toBeUndefined();
+        // One suppression rejected or under review keeps the finding open, whatever the others say.
+        const states = [[{ kind: 'inSource' }, { kind: 'external', status: 'rejected' }], [{ status: 'underReview' }], [{ status: 'accepted' }], []].map((suppressions) => {
+            const result = { suppressions, message: { text: 'Bad.' }, locations: [{ physicalLocation: { artifactLocation: { uri: 'src/app/cart.service.ts' }, region: { startLine: 3 } } }] };
+            return FORMAT.read({ version: '2.1.0', runs: [{ tool: { driver: { name: 'Lint' } }, results: [result as SarifResult] }] }, CART_CTX).threads[0].state;
+        });
+        expect(states).toEqual(['open', 'open', 'resolved', 'open']);
         expect(thread('CodeQL#2.3')?.messages[0].body).toBe('Unused import `signal`.\n\nRule: `js/unused-import`');
         // An id cannot end its code span, and so cannot add markdown of its own.
         const named = (ruleId: string): string | undefined => {
@@ -205,6 +211,15 @@ describe('sarifFormat', () => {
         const base = { SRC: { uri: `file:///${'a/'.repeat(1_000_000)}` } };
         const elsewhere = Array.from({ length: 20_000 }, () => ({ message: { text: 'Bad.' }, locations: [{ physicalLocation: { artifactLocation: { uri: 'src/app/cart.service.ts', uriBaseId: 'SRC' }, region: { startLine: 3 } } }] }));
         expect(FORMAT.read({ version: '2.1.0', runs: [{ tool: { driver: { name: 'Lint' } }, originalUriBaseIds: base, results: elsewhere }] }, CART_CTX).threads).toHaveLength(20_000);
+        // Each result's own placeholders, a hundred times what the log holds.
+        const filled = Array.from({ length: 2_000 }, () => ({ ...at, message: { text: '{0}'.repeat(183), arguments: ['x'.repeat(546)] } }));
+        const grown = FORMAT.read({ version: '2.1.0', runs: [{ tool: { driver: { name: 'Lint' } }, results: filled }] }, CART_CTX);
+        expect([grown.threads.length > 100, grown.threads.length < 600]).toEqual([true, true]);
+        // A long chain of bases, put together for every result, even one about another file.
+        const chain = Object.fromEntries(Array.from({ length: 8 }, (...[, i]) => [`B${i}`, { uri: 'a/'.repeat(4_000), uriBaseId: `B${i + 1}` }]));
+        const chained = Array.from({ length: 50_000 }, () => ({ message: { text: 'Bad.' }, locations: [{ physicalLocation: { artifactLocation: { uri: 'x.ts', uriBaseId: 'B0' }, region: { startLine: 3 } } }] }));
+        const far = FORMAT.read({ version: '2.1.0', runs: [{ tool: { driver: { name: 'Lint' } }, originalUriBaseIds: chain, results: chained }] }, CART_CTX);
+        expect([far.threads.length, far.skipped.length]).toEqual([0, 1]);
         // As many rules as results, each named by id alone.
         const many = Array.from({ length: 40_000 }, (...[, i]) => `r${i}`);
         const run = { tool: { driver: { name: 'Lint', rules: many.map((id) => rule(id, 'error')) } }, results: many.map((ruleId) => ({ ...at, ruleId })) };

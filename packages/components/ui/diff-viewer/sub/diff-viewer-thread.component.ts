@@ -125,8 +125,9 @@ export class DiffViewerThreadComponent implements OnInit {
 
     /** The reply composer is open. */
     protected readonly replying = linkedSignal({ source: this.conversation, computation: () => false });
-    /** The message the open reply answers, or `null` for the thread as a whole. */
-    protected readonly replyTarget = linkedSignal<object, DiffMessage | null>({ source: this.conversation, computation: () => null });
+    protected readonly replyTargetId = linkedSignal<object, string | null>({ source: this.conversation, computation: () => null });
+    /** The message the open reply answers, or `null` for the thread as a whole: a message deleted meanwhile cannot be answered. */
+    protected readonly replyTarget = computed(() => this.thread().messages.find((message) => message.id === this.replyTargetId()) ?? null);
     /** The id of the reader's message open in the editor. */
     protected readonly editing = linkedSignal<object, string | null>({ source: this.conversation, computation: () => null });
     protected readonly replyText = linkedSignal({ source: this.conversation, computation: () => '' });
@@ -141,7 +142,7 @@ export class DiffViewerThreadComponent implements OnInit {
         const draft: DiffThreadDraft = {
             thread: this.context().thread,
             replying: this.replying(),
-            replyTo: this.replyTarget()?.id ?? null,
+            replyTo: this.replyTargetId(),
             replyText: this.replyText(),
             editing: this.editing(),
             editText: this.editText(),
@@ -177,7 +178,7 @@ export class DiffViewerThreadComponent implements OnInit {
         if (!draft || !sameConversation(draft.thread, this.context().thread)) return;
         this.focusComposer.set(false);
         this.replying.set(draft.replying);
-        this.replyTarget.set(this.context().thread.messages.find((message) => message.id === draft.replyTo) ?? null);
+        this.replyTargetId.set(draft.replyTo);
         this.replyText.set(draft.replyText);
         this.editing.set(draft.editing);
         this.editText.set(draft.editText);
@@ -237,7 +238,7 @@ export class DiffViewerThreadComponent implements OnInit {
 
     protected openReply(target: DiffMessage | null): void {
         this.focusComposer.set(true);
-        this.replyTarget.set(target);
+        this.replyTargetId.set(target?.id ?? null);
         this.replying.set(true);
     }
 
@@ -255,7 +256,7 @@ export class DiffViewerThreadComponent implements OnInit {
 
     protected closeReply(): void {
         this.replying.set(false);
-        this.replyTarget.set(null);
+        this.replyTargetId.set(null);
         this.replyText.set('');
         this.focusSlot('diff-viewer-reply');
     }

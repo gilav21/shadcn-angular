@@ -232,6 +232,8 @@ export class DiffViewerComposerComponent {
             event.preventDefault();
             event.stopPropagation();
         } else if (event.key === 'Escape') {
+            // Or the browser would close a dialog or popover the viewer is in.
+            event.preventDefault();
             event.stopPropagation();
             this.cancelled.emit();
         } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {

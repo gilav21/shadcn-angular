@@ -291,10 +291,20 @@ describe('DiffViewerComponent review actions (controlled)', () => {
         press(fixture, dana, 'diff-viewer-reply-to-message');
         expect(thread?.querySelector('[data-slot="diff-viewer-reply-target"]')?.textContent).toContain('Replying to Dana Levi');
         write(fixture, thread, 'Which pipe?');
+        // Deleted while the reply is written, its message cannot be answered: the thread is.
+        const threads = fixture.componentInstance.threads();
+        press(fixture, thread?.querySelectorAll('[data-slot="diff-viewer-message"]')[1], 'diff-viewer-reply-to-message');
+        fixture.componentInstance.threads.set(threads.map((given) => (given.id === 'people' ? { ...given, messages: given.messages.slice(0, 1) } : given)));
+        fixture.detectChanges();
+        expect(thread?.querySelector('[data-slot="diff-viewer-reply-target"]')).toBeNull();
+        write(fixture, thread, 'And the total?');
+        fixture.componentInstance.threads.set(threads);
+        fixture.detectChanges();
 
         expect(events().map(([name, event]) => [name, (event as DiffMessageCreateEvent).thread.id, (event as DiffMessageCreateEvent).message])).toEqual([
             ['messageCreate', 'people', { author: GIL, body: '  It does now: see the pipe.', createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) }],
             ['messageCreate', 'people', { author: GIL, body: 'Which pipe?', createdAt: expect.any(String), replyTo: 'p2' }],
+            ['messageCreate', 'people', { author: GIL, body: 'And the total?', createdAt: expect.any(String) }],
         ]);
         // Controlled: the thread still shows what the app gave it.
         expect(messagesOf(thread)).toEqual(['Why did this never round?', 'It rounds in the template.']);
@@ -669,10 +679,12 @@ describe('DiffViewerComponent new threads', () => {
     /** T-6 */
     it('drops a thread being started on Escape, a new diff or revoked writing, and keeps focus in the diff', async () => {
         const { fixture, root, events } = app();
-        // Escape drops it, and posts nothing.
+        // Escape drops it, and posts nothing; the browser does not close a dialog around the viewer with it.
         plus(root, 'new', 14)?.click();
         await settled(fixture);
-        composer(root)?.querySelector('textarea')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+        composer(root)?.querySelector('textarea')?.dispatchEvent(escape);
+        expect(escape.defaultPrevented).toBe(true);
         await settled(fixture);
         expect(composer(root)).toBeNull();
         expect(events()).toEqual([]);
