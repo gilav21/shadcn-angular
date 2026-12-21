@@ -55,10 +55,16 @@ describe('ShortcutBindingService', () => {
 
             expect(service.dispatch(keydown(hebrewK), { componentId: 'editor-1' })).toBe(true);
             expect(service.shortcutFromEvent(keydown(hebrewK))).toBe('ctrl+k');
-            // A binding saved while the layout's own letter was captured still works.
-            service.setShortcutOverrideForInstance('link', 'ctrl+ל', 'editor-1');
+            // A binding saved while the layout's own letter was captured still works, and beats the physical key.
+            let saved = 0;
+            service.registerShortcut('editor-1', makeRegistration({
+                actionId: 'saved',
+                defaultShortcut: 'ctrl+ל',
+                scope: 'component',
+                handler: () => saved++,
+            }));
             expect(service.dispatch(keydown(hebrewK), { componentId: 'editor-1' })).toBe(true);
-            expect(called).toBe(2);
+            expect([called, saved]).toEqual([1, 1]);
         });
 
         it('does not dispatch when modifiers differ', () => {

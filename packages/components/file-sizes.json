@@ -8096,20 +8096,20 @@
       "lines": 325
     },
     "shortcut-binding.service.spec.ts": {
-      "bytes": 23667,
-      "lines": 523
+      "bytes": 23896,
+      "lines": 529
     },
     "shortcut-binding.service.ts": {
-      "bytes": 30265,
-      "lines": 889
+      "bytes": 31185,
+      "lines": 906
     },
     "shortcut-key.spec.ts": {
-      "bytes": 1111,
-      "lines": 25
+      "bytes": 1703,
+      "lines": 35
     },
     "shortcut-key.ts": {
-      "bytes": 932,
-      "lines": 18
+      "bytes": 1003,
+      "lines": 19
     },
     "sortable-aria-live.spec.ts": {
       "bytes": 2745,

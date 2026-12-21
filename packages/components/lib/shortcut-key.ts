@@ -10,7 +10,8 @@ export type ShortcutKeyEvent = Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 
  * and AltGr (Ctrl+Alt) is typing, not a chord.
  */
 export function shortcutKey(event: ShortcutKeyEvent): string {
-    const key = event.key.toLowerCase();
+    // Chrome's autofill dispatches a `keydown` with no `key`.
+    const key = (event.key || '').toLowerCase();
     const isChord = (event.ctrlKey || event.metaKey) && !event.altKey;
     if (!isChord || !/[^ -~]/.test(key)) return key;
     const letter = /^Key([A-Z])$/.exec(event.code ?? '');
