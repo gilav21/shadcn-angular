@@ -556,8 +556,7 @@
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
       "ime.ts",
-      "shortcut-binding.service.ts",
-      "shortcut-key.ts"
+      "shortcut-binding.service.ts"
     ],
     "shortcutDefinitions": [
       {
@@ -3077,7 +3076,6 @@
       "parsers/image-validator.ts",
       "parsers/svg-sanitizer.ts",
       "shortcut-binding.service.ts",
-      "shortcut-key.ts",
       "theme-presets.ts",
       "touch.ts"
     ],
@@ -4199,7 +4197,6 @@
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
       "shortcut-binding.service.ts",
-      "shortcut-key.ts",
       "touch.ts"
     ],
     "dependencies": [
@@ -4254,8 +4251,7 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
-      "shortcut-binding.service.ts",
-      "shortcut-key.ts"
+      "shortcut-binding.service.ts"
     ],
     "dependencies": [
       "accordion",
@@ -6770,8 +6766,7 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
-      "shortcut-binding.service.ts",
-      "shortcut-key.ts"
+      "shortcut-binding.service.ts"
     ],
     "dependencies": [
       "command",

@@ -202,6 +202,8 @@ describe('data-table keydown scope', () => {
                 press(holder, init);
                 expect(written.join(''), holder.outerHTML.slice(0, 40)).toContain('Ann');
             }
+            // Ctrl+Shift+C is the browser's element inspector.
+            expect(press(holder, { key: 'C', ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(false);
         }
     });
 

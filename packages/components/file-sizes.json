@@ -1706,8 +1706,8 @@
       "lines": 280
     },
     "data-table/data-table-key-scope.spec.ts": {
-      "bytes": 15246,
-      "lines": 297
+      "bytes": 15419,
+      "lines": 299
     },
     "data-table/data-table-paste.spec.ts": {
       "bytes": 2140,
@@ -1758,8 +1758,8 @@
       "lines": 1545
     },
     "data-table/data-table.component.spec.ts": {
-      "bytes": 345355,
-      "lines": 7585
+      "bytes": 345570,
+      "lines": 7587
     },
     "data-table/data-table.component.ts": {
       "bytes": 263626,
@@ -3238,8 +3238,8 @@
       "lines": 138
     },
     "infinite-canvas/addons/node-editor/node-editor.component.spec.ts": {
-      "bytes": 44993,
-      "lines": 1069
+      "bytes": 45145,
+      "lines": 1072
     },
     "infinite-canvas/addons/node-editor/node-editor.component.ts": {
       "bytes": 97885,
