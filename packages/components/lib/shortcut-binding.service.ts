@@ -1,5 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { Injectable, inject, signal } from '@angular/core';
+import { shortcutKey } from './shortcut-key';
 
 export type ShortcutScope = 'component' | 'global';
 
@@ -516,7 +517,7 @@ export class ShortcutBindingService {
     }
 
     shortcutFromEvent(event: KeyboardEvent): string | null {
-        const key = this.normalizeEventKey(event.key);
+        const key = this.normalizeEventKey(shortcutKey(event));
         if (!key || this.isModifierKey(key)) {
             return null;
         }
@@ -608,7 +609,8 @@ export class ShortcutBindingService {
             return false;
         }
 
-        if (this.normalizeEventKey(event.key) !== parsed.key) {
+        // The typed key too: a binding saved as the layout's own letter keeps matching.
+        if (this.normalizeEventKey(event.key) !== parsed.key && this.normalizeEventKey(shortcutKey(event)) !== parsed.key) {
             return false;
         }
 

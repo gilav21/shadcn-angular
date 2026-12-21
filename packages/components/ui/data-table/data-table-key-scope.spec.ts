@@ -39,7 +39,7 @@ async function mount() {
     const root: HTMLElement = fixture.nativeElement;
     const table = fixture.componentInstance.table();
     table.focusedCell.set({ rowIndex: 0, columnKey: 'name' });
-    const press = (target: Element, init: { key: string; ctrlKey?: boolean }) => {
+    const press = (target: Element, init: KeyboardEventInit) => {
         const event = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true });
         target.dispatchEvent(event);
         return event;
@@ -196,9 +196,12 @@ describe('data-table keydown scope', () => {
             actionButton,
         ];
         for (const holder of holders) {
-            written.length = 0;
-            press(holder, { key: 'c', ctrlKey: true });
-            expect(written.join(''), holder.outerHTML.slice(0, 40)).toContain('Ann');
+            // The second is the same key on a Hebrew layout.
+            for (const init of [{ key: 'c', ctrlKey: true }, { key: 'ב', code: 'KeyC', ctrlKey: true }]) {
+                written.length = 0;
+                press(holder, init);
+                expect(written.join(''), holder.outerHTML.slice(0, 40)).toContain('Ann');
+            }
         }
     });
 

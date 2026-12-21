@@ -556,7 +556,8 @@
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
       "ime.ts",
-      "shortcut-binding.service.ts"
+      "shortcut-binding.service.ts",
+      "shortcut-key.ts"
     ],
     "shortcutDefinitions": [
       {
@@ -1005,6 +1006,7 @@
       "ime.ts",
       "media.ts",
       "query.ts",
+      "shortcut-key.ts",
       "theme-presets.ts",
       "touch.ts"
     ],
@@ -3075,6 +3077,7 @@
       "parsers/image-validator.ts",
       "parsers/svg-sanitizer.ts",
       "shortcut-binding.service.ts",
+      "shortcut-key.ts",
       "theme-presets.ts",
       "touch.ts"
     ],
@@ -4196,6 +4199,7 @@
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
       "shortcut-binding.service.ts",
+      "shortcut-key.ts",
       "touch.ts"
     ],
     "dependencies": [
@@ -4250,7 +4254,8 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
-      "shortcut-binding.service.ts"
+      "shortcut-binding.service.ts",
+      "shortcut-key.ts"
     ],
     "dependencies": [
       "accordion",
@@ -6765,7 +6770,8 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
-      "shortcut-binding.service.ts"
+      "shortcut-binding.service.ts",
+      "shortcut-key.ts"
     ],
     "dependencies": [
       "command",
@@ -6856,6 +6862,7 @@
       "i18n/index.ts",
       "media.ts",
       "observers.ts",
+      "shortcut-key.ts",
       "sortable-aria-live.ts",
       "touch.ts"
     ],

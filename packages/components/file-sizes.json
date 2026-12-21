@@ -1706,8 +1706,8 @@
       "lines": 280
     },
     "data-table/data-table-key-scope.spec.ts": {
-      "bytes": 15090,
-      "lines": 294
+      "bytes": 15246,
+      "lines": 297
     },
     "data-table/data-table-paste.spec.ts": {
       "bytes": 2140,
@@ -1762,8 +1762,8 @@
       "lines": 7585
     },
     "data-table/data-table.component.ts": {
-      "bytes": 263465,
-      "lines": 6965
+      "bytes": 263626,
+      "lines": 6967
     },
     "data-table/data-table.coverage.spec.ts": {
       "bytes": 19358,
@@ -3238,12 +3238,12 @@
       "lines": 138
     },
     "infinite-canvas/addons/node-editor/node-editor.component.spec.ts": {
-      "bytes": 44954,
+      "bytes": 44993,
       "lines": 1069
     },
     "infinite-canvas/addons/node-editor/node-editor.component.ts": {
-      "bytes": 97874,
-      "lines": 2561
+      "bytes": 97885,
+      "lines": 2563
     },
     "infinite-canvas/addons/node-editor/node-editor.direction.spec.ts": {
       "bytes": 4324,
@@ -8096,12 +8096,20 @@
       "lines": 325
     },
     "shortcut-binding.service.spec.ts": {
-      "bytes": 22725,
-      "lines": 505
+      "bytes": 23667,
+      "lines": 523
     },
     "shortcut-binding.service.ts": {
-      "bytes": 30060,
-      "lines": 887
+      "bytes": 30265,
+      "lines": 889
+    },
+    "shortcut-key.spec.ts": {
+      "bytes": 1111,
+      "lines": 25
+    },
+    "shortcut-key.ts": {
+      "bytes": 932,
+      "lines": 18
     },
     "sortable-aria-live.spec.ts": {
       "bytes": 2745,

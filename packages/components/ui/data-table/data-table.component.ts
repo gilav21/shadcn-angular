@@ -25,6 +25,7 @@ import { cn, isRtl, stringifyValue } from "../../lib/utils";
 import { onPointerDrag, onLongPress, onDoubleTap, isDragHeld, pointOf } from "../../lib/touch";
 import { motionScale } from "../../lib/media";
 import { isImeKey } from "../../lib/ime";
+import { shortcutKey } from "../../lib/shortcut-key";
 import type { ThemeName } from "../../lib/theme-presets";
 import { createLocaleBindings, interpolate, localeForChild, provideComponentLocale, resolveLocale, type LocaleInput } from "../../lib/i18n";
 import { compileQuery, countConditions, emptyQuery, isQueryShape, queryShapeProblem, sameQuery as sameFilter, type QueryGroup } from "../../lib/query";
@@ -4726,7 +4727,7 @@ export class DataTableComponent<T>
 
   private handlePasteKeydown(event: KeyboardEvent): boolean {
     if (!this.enableClipboardPaste()) return false;
-    const isPaste = (event.ctrlKey || event.metaKey) && event.key === "v";
+    const isPaste = (event.ctrlKey || event.metaKey) && !event.shiftKey && shortcutKey(event) === "v";
     if (!isPaste || this.editingCell() !== null) return false;
     const focused = this.focusedCell();
     if (!focused) return false;
@@ -4738,7 +4739,7 @@ export class DataTableComponent<T>
   private handleHistoryKeydown(event: KeyboardEvent): boolean {
     if (!this.enableEditHistory() || this.editingCell() !== null) return false;
     if (!event.ctrlKey && !event.metaKey) return false;
-    const key = event.key.toLowerCase();
+    const key = shortcutKey(event);
     if (key === "z" && !event.shiftKey) {
       event.preventDefault();
       this.undoEdit();
@@ -4784,7 +4785,8 @@ export class DataTableComponent<T>
 
   private handleCopyKeydown(event: KeyboardEvent): boolean {
     if (!this.enableCopy()) return false;
-    const isCopy = (event.ctrlKey || event.metaKey) && event.key === "c";
+    // Ctrl+Shift+C is the browser's element inspector.
+    const isCopy = (event.ctrlKey || event.metaKey) && !event.shiftKey && shortcutKey(event) === "c";
     if (!isCopy) return false;
 
     const range = this.normalizedCellRange();
