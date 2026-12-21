@@ -68,6 +68,7 @@ import {
     type DiffViewerHeaderContext,
     type DiffViewerHost,
     type DiffViewerMarkdownRenderer,
+    type DiffReplyLayout,
     type DiffThreadLayout,
     type DiffThreadLine,
     type DiffViewerMode,
@@ -225,6 +226,8 @@ export class DiffViewerComponent implements DiffViewerHost {
      * edge level with the line.
      */
     readonly threadLayout = input<DiffThreadLayout>('inline');
+    /** How a reply to one message is tied to it: `quote` (default) keeps the order given and quotes the message, `nested` indents the reply under it. */
+    readonly replyLayout = input<DiffReplyLayout>('quote');
     /** Below this host width (px) a rail renders inline, as split renders unified. `0` never falls back. */
     readonly autoInlineBelow = input(900);
     /** Search steps before the diff degrades to a block replacement (see `computeTextDiff`). */
@@ -266,7 +269,10 @@ export class DiffViewerComponent implements DiffViewerHost {
     readonly messageCreate = output<DiffMessageCreateEvent>();
     /** The reader rewrote one of their own messages. */
     readonly messageEdit = output<DiffMessageEditEvent>();
-    /** The reader deleted one of their own messages. Drop the thread with its last one, or an empty card stays. */
+    /**
+     * The reader deleted one of their own messages. Drop the thread with its last one, or an empty
+     * card stays, and give the replies to it its own `replyTo`, or they leave their conversation.
+     */
     readonly messageDelete = output<DiffMessageDeleteEvent>();
     /** Resolve or Reopen was pressed. */
     readonly threadResolve = output<DiffThreadResolveEvent>();
@@ -1196,7 +1202,7 @@ export class DiffViewerComponent implements DiffViewerHost {
      * `false` while it cannot show yet: the room below the last line grows a render later, and
      * the caller tries again then.
      */
-    private revealInRail(element: HTMLElement): boolean {
+    protected revealInRail(element: HTMLElement): boolean {
         const port = this.railPort;
         if (!port || !element.closest('[data-slot="diff-viewer-rail"]')) return true;
         const view = port.getBoundingClientRect();

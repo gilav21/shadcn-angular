@@ -29,6 +29,7 @@ import {
     CHECKOUT,
     CLEAR,
     create,
+    DANA,
     DISCOUNT,
     DISCOUNT_LINE,
     GEMINI,
@@ -310,16 +311,28 @@ describe('DiffViewerComponent review actions (controlled)', () => {
         expect(messagesOf(thread)).toEqual(['Why did this never round?', 'It rounds in the template.']);
         const posted = (events()[1][1] as DiffMessageCreateEvent).message;
         const [first, ...rest] = PEOPLE.messages;
-        const opener = { ...first, body: '```suggestion\n```\nWhy did **`total`** never round?' };
+        const opener = { ...first, body: '```suggestion\n```\n> It rounds.\n## Why did **`total`** [never](https://x.dev) round?' };
         const late = { ...posted, id: 'p4', body: 'It does now.', replyTo: 'p1' };
         fixture.componentInstance.threads.set([{ ...PEOPLE, messages: [opener, ...rest, { ...posted, id: 'p3' }, late] }]);
         fixture.detectChanges();
         const shown = threadEl(root, 'people');
         expect(messagesOf(shown).slice(1)).toEqual(['It rounds in the template.', 'Which pipe?', 'It does now.']);
-        // A reply away from the message it answers names it; right below it, its place says so.
-        const answers = Array.from(shown?.querySelectorAll('[data-slot="diff-viewer-message"]') ?? [], (msg) =>
-            Array.from(msg.querySelectorAll('[data-slot="diff-viewer-answers"] > :is(span, q)'), (part) => part.textContent));
-        expect(answers).toEqual([[], [], [], [`Replying to ${GIL.name}`, 'Why did total never round?']]);
+        const quoted = (): (readonly [string | undefined, string | undefined, ...string[]])[] =>
+            Array.from(shown?.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-message"]') ?? [], (msg) => [
+                msg.dataset['message'],
+                msg.dataset['nested'],
+                ...Array.from(msg.querySelectorAll('[data-slot="diff-viewer-answers"] :is(span, q)'), (part) => part.textContent ?? ''),
+            ]);
+        const [toFirst, toDana] = [[`Replying to ${GIL.name}`, 'Why did total never round?'], ['Replying to Dana Levi', 'It rounds in the template.']];
+        expect(quoted()).toEqual([['p1', undefined], ['p2', undefined, ...toFirst], ['p3', undefined, ...toDana], ['p4', undefined, ...toFirst]]);
+
+        // Nested: under the first message of its conversation; one to a reply there still names that reply.
+        const other = message('p5', DANA, 'And the tax?');
+        const toOther = message('p6', GIL, 'Next.', { replyTo: 'p5' });
+        fixture.componentInstance.replyLayout.set('nested');
+        fixture.componentInstance.threads.set([{ ...PEOPLE, messages: [opener, other, ...rest, toOther, { ...posted, id: 'p3' }] }]);
+        fixture.detectChanges();
+        expect(quoted()).toEqual([['p1', undefined], ['p2', ''], ['p3', '', ...toDana], ['p5', undefined], ['p6', '']]);
     });
 
     /** T-6 */

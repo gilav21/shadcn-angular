@@ -1,7 +1,7 @@
-import type { DiffAnchorSide } from '../../lib/diff-review';
+import type { DiffAnchorSide, DiffMessage } from '../../lib/diff-review';
 import { tokenizeLine, type LanguagePattern } from '../../lib/code-highlight';
 import { changeBlocks, isChange, type DiffRow, type DiffWord } from '../../lib/text-diff';
-import type { DiffGap, DiffThreadLine, DiffViewLine, DiffViewerMode } from './diff-viewer.types';
+import type { DiffGap, DiffReplyLayout, DiffThreadLine, DiffViewLine, DiffViewerMode } from './diff-viewer.types';
 
 /** Thread lines to render after each row, keyed by row index. */
 export type DiffRowThreads = ReadonlyMap<number, readonly DiffThreadLine[]>;
@@ -261,4 +261,34 @@ export function paintLine(text: string, patterns: LanguagePattern | null, words:
         }
     }
     return pieces;
+}
+
+/** A message where the reply layout places it. */
+export interface DiffMessageRow {
+    readonly message: DiffMessage;
+    /** The earlier message it answers, if the thread has it. */
+    readonly answers: DiffMessage | null;
+    /** Indented under the first message of its conversation. */
+    readonly nested: boolean;
+    /** It sits under the very message it answers, so its place alone shows which. */
+    readonly placed: boolean;
+}
+
+/** A thread's messages as `layout` orders them; replies to replies stay one level deep. */
+export function messageRows(messages: readonly DiffMessage[], layout: DiffReplyLayout): DiffMessageRow[] {
+    const earlier = new Map<string, DiffMessage>();
+    /** The first message of the conversation each message belongs to, by id. */
+    const heads = new Map<string, string>();
+    const groups = new Map<string, DiffMessageRow[]>();
+    const rows = messages.map((message): DiffMessageRow => {
+        const answers = (message.replyTo === undefined ? undefined : earlier.get(message.replyTo)) ?? null;
+        const head = answers ? heads.get(answers.id) ?? answers.id : message.id;
+        earlier.set(message.id, message);
+        heads.set(message.id, head);
+        const nested = layout === 'nested' && answers !== null;
+        const row = { message, answers, nested, placed: nested && answers.id === head };
+        groups.set(head, [...(groups.get(head) ?? []), row]);
+        return row;
+    });
+    return layout === 'nested' ? [...groups.values()].flat() : rows;
 }

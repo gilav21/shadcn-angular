@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
 import type { ComponentFixture } from '@angular/core/testing';
 import { anchorThreads, type DiffThread } from '../../lib/diff-review';
+import type { DiffMessageCreateEvent } from './diff-viewer.types';
 import {
     app,
     BOT,
@@ -23,6 +24,7 @@ import {
     settled,
     threadEl,
     virtualReview,
+    write,
 } from './diff-viewer.review-fixtures';
 
 /*
@@ -142,6 +144,55 @@ describe('DiffViewerComponent review threads', () => {
 });
 
 describe('DiffViewerComponent review actions (controlled)', () => {
+    it('moves the reader to the message a reply answers, and shows where a nested reply landed', async () => {
+        const talk = Array.from({ length: 40 }, (...[, i]) => message(`t${i}`, i % 2 ? DANA : GIL, i ? `Message ${i}` : 'LGTM', i === 39 ? { replyTo: 't0' } : {}));
+        const { fixture, root, events } = app();
+        fixture.componentInstance.threads.set([{ ...PEOPLE, messages: talk }]);
+        await settled(fixture);
+        const [first, last] = ['t0', 't39'].map((id) => root.querySelector<HTMLElement>(`[data-message="${id}"]`));
+        // With room in the row, the name is whole, however short the words quoted after it.
+        const label = last?.querySelector('[data-slot="diff-viewer-answers"] span');
+        expect(label?.scrollWidth).toBeLessThanOrEqual(label?.clientWidth ?? 0);
+        const inView = (element: HTMLElement | null): boolean => {
+            const rect = element?.getBoundingClientRect();
+            return !!rect && rect.top >= -1 && rect.bottom <= innerHeight + 1;
+        };
+        last?.scrollIntoView();
+        expect(inView(first)).toBe(false);
+        press(fixture, last, 'diff-viewer-answers');
+        expect(inView(first)).toBe(true);
+        expect(document.activeElement).toBe(first);
+
+        fixture.componentInstance.replyLayout.set('nested');
+        fixture.detectChanges();
+        press(fixture, first, 'diff-viewer-reply-to-message');
+        root.querySelector('[data-slot="diff-viewer-composer"]')?.scrollIntoView();
+        write(fixture, root, 'Merged.');
+        const posted = (events()[0][1] as DiffMessageCreateEvent).message;
+        fixture.componentInstance.threads.set([{ ...PEOPLE, messages: [...talk, { ...posted, id: 'mine' }] }]);
+        await settled(fixture);
+        expect(inView(root.querySelector('[data-message="mine"]'))).toBe(true);
+    });
+
+    it('scrolls a virtual body to the message a reply answers in a rail thread taller than it', async () => {
+        const { fixture, root, scroll } = await virtualReview();
+        const talk = Array.from({ length: 40 }, (...[, i]) => message(`t${i}`, i % 2 ? DANA : GIL, `Message ${i}`, i === 39 ? { replyTo: 't0' } : {}));
+        const [thread] = fixture.componentInstance.threads();
+        fixture.componentRef.setInput('threadLayout', 'rail');
+        fixture.componentRef.setInput('autoInlineBelow', 0);
+        fixture.componentRef.setInput('threads', [{ ...thread, messages: talk }]);
+        await scroll('start');
+        const port = root.querySelector<HTMLElement>('[data-slot="virtual-scroll"]');
+        const [first, last] = ['t0', 't39'].map((id) => root.querySelector<HTMLElement>(`[data-slot="diff-viewer-rail"] [data-message="${id}"]`));
+        const top = (): number => (first?.getBoundingClientRect().top ?? NaN) - (port?.getBoundingClientRect().top ?? NaN);
+        port?.scrollTo({ top: (last?.getBoundingClientRect().top ?? 0) - port.getBoundingClientRect().top });
+        port?.dispatchEvent(new Event('scroll'));
+        await settled(fixture);
+        expect(top()).toBeLessThan(0);
+        press(fixture, last, 'diff-viewer-answers');
+        expect(top()).toBeGreaterThanOrEqual(-1);
+    });
+
     it('keeps an open reply and its text when a virtualized thread scrolls away and back, without taking focus', async () => {
         const { fixture, root, scroll } = await virtualReview();
         press(fixture, threadEl(root, 'virtual'), 'diff-viewer-reply');
@@ -599,8 +650,9 @@ describe('DiffViewerComponent review at 320 px', () => {
         await settled(fixture);
         await new Promise((resolve) => requestAnimationFrame(resolve));
 
-        for (const wrap of [false, true]) {
+        for (const [wrap, replyLayout] of [[false, 'quote'], [true, 'nested']] as const) {
             fixture.componentRef.setInput('wrap', wrap);
+            fixture.componentRef.setInput('replyLayout', replyLayout);
             await settled(fixture);
             const scopes = [
                 root.querySelector('ui-diff-viewer-header') ?? root,

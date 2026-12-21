@@ -2611,7 +2611,12 @@ flex box; it no longer does, and checks that the usual label shows whole.
 The same check found that deleting a thread's only message left an empty card in the demo and the story (fixed there: the
 app owns the threads, so it drops the thread with its last message, as GitHub does). There is no "Delete thread": the
 reader deletes their own messages, and resolves a thread that holds other people's.
-**A posted reply to one message looked like any other** (fixed): the composer said "Replying to Dana", and the posted
-message did not. A message away from the one its `replyTo` names now says so, with that message's first words;
-directly below it, its place says so. Hosts whose replies all answer the first comment (GitHub, GitLab, Gitea) show
-the line from the third message on.
+**A posted reply to one message looked like any other** (fixed; owner's decision: offer both layouts). The composer
+said "Replying to Dana", and the posted message did not. `replyLayout` ties the two:
+- `quote` (default): messages stay in the order given; a reply names the message its `replyTo` points at, with its
+  first words, and pressing that brings the message into view.
+- `nested`: the reply sits indented under the message, one level deep; a reply to a reply also names the one it answers.
+
+GitHub, GitLab and Gitea have no replies to replies, and Azure DevOps' reply box answers the first comment: they (or
+our reader) named that comment for every reply, whatever its writer answered. Their formats no longer set that `replyTo`, so no message claims to answer someone it did not;
+`write` reports the field as dropped.

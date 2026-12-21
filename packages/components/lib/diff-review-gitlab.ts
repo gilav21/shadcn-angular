@@ -178,7 +178,7 @@ function plainBody(markdown: string): string {
  * last); any other stays in the body as written, never applied to lines the
  * thread does not point at.
  */
-function readNote(note: GitLabNote, rootId: string | undefined, anchor: Placement, agentOf: AgentOf): DiffMessage {
+function readNote(note: GitLabNote, anchor: Placement, agentOf: AgentOf): DiffMessage {
     const parts = readMarkdown(textOf(note.body), AT_USERNAME);
     const fence = parts.suggestion;
     const fits = !!fence && anchor.endLine - fence.linesAbove === anchor.startLine && fence.linesBelow === 0;
@@ -190,7 +190,6 @@ function readNote(note: GitLabNote, rootId: string | undefined, anchor: Placemen
         author: buildAuthor({ id: user.username, name: user.name, avatarUrl: user.avatar_url, agent: agentOf(user) }),
         body: fence && !fits ? plainBody(textOf(note.body)) : parts.body,
         createdAt: note.created_at,
-        ...(rootId ? { replyTo: rootId } : {}),
         ...(parts.mentions ? { mentions: parts.mentions } : {}),
         ...(suggestion ? { suggestion } : {}),
     };
@@ -219,7 +218,7 @@ function readDiscussion(discussion: GitLabDiscussion, ctx: DiffReviewContext, ag
         anchor: { ...anchor, text },
         state: root.resolved ? 'resolved' : 'open',
         ...(leftBehind(root.position, headSha) ? { outdated: true } : {}),
-        messages: notes.map((note, i) => readNote(note, i === 0 ? undefined : String(root.id), anchor, agentOf)),
+        messages: notes.map((note) => readNote(note, anchor, agentOf)),
     };
 }
 
@@ -298,7 +297,7 @@ function writeDiscussion(thread: DiffThread, numbers: ReadonlyMap<string, number
  * GitLab's merge request discussions as `DiffThread`s, and back.
  *
  * - A discussion is a thread; its notes (GitLab's own `system` notes left
- *   out) are the messages, every reply answering the first note. General
+ *   out) are the messages. A note does not say which it answers: no `replyTo`. General
  *   comments and other files' discussions are not this file's review.
  * - The side is new when the position has a `new_line` (added or unchanged
  *   lines), else old; `line_range` gives a range, the position's line its
@@ -312,7 +311,7 @@ function writeDiscussion(thread: DiffThread, numbers: ReadonlyMap<string, number
  * - Mentions: `@username` in the body, code left out.
  *
  * `write` gives the same shape back; its `dropped` lists what GitLab cannot
- * hold: columns, severity, outdated, replies to a later note, a declined
+ * hold: columns, severity, outdated, which message a reply answers, a declined
  * suggestion, the old side of a thread on unchanged lines (such a line has
  * both numbers, and reads back on the new side), an agent's model unless `options.agent` restores it, and note
  * ids that are not numbers (renumbered). The discussion id is kept as is.

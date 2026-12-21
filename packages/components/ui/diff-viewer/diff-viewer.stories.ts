@@ -335,6 +335,7 @@ const AGENT_ANSWER = 'Good point. The clamp keeps a **bad** discount from turnin
             [mode]="mode()"
             [locale]="locale()"
             [threadLayout]="layout()"
+            [replyLayout]="replyLayout()"
             [autoInlineBelow]="autoInlineBelow()"
             [threads]="threads()"
             [(threadFilter)]="filter"
@@ -356,6 +357,7 @@ const AGENT_ANSWER = 'Good point. The clamp keeps a **bad** discount from turnin
 class DiffViewerReviewStoryComponent {
     readonly mode = input<'split' | 'unified'>('unified');
     readonly layout = input<'inline' | 'rail'>('inline');
+    readonly replyLayout = input<'quote' | 'nested'>('quote');
     readonly autoInlineBelow = input(900);
     readonly locale = input('en');
     readonly commentable = input(true);
@@ -394,7 +396,11 @@ class DiffViewerReviewStoryComponent {
     }
 
     protected remove(event: DiffMessageDeleteEvent): void {
-        const messages = this.current(event.thread).messages.filter((message) => message.id !== event.message.id);
+        // The replies to it move up to the message it answered: they stay in their conversation.
+        const { id, replyTo } = event.message;
+        const messages = this.current(event.thread)
+            .messages.filter((message) => message.id !== id)
+            .map((message) => (message.replyTo === id ? { ...message, replyTo } : message));
         if (messages.length > 0) this.update(event.thread, { messages });
         // As on GitHub, a thread goes with its last message, rather than staying as an empty card.
         else this.threads.update((threads) => threads.filter((thread) => thread.id !== event.thread.id));
@@ -418,7 +424,9 @@ class DiffViewerReviewStoryComponent {
         const thread = request.thread ?? this.threads().find((candidate) => candidate.id === this.created);
         if (!thread) return;
         const id = `a-${++this.ids}`;
-        this.reply(thread, { id, author: request.agent, body: '', createdAt: new Date().toISOString(), status: 'streaming' });
+        // The request carries the message as posted, before create() or reply() gave it an id.
+        const asked = this.current(thread).messages.find(({ createdAt }) => createdAt === request.message.createdAt);
+        this.reply(thread, { id, author: request.agent, replyTo: asked?.id, body: '', createdAt: new Date().toISOString(), status: 'streaming' });
         let words = 0;
         const timer = setInterval(() => {
             words++;
@@ -460,6 +468,17 @@ export const ReviewThreads: Story = {
         template: `<diff-viewer-review-story [mode]="mode" [locale]="locale" />`,
     }),
     args: { mode: 'unified' },
+};
+
+/** Replies indented under the message they answer (`replyLayout="nested"`), instead of quoting it in the order written. */
+export const ReviewThreadsNested: Story = {
+    render: (args) => ({
+        props: args,
+        moduleMetadata: { imports: [DiffViewerReviewStoryComponent] },
+        template: `<diff-viewer-review-story [mode]="mode" [replyLayout]="replyLayout" [locale]="locale" />`,
+    }),
+    argTypes: { replyLayout: { control: 'radio', options: ['quote', 'nested'], description: 'Quote the answered message, or indent the reply under it.' } },
+    args: { mode: 'unified', replyLayout: 'nested' },
 };
 
 /** The same review side by side: each thread follows the row it points at, under either column. */

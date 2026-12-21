@@ -19,16 +19,19 @@
  * - `status`: `active` and `pending` are open; `fixed`, `wontFix`, `closed`
  *   and `byDesign` are resolved; `unknown` or none is open. Numbers (0–6) are
  *   read as the enum. A resolved thread is written `fixed`.
- * - Comments answer `parentCommentId` (0 for none). System comments, deleted
- *   comments and deleted threads are left out; threads without a file
- *   (pull request comments) and threads on other files are not this file's.
+ * - Comments answer `parentCommentId` (0 for none). A reply in the thread's
+ *   own box names the first comment, whatever its writer answered, so that
+ *   gives no `replyTo`. System comments, deleted comments and deleted threads
+ *   are left out; threads without a file (pull request comments) and threads
+ *   on other files are not this file's.
  * - A suggestion is a fenced `suggestion` block in the comment, the way the
  *   light-bulb button writes it; only an open one can be held.
  *
  * Not held, so listed in `dropped` on write: severity, outdated, mentions,
- * a suggestion's accepted or declined state, ids that are not positive
- * whole numbers (Azure numbers threads and comments), and an agent author the
- * format's `agentOf` would not recognise again.
+ * that a reply answers the first comment, a suggestion's accepted or declined
+ * state, ids that are not positive whole numbers (Azure numbers threads and
+ * comments), and an agent author the format's `agentOf` would not recognise
+ * again.
  */
 
 import type { DiffAgentIdentity, DiffAnchor, DiffAnchorSide, DiffMessage, DiffThread } from './diff-review';
@@ -223,9 +226,11 @@ function conversation(thread: AzureDevOpsThread, skipped: DiffReviewSkip[]): Pla
     // The nearest shown comment at or above each. A parent comes before its replies, so its own is known by then.
     const shownAt = new Map<string, string | undefined>();
     for (const { id, item, replyTo } of links) shownAt.set(id, hidden(item) ? shownAt.get(replyTo ?? '') : id);
-    return links
-        .filter((link) => !hidden(link.item))
-        .map((link) => ({ comment: link.item, replyTo: link.item.parentCommentId ? shownAt.get(link.replyTo ?? '') : undefined }));
+    const shown = links.filter((link) => !hidden(link.item));
+    return shown.map((link) => {
+        const answered = link.item.parentCommentId ? shownAt.get(link.replyTo ?? '') : undefined;
+        return { comment: link.item, replyTo: answered === links[0].id ? undefined : answered };
+    });
 }
 
 function readMessage(comment: AzureDevOpsComment, replyTo: string | undefined, options: AzureDevOpsFormatOptions): DiffMessage {
@@ -303,12 +308,13 @@ function threadIds(threads: readonly DiffThread[]): number[] {
     return own.map((id) => id ?? next());
 }
 
-function writeComment(message: DiffMessage, ids: ReadonlyMap<string, number>): AzureDevOpsComment {
+/** `box` is the comment Azure's reply box would answer: the first, or 0 for the first itself. */
+function writeComment(message: DiffMessage, ids: ReadonlyMap<string, number>, box: number): AzureDevOpsComment {
     const { author, suggestion } = message;
     const fence = suggestion?.state === 'open' ? fenceSuggestion(suggestion.text) : '';
     return {
         id: ids.get(message.id) ?? 0,
-        parentCommentId: message.replyTo === undefined ? 0 : ids.get(message.replyTo) ?? 0,
+        parentCommentId: ids.get(message.replyTo ?? '') ?? box,
         author: { id: author.id, displayName: author.name, ...(author.avatarUrl ? { imageUrl: author.avatarUrl } : {}) },
         content: fence === '' ? message.body : withBlock(message.body, fence),
         publishedDate: message.createdAt,
@@ -330,7 +336,7 @@ function write(threads: readonly DiffThread[], ctx: DiffReviewContext, options: 
             id: threadId[i],
             status: thread.state === 'resolved' ? 'fixed' : 'active',
             threadContext: { filePath, ...span },
-            comments: thread.messages.map((message) => writeComment(message, ids)),
+            comments: thread.messages.map((message, i) => writeComment(message, ids, i === 0 ? 0 : ids.get(thread.messages[0].id) ?? 0)),
         };
     });
     const data = { value, count: value.length };

@@ -6402,6 +6402,12 @@
           "default": "''"
         },
         {
+          "name": "replyLayout",
+          "type": "DiffReplyLayout",
+          "description": "How a reply to one message is tied to it: `quote` (default) keeps the order given and quotes the message, `nested` indents the reply under it.",
+          "default": "'quote'"
+        },
+        {
           "name": "reviewable",
           "type": "unknown",
           "description": "Show a \"Viewed\" checkbox in the header, for a page of several files (a pull request). Checking it folds the file and unchecking unfolds it; the chevron still opens a viewed file. Bind {@link reviewed} to count them.",
@@ -6468,7 +6474,7 @@
         {
           "name": "messageDelete",
           "type": "DiffMessageDeleteEvent",
-          "description": "The reader deleted one of their own messages. Drop the thread with its last one, or an empty card stays."
+          "description": "The reader deleted one of their own messages. Drop the thread with its last one, or an empty card stays, and give the replies to it its own `replyTo`, or they leave their conversation."
         },
         {
           "name": "messageEdit",
@@ -6558,6 +6564,12 @@
           "type": "\"split\" | \"unified\"",
           "description": "",
           "default": "'unified'"
+        },
+        {
+          "name": "replyLayout",
+          "type": "\"quote\" | \"nested\"",
+          "description": "",
+          "default": "'quote'"
         }
       ],
       "outputs": [],
@@ -6611,6 +6623,12 @@
           "type": "\"split\" | \"unified\"",
           "description": "",
           "default": "'unified'"
+        },
+        {
+          "name": "replyLayout",
+          "type": "\"quote\" | \"nested\"",
+          "description": "",
+          "default": "'quote'"
         }
       ],
       "outputs": [],
@@ -6911,7 +6929,7 @@
         {
           "name": "answers",
           "type": "DiffMessage | null",
-          "description": "The earlier message this one answers, to name above the body; `null` shows nothing.",
+          "description": "The earlier message this one answers, named and quoted above the body.",
           "default": "null"
         },
         {
@@ -6975,6 +6993,12 @@
           "default": "false"
         },
         {
+          "name": "placed",
+          "type": "boolean",
+          "description": "It sits under the message it answers: only a screen reader still needs that said.",
+          "default": "false"
+        },
+        {
           "name": "suggestionState",
           "type": "DiffSuggestionView | null",
           "description": "Where this message's suggestion stands: `active` (the thread's actionable one), `revised` (an open one a later suggestion replaced), `pending` (still being written), `accepted` or `declined`; `null` without one.",
@@ -7017,6 +7041,11 @@
           "name": "replyTo",
           "type": "void",
           "description": "Reply to this message."
+        },
+        {
+          "name": "showAnswered",
+          "type": "string",
+          "description": "Show the message this one answers, by id."
         }
       ],
       "methods": []
@@ -7180,6 +7209,12 @@
           "default": "Date.now()"
         },
         {
+          "name": "replyLayout",
+          "type": "DiffReplyLayout",
+          "description": "How a reply to one message is tied to it.",
+          "default": "'quote'"
+        },
+        {
           "name": "t",
           "type": "DiffViewerLocale",
           "description": "The resolved locale dictionary of the viewer.",
@@ -7192,7 +7227,13 @@
           "default": "null"
         }
       ],
-      "outputs": [],
+      "outputs": [
+        {
+          "name": "revealing",
+          "type": "HTMLElement",
+          "description": "A message is about to be scrolled to: a rail in a virtual body moves only by the viewer's own scroll."
+        }
+      ],
       "methods": []
     },
     {

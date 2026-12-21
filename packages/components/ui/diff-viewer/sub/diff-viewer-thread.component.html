@@ -39,10 +39,14 @@
         </figure>
       }
       <div data-slot="diff-viewer-messages" class="diff-messages">
-        @for (message of th.messages; track message.id) {
+        @for (row of rows(); track row.message.id) {
+            @let message = row.message;
           <ui-diff-viewer-message
             [message]="message"
-            [answers]="answeredBy(message, $index)"
+            [attr.data-nested]="row.nested ? '' : null"
+            [answers]="row.answers"
+            [placed]="row.placed"
+            (showAnswered)="goToMessage($event)"
             [t]="t()"
             [markdown]="markdown()"
             [avatarTemplate]="avatarTemplate()"

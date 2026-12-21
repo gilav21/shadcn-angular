@@ -90,10 +90,10 @@ describe('GitHub review format', () => {
         expect(GITHUB_REVIEW_FORMAT.read(inherited, CART_CTX).threads.map((t) => t.severity)).toEqual([undefined]);
         const [talk, money, qty, count, headless] = threads;
         // Its first comment was deleted: the oldest reply left stands first, as GitHub shows the conversation.
-        expect(headless.messages.map((m) => [m.id, m.replyTo])).toEqual([['501', undefined], ['502', '501']]);
+        expect(headless.messages.map((m) => [m.id, m.replyTo])).toEqual([['501', undefined], ['502', undefined]]);
         expect(talk.messages.map((m) => [m.id, m.author.kind, m.replyTo, m.mentions])).toEqual([
             ['101', 'person', undefined, ['review-bot[bot]', 'mona_acme']],
-            ['102', 'agent', '101', undefined],
+            ['102', 'agent', undefined, undefined],
         ]);
         expect(talk.messages[1].author).toEqual({
             id: 'review-bot[bot]',
@@ -105,8 +105,8 @@ describe('GitHub review format', () => {
         expect(money.anchor.text).toBe(CART.slice(14, 16).join('\n'));
         expect(money.messages.map((m) => [m.id, m.replyTo, m.body, m.suggestion?.text])).toEqual([
             ['201', undefined, 'Floating-point money.', CENTS],
-            ['202', '201', GITLAB_FORM, undefined],
-            ['203', '201', 'A dependency for one sum. Revised:', CART[14] + '\n        sumCents(this.lines()),'],
+            ['202', undefined, GITLAB_FORM, undefined],
+            ['203', undefined, 'A dependency for one sum. Revised:', CART[14] + '\n        sumCents(this.lines()),'],
         ]);
         expect(qty.anchor.text).toBe(OLD_CART[5]);
         // The code the outdated comment was written against: its hunk's new-side lines, not today's 12..13.

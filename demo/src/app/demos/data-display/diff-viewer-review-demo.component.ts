@@ -13,6 +13,7 @@ import {
   type DiffMessageDeleteEvent,
   type DiffMessageEditEvent,
   type DiffNewMessage,
+  type DiffReplyLayout,
   type DiffSuggestionAcceptEvent,
   type DiffThread,
   type DiffThreadCreateEvent,
@@ -142,6 +143,14 @@ const GITHUB_JSON: GitHubReview = {
   template: `
     <h3 class="mt-4 font-semibold">{{ t().labelReview }}</h3>
     <p class="text-sm text-muted-foreground">{{ t().reviewHint }}</p>
+    <div role="group" [attr.aria-label]="t().replyLayoutLabel" class="flex flex-wrap items-center gap-2">
+      <span class="text-sm text-muted-foreground" aria-hidden="true">{{ t().replyLayoutLabel }}</span>
+      @for (layout of replyLayouts; track layout) {
+        <ui-button size="sm" [variant]="replyLayout() === layout ? 'secondary' : 'outline'" [aria-pressed]="replyLayout() === layout" (click)="replyLayout.set(layout)">
+          {{ layout === 'quote' ? t().replyQuote : t().replyNested }}
+        </ui-button>
+      }
+    </div>
     <ui-diff-viewer
       [oldText]="before()"
       [newText]="newText()"
@@ -151,6 +160,7 @@ const GITHUB_JSON: GitHubReview = {
       mode="unified"
       [threads]="threads()"
       [(threadFilter)]="filter"
+      [replyLayout]="replyLayout()"
       commentable
       [currentUser]="reader"
       [agents]="agents"
@@ -279,6 +289,8 @@ export class DiffViewerReviewDemoComponent {
   protected readonly newText = computed(() => this.patched() ?? this.after());
   protected readonly threads = signal<readonly DiffThread[]>(REVIEW);
   protected readonly filter = signal<DiffThreadFilter>('all');
+  protected readonly replyLayouts: readonly DiffReplyLayout[] = ['quote', 'nested'];
+  protected readonly replyLayout = signal<DiffReplyLayout>('quote');
   protected readonly reader = READER;
   protected readonly agents = [CLAUDE, LINTER];
   protected readonly markdown: DiffViewerMarkdownRenderer = () =>
@@ -315,7 +327,11 @@ export class DiffViewerReviewDemoComponent {
   }
 
   protected remove(event: DiffMessageDeleteEvent): void {
-    const messages = this.current(event.thread).messages.filter((message) => message.id !== event.message.id);
+    // The replies to it move up to the message it answered: they stay in their conversation.
+    const { id, replyTo } = event.message;
+    const messages = this.current(event.thread)
+      .messages.filter((message) => message.id !== id)
+      .map((message) => (message.replyTo === id ? { ...message, replyTo } : message));
     if (messages.length > 0) this.update(event.thread, { messages });
     // As on GitHub, a thread goes with its last message, rather than staying as an empty card.
     else this.threads.update((threads) => threads.filter((thread) => thread.id !== event.thread.id));
@@ -339,7 +355,9 @@ export class DiffViewerReviewDemoComponent {
     const thread = request.thread ?? this.threads().find((candidate) => candidate.id === this.created);
     if (!thread) return;
     const id = `a-${++this.ids}`;
-    this.reply(thread, { id, author: request.agent, body: '', createdAt: new Date().toISOString(), status: 'streaming' });
+    // The request carries the message as posted, before create() or reply() gave it an id.
+    const asked = this.current(thread).messages.find(({ createdAt }) => createdAt === request.message.createdAt);
+    this.reply(thread, { id, author: request.agent, replyTo: asked?.id, body: '', createdAt: new Date().toISOString(), status: 'streaming' });
     let words = 0;
     const timer = setInterval(() => {
       words++;
@@ -386,7 +404,8 @@ export class DiffViewerReviewDemoComponent {
 @Component({
   imports: [DiffViewerComponent],
   template: \`
-    <ui-diff-viewer [oldText]="before" [newText]="after()" language="typescript"
+    <!-- replyLayout: 'quote' (default) quotes the message a reply answers; 'nested' indents the reply under it. -->
+    <ui-diff-viewer [oldText]="before" [newText]="after()" language="typescript" replyLayout="nested"
       [threads]="threads()" commentable [currentUser]="me" [agents]="agents"
       (threadCreate)="create($event)"
       (messageCreate)="reply($event.thread, $event.message)"
@@ -431,7 +450,7 @@ export class ReviewPage {
       { newText: text }, { newText: before }));
   }
 
-  /** Call your agent; post its answer with status 'streaming' while it arrives, then 'sent'. */
+  /** Call your agent; post its answer (replyTo: the message it answers) with status 'streaming' while it arrives, then 'sent'. */
   runAgent(request: DiffAgentReplyRequest) { /* … */ }
 }`,
     rail: `<!-- Threads beside their lines; inline again when the viewer is narrower than 900 px. -->

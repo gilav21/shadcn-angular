@@ -104,15 +104,15 @@ describe('GitLab review format', () => {
         // The system note is GitLab's, not a message.
         expect(talk.messages.map((m) => [m.id, m.author.kind, m.replyTo, m.mentions])).toEqual([
             ['1126', 'person', undefined, ['project_42_bot_3f1c']],
-            ['1127', 'agent', '1126', undefined],
+            ['1127', 'agent', undefined, undefined],
         ]);
         expect(talk.messages[1].author).toEqual({ id: 'project_42_bot_3f1c', name: 'Review bot', kind: 'agent', agent: { product: 'Review bot' } });
         expect(money.anchor.text).toBe(CART.slice(14, 16).join('\n'));
         expect(money.messages.map((m) => [m.id, m.replyTo, m.body, m.suggestion, m.mentions])).toEqual([
             ['1130', undefined, 'Floating-point money.', { text: CENTS, state: 'open' }, undefined],
             // -1+1 covers 15..17, not the thread's 15..16: kept as text, never applied to other lines.
-            ['1131', '1130', 'Or through the closing paren:\n```suggestion:-1+1\n' + CENTS + '\n    );\n```', undefined, undefined],
-            ['1132', '1130', 'Revised, @dana:', { text: CART[14] + '\n        sumCents(this.lines()),', state: 'accepted' }, ['dana']],
+            ['1131', undefined, 'Or through the closing paren:\n```suggestion:-1+1\n' + CENTS + '\n    );\n```', undefined, undefined],
+            ['1132', undefined, 'Revised, @dana:', { text: CART[14] + '\n        sumCents(this.lines()),', state: 'accepted' }, ['dana']],
         ]);
         expect(qty.anchor.text).toBe(OLD_CART[5]);
         expect(skipped.map((s) => [(s.item as GitLabDiscussion).id, s.reason])).toEqual([

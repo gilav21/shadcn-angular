@@ -7,7 +7,7 @@
 <div class="min-w-0">
   <div class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs">
     <span data-slot="diff-viewer-author" dir="auto" class="max-w-[160px] truncate font-semibold sm:max-w-[280px]">{{ msg.author.name }}</span>
-    <span data-slot="diff-viewer-author-kind" class="inline-flex min-w-0 max-w-full"><ui-badge variant="secondary" class="diff-kind block min-w-0 truncate px-1 py-0 font-medium sm:max-w-[280px]" [attr.data-kind]="msg.author.kind">{{ kindLabel() }}</ui-badge></span>
+    <span data-slot="diff-viewer-author-kind" class="inline-flex min-w-0 max-w-full"><ui-badge variant="secondary" class="diff-kind block min-w-0 truncate px-1 py-0 font-medium" [attr.data-kind]="msg.author.kind">{{ kindLabel() }}</ui-badge></span>
     @if (time()) {
       <time data-slot="diff-viewer-time" class="text-muted-foreground" [attr.datetime]="msg.createdAt">{{ time() }}</time>
     }
@@ -16,13 +16,26 @@
     }
   </div>
   @if (answers(); as answered) {
-    <p data-slot="diff-viewer-answers" class="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-      <ui-icon name="reply" size="xs" class="shrink-0 rtl:-scale-x-100" aria-hidden="true" />
-      <span dir="auto" class="max-w-[60%] shrink-0 truncate">{{ answersLabel() }}</span>
-      @if (firstWords(answered.body); as words) {
-        <q dir="auto" class="min-w-0 truncate">{{ words }}</q>
-      }
-    </p>
+    @if (placed()) {
+      <span class="sr-only">{{ answersLabel() }}</span>
+    } @else {
+      <!-- A finger-sized target that takes only a line and a half of the thread. -->
+      <div class="flex min-w-0 pointer-coarse:-my-2">
+        <ui-button
+          data-slot="diff-viewer-answers"
+          variant="link"
+          size="sm"
+          class="h-5 max-w-full min-w-0 shrink justify-start gap-1 px-0 text-xs font-normal text-muted-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+          (click)="showAnswered.emit(answered.id)"
+        >
+          <ui-icon name="reply" size="xs" class="shrink-0 rtl:-scale-x-100" aria-hidden="true" />
+          <span dir="auto" class="min-w-0 truncate">{{ answersLabel() }}</span>
+          @if (firstWords(answered.body); as words) {
+            <q dir="auto" class="min-w-0 shrink-[1000] truncate">{{ words }}</q>
+          }
+        </ui-button>
+      </div>
+    }
   }
   @if (editing()) {
     <ui-diff-viewer-composer

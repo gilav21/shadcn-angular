@@ -36,6 +36,8 @@ import { DiffViewerComposerComponent, type DiffComposerSubmit } from './diff-vie
     host: {
         '[class]': 'classes()',
         '[attr.data-slot]': '"diff-viewer-message"',
+        // Focusable by script only: pressing a reply's quote moves the reader to the message it answers.
+        tabindex: '-1',
         '[attr.data-kind]': 'message().author.kind',
         '[attr.data-status]': 'message().status ?? "sent"',
         '[attr.data-message]': 'message().id',
@@ -52,8 +54,10 @@ export class DiffViewerMessageComponent {
     readonly markdown = input<Type<unknown> | null>(null);
     /** The app's own avatar template (`uiDiffAvatar`), or `null` for the default. */
     readonly avatarTemplate = input<TemplateRef<DiffAvatarContext> | null>(null);
-    /** The earlier message this one answers, to name above the body; `null` shows nothing. */
+    /** The earlier message this one answers, named and quoted above the body. */
     readonly answers = input<DiffMessage | null>(null);
+    /** It sits under the message it answers: only a screen reader still needs that said. */
+    readonly placed = input(false);
     /** The reader may answer this message. */
     readonly canReply = input(false);
     /** The reader wrote this message, so may edit or delete it. */
@@ -79,6 +83,8 @@ export class DiffViewerMessageComponent {
 
     /** Reply to this message. */
     readonly replyTo = output<void>();
+    /** Show the message this one answers, by id. */
+    readonly showAnswered = output<string>();
     /** Open the editor on this message. */
     readonly editStarted = output<void>();
     /** The edited text was saved. */
@@ -138,10 +144,15 @@ export class DiffViewerMessageComponent {
     });
 }
 
-/** A body's first line of text, enough to recognise it by: no fence, bold or code marks. */
+/** A body's first line of text, enough to recognise it by: no quote, comment or fence, nor heading, list, link, bold or code marks. */
 function firstWords(body: string): string {
-    const line = body.split(/\r\n|\r|\n/).find((text) => text.trim() !== '' && !/^\s*(?:`{3}|~{3})/.test(text)) ?? '';
-    return line.slice(0, 200).replace(/\*\*|`/g, '').trim();
+    const line = body.split(/\r\n|\r|\n/).find((text) => text.trim() !== '' && !/^\s*(?:`{3}|~{3}|>|<!--)/.test(text)) ?? '';
+    return line
+        .slice(0, 500)
+        .replace(/^\s*(?:#{1,6}|[-*+]|\d+[.)])\s+/, '')
+        .replace(/!?\[([^[\]]*)\]\([^()]*\)/g, '$1')
+        .replace(/\*\*|`/g, '')
+        .trim();
 }
 
 /** How a message's suggestion shows. */

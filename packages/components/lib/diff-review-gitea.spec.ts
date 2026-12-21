@@ -49,8 +49,8 @@ describe('Gitea / Forgejo review format', () => {
         const [talk, money, qty] = threads;
         expect(talk.messages.map((m) => [m.id, m.author.name, m.replyTo, m.mentions])).toEqual([
             ['501', 'Dana Levi', undefined, ['review-bot']],
-            ['510', 'review-bot', '501', undefined],
-            ['511', 'Dana Levi', '501', undefined],
+            ['510', 'review-bot', undefined, undefined],
+            ['511', 'Dana Levi', undefined, undefined],
         ]);
         expect([talk.messages[2].body, talk.messages[2].suggestion]).toEqual([AGREED, undefined]);
         expect(money.anchor.text).toBe(CART.slice(14, 16).join('\n'));

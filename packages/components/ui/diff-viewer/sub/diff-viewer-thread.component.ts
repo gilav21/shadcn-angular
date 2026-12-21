@@ -9,6 +9,7 @@ import {
     input,
     effect,
     linkedSignal,
+    output,
     signal,
     type OnInit,
     type TemplateRef,
@@ -22,9 +23,9 @@ import { BadgeComponent } from '../../badge';
 import { ButtonComponent } from '../../button';
 import { IconComponent } from '../../icon';
 import type { DiffViewerLocale } from '../diff-viewer.locales';
-import type { DiffAvatarContext, DiffThreadContext } from '../diff-viewer.types';
+import type { DiffAvatarContext, DiffReplyLayout, DiffThreadContext } from '../diff-viewer.types';
 import { DiffViewerComposerComponent, type DiffComposerSubmit } from './diff-viewer-composer.component';
-import { postedBody } from '../diff-viewer.utils';
+import { messageRows, postedBody } from '../diff-viewer.utils';
 import { DiffViewerMessageComponent, type DiffSuggestionView } from './diff-viewer-message.component';
 
 /**
@@ -120,8 +121,13 @@ export class DiffViewerThreadComponent implements OnInit {
 
     /** Open composers by thread id, kept by the viewer so they outlive this component. */
     readonly drafts = input<Map<string, DiffThreadDraft>>(new Map());
+    /** How a reply to one message is tied to it. */
+    readonly replyLayout = input<DiffReplyLayout>('quote');
     /** The time messages are dated against. */
     readonly now = input(Date.now());
+
+    /** A message is about to be scrolled to: a rail in a virtual body moves only by the viewer's own scroll. */
+    readonly revealing = output<HTMLElement>();
 
     /** The reply composer is open. */
     protected readonly replying = linkedSignal({ source: this.conversation, computation: () => false });
@@ -156,12 +162,7 @@ export class DiffViewerThreadComponent implements OnInit {
         return target ? interpolate(this.t().replyTo, { name: target.author.name }) : '';
     });
 
-    /** The message that `message`, at `index`, answers; `null` when it is the one right above, where its place says so. */
-    protected answeredBy(message: DiffMessage, index: number): DiffMessage | null {
-        const { messages } = this.thread();
-        const at = message.replyTo === undefined ? -1 : messages.findIndex(({ id }) => id === message.replyTo);
-        return at >= 0 && at < index - 1 ? messages[at] : null;
-    }
+    protected readonly rows = computed(() => messageRows(this.thread().messages, this.replyLayout()));
 
     private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly injector = inject(Injector);
@@ -177,6 +178,20 @@ export class DiffViewerThreadComponent implements OnInit {
     protected readonly keepFocus = effect(() => {
         this.context();
         afterNextRender(() => this.restoreFocus(), { injector: this.injector });
+    });
+
+    /** The reply the reader posted to one message, until the app passes it back. */
+    private posted: { readonly replyTo: string; readonly before: ReadonlySet<string> } | null = null;
+
+    /** The composer is at the thread's end, and a nested reply lands under its message: show where. */
+    protected readonly showPosted = effect(() => {
+        const rows = this.rows();
+        const { posted } = this;
+        const reader = this.context().currentUser?.id;
+        const added = posted && rows.find(({ message }) => message.replyTo === posted.replyTo && message.author.id === reader && !posted.before.has(message.id));
+        if (!added) return;
+        this.posted = null;
+        if (added.nested && added !== rows.at(-1)) afterNextRender(() => this.revealMessage(added.message.id), { injector: this.injector });
     });
 
     ngOnInit(): void {
@@ -244,9 +259,25 @@ export class DiffViewerThreadComponent implements OnInit {
     }
 
     protected openReply(target: DiffMessage | null): void {
+        this.posted = null;
         this.focusComposer.set(true);
         this.replyTargetId.set(target?.id ?? null);
         this.replying.set(true);
+    }
+
+    /** Move the reader to the message a reply answers. */
+    protected goToMessage(id: string): void {
+        this.revealMessage(id)?.focus({ preventScroll: true });
+    }
+
+    /** Bring a message into view, and tint it for a moment so the eye finds it. jsdom has neither call. */
+    private revealMessage(id: string): HTMLElement | undefined {
+        const messages = this.element.nativeElement.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-message"]');
+        const shown = Array.from(messages).find((message) => message.dataset['message'] === id);
+        if (shown) this.revealing.emit(shown);
+        shown?.scrollIntoView?.({ block: 'nearest' });
+        shown?.animate?.([{ backgroundColor: 'color-mix(in oklab, var(--ring) 35%, transparent)' }, { backgroundColor: 'transparent' }], 1500);
+        return shown;
     }
 
     protected startEdit(message: DiffMessage): void {
@@ -260,7 +291,9 @@ export class DiffViewerThreadComponent implements OnInit {
 
     /** Post the reply. Nothing shows in the thread until the app passes it back (D2). */
     protected postReply(posted: DiffComposerSubmit): void {
-        this.context().reply(posted.body, { replyTo: this.replyTarget()?.id, mentions: posted.mentions });
+        const replyTo = this.replyTarget()?.id;
+        if (replyTo !== undefined) this.posted = { replyTo, before: new Set(this.thread().messages.map(({ id }) => id)) };
+        this.context().reply(posted.body, { replyTo, mentions: posted.mentions });
         this.closeReply();
     }
 

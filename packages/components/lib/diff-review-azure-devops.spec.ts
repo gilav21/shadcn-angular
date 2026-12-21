@@ -46,6 +46,8 @@ const REVIEW = {
                 comment(1, DANA, 'Should `remove` also clear the discount?', 1),
                 comment(2, BOT, 'Yes: a line can carry a discount.', 4, 1),
                 comment(3, DANA, 'Agreed, adding it.', 9, 2),
+                { ...comment(4, BOT, '', 10, 2), isDeleted: true },
+                comment(5, DANA, 'Added.', 11, 4),
             ],
         },
         {
@@ -103,17 +105,19 @@ describe('azureDevOpsFormat', () => {
         expect(FORMAT.read(withText as never, CART_CTX).skipped).toContainEqual({ item: 'text', reason: 'not a comment' });
     });
 
-    it('reads a conversation in reply order, the parent ids kept', () => {
+    it('reads a conversation in reply order, naming the comment answered unless it is the first', () => {
         expect(thread('11')).toMatchObject({ anchor: { side: 'new', startLine: 19, endLine: 19, text: CART_LINES[18] }, state: 'open' });
         expect(thread('11')?.messages.map((message) => [message.id, message.replyTo, message.author.kind])).toEqual([
             ['1', undefined, 'person'],
-            ['2', '1', 'agent'],
+            // Azure's reply box names the first comment, whoever the reply is for.
+            ['2', undefined, 'agent'],
             ['3', '2', 'person'],
+            // It answers a deleted comment, which answered comment 2.
+            ['5', '2', 'person'],
         ]);
-        // Comment 3 answers a deleted comment, which answered comment 1.
         expect(thread('12')?.messages.map((message) => [message.id, message.replyTo])).toEqual([
             ['1', undefined],
-            ['3', '1'],
+            ['3', undefined],
         ]);
     });
 
@@ -141,10 +145,9 @@ describe('azureDevOpsFormat', () => {
         expect(thread('13')?.anchor.startColumn).toBeUndefined();
         expect(thread('14')?.state).toBe('resolved');
         expect(thread('14')?.anchor).toEqual({ side: 'new', startLine: 20, endLine: 20, text: CART_LINES[19] });
-        // A reply to the system comment answers the comment that one sits under.
         expect(thread('14')?.messages.map((message) => [message.body, message.replyTo])).toEqual([
             ['Unused `label`.', undefined],
-            ['Noted.', '1'],
+            ['Noted.', undefined],
         ]);
         expect(thread('23')?.anchor).toEqual({ side: 'new', startLine: 1, endLine: 3, text: CART_LINES.slice(0, 3).join('\n') });
         expect(thread('15')).toMatchObject({ anchor: { startLine: 13, endLine: 13, text: CART_LINES[12] }, outdated: true, state: 'open' });
@@ -166,8 +169,8 @@ describe('azureDevOpsFormat', () => {
             outdated: true,
             messages: [
                 { id: 'm1', author: buildAuthor({ id: 'gemini', name: 'Gemini', agent: { product: 'Gemini Carbon' } }), body: 'Use cents. @dana?', createdAt: reviewTime(1), mentions: ['dana'], suggestion: { text: 'x', state: 'declined' } },
-                // Reads back as a short body and an open suggestion: the body is not kept.
-                { id: 'm2', author: buildAuthor({ id: DANA.id, name: 'Dana Levi' }), body: 'Done:\n\n```suggestion\nx\n```', createdAt: reviewTime(2), replyTo: 'm1' },
+                // In reply to nobody named: written as Azure's reply box does. Reads back as a short body and an open suggestion: the body is not kept.
+                { id: 'm2', author: buildAuthor({ id: DANA.id, name: 'Dana Levi' }), body: 'Done:\n\n```suggestion\nx\n```', createdAt: reviewTime(2) },
             ],
         };
         // A thread keeping Azure's id 1: the others are numbered after it, not over it, a repeated id too.

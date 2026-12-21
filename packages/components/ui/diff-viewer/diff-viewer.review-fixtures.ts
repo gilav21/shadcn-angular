@@ -12,6 +12,7 @@ import type {
     DiffAgentReplyRequest,
     DiffMessageCreateEvent,
     DiffMessageDeleteEvent,
+    DiffReplyLayout,
     DiffMessageEditEvent,
     DiffSuggestionAcceptEvent,
     DiffSuggestionDeclineEvent,
@@ -207,7 +208,7 @@ export function lineBefore(root: HTMLElement, id: string): string | undefined {
     template: `
         <ui-diff-viewer
             [oldText]="old" [newText]="next()" [threads]="threads()" [commentable]="commentable()" [currentUser]="user()"
-            [agents]="agents()" [mode]="mode()" [markdownRenderer]="renderer()" [autoUnifiedBelow]="0"
+            [agents]="agents()" [mode]="mode()" [markdownRenderer]="renderer()" [autoUnifiedBelow]="0" [replyLayout]="replyLayout()"
             (threadCreate)="events.push(['threadCreate', $event])"
             (messageCreate)="events.push(['messageCreate', $event])"
             (messageEdit)="events.push(['messageEdit', $event])"
@@ -226,6 +227,7 @@ export class ReviewApp {
     readonly commentable = signal(true);
     readonly user = signal<DiffAuthor | undefined>(GIL);
     readonly mode = signal<DiffViewerMode>('unified');
+    readonly replyLayout = signal<DiffReplyLayout>('quote');
     readonly agents = signal<readonly DiffAuthor[]>([BOT, GEMINI]);
     readonly renderer = signal<DiffViewerMarkdownRenderer | null>(null);
     readonly events: [string, unknown][] = [];

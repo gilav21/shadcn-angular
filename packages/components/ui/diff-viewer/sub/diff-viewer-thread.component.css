@@ -93,7 +93,15 @@
     .diff-messages > * + * {
         border-block-start: 1px dashed var(--border);
     }
+    /* A nested reply lines up with the words it answers; on a phone it keeps more of the row. */
+    .diff-messages > [data-nested] {
+        margin-inline-start: calc(1.25rem * var(--_d, 1));
+        border-inline-start: 2px solid var(--border);
+    }
     @media (min-width: 640px) {
+        .diff-messages > [data-nested] {
+            margin-inline-start: calc(2.5rem * var(--_d, 1));
+        }
         .diff-thread-header {
             padding-inline: calc(0.625rem * var(--_d, 1));
         }

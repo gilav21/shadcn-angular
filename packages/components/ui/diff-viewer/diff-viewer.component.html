@@ -358,6 +358,8 @@
       [avatarTemplate]="avatarTemplate()"
       [template]="threadTemplateRef()"
       [drafts]="drafts"
+      [replyLayout]="replyLayout()"
+      (revealing)="revealInRail($event)"
       [now]="now()"
       [current]="currentThreadId() === line.thread.id"
     />

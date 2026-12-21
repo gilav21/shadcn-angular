@@ -206,7 +206,6 @@ function readMessage(link: DiffReplyLink<GitHubReviewComment>, agentOf: AgentOf)
         author: buildAuthor({ id: user.login, name: user.name ?? user.login, avatarUrl: user.avatar_url, agent: agentOf(user) }),
         body,
         createdAt: comment.created_at,
-        ...(link.replyTo ? { replyTo: link.replyTo } : {}),
         ...(mentions ? { mentions } : {}),
         ...(suggestion ? { suggestion: { text: suggestion.text, state: 'open' as const } } : {}),
     };
@@ -293,7 +292,8 @@ function writeReview(threads: readonly DiffThread[], ctx: DiffReviewContext): Gi
  * GitHub's REST comments and GraphQL threads as `DiffThread`s, and back.
  *
  * - A thread is a first comment and its replies (`in_reply_to_id`; GitHub
- *   has no replies to replies, so every reply answers the first comment).
+ *   has no replies to replies: every reply names the first comment, whatever
+ *   its writer answered, so no message gets a `replyTo`).
  *   Replies whose first comment is gone are a thread of their own, the oldest
  *   first.
  * - `side` LEFT is the old file, RIGHT the new one; a range is
@@ -309,7 +309,7 @@ function writeReview(threads: readonly DiffThread[], ctx: DiffReviewContext): Gi
  * - Mentions: `@login` in the body, code left out.
  *
  * `write` gives the same shape back; its `dropped` lists what GitHub cannot
- * hold: columns, severities, replies to replies, a settled suggestion's state,
+ * hold: columns, severities, which message a reply answers, a settled suggestion's state,
  * an agent's model unless `options.agent` restores it, and ids that are not
  * numbers (renumbered). A mention the body does not spell is added to it.
  */

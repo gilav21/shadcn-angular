@@ -132,7 +132,7 @@ function conversations(comments: readonly GiteaReviewComment[], skipped: DiffRev
     return [...byLine.values()];
 }
 
-function readComment(comment: GiteaReviewComment, rootId: string | undefined, agentOf: AgentOf): DiffMessage {
+function readComment(comment: GiteaReviewComment, agentOf: AgentOf): DiffMessage {
     const user = comment.user ?? GHOST;
     const { body, suggestion, mentions } = readMarkdown(textOf(comment.body), AT_USERNAME, PLAIN_FENCE);
     return {
@@ -140,7 +140,6 @@ function readComment(comment: GiteaReviewComment, rootId: string | undefined, ag
         author: buildAuthor({ id: user.login, name: user.full_name || user.login, avatarUrl: user.avatar_url, agent: agentOf(user) }),
         body,
         createdAt: comment.created_at,
-        ...(rootId ? { replyTo: rootId } : {}),
         ...(mentions ? { mentions } : {}),
         ...(suggestion ? { suggestion: { text: suggestion.text, state: 'open' as const } } : {}),
     };
@@ -159,12 +158,11 @@ function readComments(data: readonly GiteaReviewComment[], ctx: DiffReviewContex
             skipAll(skipped, comments, `lines ${anchor.startLine}..${anchor.endLine} are not in ${ctx.path}`);
             continue;
         }
-        const rootId = String(root.id);
         threads.push({
-            id: rootId,
+            id: String(root.id),
             anchor: { ...anchor, text },
             state: comments.some((comment) => comment.resolver) ? 'resolved' : 'open',
-            messages: comments.map((comment, i) => readComment(comment, i === 0 ? undefined : rootId, agentOf)),
+            messages: comments.map((comment) => readComment(comment, agentOf)),
         });
     }
     return { threads, skipped };
@@ -211,8 +209,8 @@ function writeComments(thread: DiffThread, numbers: ReadonlyMap<string, number>,
  * Gitea's (or Forgejo's) review comments as `DiffThread`s, and back.
  *
  * - The comments on one line (and, on Forgejo, the same extra lines) are one
- *   conversation, oldest first, as Gitea shows them; every reply answers the
- *   first comment. The thread id is the first comment's.
+ *   conversation, oldest first, as Gitea shows them. A comment does not say
+ *   which it answers: no `replyTo`. The thread id is the first comment's.
  * - `position` is the line in the new file, `original_position` the line in
  *   the old one (the other is 0). Forgejo's `extra_lines_count` extends the
  *   anchor down.
@@ -225,7 +223,7 @@ function writeComments(thread: DiffThread, numbers: ReadonlyMap<string, number>,
  *
  * `write` gives the same shape back; its `dropped` lists what the host cannot
  * hold: a range (Gitea; Forgejo keeps it), columns, severity, outdated,
- * replies to a later comment, a settled suggestion's state, agents, and ids
+ * which message a reply answers, a settled suggestion's state, agents, and ids
  * that are not numbers.
  */
 export function giteaReviewFormat(options: GiteaFormatOptions = {}): DiffReviewFormat<readonly GiteaReviewComment[]> {

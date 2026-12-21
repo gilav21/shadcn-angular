@@ -37,6 +37,13 @@ export type DiffViewerMode = 'split' | 'unified';
  */
 export type DiffThreadLayout = 'inline' | 'rail';
 
+/**
+ * How a reply to one message (`replyTo`) is tied to it. `quote`: messages stay in the order they
+ * were given, and the reply names and quotes the message, a press away. `nested`: the reply sits
+ * indented under the message, one level deep; one to a reply under it also names that reply.
+ */
+export type DiffReplyLayout = 'quote' | 'nested';
+
 /** Which text a unified line comes from: the old one, the new one, or both (an unchanged line). */
 export type DiffLineSide = 'old' | 'new' | 'both';
 
@@ -190,7 +197,8 @@ export interface DiffSuggestionDeclineEvent {
 /**
  * Payload of `(agentReplyRequest)`: run `agent` and add its reply to `[threads]`. `thread` is
  * the thread replied in, or `undefined` for a new thread (then `anchor` says where it points;
- * the thread arrives with `(threadCreate)`).
+ * the thread arrives with `(threadCreate)`). Give the reply a `replyTo` to tie it to the message
+ * it answers.
  */
 export interface DiffAgentReplyRequest {
     readonly thread: DiffThread | undefined;
