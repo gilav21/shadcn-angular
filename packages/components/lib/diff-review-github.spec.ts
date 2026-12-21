@@ -63,6 +63,7 @@ const REVIEW: GitHubReview = {
             user: BOT,
             created_at: at(6),
         }),
+        comment({ id: 502, in_reply_to_id: 999, ...on(13), body: 'And a later one.', user: BOT, created_at: at(9) }),
         comment({ id: 501, in_reply_to_id: 999, ...on(13), body: 'Reply to a deleted comment.', user: DANA, created_at: at(8) }),
         comment({ id: 601, line: null, original_line: null, subject_type: 'file', body: 'Split this file?', user: null, created_at: at(8) }),
         comment({ id: 602, in_reply_to_id: 601, line: null, original_line: null, subject_type: 'file', body: 'Not yet.', user: DANA, created_at: at(9) }),
@@ -82,11 +83,14 @@ describe('GitHub review format', () => {
             ['201', 'new', 15, 16, 'open', false, 'warning'],
             ['301', 'old', 6, 6, 'resolved', false, undefined],
             ['401', 'new', 12, 13, 'open', true, undefined],
+            ['501', 'new', 13, 13, 'open', false, undefined],
         ]);
         // A level the host does not define is no severity, one named after an inherited member too.
         const inherited = { comments: [comment({ id: 501, ...on(19), copilot_code_review_severity: 'constructor' as never, body: 'Hm.', user: BOT, created_at: at(9) })] };
         expect(GITHUB_REVIEW_FORMAT.read(inherited, CART_CTX).threads.map((t) => t.severity)).toEqual([undefined]);
-        const [talk, money, qty, count] = threads;
+        const [talk, money, qty, count, headless] = threads;
+        // Its first comment was deleted: the oldest reply left stands first, as GitHub shows the conversation.
+        expect(headless.messages.map((m) => [m.id, m.replyTo])).toEqual([['501', undefined], ['502', '501']]);
         expect(talk.messages.map((m) => [m.id, m.author.kind, m.replyTo, m.mentions])).toEqual([
             ['101', 'person', undefined, ['review-bot[bot]', 'mona_acme']],
             ['102', 'agent', '101', undefined],
@@ -108,7 +112,6 @@ describe('GitHub review format', () => {
         // The code the outdated comment was written against: its hunk's new-side lines, not today's 12..13.
         expect(count.anchor.text).toBe('\n    readonly size = computed(() => this.lines().length);');
         expect(skipped.map((s) => [(s.item as GitHubReviewComment).id, s.reason])).toEqual([
-            [501, 'reply to unknown comment 999'],
             [601, 'a comment on the whole file has no line to anchor'],
             [602, 'a comment on the whole file has no line to anchor'],
         ]);
@@ -121,6 +124,7 @@ describe('GitHub review format', () => {
             ['201', 'open', false],
             ['301', 'open', false],
             ['401', 'open', true],
+            ['501', 'open', false],
         ]);
     });
 
@@ -132,7 +136,7 @@ describe('GitHub review format', () => {
     });
 
     it('passes the contract checker', () => {
-        expect(checkReviewFormat(GITHUB_REVIEW_FORMAT, [{ name: 'cart review', data: REVIEW, ctx: CART_CTX, threads: 4, skipped: 3 }])).toEqual([]);
+        expect(checkReviewFormat(GITHUB_REVIEW_FORMAT, [{ name: 'cart review', data: REVIEW, ctx: CART_CTX, threads: 5, skipped: 2 }])).toEqual([]);
         const notAReview = (data: unknown) => [{ item: data, reason: 'not a GitHub review { comments, threads }' }];
         expect(GITHUB_REVIEW_FORMAT.read(REVIEW.comments as never, CART_CTX)).toEqual({ threads: [], skipped: notAReview(REVIEW.comments) });
         expect(GITHUB_REVIEW_FORMAT.read({ comments: {} } as never, CART_CTX).skipped).toEqual(notAReview({ comments: {} }));

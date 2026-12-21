@@ -32,6 +32,28 @@ export function ownElement<T extends HTMLElement>(root: HTMLElement, selector: s
     return ownElements<T>(root, selector)[0] ?? null;
 }
 
+/**
+ * The nearest element around `node` matching `selector` inside `body`; `null` past it. A viewer
+ * an app shows in a thread sits inside another viewer's thread, rail and lines, which are not its own.
+ */
+export function closestIn(body: Element, node: EventTarget | null, selector: string): HTMLElement | null {
+    const element = node instanceof CharacterData ? node.parentElement : node;
+    const found = element instanceof Element ? element.closest<HTMLElement>(selector) : null;
+    return found && body.contains(found) ? found : null;
+}
+
+/** The element matching `selector` around `target` that belongs to the viewer at `host` itself, past those of a viewer inside it. */
+export function closestOwn(host: HTMLElement, target: EventTarget | null, selector: string): HTMLElement | null {
+    let found = target instanceof Element ? target.closest<HTMLElement>(selector) : null;
+    while (found && !isOwn(host, found)) found = found.parentElement?.closest<HTMLElement>(selector) ?? null;
+    return found;
+}
+
+/** Whether `target` is in the viewer at `host` itself, not in one an app shows inside it. */
+export function isOwn(host: HTMLElement, target: EventTarget | null): boolean {
+    return target instanceof Element && target.closest<HTMLElement>(VIEWER)?.parentElement === host;
+}
+
 /** The text of line `line` on `side`, as the diff holds it; `undefined` when it holds none. */
 export type DiffLineText = (side: DiffAnchorSide, line: number) => string | undefined;
 

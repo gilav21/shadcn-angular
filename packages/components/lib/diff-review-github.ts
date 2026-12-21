@@ -217,14 +217,37 @@ function notAReview(data: GitHubReview | null | undefined): DiffReviewRead | und
     return { threads: [], skipped: [{ item: data, reason: 'not a GitHub review { comments, threads }' }] };
 }
 
+/**
+ * The comment each one answers. Replies whose first comment is not in the payload (it was deleted,
+ * or is on a page not fetched) still are one conversation, as GitHub shows it: they answer the
+ * oldest of them.
+ */
+function parentIds(comments: readonly GitHubReviewComment[]): (comment: GitHubReviewComment) => number | null | undefined {
+    const present = new Set<number | null | undefined>(comments.map((comment) => comment.id));
+    const oldest = new Map<number, GitHubReviewComment>();
+    for (const comment of comments) {
+        const parent = comment.in_reply_to_id;
+        if (parent == null || comment.id == null || present.has(parent)) continue;
+        const first = oldest.get(parent);
+        if (!first || Date.parse(comment.created_at) < Date.parse(first.created_at)) oldest.set(parent, comment);
+    }
+    return (comment) => {
+        const parent = comment.in_reply_to_id;
+        const first = parent == null ? undefined : oldest.get(parent);
+        if (!first) return parent;
+        return first === comment ? undefined : first.id;
+    };
+}
+
 function readReview(data: GitHubReview, ctx: DiffReviewContext, agentOf: AgentOf): DiffReviewRead {
     const wrong = notAReview(data);
     if (wrong) return wrong;
     const unreadable: DiffReviewSkip[] = [];
-    const comments = objectsOf(data?.comments ?? [], 'a review comment', unreadable).filter((comment) => comment.path === ctx.path);
+    const all = objectsOf(data?.comments ?? [], 'a review comment', unreadable);
+    const comments = all.filter((comment) => comment.path === ctx.path);
     const { chains, skipped } = buildReplyChains(comments, {
         id: (comment) => comment.id,
-        parentId: (comment) => comment.in_reply_to_id,
+        parentId: parentIds(all),
         createdAt: (comment) => comment.created_at,
     });
     skipped.unshift(...unreadable);
@@ -268,6 +291,8 @@ function writeReview(threads: readonly DiffThread[], ctx: DiffReviewContext): Gi
  *
  * - A thread is a first comment and its replies (`in_reply_to_id`; GitHub
  *   has no replies to replies, so every reply answers the first comment).
+ *   Replies whose first comment is gone are a thread of their own, the oldest
+ *   first.
  * - `side` LEFT is the old file, RIGHT the new one; a range is
  *   `start_line..line`. A range across both sides, and a comment on the whole
  *   file, are skipped with the reason.

@@ -527,7 +527,7 @@ Per host (input accepted; what `write` drops; surprises against 0.4):
 | Host | Input | `write` drops | Against 0.4 |
 |---|---|---|---|
 | GitHub | `{ comments, threads? }`: REST review comments plus the GraphQL `reviewThreads` (`isResolved`, `isOutdated`, comment ids) | columns, severity (only Copilot's `copilot_code_review_severity` reads), replies to replies, a settled suggestion's state, an agent's model, non-numeric ids | REST has **no resolved state** (GraphQL only). Outdated: `line` is `null`, `original_line` keeps it; the docs do not show an outdated payload. An outdated thread's code comes from `diff_hunk`, so it survives a write. The docs do not show the `suggestion` fence nor say what two blocks in one comment do: the last wins (⚠️ unverified). |
-| GitLab | discussions (`GET …/discussions`) | columns, severity, **outdated** (no flag in the API), an outdated thread's code, replies to a later note, a declined suggestion, an agent's model, non-numeric note ids (the discussion id is kept) | Side: `new_line` set → new (added or unchanged), else old. `suggestion:-N+M` counts from the commented line (the range's last); one whose offsets do not cover exactly the anchored lines stays in the body. `applied` → accepted. System notes are left out. Bare `suggestion` (no offsets) and several blocks per note are not documented. |
+| GitLab | discussions (`GET …/discussions`) | columns, severity, **outdated** (no flag in the API; read by comparing `head_sha` with the `headSha` option), an outdated thread's code, replies to a later note, a declined suggestion, an agent's model, non-numeric note ids (the discussion id is kept) | Side: `new_line` set → new (added or unchanged), else old. `suggestion:-N+M` counts from the commented line (the range's last); one whose offsets do not cover exactly the anchored lines stays in the body. `applied` → accepted. System notes are left out. Bare `suggestion` (no offsets) and several blocks per note are not documented. |
 | Gitea / Forgejo | `PullReviewComment[]` | columns, severity, outdated, a range (**Gitea**; Forgejo keeps it), replies, a settled suggestion's state, agents (no bot flag), non-numeric ids | One API: Forgejo adds `extra_lines_count`, so two formats, `GITEA_REVIEW_FORMAT` and `FORGEJO_REVIEW_FORMAT`. No `in_reply_to`: a conversation is the comments on one line. `position` / `original_position` read as new / old line numbers (⚠️ the struct has no doc comment; `old_position`/`new_position` on create are documented as file lines). Resolved = a `resolver`; written as Gitea's Ghost user. |
 | Bitbucket Cloud | `pullrequest_comment[]` (`values`, pages joined) | columns, severity, outdated, a settled suggestion's state, an agent's model, non-numeric ids | `inline.to`/`from` are the **last** line, `start_to`/`start_from` the first: ranges exist. Resolved = `resolution`. No outdated, no suggestions in the schema. Mentions as `@{account_id}` (⚠️ not in the schema). `app_user` → agent. |
 | Bitbucket DC | top-level `RestComment[]` with nested `comments` (`GET …/comments?path=…&anchorState=ALL`) | columns, severity, a settled suggestion's state, an agent's model, an outdated thread's code, non-numeric ids | Anchor: `line`, `lineType` ADDED/CONTEXT/REMOVED, `fileType` FROM/TO, `multilineMarker { startLine, startLineType }`; outdated = `orphaned`; resolved = `threadResolved`; `SERVICE` user → agent; `PENDING` → draft. Suggestions apply by `suggestionIndex` (several per comment); the fence syntax is not shown in the docs (⚠️ `suggestion` assumed). `write` writes `CONTEXT` for lines both texts share (from `computeTextDiff`). A `BLOCKER` task reads as a plain comment. |
@@ -2496,3 +2496,31 @@ markdown renderer's first import 5 s, after the pre-push run timed it out twice 
    the end is unverified without a server).
 
 **Mutation:** each writer without the check: both killed.
+
+**Round 45, review on 70b3b00a:** nits only. It was given a list of settled points not to report, and
+the CI result was not read: CodeQL had failed on that head.
+
+**Round 46, review of the whole change on bd82b897** (the merge of master; no list of settled points):
+1. **One key acted on two viewers** when an app shows a viewer in a thread template (fixed by the
+   class). Rule: what a viewer reads around an event or a selection is its own. The outer viewer
+   ignores the inner one's keys and focus (`isOwn`, `closestOwn`); the inner one no longer takes the
+   outer one's thread, rail or list for its own (`closestIn`), which had also blocked copying as
+   code, the "Comment" button on a selection and the touch "+" inside it.
+2. **A GitLab discussion left on an older head read as current** (fixed): `gitlabReviewFormat({ headSha })`
+   marks it outdated, so its suggestion cannot be accepted onto other lines. Without the option
+   nothing says which head the texts are of, as with Gerrit's `patchSet`.
+3. **Hostile or huge payloads froze or crashed the page** (fixed by the class): reply chains, deleted
+   comments and inherited places are climbed once instead of once per reply, and Bitbucket Data
+   Center's nesting is read and written with loops, not recursion.
+4. **SARIF plain text was rendered as markdown** (fixed): `text` is escaped so it shows as written
+   (code spans keep their look), and links to log locations become their text. `markdown` messages
+   stay as they are. Checked against the real renderer with 1,500 generated messages: 0 differ,
+   507 without the escaping. reviewdog posts rdjson messages as markdown, so those stay.
+5. **A GitHub conversation whose first comment is gone vanished** (fixed): its replies are a thread of
+   their own, the oldest first. A reply whose first comment is there but on another path is still skipped.
+6. **Azure DevOps merged ids past 2^53** (fixed): they are numbered anew.
+
+**CodeQL alert 27** (`js/bad-tag-filter` on the comment block's `-->`): a false positive. The pattern
+finds CommonMark's end of a comment block, which `--!>` is not, and nothing relies on it to make HTML safe.
+
+**Mutation:** 14 mutants, the old code of each fix among them: all killed.

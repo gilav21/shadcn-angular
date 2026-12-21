@@ -87,7 +87,7 @@ import {
     type GapExpansion,
     type UnchangedRun,
 } from './diff-viewer.utils';
-import { anchorOf, ownElement, ownElements, selectionAnchor } from './diff-viewer.selection';
+import { anchorOf, closestIn, closestOwn, isOwn, ownElement, ownElements, selectionAnchor } from './diff-viewer.selection';
 import { DiffViewerChangeActionsComponent } from './sub/diff-viewer-change-actions.component';
 import { DiffViewerComposerComponent, type DiffComposerSubmit } from './sub/diff-viewer-composer.component';
 import { DiffViewerFindComponent } from './sub/diff-viewer-find.component';
@@ -517,8 +517,9 @@ export class DiffViewerComponent implements DiffViewerHost {
         if (!(active instanceof HTMLElement) || !this.element.nativeElement.contains(active)) return null;
         // A thread moving into the rail is placed a render after it is created: land as navigation does, retrying.
         const land = (line: string, focus: () => boolean) => () => this.landWhenRendered(++this.navigation, this.lineIndexOf(line), FOCUS_ATTEMPTS, focus, () => true);
-        if (active.closest('[data-slot="diff-viewer-new-thread"]')) return land(NEW_THREAD_LINE, () => this.focusNewThread());
-        const thread = active.closest<HTMLElement>('[data-slot="diff-viewer-thread"]')?.dataset['thread'];
+        const host = this.element.nativeElement;
+        if (closestOwn(host, active, '[data-slot="diff-viewer-new-thread"]')) return land(NEW_THREAD_LINE, () => this.focusNewThread());
+        const thread = closestOwn(host, active, '[data-slot="diff-viewer-thread"]')?.dataset['thread'];
         if (thread !== undefined) return land(`t:${thread}`, () => this.focusThread(thread));
         return active.matches(SCROLL_REGION) ? () => this.focusBody() : null;
     }
@@ -550,7 +551,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** A thread being started that a new diff moves is rendered anew at its lines: the reader typing in it keeps typing. */
     protected readonly keepMovedThreadFocus = effect(() => {
         if (this.newThread() === null || !this.browser) return;
-        if (document.activeElement?.closest('[data-slot="diff-viewer-new-thread"]')) this.keepFocusThroughRender();
+        if (closestOwn(this.element.nativeElement, document.activeElement, '[data-slot="diff-viewer-new-thread"]')) this.keepFocusThroughRender();
     });
     /** Give focus back to what holds it now if the coming render drops it to the page. */
     private keepFocusThroughRender(): void {
@@ -1225,9 +1226,9 @@ export class DiffViewerComponent implements DiffViewerHost {
         const ranges = Array.from({ length: selection.rangeCount }, (...[, i]) => selection.getRangeAt(i));
         if (!ranges.some((range) => range.intersectsNode(body))) return null;
         // A stranded end would silently shrink the anchor to the rows the range still covers.
-        if (ranges.some((range) => stranded(range.startContainer) || stranded(range.endContainer))) return null;
+        if (ranges.some((range) => stranded(body, range.startContainer) || stranded(body, range.endContainer))) return null;
         // An end dragged into the rail, which follows all the code, would take in every line after the start.
-        if (ranges.some((range) => inRail(range.startContainer) || inRail(range.endContainer))) return null;
+        if (ranges.some((range) => inRail(body, range.startContainer) || inRail(body, range.endContainer))) return null;
         const column = this.effectiveMode() === 'split' ? selectionColumn(selection.anchorNode, body.dataset['selectSide']) : null;
         const range = selectionAnchor(ranges, body, column, (side, line) => this.lineText(side, line));
         // Offered only where a thread can start: not over a placeholder, whose lines the diff does not hold.
@@ -1259,8 +1260,9 @@ export class DiffViewerComponent implements DiffViewerHost {
         this.holdGutterFocus(event.target);
         // A long-press that selected text is a selection, not a tap on the row.
         if (event.pointerType !== 'touch' || !(event.target instanceof Element) || document.getSelection()?.isCollapsed === false) return;
-        if (event.target.closest('button, a, input, textarea, select, [data-slot="diff-viewer-thread-line"], [data-slot="diff-viewer-rail"]')) return;
-        this.armedLine.set(event.target.closest<HTMLElement>('[data-slot="diff-viewer-row"]')?.dataset['line'] ?? null);
+        const body = event.currentTarget as HTMLElement;
+        if (closestIn(body, event.target, 'button, a, input, textarea, select, [data-slot="diff-viewer-thread-line"], [data-slot="diff-viewer-rail"]')) return;
+        this.armedLine.set(closestIn(body, event.target, '[data-slot="diff-viewer-row"]')?.dataset['line'] ?? null);
     }
 
     /**
@@ -1343,7 +1345,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** Record which shown thread holds focus, for {@link keepThreadFocus}. */
     protected onBodyFocusIn(event: FocusEvent): void {
         this.holdGutterFocus(event.target);
-        const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-slot="diff-viewer-thread"]') : null;
+        const target = closestOwn(this.element.nativeElement, event.target, '[data-slot="diff-viewer-thread"]');
         const thread = this.threadOrder().find((shown) => shown.id === target?.dataset['thread']);
         this.focusedThread = thread ? { ...this.hold(thread), rows: this.rows() } : null;
     }
@@ -1354,7 +1356,7 @@ export class DiffViewerComponent implements DiffViewerHost {
      * Safari does not focus a pressed button.
      */
     private holdGutterFocus(target: EventTarget | null): void {
-        if (!(target instanceof HTMLElement) || target.dataset['slot'] !== 'diff-viewer-add-comment') return;
+        if (!(target instanceof HTMLElement) || target.dataset['slot'] !== 'diff-viewer-add-comment' || !isOwn(this.element.nativeElement, target)) return;
         const { lineId, side } = plusOf(target);
         const held = this.gutterFocus();
         if (lineId && isLineSide(side) && (held?.lineId !== lineId || held.side !== side)) this.gutterFocus.set({ lineId, side });
@@ -1508,6 +1510,8 @@ export class DiffViewerComponent implements DiffViewerHost {
     }
 
     protected onKeydown(event: KeyboardEvent): void {
+        // The keys of a viewer an app shows in a thread are that viewer's.
+        if (!isOwn(this.element.nativeElement, event.target)) return;
         if (isFindShortcut(event) && !foreignField(event.target)) {
             event.preventDefault();
             this.openFind();
@@ -1550,7 +1554,8 @@ export class DiffViewerComponent implements DiffViewerHost {
         const body = event.currentTarget as HTMLElement;
         // A press on a bar spanning both columns (a change's copy bar, a collapse bar) pins the
         // column under the pointer, so what is highlighted is what is copied.
-        const side = cellSide(event.target as Node | null) ?? columnAt(body, event.clientX);
+        const own = isOwn(this.element.nativeElement, event.target);
+        const side = (own ? cellSide(event.target as Node | null) : undefined) ?? columnAt(body, event.clientX);
         if (side) body.dataset['selectSide'] = side;
         else delete body.dataset['selectSide'];
     }
@@ -1564,9 +1569,9 @@ export class DiffViewerComponent implements DiffViewerHost {
         // A selection reaching outside the body is the page's, and one inside a thread is prose:
         // copy either as the browser would.
         if (!ranges.every((range) => body.contains(range.commonAncestorContainer))) return;
-        if (ranges.some((range) => inThread(range.commonAncestorContainer))) return;
+        if (ranges.some((range) => inThread(body, range.commonAncestorContainer))) return;
         // One end in the rail spans all the code after the other: copy what the browser shows selected.
-        if (ranges.some((range) => inRail(range.startContainer) || inRail(range.endContainer))) return;
+        if (ranges.some((range) => inRail(body, range.startContainer) || inRail(body, range.endContainer))) return;
         const column = this.effectiveMode() === 'split' ? selectionColumn(selection.anchorNode, body.dataset['selectSide']) : null;
         const text = selectedCode(ranges, body, column);
         if (text === null) return;
@@ -2370,21 +2375,18 @@ function columnAt(body: HTMLElement, x: number): 'old' | 'new' | undefined {
  * A selection end a virtual body stranded: inside its scroll but in no rendered item. When the
  * row holding an end is recycled, the browser moves the end to the list around it.
  */
-function stranded(node: Node): boolean {
-    const element = node instanceof Element ? node : node.parentElement;
-    return element?.closest('[data-slot="virtual-scroll"]') != null && element.closest('.virtual-item') === null;
+function stranded(body: Element, node: Node): boolean {
+    return closestIn(body, node, '[data-slot="virtual-scroll"]') !== null && closestIn(body, node, '.virtual-item') === null;
 }
 
-/** A node inside the rail beside the code. */
-function inRail(node: Node): boolean {
-    const element = node instanceof Element ? node : node.parentElement;
-    return element?.closest('[data-slot="diff-viewer-rail"]') != null;
+/** A node inside the rail beside the code of `body`. */
+function inRail(body: Element, node: Node): boolean {
+    return closestIn(body, node, '[data-slot="diff-viewer-rail"]') !== null;
 }
 
-/** A node inside a review thread, whose text is a conversation, not code. */
-function inThread(node: Node): boolean {
-    const element = node instanceof Element ? node : node.parentElement;
-    return element?.closest('[data-slot="diff-viewer-thread"]') != null;
+/** A node inside a review thread of `body`, whose text is a conversation, not code. */
+function inThread(body: Element, node: Node): boolean {
+    return closestIn(body, node, '[data-slot="diff-viewer-thread"]') !== null;
 }
 
 /** Controls that use Alt+arrows themselves: text fields, native selects, and ARIA comboboxes and listboxes (a `ui-select`). */

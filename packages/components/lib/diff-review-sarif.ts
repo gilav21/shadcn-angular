@@ -177,16 +177,97 @@ function ruleOf(result: SarifResult, run: SarifRun): SarifRule | undefined {
     return (index === undefined ? undefined : rules[index]) ?? rules.find((rule) => rule?.id === id);
 }
 
-/** The message, from the result or the rule's message strings, with `{0}`… filled in. */
+/**
+ * An embedded link (§3.11.6), or a code span, in which nothing is one. Bounded, so a text of
+ * brackets alone reads in linear time.
+ */
+const CODE_OR_LINK = /`[^`\n]+`|\[((?:[^[\]\\\n]|\\.){1,500})\]\(([^()\s]{1,2000})\)/g;
+/** A link to one of the result's related locations, by its id: it leads nowhere outside the log. */
+const LOCATION_ID = /^\d+$/;
+const WEB_LINK = /^https?:\/\//i;
+
+/** `text` with its code spans kept, its links read by `link`, and what is between them by `between`. */
+function mapText(text: string, link: (label: string, target: string, whole: string) => string, between: (part: string) => string): string {
+    let out = '';
+    let at = 0;
+    for (const match of text.matchAll(CODE_OR_LINK)) {
+        const [whole] = match;
+        const label = match.at(1);
+        out += between(text.slice(at, match.index)) + (label === undefined ? whole : link(label, match[2], whole));
+        at = match.index + whole.length;
+    }
+    return out + between(text.slice(at));
+}
+
+const WORD = /[\p{L}\p{N}]/u;
+/** What opens a tag after `<`, an entity after `&`, and an escape or a hard break after a backslash. */
+const TAG_START = /[A-Za-z/!?]/;
+const ENTITY_REST = /^#?\w{1,40};/;
+const ESCAPABLE = /[^\w ]|_/;
+
+/** Whether markdown would read the character at `at` as more than itself. */
+function isMarkup(text: string, at: number): boolean {
+    const next = text.charAt(at + 1);
+    switch (text[at]) {
+        case '<': return TAG_START.test(next);
+        case '&': return ENTITY_REST.test(text.slice(at + 1, at + 43));
+        // The middle of a link, or the end of a link definition's label.
+        case ']': return next === '(' || next === '[' || next === ':';
+        // At the end what follows is a code span or a link.
+        case '\\': return next === '' || ESCAPABLE.test(next);
+        default: return true;
+    }
+}
+
+/** `text` with the characters markdown would read inside a line escaped, and no others: an app without a markdown component shows the body as it is. */
+function escapeInline(text: string): string {
+    return text.replaceAll(/[*_~]+|[\\`<&\]]/g, (found: string, at: number) => {
+        if (!/[*_~]/.test(found)) return isMarkup(text, at) ? '\\' + found : found;
+        // An underscore between letters (snake_case) and a lone tilde (~/src) mark nothing.
+        const inWord = found.startsWith('_') && WORD.test(text.charAt(at - 1)) && WORD.test(text.charAt(at + found.length));
+        return inWord || found === '~' ? found : Array.from(found, (mark) => '\\' + mark).join('');
+    });
+}
+
+/** Text that would make its line a block of its own: a heading, a list item, a quote, an underline, a table's row. */
+const BLOCK_START = /^(?:#{1,6}(?:\s|$)|[-+](?:\s|$)|-[-:|]|:-|[>=|])/;
+/** The number of an ordered list item. */
+const ORDINAL = /^\d{1,9}(?=[.)](?:\s|$))/;
+
+/** A line that stays text: no block opens in it, and its indent is under the four columns that make code. */
+function escapeLine(line: string): string {
+    const text = line.trimStart();
+    const indent = line.slice(0, line.length - text.length);
+    const kept = indent.includes('\t') ? '   ' : indent.slice(0, 3);
+    if (BLOCK_START.test(text)) return `${kept}\\${text}`;
+    const ordinal = ORDINAL.exec(text)?.[0];
+    return ordinal ? `${kept}${ordinal}\\${text.slice(ordinal.length)}` : kept + text;
+}
+
+/** Plain text (§3.11.3) as markdown that shows it as written: its characters, and its line breaks. */
+function plainAsMarkdown(text: string): string {
+    const link = (label: string, target: string, whole: string): string => {
+        const shown = escapeInline(label.replaceAll(/\\([[\]\\])/g, '$1'));
+        if (LOCATION_ID.test(target)) return shown;
+        return WEB_LINK.test(target) ? `[${shown}](${target})` : escapeInline(whole);
+    };
+    const lines = mapText(text.replaceAll(/\r\n?/g, '\n'), link, escapeInline).split('\n').map(escapeLine);
+    // Two spaces before a break keep it; a blank line parts paragraphs as it is.
+    return lines.map((line, i) => (line.trim() && lines[i + 1]?.trim() ? line + '  ' : line)).join('\n');
+}
+
+/** The message, from the result or the rule's message strings, with `{0}`… filled in, as markdown. */
 function messageText(result: SarifResult, rule: SarifRule | undefined): string {
     const message = result.message ?? {};
     const template = message.id ? rule?.messageStrings?.[message.id] : undefined;
-    const text = textOf(message.markdown ?? message.text ?? template?.markdown ?? template?.text);
+    const markdown = message.markdown ?? (message.text === undefined ? template?.markdown : undefined);
     // §3.11.5: `{{` and `}}` are literal braces; only `{n}` is a placeholder.
-    return text.replaceAll(/\{\{|\}\}|\{(\d+)\}/g, (found, index: string | undefined) => {
+    const text = textOf(markdown ?? message.text ?? template?.text).replaceAll(/\{\{|\}\}|\{(\d+)\}/g, (found, index: string | undefined) => {
         if (index === undefined) return found[0];
         return message.arguments?.[Number(index)] ?? found;
     });
+    if (markdown === undefined) return plainAsMarkdown(text);
+    return mapText(text, (label, target, whole) => (LOCATION_ID.test(target) ? label : whole), (part) => part);
 }
 
 function body(result: SarifResult, rule: SarifRule | undefined, text: string): string {

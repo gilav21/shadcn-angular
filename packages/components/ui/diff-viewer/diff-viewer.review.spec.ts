@@ -538,6 +538,33 @@ describe('DiffViewerComponent custom threads (uiDiffThread)', () => {
         readonly patchNew = 'NESTED A\nkeep\nNESTED B\nkeep\nNESTED C\nkeep\nNESTED D\n';
     }
 
+    it("leaves the keys, copies and taps of a thread's viewer to that viewer, and does not block them", async () => {
+        const fixture = TestBed.createComponent(NestedApp);
+        await settled(fixture);
+        const root = fixture.nativeElement as HTMLElement;
+        const thread = threadEl(root, 'discount');
+        const inner = thread?.querySelector<HTMLElement>('[data-slot="diff-viewer"]');
+        const innerBody = inner?.querySelector<HTMLElement>('[data-slot="diff-viewer-body"]');
+        const held = document.activeElement;
+        innerBody?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true }));
+        await settled(fixture);
+        expect(document.activeElement).not.toBe(held);
+        expect(document.activeElement?.closest('[data-slot="diff-viewer"]')).toBe(inner);
+        innerBody?.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', ctrlKey: true, metaKey: false, bubbles: true, cancelable: true }));
+        await settled(fixture);
+        const finds = Array.from(root.querySelectorAll('[data-slot="diff-viewer-find"]'), (find) => find.closest('[data-slot="diff-viewer"]'));
+        expect(finds).toEqual([inner]);
+        const innerLine = inner?.querySelector<HTMLElement>('[data-slot="diff-viewer-line"]');
+        document.getSelection()?.selectAllChildren(innerLine ?? document.body);
+        const copy = new ClipboardEvent('copy', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true });
+        innerLine?.dispatchEvent(copy);
+        expect(copy.clipboardData?.getData('text/plain')).toBe(innerLine?.textContent);
+        document.getSelection()?.removeAllRanges();
+        innerLine?.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch', bubbles: true }));
+        await settled(fixture);
+        expect(Array.from(root.querySelectorAll('[data-armed]'))).toEqual([innerLine?.closest('[data-slot="diff-viewer-row"]')]);
+    });
+
     it('navigates, copies and anchors its own lines only, past a viewer an app shows in a thread', async () => {
         const fixture = TestBed.createComponent(NestedApp);
         await settled(fixture);

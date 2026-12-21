@@ -536,6 +536,27 @@ describe('buildReplyChains', () => {
             ['1<', '3<1', '2<1', '4<2'],
             ['10<', '11<10', '12<10', '13<10'],
         ]);
+        // Replies stamped before the one they answer wait for it, then go oldest first among all that waited.
+        const early = [
+            { id: 1, parent: undefined, time: at(1) },
+            { id: 2, parent: 1, time: at(9) },
+            { id: 3, parent: 2, time: at(4) },
+            { id: 4, parent: 2, time: at(2) },
+            { id: 5, parent: 4, time: at(3) },
+            { id: 6, parent: 1, time: at(10) },
+        ];
+        const [waited] = buildReplyChains(early, { id: (c) => c.id, parentId: (c) => c.parent, createdAt: (c) => c.time }).chains;
+        expect(waited.items.map((link) => link.id)).toEqual(['1', '2', '4', '5', '3', '6']);
+    });
+
+    it('places a payload of tens of thousands of comments, each answering the one before, in either order', () => {
+        const count = 30_000;
+        const long = Array.from({ length: count }, (...[, i]) => ({ id: i, parent: i === 0 ? undefined : i - 1 }));
+        for (const comments of [long, [...long].reverse()]) {
+            const { chains, skipped } = buildReplyChains(comments, { id: (c) => c.id, parentId: (c) => c.parent });
+            expect([chains.length, skipped.length]).toEqual([1, 0]);
+            expect(chains[0].items.every((link, i) => link.id === String(i))).toBe(true);
+        }
     });
 
     it('skips comments it cannot place, each with its reason', () => {

@@ -282,7 +282,8 @@ function read(data: AzureDevOpsThreads, ctx: DiffReviewContext, options: AzureDe
     return { threads, skipped };
 }
 
-const isHostId = (id: string): boolean => /^[1-9]\d*$/.test(id);
+/** Not past 2^53 either: `Number` rounds those, so two ids could become one. */
+const isHostId = (id: string): boolean => /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id));
 
 /** Comment ids as Azure numbers them: the message's own when every one is a positive whole number, else 1, 2, 3… */
 function commentIds(thread: DiffThread): Map<string, number> {

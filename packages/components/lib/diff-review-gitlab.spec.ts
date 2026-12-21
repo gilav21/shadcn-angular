@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { applySuggestion } from './diff-review';
 import { checkReviewFormat } from './diff-review-format';
 import { GITLAB_REVIEW_FORMAT, gitlabReviewFormat, type GitLabDiscussion, type GitLabNote, type GitLabPosition, type GitLabUser } from './diff-review-gitlab';
 import { CART, CART_CTX, CART_PATH, CENTS, OLD_CART, VIEWER_THREADS, at, byThread } from './diff-review-host-fixtures';
@@ -120,6 +121,17 @@ describe('GitLab review format', () => {
             ['aa03', 'lines 400..400 are not in src/app/cart.service.ts'],
             ['aa04', 'a range from the old side to the new one fits no single-side anchor'],
         ]);
+    });
+
+    it('marks a discussion GitLab left on another head outdated, when the app gives the current one', () => {
+        const moved = DISCUSSIONS.slice(0, 2);
+        const left = { ...moved[1], notes: moved[1].notes.map((n) => ({ ...n, position: { ...n.position, head_sha: '0b1a6f5c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f70' } })) };
+        const outdated = (headSha?: string) => gitlabReviewFormat({ headSha }).read([moved[0], left], CART_CTX).threads.map((t) => t.outdated);
+        expect(outdated(SHAS.head_sha)).toEqual([undefined, true]);
+        expect(outdated()).toEqual([undefined, undefined]);
+        // Its suggestion was for lines that are not these any more: there is nothing to accept.
+        const [, thread] = gitlabReviewFormat({ headSha: SHAS.head_sha }).read([moved[0], left], CART_CTX).threads;
+        expect(applySuggestion(CART_CTX.newText ?? '', { ...thread, messages: thread.messages.slice(0, 1) })).toBeUndefined();
     });
 
     it('passes the contract checker', () => {

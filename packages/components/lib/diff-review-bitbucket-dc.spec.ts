@@ -107,6 +107,19 @@ describe('Bitbucket Data Center review format', () => {
         ]);
     });
 
+    it('reads and writes replies nested deeper than the call stack', () => {
+        const depth = 20_000;
+        let nested = comment({ id: depth, text: 'Deepest.', author: BOT, createdDate: ms(2) });
+        for (let id = depth - 1; id > 0; id--) nested = comment({ id, text: 'Up.', author: DANA, createdDate: ms(2), comments: [nested] });
+        const root = { ...nested, anchor: anchor({ line: 19, lineType: 'CONTEXT', fileType: 'TO' }) };
+        const { threads } = BITBUCKET_DC_REVIEW_FORMAT.read([root], CART_CTX);
+        expect(threads.map((t) => [t.messages.length, t.messages.at(-1)?.body, t.messages.at(-1)?.replyTo])).toEqual([[depth, 'Deepest.', String(depth - 1)]]);
+        let written: BitbucketDcComment | undefined = BITBUCKET_DC_REVIEW_FORMAT.write!(threads, CART_CTX).data[0];
+        let levels = 0;
+        for (; written; written = written.comments?.[0]) levels++;
+        expect(levels).toBe(depth);
+    });
+
     it('passes the contract checker', () => {
         expect(checkReviewFormat(BITBUCKET_DC_REVIEW_FORMAT, [{ name: 'cart review', data: COMMENTS, ctx: CART_CTX, threads: 4, skipped: 5 }])).toEqual([]);
         expect(BITBUCKET_DC_REVIEW_FORMAT.read([...COMMENTS, null] as never, CART_CTX).skipped).toContainEqual({ item: null, reason: 'not a comment' });

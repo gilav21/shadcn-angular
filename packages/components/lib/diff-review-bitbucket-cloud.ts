@@ -147,32 +147,39 @@ function readMessage(link: DiffReplyLink<BitbucketCloudComment>, agentOf: AgentO
  */
 function silentDeletions(comments: readonly BitbucketCloudComment[]): Set<BitbucketCloudComment> {
     const silent = new Set(comments.filter((comment) => comment.deleted));
-    let changed = true;
-    while (changed) {
-        changed = false;
-        for (const deleted of silent) {
-            if (comments.some((other) => !silent.has(other) && other.parent?.id === deleted.id)) {
-                silent.delete(deleted);
-                changed = true;
-            }
-        }
+    const byId = new Map(comments.map((comment) => [comment.id, comment]));
+    const parentOf = (comment: BitbucketCloudComment): BitbucketCloudComment | undefined => (comment.parent ? byId.get(comment.parent.id) : undefined);
+    for (const comment of comments) {
+        if (comment.deleted) continue;
+        // Every deleted comment above a remaining one is answered. One already found stops the climb: those above it are found too.
+        let above = parentOf(comment);
+        while (above && silent.delete(above)) above = parentOf(above);
     }
     return silent;
 }
 
 /**
- * Where a comment sits: its own inline place, else (a reply returned without one) the place of the
- * comment it answers, so a reply follows its thread's file. `undefined` on a comment on the whole
- * pull request, or a reply whose chain reaches no placed comment.
+ * Where each comment sits: its own inline place, else (a reply returned without one) the place of
+ * the comment it answers, so a reply follows its thread's file. `undefined` on a comment on the
+ * whole pull request, or a reply whose chain reaches no placed comment. Every comment climbed past
+ * has the same place, so a long chain is climbed once.
  */
-function placeOf(comment: BitbucketCloudComment, byId: ReadonlyMap<number, BitbucketCloudComment>): BitbucketCloudInline | undefined {
-    const seen = new Set<BitbucketCloudComment>();
-    let at: BitbucketCloudComment | undefined = comment;
-    while (at && !at.inline && !seen.has(at)) {
-        seen.add(at);
-        at = at.parent ? byId.get(at.parent.id) : undefined;
+function placesOf(comments: readonly BitbucketCloudComment[]): ReadonlyMap<BitbucketCloudComment, BitbucketCloudInline | undefined> {
+    const byId = new Map(comments.map((comment) => [comment.id, comment]));
+    const places = new Map<BitbucketCloudComment, BitbucketCloudInline | undefined>();
+    for (const comment of comments) {
+        const climbed: BitbucketCloudComment[] = [];
+        let at: BitbucketCloudComment | undefined = comment;
+        while (at && !places.has(at)) {
+            // Set before climbing on, so a reply cycle ends here, unplaced.
+            places.set(at, at.inline ?? undefined);
+            climbed.push(at);
+            at = at.inline || !at.parent ? undefined : byId.get(at.parent.id);
+        }
+        const place = at ? places.get(at) : climbed.at(-1)?.inline;
+        for (const passed of climbed) places.set(passed, place ?? undefined);
     }
-    return at?.inline ?? undefined;
+    return places;
 }
 
 function readComments(data: readonly BitbucketCloudComment[], ctx: DiffReviewContext, agentOf: AgentOf): DiffReviewRead {
@@ -180,8 +187,8 @@ function readComments(data: readonly BitbucketCloudComment[], ctx: DiffReviewCon
     if (wrong) return wrong;
     const unreadable: DiffReviewSkip[] = [];
     const all = objectsOf(data ?? [], 'a comment', unreadable);
-    const byId = new Map(all.map((comment) => [comment.id, comment]));
-    const onPath = all.filter((comment) => placeOf(comment, byId)?.path === ctx.path);
+    const places = placesOf(all);
+    const onPath = all.filter((comment) => places.get(comment)?.path === ctx.path);
     const silent = silentDeletions(onPath);
     const comments = onPath.filter((comment) => !silent.has(comment));
     const { chains, skipped } = buildReplyChains(comments, {

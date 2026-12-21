@@ -196,6 +196,9 @@ describe('azureDevOpsFormat', () => {
                 expect.objectContaining({ id: 3 }),
             ],
         });
+        // Numbers past 2^53 round to each other: such ids are numbered anew, never merged.
+        const huge: DiffThread = { ...kept, messages: ['9007199254740992', '9007199254740993'].map((id) => ({ ...kept.messages[0], id })) };
+        expect(FORMAT.write?.([huge], CART_CTX).data).toMatchObject({ value: [{ comments: [{ id: 1 }, { id: 2 }] }] });
         expect(dropped.map((drop) => drop.field)).toEqual(['id', 'severity', 'outdated', 'messages.id', 'messages.author', 'messages.body', 'messages.mentions', 'messages.suggestion', 'id']);
         // Azure keeps a selection but applies a suggestion to whole lines: a selection's suggestion is
         // written as its whole lines, and the thread on them.

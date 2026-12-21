@@ -157,6 +157,19 @@ describe('sarifFormat', () => {
         expect(thread('CodeQL#2.3')?.messages[0].body).toBe('Unused import `signal`.\n\nRule: `js/unused-import`');
     });
 
+    it('shows a plain-text message as written, and its links to log locations as their text', () => {
+        const bodyOf = (message: SarifResult['message']): string | undefined => {
+            const result: SarifResult = { message, locations: [{ physicalLocation: { artifactLocation: { uri: 'src/app/cart.service.ts' }, region: { startLine: 3 } } }] };
+            return FORMAT.read({ version: '2.1.0', runs: [{ tool: { driver: { name: 'CodeQL' } }, results: [result] }] }, CART_CTX).threads[0]?.messages[0].body;
+        };
+        expect(bodyOf({ text: "Type 'List<String>' of `a<b>` and '__proto__' is unchecked in user_id." })).toBe("Type 'List\\<String>' of `a<b>` and '\\_\\_proto\\_\\_' is unchecked in user_id.");
+        expect(bodyOf({ text: 'This depends on a [user-provided value](1), see [the *docs*](https://codeql.github.com/x).' })).toBe(
+            'This depends on a user-provided value, see [the \\*docs\\*](https://codeql.github.com/x).',
+        );
+        expect(bodyOf({ text: 'Two problems:\n- unused\n1. shadowed\n\n    # not a heading' })).toBe('Two problems:  \n\\- unused  \n1\\. shadowed\n\n   \\# not a heading');
+        expect(bodyOf({ markdown: 'A **[value](2)** and [docs](https://codeql.github.com/x).', text: 'plain' })).toBe('A **value** and [docs](https://codeql.github.com/x).');
+    });
+
     it('matches an absolute path under the root given, by its end without one', () => {
         expect(read().threads.map((found) => found.id)).toContain('ESLint#1.2');
         const ids = (root: string) => sarifFormat({ root }).read(LOG, CART_CTX).threads.map((found) => found.id);

@@ -95,6 +95,18 @@ describe('Bitbucket Cloud review format', () => {
         ]);
     });
 
+    it('keeps every deleted comment a remaining one answers, and drops a chain of them nobody does, however long', () => {
+        const count = 5_000;
+        const chain = (first: number): BitbucketCloudComment[] =>
+            Array.from({ length: count }, (...[, i]) =>
+                comment({ id: first + i, ...(i === 0 ? { inline: right(19) } : { parent: { id: first + i - 1 } }), content: raw(''), user: DANA, created_on: at(1), deleted: true }),
+            );
+        const answered = [...chain(1), comment({ id: count + 1, parent: { id: count }, content: raw('Still here.'), user: BOT, created_on: at(2) })];
+        const { threads, skipped } = BITBUCKET_CLOUD_REVIEW_FORMAT.read([...answered, ...chain(100_000)], CART_CTX);
+        expect(threads.map((t) => [t.id, t.messages.length, t.messages.at(-1)?.body])).toEqual([['1', count + 1, 'Still here.']]);
+        expect([skipped.length, new Set(skipped.map((s) => s.reason))]).toEqual([count, new Set(['the comment was deleted'])]);
+    });
+
     it('passes the contract checker', () => {
         expect(checkReviewFormat(BITBUCKET_CLOUD_REVIEW_FORMAT, [{ name: 'cart review', data: COMMENTS, ctx: CART_CTX, threads: 4, skipped: 5 }])).toEqual([]);
         expect(BITBUCKET_CLOUD_REVIEW_FORMAT.read([...COMMENTS, null] as never, CART_CTX).skipped).toContainEqual({ item: null, reason: 'not a comment' });

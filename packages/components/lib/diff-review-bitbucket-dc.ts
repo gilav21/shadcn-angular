@@ -125,8 +125,16 @@ interface Flat {
     readonly parentId?: number;
 }
 
-function flatten(comments: readonly BitbucketDcComment[], parentId?: number): Flat[] {
-    return comments.flatMap((comment) => [{ comment, parentId }, ...flatten(listOf(comment?.comments), comment?.id)]);
+/** A comment before its replies, in their order. A loop, not recursion: a payload may nest deeper than the call stack. */
+function flatten(comments: readonly BitbucketDcComment[]): Flat[] {
+    const flat: Flat[] = [];
+    const waiting: Flat[] = comments.map((comment) => ({ comment })).reverse();
+    for (let next = waiting.pop(); next; next = waiting.pop()) {
+        flat.push(next);
+        const parentId = next.comment?.id;
+        for (const reply of [...listOf(next.comment?.comments)].reverse()) waiting.push({ comment: reply, parentId });
+    }
+    return flat;
 }
 
 interface Placed {
@@ -239,14 +247,25 @@ function writeThread(thread: DiffThread, numbers: ReadonlyMap<string, number>, a
     const { messages } = thread;
     // Each reply nests under the earlier message it answers, else under the first: a parent always
     // comes before its child, so a reply to itself or to a later message cannot nest forever.
-    const parents = messages.map((message, i) => (i === 0 ? -1 : Math.max(0, messages.slice(0, i).map((m) => m.id).lastIndexOf(message.replyTo ?? ''))));
-    const children = (parent: number): BitbucketDcComment[] =>
-        messages.flatMap((message, i) => (parents[i] === parent ? [{ ...writeComment(message, numbers), comments: children(i) }] : []));
+    const seen = new Map<string, number>();
+    const parents = messages.map((message, i) => {
+        const parent = seen.get(message.replyTo ?? '') ?? 0;
+        seen.set(message.id, i);
+        return parent;
+    });
+    // From the last message up, so each one's replies are written before it: a deep thread needs no deep call stack.
+    const replies = messages.map((): BitbucketDcComment[] => []);
+    for (let i = messages.length - 1; i > 0; i--) {
+        // Collected last to first.
+        replies[i].reverse();
+        replies[parents[i]].push({ ...writeComment(messages[i], numbers), comments: replies[i] });
+    }
+    replies[0]?.reverse();
     return {
         ...writeComment(messages[0], numbers),
         anchor,
         threadResolved: thread.state === 'resolved',
-        comments: children(0),
+        comments: replies[0],
     };
 }
 

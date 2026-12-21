@@ -105,6 +105,13 @@ export interface GitLabDiscussion {
 export interface GitLabFormatOptions {
     /** Which agent a user is, or `undefined` for a person. Default: a `bot` user is an agent named after itself. */
     readonly agent?: (user: GitLabUser) => DiffAgentIdentity | undefined;
+    /**
+     * The merge request's current head commit (`diff_refs.head_sha`), which the context's new
+     * text is of. With it a discussion whose position is on another head is outdated: GitLab
+     * moves a position to the new head while its lines are still there, and leaves it behind
+     * otherwise. Without it every discussion is taken to be on the texts given.
+     */
+    readonly headSha?: string;
 }
 
 type AgentOf = (user: GitLabUser) => DiffAgentIdentity | undefined;
@@ -188,7 +195,13 @@ function readNote(note: GitLabNote, rootId: string | undefined, anchor: Placemen
     };
 }
 
-function readDiscussion(discussion: GitLabDiscussion, ctx: DiffReviewContext, agentOf: AgentOf): DiffThread | DiffReviewSkip {
+/** Whether a position stayed on another head than `headSha`, the one the texts are of. */
+function leftBehind(position: GitLabPosition | null | undefined, headSha: string | undefined): boolean {
+    const writtenOn = position?.head_sha;
+    return !!headSha && !!writtenOn && writtenOn !== headSha;
+}
+
+function readDiscussion(discussion: GitLabDiscussion, ctx: DiffReviewContext, agentOf: AgentOf, headSha: string | undefined): DiffThread | DiffReviewSkip {
     const given: unknown = discussion.notes;
     if (!Array.isArray(given)) return { item: discussion, reason: 'the notes of the discussion are not a list' };
     if (discussion.notes.some((note) => !isObject(note))) return { item: discussion, reason: 'a note of the discussion is not a note' };
@@ -204,18 +217,19 @@ function readDiscussion(discussion: GitLabDiscussion, ctx: DiffReviewContext, ag
         id: discussion.id,
         anchor: { ...anchor, text },
         state: root.resolved ? 'resolved' : 'open',
+        ...(leftBehind(root.position, headSha) ? { outdated: true } : {}),
         messages: notes.map((note, i) => readNote(note, i === 0 ? undefined : String(root.id), anchor, agentOf)),
     };
 }
 
-function readDiscussions(data: readonly GitLabDiscussion[], ctx: DiffReviewContext, agentOf: AgentOf): DiffReviewRead {
+function readDiscussions(data: readonly GitLabDiscussion[], ctx: DiffReviewContext, agentOf: AgentOf, headSha: string | undefined): DiffReviewRead {
     const wrong = notAList(data, 'a GitLab discussions list');
     if (wrong) return wrong;
     const threads: DiffThread[] = [];
     const skipped: DiffReviewSkip[] = [];
     const seen = new Set<string>();
     for (const discussion of objectsOf(data ?? [], 'a discussion', skipped).filter((item) => isOnPath(item, ctx.path))) {
-        const read = readDiscussion(discussion, ctx, agentOf);
+        const read = readDiscussion(discussion, ctx, agentOf, headSha);
         if ('reason' in read) skipped.push(read);
         else if (seen.has(read.id)) skipped.push({ item: discussion, reason: `duplicate discussion id ${read.id}` });
         else {
@@ -288,8 +302,10 @@ function writeDiscussion(thread: DiffThread, numbers: ReadonlyMap<string, number
  * - The side is new when the position has a `new_line` (added or unchanged
  *   lines), else old; `line_range` gives a range, the position's line its
  *   end. A range from one side to the other is skipped with the reason.
- * - Resolved: the first note's `resolved`. GitLab's API has no outdated flag
- *   and no severity.
+ * - Resolved: the first note's `resolved`. GitLab's API has no severity, and
+ *   no outdated flag: pass `headSha` and a discussion left on another head is
+ *   outdated, so its suggestion cannot be applied to today's lines. It shows
+ *   today's code at its old line numbers: the note does not carry its own.
  * - Suggestions: ```` ```suggestion:-N+M ````, counted from the commented line
  *   (the range's last); accepted once GitLab's suggestion is `applied`.
  * - Mentions: `@username` in the body, code left out.
@@ -302,7 +318,7 @@ function writeDiscussion(thread: DiffThread, numbers: ReadonlyMap<string, number
  */
 export function gitlabReviewFormat(options: GitLabFormatOptions = {}): DiffReviewFormat<readonly GitLabDiscussion[]> {
     const agentOf = options.agent ?? defaultAgent;
-    const read = (data: readonly GitLabDiscussion[], ctx: DiffReviewContext): DiffReviewRead => validRead(readDiscussions(data, ctx, agentOf));
+    const read = (data: readonly GitLabDiscussion[], ctx: DiffReviewContext): DiffReviewRead => validRead(readDiscussions(data, ctx, agentOf, options.headSha));
     const write = (threads: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<readonly GitLabDiscussion[]> => {
         requireTexts(ctx, 'GitLab');
         const numbers = hostNumbers(threads);

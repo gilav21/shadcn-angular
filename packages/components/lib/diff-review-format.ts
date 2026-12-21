@@ -938,26 +938,41 @@ function indexComments<T>(
     return byId;
 }
 
+/** A comment's thread: the id of its first comment, or why there is none. */
+interface Placing {
+    readonly root?: string;
+    readonly reason?: string;
+}
+
 /**
- * The id of the chain's first comment, or why there is none. A reply to an id
- * two comments share is ambiguous: it may answer the one that was skipped.
+ * The thread of `start`. A reply to an id two comments share is ambiguous: it may answer the one
+ * that was skipped. Every comment passed on the way up has the same answer, so it is kept in
+ * `known`: a long chain is climbed once, not once per reply.
  */
 function rootOf<T>(
     start: Indexed<T>,
     byId: ReadonlyMap<string, Indexed<T>>,
     duplicates: ReadonlySet<string>,
-): { root?: string; reason?: string } {
-    const seen = new Set<string>();
-    let current = start;
-    while (current.link.replyTo !== undefined) {
-        if (seen.has(current.link.id)) return { reason: 'reply cycle' };
-        seen.add(current.link.id);
-        if (duplicates.has(current.link.replyTo)) return { reason: `reply to ambiguous comment id ${current.link.replyTo}` };
-        const parent = byId.get(current.link.replyTo);
-        if (!parent) return { reason: `reply to unknown comment ${current.link.replyTo}` };
-        current = parent;
-    }
-    return { root: current.link.id };
+    known: Map<string, Placing>,
+): Placing {
+    const climbed = new Set<string>();
+    const climb = (): Placing => {
+        let { id, replyTo } = start.link;
+        for (;;) {
+            const found = known.get(id);
+            if (found) return found;
+            if (climbed.has(id)) return { reason: 'reply cycle' };
+            climbed.add(id);
+            if (replyTo === undefined) return { root: id };
+            if (duplicates.has(replyTo)) return { reason: `reply to ambiguous comment id ${replyTo}` };
+            const parent = byId.get(replyTo);
+            if (!parent) return { reason: `reply to unknown comment ${replyTo}` };
+            ({ id, replyTo } = parent.link);
+        }
+    };
+    const placing = climb();
+    for (const id of climbed) known.set(id, placing);
+    return placing;
 }
 
 const byOrder = <T>(a: Indexed<T>, b: Indexed<T>): number => a.order - b.order;
@@ -971,17 +986,47 @@ const byTime = <T>(a: Indexed<T>, b: Indexed<T>): number => a.time - b.time || a
  */
 function orderReplies<T>(rootId: string, replies: Indexed<T>[]): Indexed<T>[] {
     const timed = replies.every((entry) => !Number.isNaN(entry.time));
-    const waiting = [...replies].sort(timed ? byTime : byOrder);
+    const ranked = [...replies].sort(timed ? byTime : byOrder).map((entry, rank): Ranked<T> => ({ entry, rank }));
     const placed = new Set([rootId]);
+    const waiting = new Map<string, Ranked<T>[]>();
     const ordered: Indexed<T>[] = [];
-    while (waiting.length > 0) {
-        // Every reply descends from the root, so each pass places at least one.
-        const next = waiting.findIndex((entry) => placed.has(entry.link.replyTo ?? rootId));
-        const [entry] = waiting.splice(next, 1);
-        ordered.push(entry);
-        placed.add(entry.link.id);
+    for (const next of ranked) {
+        const parent = next.entry.link.replyTo ?? rootId;
+        if (!placed.has(parent)) {
+            const siblings = waiting.get(parent);
+            if (siblings) siblings.push(next);
+            else waiting.set(parent, [next]);
+            continue;
+        }
+        // Placing it frees the replies that waited for it, all older than what is still to come: they go first, oldest first.
+        const free = [next];
+        for (let at = free.pop(); at; at = free.pop()) {
+            const { id } = at.entry.link;
+            ordered.push(at.entry);
+            placed.add(id);
+            for (const reply of waiting.get(id) ?? []) insertOldestLast(free, reply);
+            waiting.delete(id);
+        }
     }
     return ordered;
+}
+
+/** A reply with its place in time order. */
+interface Ranked<T> {
+    readonly entry: Indexed<T>;
+    readonly rank: number;
+}
+
+/** Add `reply` to `free`, which stays sorted with the oldest at its end. */
+function insertOldestLast<T>(free: Ranked<T>[], reply: Ranked<T>): void {
+    let low = 0;
+    let high = free.length;
+    while (low < high) {
+        const middle = (low + high) >> 1;
+        if (free[middle].rank > reply.rank) low = middle + 1;
+        else high = middle;
+    }
+    free.splice(low, 0, reply);
 }
 
 /**
@@ -999,8 +1044,9 @@ export function buildReplyChains<T>(items: readonly T[], keys: DiffReplyKeys<T>)
     const duplicates = new Set<string>();
     const byId = indexComments(items, keys, skipped, duplicates);
     const members = new Map<string, Indexed<T>[]>();
+    const known = new Map<string, Placing>();
     for (const entry of byId.values()) {
-        const { root, reason } = rootOf(entry, byId, duplicates);
+        const { root, reason } = rootOf(entry, byId, duplicates, known);
         if (root === undefined) {
             skipped.push({ item: entry.link.item, reason: reason ?? 'unplaced comment' });
             continue;
