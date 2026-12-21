@@ -131,13 +131,18 @@ const MAX_COPIED_TEXT = 50_000_000;
 /** What is left of {@link MAX_COPIED_TEXT} in the read running now; none runs outside {@link readHost}, which never waits. */
 let copyBudget: { left: number } | null = null;
 
-/** Count `length` characters about to be copied into a thread, `false` when this read has copied all it may. */
+/** Count `length` characters about to be copied into a thread, or walked to place one, `false` when this read has taken all it may. */
 export function takeText(length: number): boolean {
     if (!copyBudget) return true;
     if (copyBudget.left <= 0) return false;
     copyBudget.left -= length;
     return true;
 }
+
+const COPIED_ALL = `the threads hold over ${MAX_COPIED_TEXT} characters of code and rule text: what came after is left out`;
+
+/** Why a finding was skipped: `reason`, unless the read had by then taken all the text it may ({@link takeText}). */
+export const skipReason = (reason: string): string => (takeText(0) ? reason : COPIED_ALL);
 
 /** A side's text, or its lines already split: what a read that places many threads on it passes ({@link contextLines}). */
 export type DiffLines = string | readonly string[];
@@ -377,11 +382,13 @@ const utf8Length = (codePoint: number): number => {
 /**
  * A 0-based column counted in `unit` as a UTF-16 offset into `line`.
  * `undefined` when it is past the line's end or falls inside a character
- * (the third byte of a euro sign).
+ * (the third byte of a euro sign), or the read has walked all it may ({@link takeText}).
  */
 export function utf16Column(line: string, column: number, unit: DiffColumnUnit): number | undefined {
     if (!Number.isInteger(column) || column < 0) return undefined;
     if (unit === 'utf16') return column <= line.length ? column : undefined;
+    // The walk is as long as the line, and a minified file is one line of them all.
+    if (!takeText(Math.min(column, line.length))) return undefined;
     let counted = 0;
     let offset = 0;
     for (const char of line) {
@@ -468,11 +475,11 @@ export function findingThread(finding: DiffFinding, text: DiffLines | undefined,
     let fitted: DiffFittedEdits | undefined;
     for (const fix of finding.fixes) {
         if (fitted) {
-            skipped.push({ item: fix.item, reason: `alternative fix for ${finding.id} not shown` });
+            skipped.push({ item: fix.item, reason: `alternative fix for ${shown(finding.id)} not shown` });
             continue;
         }
         fitted = fitEdits(text, finding.anchor, fix.edits);
-        if (!fitted) skipped.push({ item: fix.item, reason: `fix for ${finding.id} cannot be shown as a suggestion on its lines` });
+        if (!fitted) skipped.push({ item: fix.item, reason: skipReason(`fix for ${shown(finding.id)} cannot be shown as a suggestion on its lines`) });
     }
     const message: DiffMessage = {
         id: finding.id,
@@ -820,11 +827,11 @@ export function idText(value: unknown): string {
 }
 
 /**
- * A host value as a reason shows it. Not `String` or a template: JSON can hold an object whose
+ * A host value as a reason shows it, its first 200 characters. Not `String` or a template: JSON can hold an object whose
  * own `toString` is not a function, on which both throw.
  */
 export function shown(value: unknown): string {
-    return isObject(value) ? 'an object' : String(value);
+    return isObject(value) ? 'an object' : String(value).slice(0, 200);
 }
 
 /** Skip every one of `items` for one `reason`. Not `push(...items)`, which overflows the argument limit on a bulk export. */
@@ -855,13 +862,17 @@ function codeSpan(text: string): string {
  * can hold any other (`javascript:`), which not every markdown renderer refuses.
  */
 export function withRule(body: string, rule: string, url: unknown): string {
-    if (typeof url !== 'string' || !WEB_ADDRESS.test(url)) return `${body}\n\nRule: ${codeSpan(rule)}`;
+    return withBlock(body, `Rule: ${ruleName(rule, url)}`);
+}
+
+function ruleName(rule: string, url: unknown): string {
+    if (typeof url !== 'string' || !WEB_ADDRESS.test(url)) return codeSpan(rule);
     // What would end the link early.
     const address = url.replaceAll(/[\s()<>\\]/gu, (char) => {
         const encoded = encodeURIComponent(char);
         return encoded === char ? `%${char.codePointAt(0)?.toString(16)}` : encoded;
     });
-    return `${body}\n\nRule: [${codeSpan(rule)}](${address})`;
+    return `[${codeSpan(rule)}](${address})`;
 }
 
 /** Whether host data typed as an object really is one (hosts and hand-built files send `null`, text, numbers). */
@@ -876,23 +887,37 @@ export function isObject(value: unknown): value is object {
 const DECIMAL_ID = /^[1-9]\d*$/;
 
 /**
+ * Gives numbers not in `used`, one after the other: those above every one of them, or the lowest
+ * left where `count` more would pass 2^53, past which adding one gives the same number again.
+ */
+export function freeNumbers(used: ReadonlySet<number>, count: number): () => number {
+    // Not Math.max(...used): spreading a bulk export's ids overflows the argument limit.
+    let last = Array.from(used).reduce((max, id) => Math.max(max, id), 0);
+    if (last > Number.MAX_SAFE_INTEGER - count) last = 0;
+    return () => {
+        do last++;
+        while (used.has(last));
+        return last;
+    };
+}
+
+/**
  * Numbers for the message ids of `threads`, for a host that keeps ids as
  * integers: one map per thread, as a message id need only be unique in its
  * thread. An id that is a decimal number keeps it unless an earlier thread
- * took it; any other gets the next number above every one in use, in order, so
- * written comments never collide.
+ * took it; any other gets the next of {@link freeNumbers}, in order, so written
+ * comments never collide.
  */
 export function hostNumbers(threads: readonly DiffThread[]): Map<string, number>[] {
     const numeric = (id: string): boolean => DECIMAL_ID.test(id) && Number.isSafeInteger(Number(id));
     const ids = threads.flatMap((thread) => thread.messages.map((message) => message.id));
-    // Not Math.max(...ids): spreading a bulk export's ids overflows the argument limit.
-    let next = ids.filter(numeric).reduce((max, id) => Math.max(max, Number(id)), 0) + 1;
+    const next = freeNumbers(new Set(ids.filter(numeric).map(Number)), ids.length);
     const taken = new Set<number>();
     return threads.map((thread) => {
         const numbers = new Map<string, number>();
         for (const { id } of thread.messages) {
             if (numbers.has(id)) continue;
-            const number = numeric(id) && !taken.has(Number(id)) ? Number(id) : next++;
+            const number = numeric(id) && !taken.has(Number(id)) ? Number(id) : next();
             taken.add(number);
             numbers.set(id, number);
         }
@@ -1314,7 +1339,7 @@ export function readHost<T>(data: T, read: (data: T) => DiffReviewRead): DiffRev
         const safe = printable(data);
         const { threads, skipped } = validRead(read(safe.data));
         const items = skipped.map((skip) => ({ ...skip, item: safe.originals.get(skip.item) ?? skip.item }));
-        if (budget.left <= 0) items.push({ item: data, reason: `the threads hold over ${MAX_COPIED_TEXT} characters of code and rule text: what came after is left out` });
+        if (budget.left <= 0) items.push({ item: data, reason: COPIED_ALL });
         return { threads, skipped: items };
     } catch (error) {
         return { threads: [], skipped: [{ item: data, reason: `${GAVE_UP}: ${thrown(error)}` }] };

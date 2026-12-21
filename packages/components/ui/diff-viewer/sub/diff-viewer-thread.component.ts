@@ -300,14 +300,22 @@ export interface DiffThreadDraft {
 }
 
 /**
- * Whether two threads of one id are one conversation at two moments: the same first message, on the
- * same code or, where that was read anew, with the same words. Its id and time are not enough: a
- * linter's log numbers its findings per file and dates them all alike.
+ * Whether two threads of one id are one conversation at two moments. A message id is not enough: a
+ * linter's log numbers its findings per file, may date them all alike, and repeats its words. So a
+ * message both hold must be on the same code with its words or its time unchanged (it may be edited,
+ * and a log without times is dated anew by each read), or, where the code changed, keep both and its
+ * line. Without such a message (its id was the app's until the host gave one), both are needed too.
  */
 function sameConversation(a: DiffThread, b: DiffThread): boolean {
-    const [x] = a.messages;
-    const [y] = b.messages;
-    return x?.id === y?.id && x?.createdAt === y?.createdAt && (a.anchor.text === b.anchor.text || x?.body === y?.body);
+    const ids = new Map(a.messages.map((message) => [message.id, message]));
+    const shared = b.messages.find((message) => ids.has(message.id));
+    const x = shared ? ids.get(shared.id) : a.messages.at(0);
+    const y = shared ?? b.messages.at(0);
+    const sameCode = a.anchor.text === b.anchor.text;
+    const sameWords = x?.body === y?.body;
+    const sameTime = x?.createdAt === y?.createdAt;
+    if (sameCode) return sameWords || (shared !== undefined && sameTime);
+    return shared !== undefined && sameWords && sameTime && a.anchor.startLine === b.anchor.startLine;
 }
 
 /** "Person" or "Agent". */

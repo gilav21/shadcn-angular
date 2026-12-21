@@ -201,6 +201,10 @@ describe('sarifFormat', () => {
         const kept = FORMAT.read({ version: '2.1.0', runs: [{ tool: { driver: { name: 'Lint', rules: [long] } }, results: repeated }] }, CART_CTX);
         expect([kept.threads.length > 10, kept.threads.length < 100]).toEqual([true, true]);
         expect(kept.skipped.at(-1)?.reason).toContain('what came after is left out');
+        // Every result under one endless base address: read as one the run does not give, not walked for each.
+        const base = { SRC: { uri: `file:///${'a/'.repeat(1_000_000)}` } };
+        const elsewhere = Array.from({ length: 20_000 }, () => ({ message: { text: 'Bad.' }, locations: [{ physicalLocation: { artifactLocation: { uri: 'src/app/cart.service.ts', uriBaseId: 'SRC' }, region: { startLine: 3 } } }] }));
+        expect(FORMAT.read({ version: '2.1.0', runs: [{ tool: { driver: { name: 'Lint' } }, originalUriBaseIds: base, results: elsewhere }] }, CART_CTX).threads).toHaveLength(20_000);
         // As many rules as results, each named by id alone.
         const many = Array.from({ length: 40_000 }, (...[, i]) => `r${i}`);
         const run = { tool: { driver: { name: 'Lint', rules: many.map((id) => rule(id, 'error')) } }, results: many.map((ruleId) => ({ ...at, ruleId })) };

@@ -30,7 +30,7 @@
  *   format's `createdAt` option, else the time of reading.
  */
 
-import { SARIF_SEVERITY, buildAuthor, isObject, listOf, objectsOf, textOf, readHost, findingThread, rangeAnchor, sameFile, utf16Column, contextLines, idText, takeText, withRule, type DiffColumnUnit, type DiffFindingFix, type DiffReviewContext, type DiffReviewFormat, type DiffReviewRead, type DiffReviewSkip, type DiffTextRange } from './diff-review-format';
+import { SARIF_SEVERITY, buildAuthor, isObject, listOf, objectsOf, textOf, readHost, findingThread, rangeAnchor, sameFile, utf16Column, contextLines, idText, takeText, skipReason, withRule, type DiffColumnUnit, type DiffFindingFix, type DiffReviewContext, type DiffReviewFormat, type DiffReviewRead, type DiffReviewSkip, type DiffTextRange } from './diff-review-format';
 import type { DiffAuthor, DiffThread } from './diff-review';
 
 /** `message` / `multiformatMessageString`. */
@@ -332,7 +332,7 @@ function messageText(result: SarifResult, rule: SarifRule | undefined): string |
 /** How much of what the log says once a result's thread repeats: the tool's name, its rule and the rule's message. */
 function sharedText(result: SarifResult, rule: SarifRule | undefined, scope: RunScope): number {
     const template = result.message?.id ? rule?.messageStrings?.[result.message.id] : undefined;
-    const shared = [scope.author.name, rule?.id, rule?.helpUri, template?.text, template?.markdown];
+    const shared = [scope.author.name, rule?.id, rule?.helpUri, rule?.defaultConfiguration?.level, template?.text, template?.markdown];
     return shared.reduce((length, text) => length + textOf(text).length, 0);
 }
 
@@ -354,6 +354,9 @@ const ABSOLUTE_URI = /^(?:\/|[A-Za-z][\w+.-]*:)/;
 /** How many bases a `uriBaseId` may chain through before the chain counts as a loop. */
 const MAX_BASES = 8;
 
+/** Longer than any path a system takes: a longer address is left unread, as every result may name it again. */
+const MAX_ADDRESS = 8_192;
+
 /**
  * §3.4.4: a relative `uri` sits under its `uriBaseId`, which the run's
  * `originalUriBaseIds` may resolve (in turn through its own base). A base the
@@ -362,6 +365,7 @@ const MAX_BASES = 8;
  */
 function resolvedUri(location: SarifArtifactLocation | undefined, run: SarifRun, depth: number): string | undefined {
     const uri = textOf(location?.uri) || undefined;
+    if (uri && uri.length > MAX_ADDRESS) return undefined;
     const baseId = location?.uriBaseId;
     if (uri === undefined || !baseId || ABSOLUTE_URI.test(uri) || depth >= MAX_BASES) return uri;
     const base = resolvedUri(run.originalUriBaseIds?.[baseId], run, depth + 1);
@@ -417,7 +421,7 @@ function fixesOf(result: SarifResult, scope: RunScope, skipped: DiffReviewSkip[]
         if (here && edits.length === replacements.length) fixes.push({ item: fix, edits });
         else if (here) {
             const missed = replacements.find((replacement) => !regionRange(replacement?.deletedRegion, scope));
-            skipped.push({ item: fix, reason: regionMiss(missed?.deletedRegion, 'fix') });
+            skipped.push({ item: fix, reason: skipReason(regionMiss(missed?.deletedRegion, 'fix')) });
         } else skipped.push({ item: fix, reason: 'fix changes another file' });
     }
     return fixes;
@@ -434,11 +438,11 @@ function readResult(result: SarifResult, index: number, scope: RunScope, skipped
     const physical = result.locations?.[0]?.physicalLocation;
     if (!sameFile(artifactUri(physical?.artifactLocation, scope.run), scope.ctx.path, scope.root)) return undefined;
     const skip = (reason: string): undefined => {
-        skipped.push({ item: result, reason });
+        skipped.push({ item: result, reason: skipReason(reason) });
         return undefined;
     };
     const rule = scope.ruleOf(result);
-    if (!takeText(sharedText(result, rule, scope))) return skip('the texts of the rules are too long to repeat for every result');
+    if (!takeText(sharedText(result, rule, scope))) return skip('the rule texts are too long to repeat');
     const text = messageText(result, rule);
     const range = regionRange(physical?.region, scope);
     const anchor = range && rangeAnchor('new', scope.lines, range);

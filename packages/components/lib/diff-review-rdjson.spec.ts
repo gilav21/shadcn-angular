@@ -101,6 +101,9 @@ describe('rdjsonFormat', () => {
             ],
         });
         expect(thread('eslint#2')?.severity).toBe('warning');
+        // A message cut off inside a fence does not take the rule into it.
+        const cut = { ...RESULT.diagnostics[0], message: 'Use:\n```ts\nfoo()' };
+        expect(FORMAT.read([cut], CART_CTX).threads[0].messages[0].body).toBe('Use:\n```ts\nfoo()\n```\n\nRule: [`no-unused-vars`](https://eslint.org/docs/latest/rules/no-unused-vars)');
         expect(thread('cspell#3')).toMatchObject({ severity: 'info', messages: [{ author: { id: 'cspell' }, body: 'Trim the SKU before labelling it.\n\nRule: `sku-trim`' }] });
         expect(thread('eslint#4')).toMatchObject({ anchor: { startLine: 13, endLine: 13, text: CART_LINES[12] } });
         // UNKNOWN_SEVERITY is proto3's unset value: the result's severity applies.
@@ -178,6 +181,12 @@ describe('rdjsonFormat', () => {
         expect(copied).toBeGreaterThan(10_000_000);
         expect(copied).toBeLessThan(60_000_000);
         expect(read.skipped.at(-1)?.reason).toContain('what came after is left out');
+        // A minified file is one long line, walked for every column in it: past the limit it is not.
+        const line = 'x'.repeat(1_000_000);
+        const start = { line: 1, column: 1_000_000 };
+        const minified = FORMAT.read(Array.from({ length: 20_000 }, () => ({ message: 'Minified.', location: { path, range: { start } } })), { path, newText: line });
+        expect([minified.threads.length > 5, minified.threads.length < 60]).toEqual([true, true]);
+        expect(new Set(minified.skipped.map((skip) => skip.reason)).size).toBe(1);
         // The limit is that read's alone.
         expect(anchoredText(long[0], 1, 1)).toBe(long[0]);
         expect(FORMAT.read([fixed], { path, newText: long.join('\n') }).skipped).toEqual([]);

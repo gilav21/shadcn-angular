@@ -35,6 +35,7 @@ import type { DiffAgentIdentity, DiffAnchor, DiffAnchorSide, DiffMessage, DiffTh
 import {
     anchoredText,
     contextLines,
+    freeNumbers,
     idText,
     skipAll,
     anchorLastLine,
@@ -298,9 +299,8 @@ function threadIds(threads: readonly DiffThread[]): number[] {
         used.add(id);
         return id;
     });
-    // Not Math.max(...used): spreading a bulk export's ids overflows the argument limit.
-    let next = [...used].reduce((max, id) => Math.max(max, id), 0);
-    return own.map((id) => id ?? ++next);
+    const next = freeNumbers(used, threads.length);
+    return own.map((id) => id ?? next());
 }
 
 function writeComment(message: DiffMessage, ids: ReadonlyMap<string, number>): AzureDevOpsComment {

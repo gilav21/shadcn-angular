@@ -42,6 +42,7 @@ import {
     withRule,
     idText,
     takeText,
+    skipReason,
     type DiffFindingFix,
     type DiffReviewContext,
     type DiffReviewFormat,
@@ -231,13 +232,13 @@ function readDiagnostic(diagnostic: RdjsonDiagnostic, index: number, scope: Scop
     const range = toRange(diagnostic.location.range, scope.lines);
     const anchor = range && rangeAnchor('new', scope.lines, range);
     const skip = (reason: string): undefined => {
-        skipped.push({ item: diagnostic, reason });
+        skipped.push({ item: diagnostic, reason: skipReason(reason) });
         return undefined;
     };
     if (!textOf(diagnostic.message)) return skip('diagnostic has no message');
     if (!anchor) return skip('diagnostic range is not in the file');
     const name = diagnostic.source?.name || scope.result?.source?.name || scope.source;
-    if (!takeText(textOf(name).length)) return skip('the name of the source is too long to repeat for every diagnostic');
+    if (!takeText(textOf(name).length)) return skip('the source name is too long to repeat');
     const finding = {
         id: `${name}#${index + 1}`,
         anchor,

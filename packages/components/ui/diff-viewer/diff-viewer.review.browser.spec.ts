@@ -188,8 +188,17 @@ describe('DiffViewerComponent review actions (controlled)', () => {
         const [first] = other.messages;
         await type('For this file');
         expect(await shownAfter({ ...other, messages: [{ ...first, body: 'Edited by its author.' }] })).toBe('For this file');
-        expect(await shownAfter({ ...other, anchor: { ...other.anchor, text: 'const read = "anew";' }, messages: [{ ...first, body: 'Edited by its author.' }] })).toBe('For this file');
-        expect(await shownAfter({ ...other, messages: [{ ...first, body: 'Of another file.' }] })).toBeUndefined();
+        const edited = { ...first, body: 'Edited by its author.' };
+        const onNewCode = { ...other, anchor: { ...other.anchor, text: 'const read = "anew";' } };
+        expect(await shownAfter({ ...onNewCode, messages: [edited] })).toBe('For this file');
+        // A log without times is dated anew by each read; the first message can be deleted.
+        const reread = { ...edited, createdAt: '2026-12-20T08:00:00Z' };
+        const answer = { ...edited, id: 'answer', body: 'Agreed.' };
+        expect(await shownAfter({ ...onNewCode, messages: [reread, answer] })).toBe('For this file');
+        expect(await shownAfter({ ...onNewCode, messages: [answer] })).toBe('For this file');
+        // The same words of the same rule, in another file's log.
+        const otherFile = { ...other, anchor: { ...other.anchor, startLine: 6, endLine: 6, text: 'of another file' } };
+        expect(await shownAfter({ ...otherFile, messages: [answer] })).toBeUndefined();
         press(fixture, threadEl(root, 'virtual'), 'diff-viewer-reply');
         expect(threadEl(root, 'virtual')?.querySelector('textarea')?.value).toBe('');
         await reopen([]);

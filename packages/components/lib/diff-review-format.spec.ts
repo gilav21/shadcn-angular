@@ -690,6 +690,8 @@ describe('host ids and times', () => {
             // Ids need only be unique in their thread: the second thread's are numbered apart.
             [['m-2', 46], ['42', 47], ['8', 8]],
         ]);
+        // Above the last safe integer there is no next number: the lowest free ones are given.
+        expect([...hostNumbers([thread('9007199254740991', 'a', '1', 'b')])[0].values()]).toEqual([9007199254740991, 2, 1, 3]);
     });
 
     it('turns epoch milliseconds into ISO 8601 and refuses anything else', () => {

@@ -2564,3 +2564,16 @@ fifth (arguments still copied past the cap) changes only the memory used, not th
    as 200 others in the library do.
 
 **Mutation:** 18 mutants, two surviving the first tests, which were then extended: all killed.
+
+**Round 49, fourth review of the whole change, on a4bfcd58** (Sonar OK, 0 new issues):
+1. **Round 48's rule for a conversation was too strict** (fixed): a log without times is dated anew by each
+   read, and a first message can be deleted, so a reply being typed was lost. `sameConversation` now
+   compares a message both hold: on the same code its words or its time must stay, on changed code
+   both and its line.
+2. **Columns in one very long line, and one endless shared address, still froze the page** (fixed by the
+   class): what a read walks to place a finding counts against `takeText` too, and a SARIF address
+   over 8,192 characters is not read.
+3. **Nits fixed:** a rule line after a message cut off inside a fence, false reasons for what a read
+   left out, and colliding written ids next to 2^53 (`freeNumbers`).
+
+**Mutation:** 10 mutants: all killed.
