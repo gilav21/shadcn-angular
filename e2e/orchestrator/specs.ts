@@ -276,6 +276,13 @@ const EXPLICIT_SPECS: readonly ComponentSpec[] = [
         // regression check for the bundle and every addon entry it composes.
         label: 'rte-all',
     },
+    // addon system (diff-viewer): install the viewer + its `github` converter
+    // addon; prove GitHub review JSON reads into threads the viewer renders and
+    // writes back, with the shared format lib files arriving through the addon.
+    {
+        names: ['diff-viewer', 'diff-viewer/github'],
+        label: 'diff-viewer-github',
+    },
     // The `tree-context-menu` DIRECTIVE only matches `ui-tree[uiTreeContextMenu]`,
     // but its registry entry lists only `context-menu` as a dependency — so the
     // harness has to install `tree` alongside it explicitly.

@@ -241,13 +241,21 @@ describe('detectFileType — OLE2 legacy office formats', () => {
 });
 
 describe('detectFileType — text & unknown branches', () => {
-    it('detects plain text from printable content', () => {
-        const r = detectFileType(new TextEncoder().encode('The quick brown fox jumps.\n'));
-        expect(r).toMatchObject({ type: 'text', mimeType: 'text/plain', extension: 'txt' });
+    const hebrewReadme = '# מדריך התקנה\n\nהתקינו את החבילה והריצו את הפקודה.\n';
+    it.each([
+        ['ASCII', new TextEncoder().encode('The quick brown fox jumps.\n')],
+        ['Hebrew UTF-8', new TextEncoder().encode(hebrewReadme)],
+        ['Japanese UTF-8', new TextEncoder().encode('# はじめに\n\nこのライブラリは表示専用です。\n')],
+        // One ASCII byte, then two-byte letters: byte 511, the sample's last, is a lead byte.
+        ['UTF-8 cut mid-character at the sample end', new TextEncoder().encode(`#${'א'.repeat(300)}`)],
+        ['Latin-1 (not UTF-8), mostly ASCII', bytes(...ascii('Caf'), 0xe9, ...ascii(' au lait, deux euros.\n'))],
+    ])('detects plain text: %s', (...[, sample]) => {
+        expect(detectFileType(sample)).toMatchObject({ type: 'text', mimeType: 'text/plain', extension: 'txt' });
     });
 
-    it('classifies a buffer with a NUL byte as unknown (binary)', () => {
-        const r = detectFileType(bytes(0x68, 0x69, 0x00, 0xff, 0xfe, 0xfd, 0xfc, 0xfb));
+    it('classifies a buffer with a NUL byte as unknown (binary), however text-like the rest', () => {
+        // An SQLite database opens with this NUL-terminated ASCII header.
+        const r = detectFileType(bytes(...ascii('SQLite format 3'), 0x00, ...ascii('table users (id integer primary key, name text)')));
         expect(r.type).toBe('unknown');
     });
 
@@ -256,8 +264,14 @@ describe('detectFileType — text & unknown branches', () => {
         expect(r).toEqual({ type: 'unknown', mimeType: 'application/octet-stream', extension: '' });
     });
 
+    it('returns unknown for a short file that ends inside a UTF-8 character', () => {
+        // The whole file, not a sample of it, so the cut is a real decoding error.
+        expect(detectFileType(bytes(...ascii('ab'), 0xc3)).type).toBe('unknown');
+    });
+
     it('returns unknown for random high-byte binary', () => {
-        expect(detectFileType(bytes(0x9a, 0xbc, 0xde, 0xf1, 0x23, 0x45)).type).toBe('unknown');
+        // Not UTF-8 (0xc3 0x28 is a broken sequence), and every high byte is outside C1.
+        expect(detectFileType(bytes(0xc3, 0x28, 0xa7, 0xd2, 0xff, 0xb4, 0xe9, 0x29, 0xf0, 0xbe)).type).toBe('unknown');
     });
 });
 

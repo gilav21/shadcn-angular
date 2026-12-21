@@ -6272,9 +6272,21 @@
       "file": "packages/components/ui/diff-viewer/diff-viewer.component.ts",
       "kind": "component",
       "selector": "ui-diff-viewer",
-      "description": "The difference between two texts, side by side or unified, with changed words emphasised, unchanged runs collapsed and optional syntax highlighting. ```html <ui-diff-viewer [oldText]=\"before\" [newText]=\"after\" language=\"json\" /> ``` Project a `<ui-diff-viewer-header>` to replace the header; pass a precomputed `[diff]` (from `computeTextDiff`) to diff on a server or in a worker. Above 1,000 rendered lines the body is virtualized and takes a fixed height, `--diff-viewer-height` (default `min(70vh, 640px)`); set it on the viewer or an ancestor to size a long diff.",
+      "description": "The difference between two texts, side by side or unified, with changed words emphasised, unchanged runs collapsed and optional syntax highlighting. ```html <ui-diff-viewer [oldText]=\"before\" [newText]=\"after\" language=\"json\" /> ``` Copying a selection gives the code alone (no signs, numbers or screen-reader prefixes), and in split mode only the column the selection started in. Each change has Copy original / Copy modified; the header copies either whole text or a unified patch. Find (the header's search button, or Ctrl/⌘+F while focus is inside the viewer and not in a text field such as a comment's) searches the diff's rows, so it reaches lines the virtual body has not rendered and lines folded in an unchanged run, which it opens. Project a `<ui-diff-viewer-header>` to replace the header; pass a precomputed `[diff]` (from `computeTextDiff`) to diff on a server or in a worker. Review threads come from `[threads]` and every action emits (the app owns the data). Project `<ng-template uiDiffThread let-thread let-reply=\"reply\" …>` to render each thread your own way with the same actions (`DiffThreadContext`), and `<ng-template uiDiffAvatar let-author>` for avatars. Above 1,000 rendered lines the body is virtualized and takes a fixed height, `--diff-viewer-height` (default `min(70vh, 640px)`); set it on the viewer or an ancestor to size a long diff.",
       "projectsContent": true,
       "inputs": [
+        {
+          "name": "agents",
+          "type": "readonly DiffAuthor[]",
+          "description": "The agents the app offers: the `@` list, and how a mentioned id is known to be an agent (D15).",
+          "default": "[]"
+        },
+        {
+          "name": "autoInlineBelow",
+          "type": "number",
+          "description": "Below this host width (px) a rail renders inline, as split renders unified. `0` never falls back.",
+          "default": "900"
+        },
         {
           "name": "autoUnifiedBelow",
           "type": "number",
@@ -6300,10 +6312,21 @@
           "default": "true, { transform: booleanAttribute }"
         },
         {
+          "name": "commentable",
+          "type": "unknown",
+          "description": "Let the reader write: start threads, reply, resolve, edit and delete their own messages, accept or decline suggestions. Needs {@link currentUser}.",
+          "default": "false, { transform: booleanAttribute }"
+        },
+        {
           "name": "context",
           "type": "number",
           "description": "Unchanged lines kept visible around each change.",
           "default": "3"
+        },
+        {
+          "name": "currentUser",
+          "type": "DiffAuthor | undefined",
+          "description": "Who is reading: the author of what they post, and whose messages they may edit or delete."
         },
         {
           "name": "diff",
@@ -6337,6 +6360,12 @@
           "name": "locale",
           "type": "LocaleInput<DiffViewerLocale>",
           "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set."
+        },
+        {
+          "name": "markdownRenderer",
+          "type": "DiffViewerMarkdownRenderer | null",
+          "description": "Loads the component that renders message bodies as markdown, e.g. `rich-text-view`, whose sanitizer is the only thing that turns an agent's markdown into HTML (D9). Unset: bodies show as plain text. Fetched once, when the first thread shows.",
+          "default": "null"
         },
         {
           "name": "maxCost",
@@ -6373,6 +6402,12 @@
           "default": "''"
         },
         {
+          "name": "replyLayout",
+          "type": "DiffReplyLayout",
+          "description": "How a reply to one message is tied to it: `quote` (default) keeps the order given and quotes the message, `nested` indents the reply under it.",
+          "default": "'quote'"
+        },
+        {
           "name": "reviewable",
           "type": "unknown",
           "description": "Show a \"Viewed\" checkbox in the header, for a page of several files (a pull request). Checking it folds the file and unchecking unfolds it; the chevron still opens a viewed file. Bind {@link reviewed} to count them.",
@@ -6383,6 +6418,24 @@
           "type": "boolean",
           "description": "The file is marked viewed, which folds it. Two-way bindable; the header checkbox writes it.",
           "default": "false"
+        },
+        {
+          "name": "threadFilter",
+          "type": "DiffThreadFilter",
+          "description": "Which threads show, and which thread navigation visits: `all`, `open`, `resolved`, `outdated`, one severity, or those a person (`people`) or an agent (`agents`) opened. The header's filter sets it; bind `[(threadFilter)]` to keep it.",
+          "default": "'all'"
+        },
+        {
+          "name": "threadLayout",
+          "type": "DiffThreadLayout",
+          "description": "Where review threads render: `inline` (default) under the lines they point at, or `rail` in a column beside the code, each beside its line, with a numbered marker at the rail's edge level with the line.",
+          "default": "'inline'"
+        },
+        {
+          "name": "threads",
+          "type": "readonly DiffThread[]",
+          "description": "Review threads to show (D2: the app owns them; the viewer only renders and emits). Each shows under the line its anchor ends on, on its side; the lines it points at stay visible when unchanged runs fold. Re-anchor them with `anchorThreads()` when the texts change, passing the texts before as well.",
+          "default": "[]"
         },
         {
           "name": "wordDiff",
@@ -6399,6 +6452,11 @@
       ],
       "outputs": [
         {
+          "name": "agentReplyRequest",
+          "type": "DiffAgentReplyRequest",
+          "description": "A person posted where an agent should answer (D12, D15): once per agent in the thread, and per agent mentioned with `@`. Run the agent and add its reply to {@link threads}, as `status: 'streaming'` while it writes."
+        },
+        {
           "name": "changeFocus",
           "type": "DiffChangeFocus",
           "description": "Emitted whenever navigation focuses a change, including a press past the first or last change, which keeps focus (and emits) where it is."
@@ -6407,6 +6465,21 @@
           "name": "collapsedChange",
           "type": "boolean",
           "description": "Emitted when the reader folds or unfolds the file with the header's chevron."
+        },
+        {
+          "name": "messageCreate",
+          "type": "DiffMessageCreateEvent",
+          "description": "A reply was posted in a thread."
+        },
+        {
+          "name": "messageDelete",
+          "type": "DiffMessageDeleteEvent",
+          "description": "The reader deleted one of their own messages. Drop the thread with its last one, or an empty card stays, and give the replies to it its own `replyTo`, or they leave their conversation."
+        },
+        {
+          "name": "messageEdit",
+          "type": "DiffMessageEditEvent",
+          "description": "The reader rewrote one of their own messages."
         },
         {
           "name": "modeChange",
@@ -6421,9 +6494,396 @@
           "default": "false"
         },
         {
+          "name": "suggestionAccept",
+          "type": "DiffSuggestionAcceptEvent",
+          "description": "Accept was pressed on the actionable suggestion; carries the whole new text with it applied. Set it as `newText` and re-anchor `[threads]` against it, `anchorThreads(threads, { newText: event.text }, { newText: previousNewText })`: the patch moves the lines below it. The accepted thread itself then reads as outdated when the patch rewrote its lines, as on a host: the text it was written against is gone. Needs the texts: with only a precomputed {@link diff} there is no exact text to patch, so Accept is not offered."
+        },
+        {
+          "name": "suggestionDecline",
+          "type": "DiffSuggestionDeclineEvent",
+          "description": "Decline was pressed on the actionable suggestion."
+        },
+        {
+          "name": "threadCreate",
+          "type": "DiffThreadCreateEvent",
+          "description": "A new thread was posted. Nothing renders until the app adds it to {@link threads}."
+        },
+        {
+          "name": "threadFilterChange",
+          "type": "DiffThreadFilter",
+          "description": "Which threads show, and which thread navigation visits: `all`, `open`, `resolved`, `outdated`, one severity, or those a person (`people`) or an agent (`agents`) opened. The header's filter sets it; bind `[(threadFilter)]` to keep it.",
+          "default": "'all'"
+        },
+        {
+          "name": "threadResolve",
+          "type": "DiffThreadResolveEvent",
+          "description": "Resolve or Reopen was pressed."
+        },
+        {
           "name": "wrapChange",
           "type": "boolean",
           "description": "Emitted when the reader flips the header's wrap toggle."
+        }
+      ],
+      "methods": []
+    },
+    {
+      "name": "DiffViewerCustomThreadStoryComponent",
+      "file": "packages/components/ui/diff-viewer/diff-viewer.stories.ts",
+      "kind": "component",
+      "selector": "diff-viewer-custom-thread-story",
+      "description": "The same app, rendering every thread its own way: custom mode (UC-17).",
+      "projectsContent": false,
+      "inputs": [
+        {
+          "name": "autoInlineBelow",
+          "type": "number",
+          "description": "",
+          "default": "900"
+        },
+        {
+          "name": "commentable",
+          "type": "boolean",
+          "description": "",
+          "default": "true"
+        },
+        {
+          "name": "layout",
+          "type": "\"inline\" | \"rail\"",
+          "description": "",
+          "default": "'inline'"
+        },
+        {
+          "name": "locale",
+          "type": "string",
+          "description": "",
+          "default": "'en'"
+        },
+        {
+          "name": "mode",
+          "type": "\"split\" | \"unified\"",
+          "description": "",
+          "default": "'unified'"
+        },
+        {
+          "name": "replyLayout",
+          "type": "\"quote\" | \"nested\"",
+          "description": "",
+          "default": "'quote'"
+        }
+      ],
+      "outputs": [],
+      "methods": []
+    },
+    {
+      "name": "DiffViewerGitHubStoryComponent",
+      "file": "packages/components/ui/diff-viewer/diff-viewer.stories.ts",
+      "kind": "component",
+      "selector": "diff-viewer-github-story",
+      "description": "",
+      "projectsContent": false,
+      "inputs": [],
+      "outputs": [],
+      "methods": []
+    },
+    {
+      "name": "DiffViewerReviewStoryComponent",
+      "file": "packages/components/ui/diff-viewer/diff-viewer.stories.ts",
+      "kind": "component",
+      "selector": "diff-viewer-review-story",
+      "description": "An app that owns the review: it applies every event to its threads, and plays an agent that streams its answers.",
+      "projectsContent": false,
+      "inputs": [
+        {
+          "name": "autoInlineBelow",
+          "type": "number",
+          "description": "",
+          "default": "900"
+        },
+        {
+          "name": "commentable",
+          "type": "boolean",
+          "description": "",
+          "default": "true"
+        },
+        {
+          "name": "layout",
+          "type": "\"inline\" | \"rail\"",
+          "description": "",
+          "default": "'inline'"
+        },
+        {
+          "name": "locale",
+          "type": "string",
+          "description": "",
+          "default": "'en'"
+        },
+        {
+          "name": "mode",
+          "type": "\"split\" | \"unified\"",
+          "description": "",
+          "default": "'unified'"
+        },
+        {
+          "name": "replyLayout",
+          "type": "\"quote\" | \"nested\"",
+          "description": "",
+          "default": "'quote'"
+        }
+      ],
+      "outputs": [],
+      "methods": []
+    },
+    {
+      "name": "DiffViewerAvatarComponent",
+      "file": "packages/components/ui/diff-viewer/sub/diff-viewer-avatar.component.ts",
+      "kind": "component",
+      "selector": "ui-diff-viewer-avatar",
+      "description": "An author's avatar (D14). A person is a circle: their picture, else their initials. An agent always reads as an agent: a rounded square showing the default agent avatar (a bot), or its picture with an agent badge in the corner, so a face never passes for a person. A picture that fails to load falls back the same way.",
+      "projectsContent": false,
+      "inputs": [
+        {
+          "name": "author",
+          "type": "DiffAuthor",
+          "description": "Whose avatar to draw.",
+          "required": true
+        },
+        {
+          "name": "class",
+          "type": "string",
+          "description": "Extra classes merged onto the avatar.",
+          "default": "''"
+        }
+      ],
+      "outputs": [],
+      "methods": []
+    },
+    {
+      "name": "DiffAvatarTemplateDirective",
+      "file": "packages/components/ui/diff-viewer/sub/diff-viewer-avatar.directive.ts",
+      "kind": "directive",
+      "selector": "ng-template[uiDiffAvatar]",
+      "description": "Draws every author's avatar the app's own way, in place of the default (D14): ```html <ui-diff-viewer [threads]=\"threads\"> <ng-template uiDiffAvatar let-author> <my-avatar [user]=\"author\" /> </ng-template> </ui-diff-viewer> ```",
+      "projectsContent": false,
+      "inputs": [],
+      "outputs": [],
+      "methods": []
+    },
+    {
+      "name": "DiffViewerChangeActionsComponent",
+      "file": "packages/components/ui/diff-viewer/sub/diff-viewer-change-actions.component.ts",
+      "kind": "component",
+      "selector": "ui-diff-viewer-change-actions",
+      "description": "The bar above one change of `ui-diff-viewer`: Copy original / Copy modified, each copying that side's lines of the change without signs or numbers. A side the change does not have (a pure insertion has no original lines) gets no button.",
+      "projectsContent": false,
+      "inputs": [
+        {
+          "name": "class",
+          "type": "string",
+          "description": "Extra classes merged onto the bar.",
+          "default": "''"
+        },
+        {
+          "name": "copied",
+          "type": "'old' | 'new' | null",
+          "description": "The side whose copy just succeeded, which shows \"Copied\" for a moment.",
+          "default": "null"
+        },
+        {
+          "name": "hasNew",
+          "type": "boolean",
+          "description": "The change adds or replaces lines, so it has modified text to copy.",
+          "default": "true"
+        },
+        {
+          "name": "hasOld",
+          "type": "boolean",
+          "description": "The change removes or replaces lines, so it has original text to copy.",
+          "default": "true"
+        },
+        {
+          "name": "index",
+          "type": "number",
+          "description": "The change's 0-based index.",
+          "required": true
+        },
+        {
+          "name": "t",
+          "type": "DiffViewerLocale",
+          "description": "The resolved locale dictionary of the viewer.",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "copySide",
+          "type": "\"old\" | \"new\"",
+          "description": "Asks the viewer to copy one side of this change."
+        }
+      ],
+      "methods": []
+    },
+    {
+      "name": "DiffViewerComposerComponent",
+      "file": "packages/components/ui/diff-viewer/sub/diff-viewer-composer.component.ts",
+      "kind": "component",
+      "selector": "ui-diff-viewer-composer",
+      "description": "Where a review message is written: a reply, an edit of one's own message, or the first message of a new thread. Ctrl/⌘+Enter posts and Escape cancels. It only emits: the viewer turns a post into its own event, and the text shows in the thread once the app adds it. Typing `@` lists the agents it may mention (`agents`); arrows move, Enter or Tab picks, Escape closes the list, and a tap picks too. Focus stays in the text field throughout, and a status line announces the agent the arrows are on.",
+      "projectsContent": false,
+      "inputs": [
+        {
+          "name": "agents",
+          "type": "readonly DiffAuthor[]",
+          "description": "The agents the reader may mention with `@`; none turns the list off.",
+          "default": "[]"
+        },
+        {
+          "name": "class",
+          "type": "string",
+          "description": "Extra classes merged onto the composer.",
+          "default": "''"
+        },
+        {
+          "name": "focusOnOpen",
+          "type": "boolean",
+          "description": "Take focus when it opens: off when it comes back with a kept draft as its thread scrolls into view.",
+          "default": "true"
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "description": "The accessible name of the text field.",
+          "required": true
+        },
+        {
+          "name": "placeholder",
+          "type": "string",
+          "description": "Hint shown in the empty text field.",
+          "default": "''"
+        },
+        {
+          "name": "submitLabel",
+          "type": "string",
+          "description": "The post button's text.",
+          "required": true
+        },
+        {
+          "name": "t",
+          "type": "DiffViewerLocale",
+          "description": "The resolved locale dictionary of the viewer.",
+          "required": true
+        },
+        {
+          "name": "value",
+          "type": "string",
+          "description": "The text: what it opens with (an edited message's body, a kept draft, or empty) and what the reader types.",
+          "default": "''"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "cancelled",
+          "type": "void",
+          "description": "Cancel or Escape."
+        },
+        {
+          "name": "submitted",
+          "type": "DiffComposerSubmit",
+          "description": "Posted: the text as written, never blank."
+        },
+        {
+          "name": "valueChange",
+          "type": "string",
+          "description": "The text: what it opens with (an edited message's body, a kept draft, or empty) and what the reader types.",
+          "default": "''"
+        }
+      ],
+      "methods": []
+    },
+    {
+      "name": "DiffViewerFindComponent",
+      "file": "packages/components/ui/diff-viewer/sub/diff-viewer-find.component.ts",
+      "kind": "component",
+      "selector": "ui-diff-viewer-find",
+      "description": "The find bar of `ui-diff-viewer`: the search field, Match case and Whole word, the \"3 of 17\" position (a live region), previous / next, and close. Enter goes to the next match, Shift+Enter to the previous one, Escape closes. The viewer owns the search; this bar only edits its terms.",
+      "projectsContent": false,
+      "inputs": [
+        {
+          "name": "class",
+          "type": "string",
+          "description": "Extra classes merged onto the bar.",
+          "default": "''"
+        },
+        {
+          "name": "matchCase",
+          "type": "boolean",
+          "description": "Compare case-sensitively.",
+          "default": "false"
+        },
+        {
+          "name": "navigable",
+          "type": "boolean",
+          "description": "There is a match to move to.",
+          "default": "false"
+        },
+        {
+          "name": "query",
+          "type": "string",
+          "description": "The search text.",
+          "default": "''"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "description": "\"3 of 17\", \"No results\", or empty before anything is typed. Announced politely.",
+          "default": "''"
+        },
+        {
+          "name": "t",
+          "type": "DiffViewerLocale",
+          "description": "The resolved locale dictionary of the viewer.",
+          "required": true
+        },
+        {
+          "name": "wholeWord",
+          "type": "boolean",
+          "description": "Match whole words only.",
+          "default": "false"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "closed",
+          "type": "void",
+          "description": "Close the bar (Escape, or the close button)."
+        },
+        {
+          "name": "matchCaseChange",
+          "type": "boolean",
+          "description": "Compare case-sensitively.",
+          "default": "false"
+        },
+        {
+          "name": "next",
+          "type": "void",
+          "description": "Go to the next match (Enter, or the down arrow button)."
+        },
+        {
+          "name": "previous",
+          "type": "void",
+          "description": "Go to the previous match (Shift+Enter, or the up arrow button)."
+        },
+        {
+          "name": "queryChange",
+          "type": "string",
+          "description": "The search text.",
+          "default": "''"
+        },
+        {
+          "name": "wholeWordChange",
+          "type": "boolean",
+          "description": "Match whole words only.",
+          "default": "false"
         }
       ],
       "methods": []
@@ -6447,6 +6907,150 @@
       "methods": []
     },
     {
+      "name": "DiffViewerMessageComponent",
+      "file": "packages/components/ui/diff-viewer/sub/diff-viewer-message.component.ts",
+      "kind": "component",
+      "selector": "ui-diff-viewer-message",
+      "description": "One message of a review thread: the author's avatar, name and kind (an agent with its product and model), when it was written, and its markdown body. A message still `streaming` shows its text as it arrives, unparsed, with \"<agent> is replying…\"; it turns into markdown once complete.",
+      "projectsContent": true,
+      "inputs": [
+        {
+          "name": "agents",
+          "type": "readonly DiffAuthor[]",
+          "description": "The agents the reader may mention with `@` while editing.",
+          "default": "[]"
+        },
+        {
+          "name": "anchor",
+          "type": "DiffAnchor | null",
+          "description": "The anchor of the thread, which a suggestion replaces.",
+          "default": "null"
+        },
+        {
+          "name": "answers",
+          "type": "DiffMessage | null",
+          "description": "The earlier message this one answers, named and quoted above the body.",
+          "default": "null"
+        },
+        {
+          "name": "avatarTemplate",
+          "type": "TemplateRef<DiffAvatarContext> | null",
+          "description": "The app's own avatar template (`uiDiffAvatar`), or `null` for the default.",
+          "default": "null"
+        },
+        {
+          "name": "canReply",
+          "type": "boolean",
+          "description": "The reader may answer this message.",
+          "default": "false"
+        },
+        {
+          "name": "class",
+          "type": "string",
+          "description": "Extra classes merged onto the message.",
+          "default": "''"
+        },
+        {
+          "name": "draft",
+          "type": "string | null",
+          "description": "The editor's kept text, or `null` to open on the body.",
+          "default": "null"
+        },
+        {
+          "name": "editing",
+          "type": "boolean",
+          "description": "The message is open in the editor.",
+          "default": "false"
+        },
+        {
+          "name": "focusEdit",
+          "type": "boolean",
+          "description": "The editor takes focus when it opens.",
+          "default": "true"
+        },
+        {
+          "name": "markdown",
+          "type": "Type<unknown> | null",
+          "description": "The component rendering markdown bodies, or `null` for plain text.",
+          "default": "null"
+        },
+        {
+          "name": "message",
+          "type": "DiffMessage",
+          "description": "The message to show.",
+          "required": true
+        },
+        {
+          "name": "now",
+          "type": "unknown",
+          "description": "The time the message is dated against.",
+          "default": "Date.now()"
+        },
+        {
+          "name": "own",
+          "type": "boolean",
+          "description": "The reader wrote this message, so may edit or delete it.",
+          "default": "false"
+        },
+        {
+          "name": "placed",
+          "type": "boolean",
+          "description": "It sits under the message it answers: only a screen reader still needs that said.",
+          "default": "false"
+        },
+        {
+          "name": "suggestionState",
+          "type": "DiffSuggestionView | null",
+          "description": "Where this message's suggestion stands: `active` (the thread's actionable one), `revised` (an open one a later suggestion replaced), `pending` (still being written), `accepted` or `declined`; `null` without one.",
+          "default": "null"
+        },
+        {
+          "name": "t",
+          "type": "DiffViewerLocale",
+          "description": "The resolved locale dictionary of the viewer.",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "draftChange",
+          "type": "string",
+          "description": "The reader typed in the editor."
+        },
+        {
+          "name": "editCancelled",
+          "type": "void",
+          "description": "The edit was cancelled."
+        },
+        {
+          "name": "edited",
+          "type": "DiffComposerSubmit",
+          "description": "The edited text was saved."
+        },
+        {
+          "name": "editStarted",
+          "type": "void",
+          "description": "Open the editor on this message."
+        },
+        {
+          "name": "removed",
+          "type": "void",
+          "description": "Delete was pressed."
+        },
+        {
+          "name": "replyTo",
+          "type": "void",
+          "description": "Reply to this message."
+        },
+        {
+          "name": "showAnswered",
+          "type": "string",
+          "description": "Show the message this one answers, by id."
+        }
+      ],
+      "methods": []
+    },
+    {
       "name": "DiffViewerRowComponent",
       "file": "packages/components/ui/diff-viewer/sub/diff-viewer-row.component.ts",
       "kind": "component",
@@ -6455,10 +7059,22 @@
       "projectsContent": false,
       "inputs": [
         {
+          "name": "armed",
+          "type": "boolean",
+          "description": "A tap on a touch screen chose this row: its \"+\" shows, sized for a finger.",
+          "default": "false"
+        },
+        {
           "name": "class",
           "type": "string",
           "description": "Extra classes merged onto the row.",
           "default": "''"
+        },
+        {
+          "name": "commentable",
+          "type": "boolean",
+          "description": "The reader may start a thread: each line gets a \"+\" that does.",
+          "default": "false"
         },
         {
           "name": "current",
@@ -6467,8 +7083,14 @@
           "default": "false"
         },
         {
+          "name": "currentMark",
+          "type": "Pick<DiffFindMatch, 'side' | 'start'> | null",
+          "description": "The current find match, when it is on this line.",
+          "default": "null"
+        },
+        {
           "name": "line",
-          "type": "Exclude<DiffViewLine, { type: 'gap' }>",
+          "type": "DiffCodeLine",
           "description": "The line to render.",
           "required": true
         },
@@ -6479,9 +7101,21 @@
           "default": "true"
         },
         {
+          "name": "marks",
+          "type": "ReadonlyMap<DiffLineSide, readonly CellMark[]> | null",
+          "description": "Find matches on this line, per cell side, sorted; empty when nothing matches.",
+          "default": "null"
+        },
+        {
           "name": "patterns",
           "type": "LanguagePattern | null",
           "description": "Highlighting rules, or `null` to render plain text.",
+          "default": "null"
+        },
+        {
+          "name": "plusStop",
+          "type": "DiffLineSide | null",
+          "description": "The side whose \"+\" is the gutter's one tab stop, or `null` when it is on another row. The arrow keys move the stop between lines; see `DiffViewerComponent`.",
           "default": "null"
         },
         {
@@ -6497,6 +7131,12 @@
           "required": true
         },
         {
+          "name": "threadMarks",
+          "type": "Partial<Record<DiffAnchorSide, DiffLineMark>> | null",
+          "description": "How review threads mark this row's lines, per side; `null` when no thread points at it.",
+          "default": "null"
+        },
+        {
           "name": "wordDiff",
           "type": "boolean",
           "description": "Emphasise the changed words of a modified line.",
@@ -6509,6 +7149,101 @@
           "default": "false"
         }
       ],
+      "outputs": [
+        {
+          "name": "commentLine",
+          "type": "DiffLineAt",
+          "description": "The \"+\" of a line was pressed: start a thread there."
+        }
+      ],
+      "methods": []
+    },
+    {
+      "name": "DiffViewerThreadComponent",
+      "file": "packages/components/ui/diff-viewer/sub/diff-viewer-thread.component.ts",
+      "kind": "component",
+      "selector": "ui-diff-viewer-thread",
+      "description": "One review thread: a header (severity, the lines it points at, its state) and the conversation. A resolved thread folds to its header until \"Show\"; an outdated one shows the code it was written against. Placement (inline under its line, or in the rail) is the viewer's: the thread is the same in both.",
+      "projectsContent": false,
+      "inputs": [
+        {
+          "name": "avatarTemplate",
+          "type": "TemplateRef<DiffAvatarContext> | null",
+          "description": "The app's own avatar template (`uiDiffAvatar`), or `null` for the default.",
+          "default": "null"
+        },
+        {
+          "name": "class",
+          "type": "string",
+          "description": "Extra classes merged onto the thread.",
+          "default": "''"
+        },
+        {
+          "name": "context",
+          "type": "DiffThreadContext",
+          "description": "The thread and its actions, as the viewer builds them.",
+          "required": true
+        },
+        {
+          "name": "current",
+          "type": "boolean",
+          "description": "Thread navigation last went here.",
+          "default": "false"
+        },
+        {
+          "name": "drafts",
+          "type": "Map<string, DiffThreadDraft>",
+          "description": "Open composers by thread id, kept by the viewer so they outlive this component.",
+          "default": "new Map()"
+        },
+        {
+          "name": "markdown",
+          "type": "Type<unknown> | null",
+          "description": "The component rendering markdown bodies, or `null` for plain text.",
+          "default": "null"
+        },
+        {
+          "name": "now",
+          "type": "unknown",
+          "description": "The time messages are dated against.",
+          "default": "Date.now()"
+        },
+        {
+          "name": "replyLayout",
+          "type": "DiffReplyLayout",
+          "description": "How a reply to one message is tied to it.",
+          "default": "'quote'"
+        },
+        {
+          "name": "t",
+          "type": "DiffViewerLocale",
+          "description": "The resolved locale dictionary of the viewer.",
+          "required": true
+        },
+        {
+          "name": "template",
+          "type": "TemplateRef<DiffThreadContext> | null",
+          "description": "The app's own thread template (`uiDiffThread`), rendered in the frame in place of the default conversation.",
+          "default": "null"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "revealing",
+          "type": "HTMLElement",
+          "description": "A message is about to be scrolled to: a rail in a virtual body moves only by the viewer's own scroll."
+        }
+      ],
+      "methods": []
+    },
+    {
+      "name": "DiffThreadTemplateDirective",
+      "file": "packages/components/ui/diff-viewer/sub/diff-viewer-thread.directive.ts",
+      "kind": "directive",
+      "selector": "ng-template[uiDiffThread]",
+      "description": "Renders every review thread the app's own way, in place of the default conversation (UC-17). The template gets the thread and the same actions the default thread uses ({@link DiffThreadContext}); every action only emits, as the default's do. The viewer keeps the thread's frame around it, so placement (inline or rail), severity marks on the lines, thread navigation and focus work unchanged. ```html <ui-diff-viewer [threads]=\"threads\" commentable [currentUser]=\"me\"> <ng-template uiDiffThread let-thread let-resolve=\"resolve\" let-canWrite=\"canWrite\"> <my-thread-card [thread]=\"thread\" /> @if (canWrite && thread.state === 'open') { <button (click)=\"resolve()\">Resolve</button> } </ng-template> </ui-diff-viewer> ```",
+      "projectsContent": false,
+      "inputs": [],
       "outputs": [],
       "methods": []
     },
@@ -7918,6 +8653,18 @@
           "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
+          "name": "markdownRenderer",
+          "type": "FileViewerMarkdownRenderer | null",
+          "description": "Loads the component that renders markdown files (`.md`, `.markdown`, or a `text/markdown` file). Unset, markdown shows as plain text with no toggle — which is also what happens while the loader is pending or when it rejects. The usual value, with `rich-text-view` installed (it sanitizes the markdown): `() => import('./ui/rich-text-view').then(m => m.RichTextViewComponent)`. Rendered markdown loads the remote images it links to, which plain text never did: a previewed file's tracking pixel fires. To limit the hosts, wrap the viewer in rich-text-view's policy, which reaches the renderer: `<div [uiRichTextAllow]=\"{ imageHosts: ['docs.acme.com'] }\"><ui-file-viewer …/></div>`. A blocked image keeps its alt text and loads nothing.",
+          "default": "null"
+        },
+        {
+          "name": "markdownView",
+          "type": "FileViewerMarkdownView",
+          "description": "Whether a markdown file shows rendered or as text; the toolbar's Rendered / Text toggle writes it back (two-way: `[(markdownView)]`). Defaults to `'rendered'`: a markdown file is written to be read rendered, and the source is one click away. Without a {@link markdownRenderer} the text shows whatever this says.",
+          "default": "'rendered'"
+        },
+        {
           "name": "page",
           "type": "number",
           "description": "Initial 1-based page/slide for paginated types (PDF, PPT/PPTX). Same seed-not-binding semantics as {@link zoom} — read {@link pageChange} for the live value. Ignored by non-paginated types.",
@@ -7952,6 +8699,12 @@
           "name": "loadError",
           "type": "FileViewerErrorEvent",
           "description": "Emitted for a failed fetch, an unreadable/corrupt file, or a media element that refuses the codec. The viewer shows its own error state, so handle this only to log or to swap in your own UI."
+        },
+        {
+          "name": "markdownViewChange",
+          "type": "FileViewerMarkdownView",
+          "description": "Whether a markdown file shows rendered or as text; the toolbar's Rendered / Text toggle writes it back (two-way: `[(markdownView)]`). Defaults to `'rendered'`: a markdown file is written to be read rendered, and the source is one click away. Without a {@link markdownRenderer} the text shows whatever this says.",
+          "default": "'rendered'"
         },
         {
           "name": "pageChange",

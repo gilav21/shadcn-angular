@@ -1,0 +1,102 @@
+@let msg = message();
+@if (avatarTemplate(); as custom) {
+  <span data-slot="diff-viewer-custom-avatar" class="contents"><ng-container *ngTemplateOutlet="custom; context: avatarContext()" /></span>
+} @else {
+  <ui-diff-viewer-avatar [author]="msg.author" />
+}
+<div class="min-w-0">
+  <div class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs">
+    <span data-slot="diff-viewer-author" dir="auto" class="max-w-[160px] truncate font-semibold sm:max-w-[280px]">{{ msg.author.name }}</span>
+    <span data-slot="diff-viewer-author-kind" class="inline-flex min-w-0 max-w-full"><ui-badge variant="secondary" class="diff-kind block min-w-0 truncate px-1 py-0 font-medium" [attr.data-kind]="msg.author.kind">{{ kindLabel() }}</ui-badge></span>
+    @if (time()) {
+      <time data-slot="diff-viewer-time" class="text-muted-foreground" [attr.datetime]="msg.createdAt">{{ time() }}</time>
+    }
+    @if (msg.status === 'pending') {
+      <span data-slot="diff-viewer-draft" class="inline-flex"><ui-badge variant="outline" class="px-1 py-0 font-medium">{{ t().draft }}</ui-badge></span>
+    }
+  </div>
+  @if (answers(); as answered) {
+    @if (placed()) {
+      <span class="sr-only">{{ answersLabel() }}</span>
+    } @else {
+      <!-- A finger-sized target that takes only a line and a half of the thread. -->
+      <div class="flex min-w-0 pointer-coarse:-my-2">
+        <ui-button
+          data-slot="diff-viewer-answers"
+          variant="link"
+          size="sm"
+          class="h-5 max-w-full min-w-0 shrink justify-start gap-1 px-0 text-xs font-normal text-muted-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+          (click)="showAnswered.emit(answered.id)"
+        >
+          <ui-icon name="reply" size="xs" class="shrink-0 rtl:-scale-x-100" aria-hidden="true" />
+          <span dir="auto" class="min-w-0 truncate">{{ answersLabel() }}</span>
+          @if (firstWords(answered.body); as words) {
+            <q dir="auto" class="min-w-0 shrink-[1000] truncate">{{ words }}</q>
+          }
+        </ui-button>
+      </div>
+    }
+  }
+  @if (editing()) {
+    <ui-diff-viewer-composer
+      class="mt-1"
+      [t]="t()"
+      [value]="draft() ?? msg.body"
+      [focusOnOpen]="focusEdit()"
+      (valueChange)="draftChange.emit($event)"
+      [label]="t().editLabel"
+      [submitLabel]="t().save"
+      [agents]="agents()"
+      (submitted)="edited.emit($event)"
+      (cancelled)="editCancelled.emit()"
+    />
+  } @else if (streaming() || !markdown()) {
+    <p data-slot="diff-viewer-message-body" dir="auto" class="diff-body whitespace-pre-wrap break-words text-sm">{{ msg.body }}</p>
+  } @else {
+    <div data-slot="diff-viewer-message-body" dir="auto" class="diff-body min-w-0 text-sm"><ng-container *ngComponentOutlet="markdown(); inputs: { value: msg.body }" /></div>
+  }
+  @if (preview(); as change) {
+    <figure data-slot="diff-viewer-suggestion" class="diff-suggestion mt-1.5 min-w-0" [attr.data-state]="suggestionState()">
+      <figcaption class="diff-suggestion-caption flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+        {{ t().suggestion }}
+        @if (suggestionLabel()) {
+          <span data-slot="diff-viewer-suggestion-state" class="font-medium">· {{ suggestionLabel() }}</span>
+        }
+      </figcaption>
+      <div class="font-mono text-xs leading-5" dir="ltr">
+        @for (line of change.removed; track $index) {
+          <div data-slot="diff-viewer-suggestion-line" data-kind="remove" class="diff-suggestion-line"><span class="sr-only">{{ t().suggestionRemoved }}</span><span aria-hidden="true" class="select-none">−</span>{{ line }}</div>
+        }
+        @for (line of change.added; track $index) {
+          <div data-slot="diff-viewer-suggestion-line" data-kind="add" class="diff-suggestion-line"><span class="sr-only">{{ t().suggestionAdded }}</span><span aria-hidden="true" class="select-none">+</span>{{ line }}</div>
+        }
+      </div>
+    </figure>
+  }
+  @if (streaming()) {
+    <p data-slot="diff-viewer-replying" class="diff-replying text-xs">{{ replying() }}</p>
+  }
+  <ng-content />
+  @if (actionable() && !editing()) {
+    <div data-slot="diff-viewer-message-actions" class="diff-message-actions mt-1 flex flex-wrap items-center gap-1">
+      @if (canReply()) {
+        <ui-button
+          data-slot="diff-viewer-reply-to-message"
+          variant="ghost"
+          size="sm"
+          class="h-6 gap-1 px-1.5 text-xs font-normal text-muted-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+          [ariaLabel]="replyLabel()"
+          (click)="replyTo.emit()"
+        ><ui-icon name="reply" size="xs" class="rtl:-scale-x-100" aria-hidden="true" />{{ t().reply }}</ui-button>
+      }
+      @if (own()) {
+        <span class="inline-flex" [uiTooltip]="t().editMessage">
+          <ui-button data-slot="diff-viewer-edit" variant="ghost" size="icon-sm" class="size-6 pointer-coarse:size-11" [ariaLabel]="t().editMessage" (click)="editStarted.emit()"><ui-icon name="pencil" size="xs" /></ui-button>
+        </span>
+        <span class="inline-flex" [uiTooltip]="t().deleteMessage">
+          <ui-button data-slot="diff-viewer-delete" variant="ghost" size="icon-sm" class="size-6 pointer-coarse:size-11" [ariaLabel]="t().deleteMessage" (click)="removed.emit()"><ui-icon name="trash" size="xs" /></ui-button>
+        </span>
+      }
+    </div>
+  }
+</div>

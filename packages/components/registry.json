@@ -1656,7 +1656,14 @@
       "file-viewer/index.ts"
     ],
     "dependencies": [
-      "spinner"
+      "spinner",
+      "toggle-group"
+    ],
+    "optionalDependencies": [
+      {
+        "name": "rich-text-view",
+        "description": "Renders markdown files (pass it as markdownRenderer) with a Rendered / Text toggle"
+      }
     ],
     "testFiles": [
       "file-viewer/file-viewer.component.spec.ts",
@@ -7019,21 +7026,42 @@
       "code"
     ],
     "files": [
+      "diff-viewer/diff-viewer.anchors.ts",
       "diff-viewer/diff-viewer.component.css",
       "diff-viewer/diff-viewer.component.html",
       "diff-viewer/diff-viewer.component.ts",
+      "diff-viewer/diff-viewer.copy.ts",
+      "diff-viewer/diff-viewer.find.ts",
       "diff-viewer/diff-viewer.locales.ts",
+      "diff-viewer/diff-viewer.mentions.ts",
+      "diff-viewer/diff-viewer.selection.ts",
       "diff-viewer/diff-viewer.types.ts",
       "diff-viewer/diff-viewer.utils.ts",
       "diff-viewer/index.ts",
+      "diff-viewer/sub/diff-viewer-avatar.component.css",
+      "diff-viewer/sub/diff-viewer-avatar.component.ts",
+      "diff-viewer/sub/diff-viewer-avatar.directive.ts",
+      "diff-viewer/sub/diff-viewer-change-actions.component.css",
+      "diff-viewer/sub/diff-viewer-change-actions.component.ts",
+      "diff-viewer/sub/diff-viewer-composer.component.ts",
+      "diff-viewer/sub/diff-viewer-find.component.css",
+      "diff-viewer/sub/diff-viewer-find.component.ts",
       "diff-viewer/sub/diff-viewer-header.component.css",
       "diff-viewer/sub/diff-viewer-header.component.ts",
+      "diff-viewer/sub/diff-viewer-message.component.css",
+      "diff-viewer/sub/diff-viewer-message.component.html",
+      "diff-viewer/sub/diff-viewer-message.component.ts",
       "diff-viewer/sub/diff-viewer-row.component.css",
       "diff-viewer/sub/diff-viewer-row.component.html",
-      "diff-viewer/sub/diff-viewer-row.component.ts"
+      "diff-viewer/sub/diff-viewer-row.component.ts",
+      "diff-viewer/sub/diff-viewer-thread.component.css",
+      "diff-viewer/sub/diff-viewer-thread.component.html",
+      "diff-viewer/sub/diff-viewer-thread.component.ts",
+      "diff-viewer/sub/diff-viewer-thread.directive.ts"
     ],
     "libFiles": [
       "code-highlight.ts",
+      "diff-review.ts",
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
@@ -7041,14 +7069,291 @@
       "text-diff.ts"
     ],
     "dependencies": [
+      "avatar",
       "badge",
       "button",
       "checkbox",
       "icon",
+      "input",
+      "native-select",
+      "textarea",
       "toggle-group",
       "tooltip",
       "virtual-scroll"
+    ],
+    "optionalDependencies": [
+      {
+        "name": "rich-text-view",
+        "description": "Renders review message bodies as markdown (pass it as markdownRenderer)"
+      }
+    ],
+    "addons": [
+      "diff-viewer/github",
+      "diff-viewer/gitlab",
+      "diff-viewer/gitea",
+      "diff-viewer/bitbucket-cloud",
+      "diff-viewer/bitbucket-dc",
+      "diff-viewer/azure-devops",
+      "diff-viewer/gerrit",
+      "diff-viewer/sarif",
+      "diff-viewer/rdjson"
     ]
+  },
+  "diff-viewer/github": {
+    "name": "diff-viewer/github",
+    "type": "addon",
+    "parent": "diff-viewer",
+    "category": "editor",
+    "description": "GitHub's pull request review comments as diff-viewer threads and back: ranges, replies, resolved, outdated, suggestions, @mentions.",
+    "tags": [
+      "diff-viewer",
+      "github",
+      "code-review",
+      "review-comments",
+      "addon"
+    ],
+    "files": [
+      "diff-viewer/addons/github/index.ts"
+    ],
+    "libFiles": [
+      "diff-review-format.ts",
+      "diff-review-github.ts",
+      "diff-review.ts",
+      "text-diff.ts"
+    ],
+    "attach": {
+      "import": "GITHUB_REVIEW_FORMAT from './ui/diff-viewer/addons/github'",
+      "selector": "GITHUB_REVIEW_FORMAT",
+      "kind": "import"
+    }
+  },
+  "diff-viewer/gitlab": {
+    "name": "diff-viewer/gitlab",
+    "type": "addon",
+    "parent": "diff-viewer",
+    "category": "editor",
+    "description": "GitLab merge request discussions as diff-viewer threads and back: line ranges, resolved state, suggestion:-N+M, @mentions.",
+    "tags": [
+      "diff-viewer",
+      "gitlab",
+      "code-review",
+      "merge-request",
+      "addon"
+    ],
+    "files": [
+      "diff-viewer/addons/gitlab/index.ts"
+    ],
+    "libFiles": [
+      "diff-review-format.ts",
+      "diff-review-gitlab.ts",
+      "diff-review.ts",
+      "text-diff.ts"
+    ],
+    "attach": {
+      "import": "GITLAB_REVIEW_FORMAT from './ui/diff-viewer/addons/gitlab'",
+      "selector": "GITLAB_REVIEW_FORMAT",
+      "kind": "import"
+    }
+  },
+  "diff-viewer/gitea": {
+    "name": "diff-viewer/gitea",
+    "type": "addon",
+    "parent": "diff-viewer",
+    "category": "editor",
+    "description": "Gitea and Forgejo pull request review comments as diff-viewer threads and back: conversations, ranges (Forgejo), resolved, @mentions.",
+    "tags": [
+      "diff-viewer",
+      "gitea",
+      "forgejo",
+      "code-review",
+      "addon"
+    ],
+    "files": [
+      "diff-viewer/addons/gitea/index.ts"
+    ],
+    "libFiles": [
+      "diff-review-format.ts",
+      "diff-review-gitea.ts",
+      "diff-review.ts",
+      "text-diff.ts"
+    ],
+    "attach": {
+      "import": "GITEA_REVIEW_FORMAT from './ui/diff-viewer/addons/gitea'",
+      "selector": "GITEA_REVIEW_FORMAT",
+      "kind": "import"
+    }
+  },
+  "diff-viewer/bitbucket-cloud": {
+    "name": "diff-viewer/bitbucket-cloud",
+    "type": "addon",
+    "parent": "diff-viewer",
+    "category": "editor",
+    "description": "Bitbucket Cloud pull request comments as diff-viewer threads and back: line ranges, nested replies, resolved state, drafts, @mentions.",
+    "tags": [
+      "diff-viewer",
+      "bitbucket",
+      "code-review",
+      "pull-request",
+      "addon"
+    ],
+    "files": [
+      "diff-viewer/addons/bitbucket-cloud/index.ts"
+    ],
+    "libFiles": [
+      "diff-review-format.ts",
+      "diff-review-bitbucket-cloud.ts",
+      "diff-review.ts",
+      "text-diff.ts"
+    ],
+    "attach": {
+      "import": "BITBUCKET_CLOUD_REVIEW_FORMAT from './ui/diff-viewer/addons/bitbucket-cloud'",
+      "selector": "BITBUCKET_CLOUD_REVIEW_FORMAT",
+      "kind": "import"
+    }
+  },
+  "diff-viewer/bitbucket-dc": {
+    "name": "diff-viewer/bitbucket-dc",
+    "type": "addon",
+    "parent": "diff-viewer",
+    "category": "editor",
+    "description": "Bitbucket Data Center pull request comments as diff-viewer threads and back: ranges, nested replies, resolved, orphaned, suggestions.",
+    "tags": [
+      "diff-viewer",
+      "bitbucket",
+      "bitbucket-server",
+      "code-review",
+      "addon"
+    ],
+    "files": [
+      "diff-viewer/addons/bitbucket-dc/index.ts"
+    ],
+    "libFiles": [
+      "diff-review-format.ts",
+      "diff-review-bitbucket-dc.ts",
+      "diff-review.ts",
+      "text-diff.ts"
+    ],
+    "attach": {
+      "import": "BITBUCKET_DC_REVIEW_FORMAT from './ui/diff-viewer/addons/bitbucket-dc'",
+      "selector": "BITBUCKET_DC_REVIEW_FORMAT",
+      "kind": "import"
+    }
+  },
+  "diff-viewer/azure-devops": {
+    "name": "diff-viewer/azure-devops",
+    "type": "addon",
+    "parent": "diff-viewer",
+    "category": "editor",
+    "description": "Azure DevOps (Repos) pull request threads to diff-viewer review threads and back: line and column ranges, replies, status, suggestions.",
+    "tags": [
+      "azure-devops",
+      "review",
+      "pull-request",
+      "comments",
+      "converter",
+      "addon"
+    ],
+    "files": [
+      "diff-viewer/addons/azure-devops/index.ts"
+    ],
+    "libFiles": [
+      "diff-review-azure-devops.ts",
+      "diff-review-format.ts",
+      "diff-review.ts",
+      "text-diff.ts"
+    ],
+    "attach": {
+      "import": "azureDevOpsFormat from './ui/diff-viewer/addons/azure-devops'",
+      "selector": "azureDevOpsFormat",
+      "kind": "import"
+    }
+  },
+  "diff-viewer/gerrit": {
+    "name": "diff-viewer/gerrit",
+    "type": "addon",
+    "parent": "diff-viewer",
+    "category": "editor",
+    "description": "Gerrit change comments to diff-viewer review threads and back: lines and character ranges, replies, unresolved state, fix suggestions.",
+    "tags": [
+      "gerrit",
+      "review",
+      "code-review",
+      "comments",
+      "converter",
+      "addon"
+    ],
+    "files": [
+      "diff-viewer/addons/gerrit/index.ts"
+    ],
+    "libFiles": [
+      "diff-review-format.ts",
+      "diff-review-gerrit.ts",
+      "diff-review.ts",
+      "text-diff.ts"
+    ],
+    "attach": {
+      "import": "gerritFormat from './ui/diff-viewer/addons/gerrit'",
+      "selector": "gerritFormat",
+      "kind": "import"
+    }
+  },
+  "diff-viewer/sarif": {
+    "name": "diff-viewer/sarif",
+    "type": "addon",
+    "parent": "diff-viewer",
+    "category": "editor",
+    "description": "Import SARIF 2.1.0 static-analysis results as diff-viewer review threads: the tool as an agent, severity, regions, fixes as suggestions.",
+    "tags": [
+      "sarif",
+      "static-analysis",
+      "linter",
+      "review",
+      "converter",
+      "addon"
+    ],
+    "files": [
+      "diff-viewer/addons/sarif/index.ts"
+    ],
+    "libFiles": [
+      "diff-review-format.ts",
+      "diff-review-sarif.ts",
+      "diff-review.ts",
+      "text-diff.ts"
+    ],
+    "attach": {
+      "import": "sarifFormat from './ui/diff-viewer/addons/sarif'",
+      "selector": "sarifFormat",
+      "kind": "import"
+    }
+  },
+  "diff-viewer/rdjson": {
+    "name": "diff-viewer/rdjson",
+    "type": "addon",
+    "parent": "diff-viewer",
+    "category": "editor",
+    "description": "Import reviewdog rdjson / rdjsonl diagnostics as diff-viewer review threads: the tool as an agent, severity, UTF-8 ranges, suggestions.",
+    "tags": [
+      "reviewdog",
+      "rdjson",
+      "linter",
+      "review",
+      "converter",
+      "addon"
+    ],
+    "files": [
+      "diff-viewer/addons/rdjson/index.ts"
+    ],
+    "libFiles": [
+      "diff-review-format.ts",
+      "diff-review-rdjson.ts",
+      "diff-review.ts",
+      "text-diff.ts"
+    ],
+    "attach": {
+      "import": "rdjsonFormat from './ui/diff-viewer/addons/rdjson'",
+      "selector": "rdjsonFormat",
+      "kind": "import"
+    }
   },
   "query-builder": {
     "name": "query-builder",

@@ -25,7 +25,7 @@ Rules that hold for every component:
 - Inputs marked `(required)` must be bound or the template will not compile.
 - A section without a snippet says so explicitly; do not invent one.
 
-## Index (184 components)
+## Index (193 components)
 
 - [accordion](#accordion): Vertically stacked, collapsible sections that expand one or more panels to reveal content.
 - [alert](#alert): Inline callout banner for important messages with title, description, and variants.
@@ -81,6 +81,15 @@ Rules that hold for every component:
 - [date-picker](#date-picker): Popover date and date-range picker combining an input trigger with a calendar.
 - [dialog](#dialog): Modal dialog overlay with header, content, and footer for focused tasks.
 - [diff-viewer](#diff-viewer): Side-by-side or unified text diff with word emphasis, collapsed unchanged runs, syntax highlighting and change navigation.
+- [diff-viewer/azure-devops](#diff-viewerazure-devops): Azure DevOps (Repos) pull request threads to diff-viewer review threads and back: line and column ranges, replies, status, suggestions.
+- [diff-viewer/bitbucket-cloud](#diff-viewerbitbucket-cloud): Bitbucket Cloud pull request comments as diff-viewer threads and back: line ranges, nested replies, resolved state, drafts, @mentions.
+- [diff-viewer/bitbucket-dc](#diff-viewerbitbucket-dc): Bitbucket Data Center pull request comments as diff-viewer threads and back: ranges, nested replies, resolved, orphaned, suggestions.
+- [diff-viewer/gerrit](#diff-viewergerrit): Gerrit change comments to diff-viewer review threads and back: lines and character ranges, replies, unresolved state, fix suggestions.
+- [diff-viewer/gitea](#diff-viewergitea): Gitea and Forgejo pull request review comments as diff-viewer threads and back: conversations, ranges (Forgejo), resolved, @mentions.
+- [diff-viewer/github](#diff-viewergithub): GitHub's pull request review comments as diff-viewer threads and back: ranges, replies, resolved, outdated, suggestions, @mentions.
+- [diff-viewer/gitlab](#diff-viewergitlab): GitLab merge request discussions as diff-viewer threads and back: line ranges, resolved state, suggestion:-N+M, @mentions.
+- [diff-viewer/rdjson](#diff-viewerrdjson): Import reviewdog rdjson / rdjsonl diagnostics as diff-viewer review threads: the tool as an agent, severity, UTF-8 ranges, suggestions.
+- [diff-viewer/sarif](#diff-viewersarif): Import SARIF 2.1.0 static-analysis results as diff-viewer review threads: the tool as an agent, severity, regions, fixes as suggestions.
 - [dock](#dock): macOS-style dock of icons that magnify on hover for quick app navigation.
 - [drawer](#drawer): Bottom-anchored sliding panel with drag-to-dismiss, ideal for mobile.
 - [dropdown-menu](#dropdown-menu): Button-triggered menu of actions with labels, separators, and submenus.
@@ -1267,14 +1276,122 @@ Side-by-side or unified text diff with word emphasis, collapsed unchanged runs, 
 - Import: `import { DiffViewerComponent } from '@/components/ui/diff-viewer';`
 - Selector: `ui-diff-viewer`
 - Category: editor
-- Depends on: `badge`, `button`, `checkbox`, `icon`, `toggle-group`, `tooltip`, `virtual-scroll`
+- Depends on: `avatar`, `badge`, `button`, `checkbox`, `icon`, `input`, `native-select`, `textarea`, `toggle-group`, `tooltip`, `virtual-scroll`
 - npm dependencies: none
-- Inputs: `autoUnifiedBelow: number = 640`, `class: string = ''`, `collapsed: unknown = false, { transform: booleanAttribute }`, `collapseUnchanged: unknown = true, { transform: booleanAttribute }`, `context: number = 3`, `diff: TextDiff | undefined`, `ignoreCase: unknown = false, { transform: booleanAttribute }`, `ignoreWhitespace: unknown = false, { transform: booleanAttribute }`, `language: string | undefined`, `lineNumbers: unknown = true, { transform: booleanAttribute }`, `locale: LocaleInput<DiffViewerLocale>`, `maxCost: unknown = DEFAULT_MAX_COST`, `mode: DiffViewerMode = 'split'`, `newLabel: string`, `newText: string = ''`, `oldLabel: string`, `oldText: string = ''`, `reviewable: unknown = false, { transform: booleanAttribute }`, `reviewed: boolean = false`, `wordDiff: unknown = true, { transform: booleanAttribute }`, `wrap: unknown = false, { transform: booleanAttribute }`
-- Outputs: `changeFocus: DiffChangeFocus`, `collapsedChange: boolean`, `modeChange: DiffViewerMode`, `reviewedChange: boolean`, `wrapChange: boolean`
+- Inputs: `agents: readonly DiffAuthor[] = []`, `autoInlineBelow: number = 900`, `autoUnifiedBelow: number = 640`, `class: string = ''`, `collapsed: unknown = false, { transform: booleanAttribute }`, `collapseUnchanged: unknown = true, { transform: booleanAttribute }`, `commentable: unknown = false, { transform: booleanAttribute }`, `context: number = 3`, `currentUser: DiffAuthor | undefined`, `diff: TextDiff | undefined`, `ignoreCase: unknown = false, { transform: booleanAttribute }`, `ignoreWhitespace: unknown = false, { transform: booleanAttribute }`, `language: string | undefined`, `lineNumbers: unknown = true, { transform: booleanAttribute }`, `locale: LocaleInput<DiffViewerLocale>`, `markdownRenderer: DiffViewerMarkdownRenderer | null = null`, `maxCost: unknown = DEFAULT_MAX_COST`, `mode: DiffViewerMode = 'split'`, `newLabel: string`, `newText: string = ''`, `oldLabel: string`, `oldText: string = ''`, `replyLayout: DiffReplyLayout = 'quote'`, `reviewable: unknown = false, { transform: booleanAttribute }`, `reviewed: boolean = false`, `threadFilter: DiffThreadFilter = 'all'`, `threadLayout: DiffThreadLayout = 'inline'`, `threads: readonly DiffThread[] = []`, `wordDiff: unknown = true, { transform: booleanAttribute }`, `wrap: unknown = false, { transform: booleanAttribute }`
+- Outputs: `agentReplyRequest: DiffAgentReplyRequest`, `changeFocus: DiffChangeFocus`, `collapsedChange: boolean`, `messageCreate: DiffMessageCreateEvent`, `messageDelete: DiffMessageDeleteEvent`, `messageEdit: DiffMessageEditEvent`, `modeChange: DiffViewerMode`, `reviewedChange: boolean`, `suggestionAccept: DiffSuggestionAcceptEvent`, `suggestionDecline: DiffSuggestionDeclineEvent`, `threadCreate: DiffThreadCreateEvent`, `threadFilterChange: DiffThreadFilter`, `threadResolve: DiffThreadResolveEvent`, `wrapChange: boolean`
 
 ```html
 <ui-diff-viewer>Content</ui-diff-viewer>
 ```
+
+### diff-viewer/azure-devops
+
+Azure DevOps (Repos) pull request threads to diff-viewer review threads and back: line and column ranges, replies, status, suggestions.
+
+- Install: `npx @gilav21/shadcn-angular@latest add diff-viewer/azure-devops`
+- Import: `@/components/ui/diff-viewer/addons/azure-devops`
+- Category: editor
+- Depends on: none
+- npm dependencies: none
+
+_No generated snippet: no element or attribute selector in the registry source._
+
+### diff-viewer/bitbucket-cloud
+
+Bitbucket Cloud pull request comments as diff-viewer threads and back: line ranges, nested replies, resolved state, drafts, @mentions.
+
+- Install: `npx @gilav21/shadcn-angular@latest add diff-viewer/bitbucket-cloud`
+- Import: `@/components/ui/diff-viewer/addons/bitbucket-cloud`
+- Category: editor
+- Depends on: none
+- npm dependencies: none
+
+_No generated snippet: no element or attribute selector in the registry source._
+
+### diff-viewer/bitbucket-dc
+
+Bitbucket Data Center pull request comments as diff-viewer threads and back: ranges, nested replies, resolved, orphaned, suggestions.
+
+- Install: `npx @gilav21/shadcn-angular@latest add diff-viewer/bitbucket-dc`
+- Import: `@/components/ui/diff-viewer/addons/bitbucket-dc`
+- Category: editor
+- Depends on: none
+- npm dependencies: none
+
+_No generated snippet: no element or attribute selector in the registry source._
+
+### diff-viewer/gerrit
+
+Gerrit change comments to diff-viewer review threads and back: lines and character ranges, replies, unresolved state, fix suggestions.
+
+- Install: `npx @gilav21/shadcn-angular@latest add diff-viewer/gerrit`
+- Import: `@/components/ui/diff-viewer/addons/gerrit`
+- Category: editor
+- Depends on: none
+- npm dependencies: none
+
+_No generated snippet: no element or attribute selector in the registry source._
+
+### diff-viewer/gitea
+
+Gitea and Forgejo pull request review comments as diff-viewer threads and back: conversations, ranges (Forgejo), resolved, @mentions.
+
+- Install: `npx @gilav21/shadcn-angular@latest add diff-viewer/gitea`
+- Import: `@/components/ui/diff-viewer/addons/gitea`
+- Category: editor
+- Depends on: none
+- npm dependencies: none
+
+_No generated snippet: no element or attribute selector in the registry source._
+
+### diff-viewer/github
+
+GitHub's pull request review comments as diff-viewer threads and back: ranges, replies, resolved, outdated, suggestions, @mentions.
+
+- Install: `npx @gilav21/shadcn-angular@latest add diff-viewer/github`
+- Import: `@/components/ui/diff-viewer/addons/github`
+- Category: editor
+- Depends on: none
+- npm dependencies: none
+
+_No generated snippet: no element or attribute selector in the registry source._
+
+### diff-viewer/gitlab
+
+GitLab merge request discussions as diff-viewer threads and back: line ranges, resolved state, suggestion:-N+M, @mentions.
+
+- Install: `npx @gilav21/shadcn-angular@latest add diff-viewer/gitlab`
+- Import: `@/components/ui/diff-viewer/addons/gitlab`
+- Category: editor
+- Depends on: none
+- npm dependencies: none
+
+_No generated snippet: no element or attribute selector in the registry source._
+
+### diff-viewer/rdjson
+
+Import reviewdog rdjson / rdjsonl diagnostics as diff-viewer review threads: the tool as an agent, severity, UTF-8 ranges, suggestions.
+
+- Install: `npx @gilav21/shadcn-angular@latest add diff-viewer/rdjson`
+- Import: `@/components/ui/diff-viewer/addons/rdjson`
+- Category: editor
+- Depends on: none
+- npm dependencies: none
+
+_No generated snippet: no element or attribute selector in the registry source._
+
+### diff-viewer/sarif
+
+Import SARIF 2.1.0 static-analysis results as diff-viewer review threads: the tool as an agent, severity, regions, fixes as suggestions.
+
+- Install: `npx @gilav21/shadcn-angular@latest add diff-viewer/sarif`
+- Import: `@/components/ui/diff-viewer/addons/sarif`
+- Category: editor
+- Depends on: none
+- npm dependencies: none
+
+_No generated snippet: no element or attribute selector in the registry source._
 
 ### kanban
 
@@ -2685,10 +2802,10 @@ In-browser viewer rendering PDF, DOCX, XLSX, images, and other documents.
 - Import: `import { FileViewerComponent } from '@/components/ui/file-viewer';`
 - Selector: `ui-file-viewer`
 - Category: media
-- Depends on: `spinner`
+- Depends on: `spinner`, `toggle-group`
 - npm dependencies: none
-- Inputs: `class: string = ''`, `file: File | Blob | null = null`, `filename: string = ''`, `height: string = '600px'`, `locale: LocaleInput<FileViewerLocale>`, `page: number = 1`, `src: string = ''`, `type: FileViewerType | '' = ''`, `zoom: number = 1`
-- Outputs: `loaded: FileViewerLoadedEvent`, `loadError: FileViewerErrorEvent`, `pageChange: number`, `zoomChange: number`
+- Inputs: `class: string = ''`, `file: File | Blob | null = null`, `filename: string = ''`, `height: string = '600px'`, `locale: LocaleInput<FileViewerLocale>`, `markdownRenderer: FileViewerMarkdownRenderer | null = null`, `markdownView: FileViewerMarkdownView = 'rendered'`, `page: number = 1`, `src: string = ''`, `type: FileViewerType | '' = ''`, `zoom: number = 1`
+- Outputs: `loaded: FileViewerLoadedEvent`, `loadError: FileViewerErrorEvent`, `markdownViewChange: FileViewerMarkdownView`, `pageChange: number`, `zoomChange: number`
 
 ```html
 <ui-file-viewer>Content</ui-file-viewer>

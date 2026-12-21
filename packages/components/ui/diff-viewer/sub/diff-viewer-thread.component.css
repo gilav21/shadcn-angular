@@ -1,0 +1,112 @@
+/*
+ * A thread's colour follows its mark: the severity of an open thread, neutral without one,
+ * the resolved colour once resolved. The --_sev-* values come from the viewer's palette, so a
+ * consumer's --diff-severity-* override reaches here.
+ */
+:host {
+    --_mark: var(--_sev-none, var(--muted-foreground));
+    font-family: var(--font-sans, system-ui, sans-serif);
+    color: var(--foreground);
+}
+
+:host([data-mark='error']) {
+    --_mark: var(--_sev-error, var(--destructive));
+}
+
+:host([data-mark='warning']) {
+    --_mark: var(--_sev-warning, oklch(0.7 0.16 65));
+}
+
+:host([data-mark='info']) {
+    --_mark: var(--_sev-info, oklch(0.6 0.17 255));
+}
+
+:host([data-mark='resolved']) {
+    --_mark: var(--_sev-resolved, oklch(0.62 0.17 150));
+}
+
+.diff-thread-frame {
+    display: block;
+    border: 1px solid var(--border);
+    border-inline-start: 4px solid var(--_mark);
+    border-radius: 0.5rem;
+    background: var(--background);
+}
+
+/* A resolved thread reads as done: greyed until it is opened again. */
+:host([data-state='resolved']) .diff-thread-frame {
+    background: var(--muted);
+}
+
+:host([data-state='resolved']) .diff-messages {
+    opacity: 0.75;
+}
+
+/* Where thread navigation landed, shown without focus, as a change's row is. */
+:host([data-current]) .diff-thread-frame {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+}
+
+.diff-severity {
+    border-color: var(--_mark);
+    color: color-mix(in oklab, var(--_mark) 65%, var(--foreground));
+}
+
+.diff-outdated {
+    border-color: color-mix(in oklab, oklch(0.7 0.16 65) 60%, var(--border));
+    background: color-mix(in oklab, oklch(0.85 0.12 85) 35%, transparent);
+    color: var(--foreground);
+}
+
+.diff-resolved {
+    color: color-mix(in oklab, var(--_mark) 65%, var(--foreground));
+}
+
+/* Long lines wrap rather than scroll: a scroller would need a tab stop of its own. */
+.diff-written-on pre {
+    border: 1px dashed var(--border);
+    border-radius: 0.375rem;
+    color: var(--muted-foreground);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+@layer components {
+    .diff-thread-header {
+        padding: calc(0.25rem * var(--_d, 1)) calc(0.5rem * var(--_d, 1));
+        border-block-end: 1px solid var(--border);
+    }
+    .diff-written-on {
+        margin: calc(0.375rem * var(--_d, 1)) calc(0.5rem * var(--_d, 1)) 0;
+    }
+    .diff-written-on pre {
+        padding: calc(0.125rem * var(--_d, 1)) calc(0.5rem * var(--_d, 1));
+    }
+    .diff-messages > * {
+        padding: calc(0.5rem * var(--_d, 1));
+    }
+    .diff-thread-actions,
+    .diff-thread-reply {
+        padding: 0 calc(0.5rem * var(--_d, 1)) calc(0.5rem * var(--_d, 1));
+    }
+    .diff-messages > * + * {
+        border-block-start: 1px dashed var(--border);
+    }
+    /* A nested reply lines up with the words it answers; on a phone it keeps more of the row. */
+    .diff-messages > [data-nested] {
+        margin-inline-start: calc(1.25rem * var(--_d, 1));
+        border-inline-start: 2px solid var(--border);
+    }
+    @media (min-width: 640px) {
+        .diff-messages > [data-nested] {
+            margin-inline-start: calc(2.5rem * var(--_d, 1));
+        }
+        .diff-thread-header {
+            padding-inline: calc(0.625rem * var(--_d, 1));
+        }
+        .diff-messages > * {
+            padding-inline: calc(0.625rem * var(--_d, 1));
+        }
+    }
+}
