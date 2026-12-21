@@ -196,9 +196,11 @@ describe('DiffViewerComponent review actions (controlled)', () => {
         const answer = { ...edited, id: 'answer', body: 'Agreed.' };
         expect(await shownAfter({ ...onNewCode, messages: [reread, answer] })).toBe('For this file');
         expect(await shownAfter({ ...onNewCode, messages: [answer] })).toBe('For this file');
-        // The same words of the same rule, in another file's log.
-        const otherFile = { ...other, anchor: { ...other.anchor, startLine: 6, endLine: 6, text: 'of another file' } };
-        expect(await shownAfter({ ...otherFile, messages: [answer] })).toBeUndefined();
+        // A teammate's push moved the commented line and changed it.
+        const pushed = { ...other, anchor: { ...other.anchor, startLine: 6, endLine: 6, text: 'const pushed = true;' } };
+        expect(await shownAfter({ ...pushed, messages: [answer] })).toBe('For this file');
+        const otherFile = { ...other, anchor: { ...other.anchor, text: 'of another file' } };
+        expect(await shownAfter({ ...otherFile, messages: [{ ...answer, body: 'Another finding.' }] })).toBeUndefined();
         press(fixture, threadEl(root, 'virtual'), 'diff-viewer-reply');
         expect(threadEl(root, 'virtual')?.querySelector('textarea')?.value).toBe('');
         await reopen([]);

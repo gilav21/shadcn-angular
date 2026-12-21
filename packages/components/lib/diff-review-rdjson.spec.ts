@@ -101,6 +101,9 @@ describe('rdjsonFormat', () => {
             ],
         });
         expect(thread('eslint#2')?.severity).toBe('warning');
+        // A type is not a tag; markdown, and code in it, is as the tool wrote it.
+        const typed = { ...RESULT.diagnostics[0], code: undefined, message: "Type 'Promise<void>' is **not** `Array<string>`, see <https://x.dev>.\n```ts\nMap<string, T>\n```\nUse Set<T>." };
+        expect(FORMAT.read([typed], CART_CTX).threads[0].messages[0].body).toBe("Type 'Promise\\<void>' is **not** `Array<string>`, see <https://x.dev>.\n```ts\nMap<string, T>\n```\nUse Set\\<T>.");
         // A message cut off inside a fence does not take the rule into it.
         const cut = { ...RESULT.diagnostics[0], message: 'Use:\n```ts\nfoo()' };
         expect(FORMAT.read([cut], CART_CTX).threads[0].messages[0].body).toBe('Use:\n```ts\nfoo()\n```\n\nRule: [`no-unused-vars`](https://eslint.org/docs/latest/rules/no-unused-vars)');

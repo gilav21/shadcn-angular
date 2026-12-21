@@ -131,8 +131,8 @@ export class DiffViewerThreadComponent implements OnInit {
     /** The id of the reader's message open in the editor. */
     protected readonly editing = linkedSignal<object, string | null>({ source: this.conversation, computation: () => null });
     protected readonly replyText = linkedSignal({ source: this.conversation, computation: () => '' });
-    /** The editor's text once the reader types, `null` while it shows the body. */
-    protected readonly editText = linkedSignal<object, string | null>({ source: this.conversation, computation: () => null });
+    /** What the reader typed in each message they opened to edit, by message id: opening another keeps it. */
+    protected readonly editTexts = linkedSignal<object, ReadonlyMap<string, string>>({ source: this.conversation, computation: () => new Map() });
     /** A composer takes focus when the reader opens it, not when it comes back with a kept draft. */
     protected readonly focusComposer = signal(true);
 
@@ -145,9 +145,9 @@ export class DiffViewerThreadComponent implements OnInit {
             replyTo: this.replyTargetId(),
             replyText: this.replyText(),
             editing: this.editing(),
-            editText: this.editText(),
+            editTexts: this.editTexts(),
         };
-        if (draft.replying || draft.editing !== null) this.drafts().set(id, draft);
+        if (draft.replying || draft.editing !== null || draft.editTexts.size > 0) this.drafts().set(id, draft);
         else this.drafts().delete(id);
     });
 
@@ -181,7 +181,7 @@ export class DiffViewerThreadComponent implements OnInit {
         this.replyTargetId.set(draft.replyTo);
         this.replyText.set(draft.replyText);
         this.editing.set(draft.editing);
-        this.editText.set(draft.editText);
+        this.editTexts.set(draft.editTexts);
     }
 
     protected onFocusIn(): void {
@@ -244,8 +244,11 @@ export class DiffViewerThreadComponent implements OnInit {
 
     protected startEdit(message: DiffMessage): void {
         this.focusComposer.set(true);
-        this.editText.set(null);
         this.editing.set(message.id);
+    }
+
+    protected keepEdit(id: string, text: string): void {
+        this.editTexts.update((texts) => new Map(texts).set(id, text));
     }
 
     /** Post the reply. Nothing shows in the thread until the app passes it back (D2). */
@@ -269,7 +272,7 @@ export class DiffViewerThreadComponent implements OnInit {
 
     protected closeEdit(message: DiffMessage): void {
         this.editing.set(null);
-        this.editText.set(null);
+        this.editTexts.update((texts) => new Map(Array.from(texts).filter(([id]) => id !== message.id)));
         afterNextRender(
             () => {
                 // Matched by dataset, not a selector built from the id: an app's id may hold a quote.
@@ -297,15 +300,15 @@ export interface DiffThreadDraft {
     readonly replyTo: string | null;
     readonly replyText: string;
     readonly editing: string | null;
-    readonly editText: string | null;
+    readonly editTexts: ReadonlyMap<string, string>;
 }
 
 /**
  * Whether two threads of one id are one conversation at two moments. A message id is not enough: a
- * linter's log numbers its findings per file, may date them all alike, and repeats its words. So a
- * message both hold must be on the same code with its words or its time unchanged (it may be edited,
- * and a log without times is dated anew by each read), or, where the code changed, keep both and its
- * line. Without such a message (its id was the app's until the host gave one), both are needed too.
+ * linter's log numbers its findings per file. So a message both hold must keep its words and its time,
+ * or, where it was edited or the log dated anew by a read, one of them on the same code. Without such a
+ * message (its id was the app's until the host gave one), the words must be the same on the same code.
+ * In doubt it is one conversation: what the reader has typed is not thrown away.
  */
 function sameConversation(a: DiffThread, b: DiffThread): boolean {
     const ids = new Map(a.messages.map((message) => [message.id, message]));
@@ -314,9 +317,8 @@ function sameConversation(a: DiffThread, b: DiffThread): boolean {
     const y = shared ?? b.messages.at(0);
     const sameCode = a.anchor.text === b.anchor.text;
     const sameWords = x?.body === y?.body;
-    const sameTime = x?.createdAt === y?.createdAt;
-    if (sameCode) return sameWords || (shared !== undefined && sameTime);
-    return shared !== undefined && sameWords && sameTime && a.anchor.startLine === b.anchor.startLine;
+    const sameTime = shared !== undefined && x?.createdAt === y?.createdAt;
+    return sameCode ? sameWords || sameTime : sameWords && sameTime;
 }
 
 /** "Person" or "Agent". */

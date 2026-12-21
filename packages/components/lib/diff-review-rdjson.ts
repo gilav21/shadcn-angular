@@ -210,11 +210,21 @@ function suggestionFixes(diagnostic: RdjsonDiagnostic, scope: Scope, skipped: Di
     return [];
 }
 
+/** Fenced code, a code span, or a `<` that would open a tag; `<https://…>` is a link. */
+const CODE_OR_TAG = /(`{3,})[\s\S]*?(?:\1|$)|`[^`\n]+`|<https?:|<(?=[A-Za-z/])/g;
+
+/**
+ * The message as reviewdog posts it, as markdown, but with no HTML in it: linters write types
+ * (`Promise<void>`), whose `<void>` would vanish as an unknown tag.
+ */
+const messageText = (message: string): string => message.replaceAll(CODE_OR_TAG, (found) => (found === '<' ? '\\<' : found));
+
 function body(diagnostic: RdjsonDiagnostic): string {
     const { code } = diagnostic;
     const rule = idText(code?.value);
-    if (!rule) return diagnostic.message;
-    return withRule(diagnostic.message, rule, code?.url);
+    const text = messageText(diagnostic.message);
+    if (!rule) return text;
+    return withRule(text, rule, code?.url);
 }
 
 interface Scope {

@@ -378,6 +378,29 @@ describe('DiffViewerComponent review actions (controlled)', () => {
         expect(messagesOf(thread).at(-1)).toBe('Good catch, applying it.');
     });
 
+    it('keeps what the reader typed in one message while they edit another', async () => {
+        const { fixture, root } = app();
+        fixture.componentInstance.threads.set([{ ...DISCOUNT, messages: [...DISCOUNT.messages, { id: 'd5', author: GIL, body: 'And a test.', createdAt: '2026-12-11T10:20:00Z' }] }]);
+        fixture.detectChanges();
+        const message = (id: string): HTMLElement | null => root.querySelector<HTMLElement>(`[data-thread="discount"] [data-message="${id}"]`);
+        const edit = async (id: string): Promise<HTMLTextAreaElement | null | undefined> => {
+            press(fixture, message(id), 'diff-viewer-edit');
+            await settled(fixture);
+            return message(id)?.querySelector('textarea');
+        };
+        const field = await edit('d4');
+        if (!field) throw new Error('no editor');
+        field.value = 'A long rewrite.';
+        field.dispatchEvent(new Event('input'));
+        expect((await edit('d5'))?.value).toBe('And a test.');
+        const back = await edit('d4');
+        expect(back?.value).toBe('A long rewrite.');
+        // Cancelled, it is dropped.
+        back?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await settled(fixture);
+        expect((await edit('d4'))?.value).toBe(DISCOUNT.messages.find((given) => given.id === 'd4')?.body);
+    });
+
 
 
     it('renders a viewer the reader may write in on the server, where there is no document to listen to', () => {

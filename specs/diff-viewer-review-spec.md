@@ -2591,3 +2591,15 @@ fifth (arguments still copied past the cap) changes only the memory used, not th
 4. **Left:** the two marker directives sit in `sub/` (as `field-mapper`'s do), and round 48's two.
 
 **Mutation:** 11 mutants: 9 killed, two change only the time taken.
+
+**Round 51, sixth review of the whole change, on 18767891** (Sonar OK, 0 new issues). By the owner's rule, only
+what a reader would meet in normal use was fixed:
+1. **Editing a second message erased the text typed in the first** (fixed): each message's text is kept until
+   it is saved or cancelled.
+2. **A push that moved and changed the commented line dropped a reply being typed** (fixed by removing a
+   condition from round 49's rule): the same message, words and time are one conversation wherever it moves.
+3. **Types in rdjson messages vanished** (`Promise<void>` read as a tag; fixed): a `<` that would open a tag is
+   escaped outside code; the rest stays markdown.
+4. **Left:** a line-wise rdjson suggestion with a start line alone and a trailing break adds a blank line; a second
+   failed copy in a row is not announced again; round 48's inline templates; a rule's same words under
+   the same id in two files' logs take a reply along.
