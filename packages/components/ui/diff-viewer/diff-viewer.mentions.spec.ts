@@ -19,6 +19,8 @@ describe('diff-viewer mentions', () => {
         ].join('\n');
         expect(mentionedAgents(body, OFFERED)).toEqual(['claude-review', 'claude']);
         expect(mentionedAgents('Ask @Lint bot', OFFERED)).toEqual(['lint']);
+        // A package's scope names no one, even one that starts as an agent's name.
+        expect(mentionedAgents('Bump @claude-ai/sdk and @claude/sdk', OFFERED)).toEqual([]);
         // Any punctuation, in any script, around it: an Arabic comma, an apostrophe, markdown emphasis.
         expect(mentionedAgents('راجع (@Lint bot، شكرًا', OFFERED)).toEqual(['lint']);
         expect(mentionedAgents("**@Claude**'s call", OFFERED)).toEqual(['claude']);

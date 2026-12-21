@@ -22,6 +22,8 @@ import type { DiffAgentIdentity, DiffAnchorSide, DiffMessage, DiffThread } from 
 import {
     AT_USERNAME,
     anchoredText,
+    contextLines,
+    skipAll,
     buildAuthor,
     notAList,
     hostNumbers,
@@ -38,7 +40,7 @@ import {
     objectsOf,
     textOf,
     suggestionsOnWholeLines,
-    validRead,
+    readHost,
 } from './diff-review-format';
 
 /** The fields of a Gitea / Forgejo user a review uses. */
@@ -152,9 +154,9 @@ function readComments(data: readonly GiteaReviewComment[], ctx: DiffReviewContex
     const onPath = objectsOf(data ?? [], 'a review comment', skipped).filter((comment) => comment.path === ctx.path);
     for (const { anchor, comments } of conversations(onPath, skipped)) {
         const root = comments[0];
-        const text = anchoredText(anchor.side === 'old' ? ctx.oldText : ctx.newText, anchor.startLine, anchor.endLine);
+        const text = anchoredText(contextLines(ctx, anchor.side), anchor.startLine, anchor.endLine);
         if (text === undefined) {
-            skipped.push(...comments.map((item) => ({ item, reason: `lines ${anchor.startLine}..${anchor.endLine} are not in ${ctx.path}` })));
+            skipAll(skipped, comments, `lines ${anchor.startLine}..${anchor.endLine} are not in ${ctx.path}`);
             continue;
         }
         const rootId = String(root.id);
@@ -229,7 +231,7 @@ function writeComments(thread: DiffThread, numbers: ReadonlyMap<string, number>,
 export function giteaReviewFormat(options: GiteaFormatOptions = {}): DiffReviewFormat<readonly GiteaReviewComment[]> {
     const agentOf: AgentOf = options.agent ?? (() => undefined);
     const ranges = options.ranges ?? false;
-    const read = (data: readonly GiteaReviewComment[], ctx: DiffReviewContext): DiffReviewRead => validRead(readComments(data, ctx, agentOf));
+    const read = (data: readonly GiteaReviewComment[], ctx: DiffReviewContext): DiffReviewRead => readHost(data, (safe) => readComments(safe, ctx, agentOf));
     const write = (threads: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<readonly GiteaReviewComment[]> => {
         requireTexts(ctx, ranges ? 'Forgejo' : 'Gitea');
         const numbers = hostNumbers(threads);

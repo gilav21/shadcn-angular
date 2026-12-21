@@ -15,6 +15,9 @@
 import type { DiffAgentIdentity, DiffAnchorSide, DiffMessage, DiffSeverity, DiffThread } from './diff-review';
 import {
     anchoredText,
+    contextLines,
+    idText,
+    skipAll,
     buildAuthor,
     buildReplyChains,
     hostNumbers,
@@ -33,7 +36,7 @@ import {
     listOf,
     textOf,
     suggestionsOnWholeLines,
-    validRead,
+    readHost,
 } from './diff-review-format';
 import { splitLines } from './text-diff';
 
@@ -98,9 +101,9 @@ export interface GitHubFormatOptions {
     readonly agent?: (user: GitHubUser) => DiffAgentIdentity | undefined;
 }
 
-/** `@login`: letters, digits and single hyphens, an Enterprise Managed User's `_shortcode`, and an app's `[bot]` suffix. */
+/** `@login`: letters, digits and single hyphens, an Enterprise Managed User's `_shortcode`, and an app's `[bot]` suffix. No part of a package's scope (`@foo.bar/baz`) is one. */
 export const GITHUB_MENTION: DiffMentionSyntax = {
-    pattern: /(?<![\w.+-])@([A-Za-z\d](?:-?[A-Za-z\d])*(?:_[A-Za-z\d]+)?(?:\[bot\])?)(?![\w/-])/g,
+    pattern: /(?<![\w.+-])@([A-Za-z\d](?:-?[A-Za-z\d])*(?:_[A-Za-z\d]+)?(?:\[bot\])?)(?![\w/-]|\.[\w.-]*\/)/g,
     write: (id) => `@${id}`,
 };
 
@@ -135,7 +138,7 @@ function threadStates(threads: readonly GitHubReviewThread[] = []): Map<string, 
     for (const thread of threads) {
         for (const node of listOf(thread?.comments?.nodes)) {
             const id = node?.fullDatabaseId ?? node?.databaseId;
-            if (id !== null && id !== undefined) byComment.set(String(id), thread);
+            if (id !== null && id !== undefined) byComment.set(idText(id), thread);
         }
     }
     return byComment;
@@ -185,7 +188,7 @@ function placement(root: GitHubReviewComment, state: GitHubReviewThread | undefi
     const base = { side, startLine, endLine, outdated };
     const reason = unanchorable(root, side, endLine);
     if (reason) return { ...base, reason };
-    const fromText = anchoredText(side === 'old' ? ctx.oldText : ctx.newText, startLine, endLine);
+    const fromText = anchoredText(contextLines(ctx, side), startLine, endLine);
     const fromHunk = hunkLines(textOf(root.diff_hunk), side, endLine - startLine + 1);
     // An outdated comment shows the code it was written against: the hunk's, not today's.
     const text = outdated ? fromHunk ?? fromText : fromText ?? fromHunk;
@@ -245,12 +248,12 @@ function readReview(data: GitHubReview, ctx: DiffReviewContext, agentOf: AgentOf
     const unreadable: DiffReviewSkip[] = [];
     const all = objectsOf(data?.comments ?? [], 'a review comment', unreadable);
     const comments = all.filter((comment) => comment.path === ctx.path);
-    const { chains, skipped } = buildReplyChains(comments, {
+    const { chains, skipped: unplaced } = buildReplyChains(comments, {
         id: (comment) => comment.id,
         parentId: parentIds(all),
         createdAt: (comment) => comment.created_at,
     });
-    skipped.unshift(...unreadable);
+    const skipped: DiffReviewSkip[] = [...unreadable, ...unplaced];
     const states = threadStates(listOf(data?.threads));
     const threads: DiffThread[] = [];
     for (const { root, items } of chains) {
@@ -258,7 +261,7 @@ function readReview(data: GitHubReview, ctx: DiffReviewContext, agentOf: AgentOf
         const { reason, text, ...anchor } = placement(root.item, state, ctx);
         if (text === undefined) {
             // The replies go with their first comment: nothing is dropped silently.
-            skipped.push(...items.map((link) => ({ item: link.item, reason: reason ?? 'unanchored' })));
+            skipAll(skipped, items.map((link) => link.item), reason ?? 'unanchored');
             continue;
         }
         const severity = COPILOT_SEVERITY.get(root.item.copilot_code_review_severity ?? '');
@@ -312,7 +315,7 @@ function writeReview(threads: readonly DiffThread[], ctx: DiffReviewContext): Gi
  */
 export function githubReviewFormat(options: GitHubFormatOptions = {}): DiffReviewFormat<GitHubReview> {
     const agentOf = options.agent ?? defaultAgent;
-    const read = (data: GitHubReview, ctx: DiffReviewContext): DiffReviewRead => validRead(readReview(data, ctx, agentOf));
+    const read = (data: GitHubReview, ctx: DiffReviewContext): DiffReviewRead => readHost(data, (safe) => readReview(safe, ctx, agentOf));
     const write = (threads: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<GitHubReview> => {
         const data = writeReview(threads, ctx);
         return { data, dropped: roundTripDrops(threads, read(data, ctx).threads) };

@@ -49,9 +49,15 @@ export function mentionedAgents(body: string, agents: readonly DiffAuthor[], pic
     return [...found];
 }
 
+/** A name going on to a `/`: a package's scope (`@claude-ai/sdk`), which names no one. Bounded: no scope is longer. */
+const SCOPE_REST = /[\w.-]{0,200}\/\w/y;
+
 /** `text` holds the whole of `name` at `from`, ignoring case. */
 function namedAt(text: string, from: number, name: string): boolean {
-    return text.slice(from, from + name.length).toLowerCase() === name.toLowerCase() && !wordAt(text, from + name.length);
+    const end = from + name.length;
+    if (text.slice(from, end).toLowerCase() !== name.toLowerCase() || wordAt(text, end)) return false;
+    SCOPE_REST.lastIndex = end;
+    return !SCOPE_REST.test(text);
 }
 
 /** A letter or digit starts at `at`, read as a whole code point. */

@@ -15,6 +15,7 @@ import type { DiffAgentIdentity, DiffAnchorSide, DiffMessage, DiffSuggestion, Di
 import {
     AT_USERNAME,
     anchoredText,
+    contextLines,
     buildAuthor,
     notAList,
     hostNumbers,
@@ -34,7 +35,7 @@ import {
     isObject,
     textOf,
     suggestionsOnWholeLines,
-    validRead,
+    readHost,
 } from './diff-review-format';
 
 /** A GitLab user as notes carry it. `bot` is set on bot users (project, group and service accounts). */
@@ -211,7 +212,7 @@ function readDiscussion(discussion: GitLabDiscussion, ctx: DiffReviewContext, ag
     if (typeof discussion.id !== 'string' || discussion.id === '' || !root) return { item: discussion, reason: 'the discussion has no id or no notes' };
     const { anchor, reason } = placement(root.position ?? {});
     if (!anchor) return { item: discussion, reason };
-    const text = anchoredText(anchor.side === 'old' ? ctx.oldText : ctx.newText, anchor.startLine, anchor.endLine);
+    const text = anchoredText(contextLines(ctx, anchor.side), anchor.startLine, anchor.endLine);
     if (text === undefined) return { item: discussion, reason: `lines ${anchor.startLine}..${anchor.endLine} are not in ${ctx.path}` };
     return {
         id: discussion.id,
@@ -318,7 +319,7 @@ function writeDiscussion(thread: DiffThread, numbers: ReadonlyMap<string, number
  */
 export function gitlabReviewFormat(options: GitLabFormatOptions = {}): DiffReviewFormat<readonly GitLabDiscussion[]> {
     const agentOf = options.agent ?? defaultAgent;
-    const read = (data: readonly GitLabDiscussion[], ctx: DiffReviewContext): DiffReviewRead => validRead(readDiscussions(data, ctx, agentOf, options.headSha));
+    const read = (data: readonly GitLabDiscussion[], ctx: DiffReviewContext): DiffReviewRead => readHost(data, (safe) => readDiscussions(safe, ctx, agentOf, options.headSha));
     const write = (threads: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<readonly GitLabDiscussion[]> => {
         requireTexts(ctx, 'GitLab');
         const numbers = hostNumbers(threads);

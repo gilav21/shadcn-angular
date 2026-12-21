@@ -155,6 +155,13 @@ describe('sarifFormat', () => {
         expect(thread('CodeQL#2.2')).toMatchObject({ state: 'resolved', messages: [{ body: 'Money as **floating point**.\n\nRule: `js/float-money`' }] });
         expect(thread('CodeQL#2.2')?.severity).toBeUndefined();
         expect(thread('CodeQL#2.3')?.messages[0].body).toBe('Unused import `signal`.\n\nRule: `js/unused-import`');
+        // Only a web address is linked, with what would end the link early encoded.
+        const helped = (helpUri: string): string | undefined => {
+            const result: SarifResult = { ruleId: 'x', message: { text: 'Bad.' }, locations: [{ physicalLocation: { artifactLocation: { uri: 'src/app/cart.service.ts' }, region: { startLine: 3 } } }] };
+            return FORMAT.read({ version: '2.1.0', runs: [{ tool: { driver: { name: 'Lint', rules: [{ id: 'x', helpUri }] } }, results: [result] }] }, CART_CTX).threads[0]?.messages[0].body;
+        };
+        expect(helped('javascript:alert(1)')).toBe('Bad.\n\nRule: `x`');
+        expect(helped('https://lint.dev/a (b)')).toBe('Bad.\n\nRule: [`x`](https://lint.dev/a%20%28b%29)');
     });
 
     it('shows a plain-text message as written, and its links to log locations as their text', () => {
@@ -166,6 +173,11 @@ describe('sarifFormat', () => {
         expect(bodyOf({ text: 'This depends on a [user-provided value](1), see [the *docs*](https://codeql.github.com/x).' })).toBe(
             'This depends on a user-provided value, see [the \\*docs\\*](https://codeql.github.com/x).',
         );
+        // A bracket in a label cannot end it, and an `!` before a link does not make it an image.
+        expect(bodyOf({ text: 'See ![a \\[b\\] c](https://codeql.github.com/x)!' })).toBe('See \\![a \\[b\\] c](https://codeql.github.com/x)!');
+        // A few placeholders and one long argument would fill the memory.
+        expect(bodyOf({ text: '{0}'.repeat(3), arguments: ['x'.repeat(50_000)] })).toBeUndefined();
+        expect(bodyOf({ text: '{0}'.repeat(3), arguments: ['ab'] })).toBe('ababab');
         expect(bodyOf({ text: 'Two problems:\n- unused\n1. shadowed\n\n    # not a heading' })).toBe('Two problems:  \n\\- unused  \n1\\. shadowed\n\n   \\# not a heading');
         expect(bodyOf({ markdown: 'A **[value](2)** and [docs](https://codeql.github.com/x).', text: 'plain' })).toBe('A **value** and [docs](https://codeql.github.com/x).');
     });

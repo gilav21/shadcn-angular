@@ -2524,3 +2524,22 @@ the CI result was not read: CodeQL had failed on that head.
 finds CommonMark's end of a comment block, which `--!>` is not, and nothing relies on it to make HTML safe.
 
 **Mutation:** 14 mutants, the old code of each fix among them: all killed.
+
+**Round 47, second review of the whole change, on round 46's fixes** (no list of settled points):
+1. **One malformed value could lose a whole review** (fixed by the class). JSON can hold an object whose
+   `toString` is no function; a template, `Date.parse` or a sum throws on it, and all nine readers had
+   such places. Rule: every `read` goes through `readHost`, which makes such objects printable, checks the
+   threads (`validRead`), and skips the data whole, with the reason, should a reader throw all the same.
+   `checkReviewFormat` now breaks every field of a sample this way, and reports a reader that gave up.
+2. **A payload of tens of thousands of items froze or crashed the page** (fixed): the context's texts
+   are split once per read, threads are matched to re-read ones by lookup, and no payload-sized
+   list is spread into a call. A SARIF message whose arguments add over 100,000 characters is skipped.
+3. **A package read as a mention** (fixed): `@angular-devkit/build` and `@claude-ai/sdk` name no one, in any
+   host's syntax or in the viewer.
+4. **A lone CR hid mentions** (fixed): it is a line break, so the fence before it closes.
+5. **SARIF text could still make markdown** (fixed): `!` before a link, and brackets in a link's label.
+   Rule links from SARIF and rdjson are only made for `http(s)` addresses.
+6. **Left as a nit:** thousands of findings that each span a whole huge file copy its text per thread.
+
+**Mutation:** 18 mutants. Five survived the first tests; four of those tests were fixed and kill them, and the
+fifth (arguments still copied past the cap) changes only the memory used, not the result.

@@ -34,6 +34,9 @@
 import type { DiffAgentIdentity, DiffAnchor, DiffAnchorSide, DiffMessage, DiffThread } from './diff-review';
 import {
     anchoredText,
+    contextLines,
+    idText,
+    skipAll,
     anchorLastLine,
     buildAuthor,
     buildReplyChains,
@@ -55,7 +58,7 @@ import {
     isObject,
     textOf,
     suggestionsOnWholeLines,
-    validRead,
+    readHost,
 } from './diff-review-format';
 
 /** `CommentPosition`: a 1-based line and a character offset in it. */
@@ -164,7 +167,7 @@ function contextSpan(context: AzureDevOpsThreadContext): Span | undefined {
  * mark the thread outdated.
  */
 function spanAnchor(span: Span, ctx: DiffReviewContext): { anchor: DiffAnchor; outdated: boolean } | undefined {
-    const text = span.side === 'old' ? ctx.oldText : ctx.newText;
+    const text = contextLines(ctx, span.side);
     const { start, end } = span;
     const wholeLine = start.offset === 1 && end.offset === 1;
     const range = { startLine: start.line, startColumn: start.offset - 1, endLine: end.line, endColumn: end.offset - 1 };
@@ -211,22 +214,17 @@ function conversation(thread: AzureDevOpsThread, skipped: DiffReviewSkip[]): Pla
         parentId: (comment) => (comment === first ? undefined : comment.parentCommentId || first?.id),
         createdAt: (comment) => comment.publishedDate,
     });
-    skipped.push(...unplaced.filter(({ item }) => !hidden(item as AzureDevOpsComment)));
+    for (const skip of unplaced) if (!hidden(skip.item as AzureDevOpsComment)) skipped.push(skip);
     for (const chain of chains.slice(1)) {
-        const lost = chain.items.filter((link) => !hidden(link.item));
-        skipped.push(...lost.map((link) => ({ item: link.item, reason: 'comment outside its thread' })));
+        skipAll(skipped, chain.items.map((link) => link.item).filter((comment) => !hidden(comment)), 'comment outside its thread');
     }
     const links = chains[0]?.items ?? [];
-    const parentOf = new Map(links.map((link) => [link.id, link.replyTo]));
-    const gone = new Set(links.filter((link) => hidden(link.item)).map((link) => link.id));
-    const shown = (id: string | undefined): string | undefined => {
-        let at = id;
-        while (at !== undefined && gone.has(at)) at = parentOf.get(at);
-        return at;
-    };
+    // The nearest shown comment at or above each. A parent comes before its replies, so its own is known by then.
+    const shownAt = new Map<string, string | undefined>();
+    for (const { id, item, replyTo } of links) shownAt.set(id, hidden(item) ? shownAt.get(replyTo ?? '') : id);
     return links
         .filter((link) => !hidden(link.item))
-        .map((link) => ({ comment: link.item, replyTo: link.item.parentCommentId ? shown(link.replyTo) : undefined }));
+        .map((link) => ({ comment: link.item, replyTo: link.item.parentCommentId ? shownAt.get(link.replyTo ?? '') : undefined }));
 }
 
 function readMessage(comment: AzureDevOpsComment, replyTo: string | undefined, options: AzureDevOpsFormatOptions): DiffMessage {
@@ -234,7 +232,7 @@ function readMessage(comment: AzureDevOpsComment, replyTo: string | undefined, o
     const { body, suggestion } = parseSuggestionFence(textOf(comment.content), PLAIN_FENCE);
     const { author } = comment;
     return {
-        id: String(comment.id),
+        id: idText(comment.id),
         author: buildAuthor({ id: author.id, name: author.displayName, avatarUrl: author.imageUrl, agent: options.agentOf?.(author) }),
         body,
         createdAt: comment.publishedDate,
@@ -261,7 +259,7 @@ function readThread(thread: AzureDevOpsThread, ctx: DiffReviewContext, options: 
         return undefined;
     }
     return {
-        id: String(thread.id),
+        id: idText(thread.id),
         anchor: placed.anchor,
         state: RESOLVED.has(statusName(thread.status)) ? 'resolved' : 'open',
         ...(placed.outdated ? { outdated: true } : {}),
@@ -347,7 +345,7 @@ function write(threads: readonly DiffThread[], ctx: DiffReviewContext, options: 
 export function azureDevOpsFormat(options: AzureDevOpsFormatOptions = {}): DiffReviewFormat<AzureDevOpsThreads> {
     return {
         id: 'azure-devops',
-        read: (data, ctx) => validRead(read(data, ctx, options)),
+        read: (data, ctx) => readHost(data, (safe) => read(safe, ctx, options)),
         write: (threads, ctx) => write(threads, ctx, options),
     };
 }

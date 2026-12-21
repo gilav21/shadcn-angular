@@ -15,6 +15,8 @@
 import type { DiffAgentIdentity, DiffAnchorSide, DiffMessage, DiffThread } from './diff-review';
 import {
     anchoredText,
+    contextLines,
+    skipAll,
     buildAuthor,
     notAList,
     buildReplyChains,
@@ -34,7 +36,7 @@ import {
     objectsOf,
     textOf,
     suggestionsOnWholeLines,
-    validRead,
+    readHost,
 } from './diff-review-format';
 
 /** An `account` (a `user`, or an `app_user` for an app's bot). */
@@ -191,19 +193,19 @@ function readComments(data: readonly BitbucketCloudComment[], ctx: DiffReviewCon
     const onPath = all.filter((comment) => places.get(comment)?.path === ctx.path);
     const silent = silentDeletions(onPath);
     const comments = onPath.filter((comment) => !silent.has(comment));
-    const { chains, skipped } = buildReplyChains(comments, {
+    const { chains, skipped: unplaced } = buildReplyChains(comments, {
         id: (comment) => comment.id,
         parentId: (comment) => comment.parent?.id,
         createdAt: (comment) => comment.created_on,
     });
-    skipped.unshift(...unreadable, ...[...silent].map((item) => ({ item, reason: 'the comment was deleted' })));
+    const skipped: DiffReviewSkip[] = [...unreadable, ...Array.from(silent, (item) => ({ item, reason: 'the comment was deleted' })), ...unplaced];
     const threads: DiffThread[] = [];
     for (const { root, items } of chains) {
         const { anchor, reason } = placement(root.item.inline ?? { path: ctx.path });
-        const text = anchor && anchoredText(anchor.side === 'old' ? ctx.oldText : ctx.newText, anchor.startLine, anchor.endLine);
+        const text = anchor && anchoredText(contextLines(ctx, anchor.side), anchor.startLine, anchor.endLine);
         if (!anchor || text === undefined) {
             const why = reason ?? `lines ${anchor?.startLine}..${anchor?.endLine} are not in ${ctx.path}`;
-            skipped.push(...items.map((link) => ({ item: link.item, reason: why })));
+            skipAll(skipped, items.map((link) => link.item), why);
             continue;
         }
         threads.push({
@@ -268,7 +270,7 @@ function writeComments(thread: DiffThread, numbers: ReadonlyMap<string, number>,
  */
 export function bitbucketCloudReviewFormat(options: BitbucketCloudFormatOptions = {}): DiffReviewFormat<readonly BitbucketCloudComment[]> {
     const agentOf = options.agent ?? defaultAgent;
-    const read = (data: readonly BitbucketCloudComment[], ctx: DiffReviewContext): DiffReviewRead => validRead(readComments(data, ctx, agentOf));
+    const read = (data: readonly BitbucketCloudComment[], ctx: DiffReviewContext): DiffReviewRead => readHost(data, (safe) => readComments(safe, ctx, agentOf));
     const write = (threads: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<readonly BitbucketCloudComment[]> => {
         requireTexts(ctx, 'Bitbucket Cloud');
         const numbers = hostNumbers(threads);

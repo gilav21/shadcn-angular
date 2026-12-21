@@ -35,7 +35,9 @@ import {
     type DiffReviewSample,
     type DiffReviewSkip,
     type DiffReviewWrite,
-    validRead,
+    readHost,
+    skipAll,
+    contextLines,
 } from './diff-review-format';
 import { BITBUCKET_DC_MENTION } from './diff-review-bitbucket-dc';
 import { GITHUB_MENTION } from './diff-review-github';
@@ -173,7 +175,7 @@ function acmeWrite(threads: readonly DiffThread[], ctx: DiffReviewContext): Diff
     };
 }
 
-const ACME: DiffReviewFormat<AcmeReview> = { id: 'acme-review', read: (data, ctx) => validRead(acmeRead(data, ctx)), write: acmeWrite };
+const ACME: DiffReviewFormat<AcmeReview> = { id: 'acme-review', read: (data, ctx) => readHost(data, (safe) => acmeRead(safe, ctx)), write: acmeWrite };
 
 /** A comment without one of its fields. */
 const without =
@@ -210,7 +212,7 @@ const SAMPLES: DiffReviewSample<AcmeReview>[] = [{ name: 'cart review', data: RE
 /** Threads as their own JSON: the format that holds every field, to break one field at a time. */
 const JSON_FORMAT: DiffReviewFormat<DiffThread[]> = {
     id: 'json',
-    read: (data) => validRead({ threads: Array.isArray(data) ? structuredClone(data) : [], skipped: [] }),
+    read: (data) => readHost(data, (safe) => ({ threads: Array.isArray(safe) ? structuredClone(safe) : [], skipped: [] })),
     write: (threads) => ({ data: structuredClone([...threads]), dropped: [] }),
 };
 /** The same, reading threads as they are: what the checker reports when a format skips no check. */
@@ -409,6 +411,26 @@ describe('checkReviewFormat', () => {
     });
 });
 
+describe('readHost', () => {
+    it('reads around a value that cannot be text, skipping the item the app passed in, and gives up on the data only when the reader throws', () => {
+        // What JSON.parse makes of an object with its own `toString`: String() and a template throw on it.
+        const broken = { ...AGENT_THREAD, id: 't-broken', severity: JSON.parse('{ "toString": null, "valueOf": null }') as DiffThread['severity'] };
+        const read = JSON_FORMAT.read([AGENT_THREAD, broken], CTX);
+        expect(read.threads.map((thread) => thread.id)).toEqual(['t-total']);
+        const byTemplate = readHost([broken], ([item]) => ({ threads: [], skipped: [{ item, reason: `severity ${item.severity}` }] }));
+        expect(byTemplate.skipped[0].item).toBe(broken);
+        const throwing: DiffReviewFormat<DiffThread[]> = {
+            ...JSON_FORMAT,
+            read: (data) =>
+                readHost(data, () => {
+                    throw new Error('no such field');
+                }),
+        };
+        expect(throwing.read([AGENT_THREAD], CTX)).toEqual({ threads: [], skipped: [{ item: [AGENT_THREAD], reason: 'the data could not be read: no such field' }] });
+        expect(checkReviewFormat(throwing, [{ name: 'one thread', data: [AGENT_THREAD], ctx: CTX, threads: 1, skipped: 0 }]).join('\n')).toContain('the data could not be read: no such field, on');
+    });
+});
+
 describe('checkReviewFormat on invalid threads', () => {
     const withMessage = (edit: Partial<DiffMessage>): DiffThread => ({ ...AGENT_THREAD, messages: [{ ...AGENT_THREAD.messages[0], ...edit }] });
     it.each([
@@ -559,6 +581,12 @@ describe('buildReplyChains', () => {
         }
     });
 
+    it('skips more comments at once than a call takes arguments', () => {
+        const skipped: DiffReviewSkip[] = [];
+        skipAll(skipped, Array.from({ length: 200_000 }, (...[, id]) => ({ id })), 'comment has no anchor');
+        expect([skipped.length, skipped.at(-1)]).toEqual([200_000, { item: { id: 199_999 }, reason: 'comment has no anchor' }]);
+    });
+
     it('skips comments it cannot place, each with its reason', () => {
         const comments = [
             { id: 1, parent: null },
@@ -596,7 +624,13 @@ describe('mentions', () => {
         expect(parseMentions(body, AT_USERNAME)).toEqual(['dana', 'review-bot', 'gemini', 'ops.lead']);
         // A URL names no one, in any host's syntax; an @ after a slash in prose still does.
         const linked = 'See [her post](https://mastodon.social/@alice) or https://x.com/search?q=@bob, cc @dana/@erin.';
+        const packages = 'Bump @angular-devkit/build, @foo.bar/baz and @claude-ai/sdk@2.';
         for (const syntax of [AT_USERNAME, GITHUB_MENTION, BITBUCKET_DC_MENTION]) expect(parseMentions(linked, syntax)).toEqual(['erin']);
+        for (const syntax of [AT_USERNAME, GITHUB_MENTION, BITBUCKET_DC_MENTION]) expect(parseMentions(packages, syntax)).toEqual([]);
+        // A lone CR is a line break too, so the fence closes before the mention.
+        expect(parseMentions('~~~ts\r@Input()\r~~~\r@dana', AT_USERNAME)).toEqual(['dana']);
+        // A CRLF is one break, not a blank line: the quote goes on.
+        expect(parseMentions('> quoted\r\nstill @erin', AT_USERNAME)).toEqual([]);
         // A mention the body only quotes is written too: not every host notifies inside a quote.
         expect(withMentions('> @dana wrote this', ['dana'], AT_USERNAME)).toBe('> @dana wrote this\n\n@dana');
         // An HTML comment the body leaves open is closed first, or the mention would be inside it.
@@ -689,6 +723,12 @@ describe('roundTripDrops', () => {
         // Two threads cannot both have become the one re-read thread.
         const twin: DiffThread = { ...AGENT_THREAD, id: 't-twin' };
         expect(roundTripDrops([AGENT_THREAD, twin], [renumbered]).filter((d) => d.threadId === 't-twin').map((d) => d.field)).toEqual([...DIFF_REVIEW_FIELDS]);
+        // More of id, place and start time shared wins over what comes first.
+        const sameId: DiffThread = { ...stranger, id: AGENT_THREAD.id };
+        expect(roundTripDrops([AGENT_THREAD], [sameId, renumbered]).map((d) => d.field)).toEqual(['id', 'anchor.columns', 'severity', 'messages.id']);
+        // A whole project's review, in no quadratic time.
+        const many = Array.from({ length: 30_000 }, (...[, i]): DiffThread => ({ ...AGENT_THREAD, id: `t${i}` }));
+        expect(roundTripDrops(many, [...many].reverse())).toEqual([]);
     });
 });
 
@@ -711,6 +751,16 @@ describe('rangeAnchor', () => {
         const lines = { side: 'new', startLine: 15, endLine: 16, text: CART.slice(14, 16).join('\n') };
         expect(rangeAnchor('new', text, range(15, 0, 16, CART[15].length))).toEqual(lines);
         expect(rangeAnchor('new', text, range(15, 0, 17, 0))).toEqual(lines);
+    });
+
+    it('takes a side of the context split once, and again when its text changes', () => {
+        const ctx = { ...CTX, oldText: 'before' };
+        const lines = contextLines(ctx, 'new');
+        expect(lines).toEqual(CART);
+        expect([contextLines(ctx, 'old'), contextLines({ path: ctx.path }, 'new')]).toEqual([['before'], undefined]);
+        expect(contextLines(ctx, 'new')).toBe(lines);
+        ctx.oldText = 'after';
+        expect(contextLines(ctx, 'old')).toEqual(['after']);
     });
 
     it('is undefined for a range outside the text', () => {
@@ -764,6 +814,9 @@ describe('editSuggestion and fitEdits', () => {
         expect(fitEdits(CTX.newText, issue, [renamed])).toEqual({ anchor: lines, suggestion: CART.slice(14, 16).join('\n').replace('total', 'totalCents') });
         expect(fitEdits(CTX.newText, issue, [renamed, { ...renamed, text: 'sum' }])).toBeUndefined();
         expect(fitEdits(undefined, issue, [renamed])).toBeUndefined();
+        // A generated fix can hold more edits than a call takes arguments.
+        const inserts = Array.from({ length: 200_000 }, () => ({ range: { startLine: 15, startColumn: 0, endLine: 15, endColumn: 0 }, text: '' }));
+        expect(fitEdits(CTX.newText, issue, inserts)).toEqual({ anchor: lines, suggestion: CART.slice(14, 16).join('\n') });
         const dropNext = { range: { startLine: 16, startColumn: 0, endLine: 17, endColumn: 0 }, text: '' };
         const onTotal: DiffAnchor = { side: 'new', startLine: 15, endLine: 15, startColumn: 13, endColumn: 18, text: CART[14] };
         expect(fitEdits(CTX.newText, onTotal, [dropNext])).toEqual({ anchor: lines, suggestion: CART[14] });

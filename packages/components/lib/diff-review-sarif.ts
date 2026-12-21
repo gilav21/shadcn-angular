@@ -30,9 +30,8 @@
  *   format's `createdAt` option, else the time of reading.
  */
 
-import { SARIF_SEVERITY, buildAuthor, isObject, listOf, objectsOf, textOf, validRead, findingThread, rangeAnchor, sameFile, utf16Column, type DiffColumnUnit, type DiffFindingFix, type DiffReviewContext, type DiffReviewFormat, type DiffReviewRead, type DiffReviewSkip, type DiffTextRange } from './diff-review-format';
+import { SARIF_SEVERITY, buildAuthor, isObject, listOf, objectsOf, textOf, readHost, findingThread, rangeAnchor, sameFile, utf16Column, contextLines, idText, withRule, type DiffColumnUnit, type DiffFindingFix, type DiffReviewContext, type DiffReviewFormat, type DiffReviewRead, type DiffReviewSkip, type DiffTextRange } from './diff-review-format';
 import type { DiffAuthor, DiffThread } from './diff-review';
-import { splitLines } from './text-diff';
 
 /** `message` / `multiformatMessageString`. */
 export interface SarifMessage {
@@ -186,17 +185,17 @@ const CODE_OR_LINK = /`[^`\n]+`|\[((?:[^[\]\\\n]|\\.){1,500})\]\(([^()\s]{1,2000
 const LOCATION_ID = /^\d+$/;
 const WEB_LINK = /^https?:\/\//i;
 
-/** `text` with its code spans kept, its links read by `link`, and what is between them by `between`. */
-function mapText(text: string, link: (label: string, target: string, whole: string) => string, between: (part: string) => string): string {
+/** `text` with its code spans kept, its links read by `link`, and what is between them by `between`, given what follows it. */
+function mapText(text: string, link: (label: string, target: string, whole: string) => string, between: (part: string, next: string) => string): string {
     let out = '';
     let at = 0;
     for (const match of text.matchAll(CODE_OR_LINK)) {
         const [whole] = match;
         const label = match.at(1);
-        out += between(text.slice(at, match.index)) + (label === undefined ? whole : link(label, match[2], whole));
+        out += between(text.slice(at, match.index), whole) + (label === undefined ? whole : link(label, match[2], whole));
         at = match.index + whole.length;
     }
-    return out + between(text.slice(at));
+    return out + between(text.slice(at), '');
 }
 
 const WORD = /[\p{L}\p{N}]/u;
@@ -205,14 +204,16 @@ const TAG_START = /[A-Za-z/!?]/;
 const ENTITY_REST = /^#?\w{1,40};/;
 const ESCAPABLE = /[^\w ]|_/;
 
-/** Whether markdown would read the character at `at` as more than itself. */
-function isMarkup(text: string, at: number): boolean {
+/** Whether markdown would read the character at `at` as more than itself; `after` is what follows `text`. */
+function isMarkup(text: string, at: number, after: string): boolean {
     const next = text.charAt(at + 1);
     switch (text[at]) {
         case '<': return TAG_START.test(next);
         case '&': return ENTITY_REST.test(text.slice(at + 1, at + 43));
         // The middle of a link, or the end of a link definition's label.
         case ']': return next === '(' || next === '[' || next === ':';
+        // Before a link, it would make it an image, which loads its address.
+        case '!': return next === '' && after.startsWith('[');
         // At the end what follows is a code span or a link.
         case '\\': return next === '' || ESCAPABLE.test(next);
         default: return true;
@@ -220,9 +221,9 @@ function isMarkup(text: string, at: number): boolean {
 }
 
 /** `text` with the characters markdown would read inside a line escaped, and no others: an app without a markdown component shows the body as it is. */
-function escapeInline(text: string): string {
-    return text.replaceAll(/[*_~]+|[\\`<&\]]/g, (found: string, at: number) => {
-        if (!/[*_~]/.test(found)) return isMarkup(text, at) ? '\\' + found : found;
+function escapeInline(text: string, after = ''): string {
+    return text.replaceAll(/[*_~]+|[\\`<&\]!]/g, (found: string, at: number) => {
+        if (!/[*_~]/.test(found)) return isMarkup(text, at, after) ? '\\' + found : found;
         // An underscore between letters (snake_case) and a lone tilde (~/src) mark nothing.
         const inWord = found.startsWith('_') && WORD.test(text.charAt(at - 1)) && WORD.test(text.charAt(at + found.length));
         return inWord || found === '~' ? found : Array.from(found, (mark) => '\\' + mark).join('');
@@ -247,34 +248,44 @@ function escapeLine(line: string): string {
 /** Plain text (§3.11.3) as markdown that shows it as written: its characters, and its line breaks. */
 function plainAsMarkdown(text: string): string {
     const link = (label: string, target: string, whole: string): string => {
-        const shown = escapeInline(label.replaceAll(/\\([[\]\\])/g, '$1'));
-        if (LOCATION_ID.test(target)) return shown;
-        return WEB_LINK.test(target) ? `[${shown}](${target})` : escapeInline(whole);
+        const written = label.replaceAll(/\\([[\]\\])/g, '$1');
+        if (LOCATION_ID.test(target)) return escapeInline(written);
+        if (!WEB_LINK.test(target)) return escapeInline(whole);
+        // Every bracket escaped, or one of the label's could end it.
+        const shown = written.split(/([[\]])/).map((part) => (part === '[' || part === ']' ? '\\' + part : escapeInline(part)));
+        return `[${shown.join('')}](${target})`;
     };
     const lines = mapText(text.replaceAll(/\r\n?/g, '\n'), link, escapeInline).split('\n').map(escapeLine);
     // Two spaces before a break keep it; a blank line parts paragraphs as it is.
     return lines.map((line, i) => (line.trim() && lines[i + 1]?.trim() ? line + '  ' : line)).join('\n');
 }
 
-/** The message, from the result or the rule's message strings, with `{0}`… filled in, as markdown. */
-function messageText(result: SarifResult, rule: SarifRule | undefined): string {
+/** The most text a message's arguments may add: a few placeholders and one long argument could otherwise fill the memory. */
+const MAX_ARGUMENT_TEXT = 100_000;
+
+/** The message, from the result or the rule's message strings, with `{0}`… filled in, as markdown; `undefined` when its arguments add more than {@link MAX_ARGUMENT_TEXT}. */
+function messageText(result: SarifResult, rule: SarifRule | undefined): string | undefined {
     const message = result.message ?? {};
     const template = message.id ? rule?.messageStrings?.[message.id] : undefined;
     const markdown = message.markdown ?? (message.text === undefined ? template?.markdown : undefined);
+    let added = 0;
     // §3.11.5: `{{` and `}}` are literal braces; only `{n}` is a placeholder.
     const text = textOf(markdown ?? message.text ?? template?.text).replaceAll(/\{\{|\}\}|\{(\d+)\}/g, (found, index: string | undefined) => {
         if (index === undefined) return found[0];
-        return message.arguments?.[Number(index)] ?? found;
+        const argument: unknown = listOf(message.arguments)[Number(index)];
+        if (typeof argument !== 'string') return found;
+        added += argument.length;
+        return added > MAX_ARGUMENT_TEXT ? '' : argument;
     });
+    if (added > MAX_ARGUMENT_TEXT) return undefined;
     if (markdown === undefined) return plainAsMarkdown(text);
     return mapText(text, (label, target, whole) => (LOCATION_ID.test(target) ? label : whole), (part) => part);
 }
 
 function body(result: SarifResult, rule: SarifRule | undefined, text: string): string {
-    const id = result.ruleId ?? result.rule?.id ?? rule?.id;
+    const id = idText(result.ruleId ?? result.rule?.id ?? rule?.id);
     if (!id) return text;
-    const name = rule?.helpUri ? `[\`${id}\`](${rule.helpUri})` : `\`${id}\``;
-    return `${text}\n\nRule: ${name}`;
+    return withRule(text, id, rule?.helpUri);
 }
 
 /** §3.27.10: the result's level, else the rule's default for a failure, else `warning`; `none` for other kinds. */
@@ -371,12 +382,13 @@ function readResult(result: SarifResult, index: number, scope: RunScope, skipped
     const rule = ruleOf(result, scope.run);
     const text = messageText(result, rule);
     const range = regionRange(physical?.region, scope);
-    const anchor = range && rangeAnchor('new', scope.ctx.newText, range);
+    const anchor = range && rangeAnchor('new', scope.lines, range);
     const skip = (reason: string): undefined => {
         skipped.push({ item: result, reason });
         return undefined;
     };
     if (NOT_FINDINGS.has(result.kind ?? 'fail')) return skip(`a ${result.kind} result is not a finding`);
+    if (text === undefined) return skip(`the message's arguments add more than ${MAX_ARGUMENT_TEXT} characters`);
     if (!text) return skip('result has no message');
     if (!anchor) return skip(regionMiss(physical?.region, 'result'));
     const finding = {
@@ -389,7 +401,7 @@ function readResult(result: SarifResult, index: number, scope: RunScope, skipped
         createdAt: scope.createdAt,
         fixes: fixesOf(result, scope, skipped),
     };
-    return findingThread(finding, scope.ctx.newText, skipped);
+    return findingThread(finding, scope.lines, skipped);
 }
 
 function runScope(run: SarifRun, number: number, ctx: DiffReviewContext, options: SarifFormatOptions, readAt: string): RunScope {
@@ -403,7 +415,7 @@ function runScope(run: SarifRun, number: number, ctx: DiffReviewContext, options
         unit: run.columnKind === 'unicodeCodePoints' ? 'codePoint' : 'utf16',
         createdAt: invocation?.endTimeUtc ?? invocation?.startTimeUtc ?? options.createdAt ?? readAt,
         ctx,
-        lines: splitLines(ctx.newText ?? ''),
+        lines: contextLines(ctx, 'new') ?? [],
         root: options.root,
     };
 }
@@ -436,5 +448,5 @@ function read(data: SarifLog, ctx: DiffReviewContext, options: SarifFormatOption
 
 /** The SARIF 2.1.0 import format: every result about the file becomes an agent's thread. */
 export function sarifFormat(options: SarifFormatOptions = {}): DiffReviewFormat<SarifLog> {
-    return { id: 'sarif', read: (data, ctx) => validRead(read(data, ctx, options)) };
+    return { id: 'sarif', read: (data, ctx) => readHost(data, (safe) => read(safe, ctx, options)) };
 }

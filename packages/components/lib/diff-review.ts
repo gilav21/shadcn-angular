@@ -555,8 +555,8 @@ export function topLevelFences(lines: readonly string[]): readonly FencedBlock[]
 }
 
 function readProse(body: string): ProseReader {
-    // A CR becomes a space, not nothing, so a CRLF body keeps its offsets and its fences still close.
-    const reader = new ProseReader(body.replaceAll('\r', ' ').split('\n'));
+    // Offsets hold: a lone CR is a line break too, and the CR of a CRLF a space, so its fences still close.
+    const reader = new ProseReader(body.replaceAll(/\r(?!\n)/g, '\n').replaceAll('\r', ' ').split('\n'));
     reader.read();
     return reader;
 }

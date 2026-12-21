@@ -38,6 +38,9 @@ import {
     rangeAnchor,
     sameFile,
     utf16Column,
+    contextLines,
+    withRule,
+    idText,
     type DiffFindingFix,
     type DiffReviewContext,
     type DiffReviewFormat,
@@ -47,9 +50,8 @@ import {
     isObject,
     listOf,
     textOf,
-    validRead,
+    readHost,
 } from './diff-review-format';
-import { splitLines } from './text-diff';
 
 /** `Position`: 1-based line, 1-based column in UTF-8 bytes. */
 export interface RdjsonPosition {
@@ -208,9 +210,9 @@ function suggestionFixes(diagnostic: RdjsonDiagnostic, scope: Scope, skipped: Di
 
 function body(diagnostic: RdjsonDiagnostic): string {
     const { code } = diagnostic;
-    if (!code?.value) return diagnostic.message;
-    const name = code.url ? `[\`${code.value}\`](${code.url})` : `\`${code.value}\``;
-    return `${diagnostic.message}\n\nRule: ${name}`;
+    const rule = idText(code?.value);
+    if (!rule) return diagnostic.message;
+    return withRule(diagnostic.message, rule, code?.url);
 }
 
 interface Scope {
@@ -226,12 +228,12 @@ interface Scope {
 function readDiagnostic(diagnostic: RdjsonDiagnostic, index: number, scope: Scope, skipped: DiffReviewSkip[]): DiffThread | undefined {
     if (!sameFile(diagnostic.location?.path, scope.ctx.path, scope.root)) return undefined;
     const range = toRange(diagnostic.location.range, scope.lines);
-    const anchor = range && rangeAnchor('new', scope.ctx.newText, range);
+    const anchor = range && rangeAnchor('new', scope.lines, range);
     const skip = (reason: string): undefined => {
         skipped.push({ item: diagnostic, reason });
         return undefined;
     };
-    if (!diagnostic.message) return skip('diagnostic has no message');
+    if (!textOf(diagnostic.message)) return skip('diagnostic has no message');
     if (!anchor) return skip('diagnostic range is not in the file');
     const name = diagnostic.source?.name || scope.result?.source?.name || scope.source;
     const finding = {
@@ -244,7 +246,7 @@ function readDiagnostic(diagnostic: RdjsonDiagnostic, index: number, scope: Scop
         createdAt: scope.createdAt,
         fixes: suggestionFixes(diagnostic, scope, skipped),
     };
-    return findingThread(finding, scope.ctx.newText, skipped);
+    return findingThread(finding, scope.lines, skipped);
 }
 
 function read(data: RdjsonInput, ctx: DiffReviewContext, options: RdjsonFormatOptions): DiffReviewRead {
@@ -254,7 +256,7 @@ function read(data: RdjsonInput, ctx: DiffReviewContext, options: RdjsonFormatOp
     const scope: Scope = {
         result: result ?? undefined,
         ctx,
-        lines: splitLines(ctx.newText ?? ''),
+        lines: contextLines(ctx, 'new') ?? [],
         source: options.source ?? 'reviewdog',
         createdAt: options.createdAt ?? new Date().toISOString(),
         root: options.root,
@@ -274,5 +276,5 @@ function read(data: RdjsonInput, ctx: DiffReviewContext, options: RdjsonFormatOp
 
 /** The reviewdog rdjson / rdjsonl import format: every diagnostic about the file becomes an agent's thread. */
 export function rdjsonFormat(options: RdjsonFormatOptions = {}): DiffReviewFormat<RdjsonInput> {
-    return { id: 'rdjson', read: (data, ctx) => validRead(read(data, ctx, options)) };
+    return { id: 'rdjson', read: (data, ctx) => readHost(data, (safe) => read(safe, ctx, options)) };
 }

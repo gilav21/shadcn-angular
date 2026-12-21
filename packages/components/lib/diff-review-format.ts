@@ -109,7 +109,7 @@ export interface DiffReviewWrite<T> {
  * an author's `avatarUrl` and a message's `status` and `meta` are the app's
  * presentation and data, which hosts are not expected to keep. Import-only
  * formats (SARIF, rdjson) leave `write` out. `read` answers any input without
- * throwing; ending it with {@link validRead} skips what the viewer could not render.
+ * throwing; {@link readHost} makes sure of both, and skips what the viewer could not render.
  */
 export interface DiffReviewFormat<TIn, TOut = TIn> {
     /** A short stable name: `'github'`, `'acme-review'`. */
@@ -122,14 +122,37 @@ export interface DiffReviewFormat<TIn, TOut = TIn> {
 // Anchors
 // ---------------------------------------------------------------------------
 
+/** A side's text, or its lines already split: what a read that places many threads on it passes ({@link contextLines}). */
+export type DiffLines = string | readonly string[];
+
+const asLines = (text: DiffLines): readonly string[] => (typeof text === 'string' ? splitLines(text) : text);
+
+interface SplitText {
+    readonly text: string;
+    readonly lines: readonly string[];
+}
+const SPLIT_TEXTS = new WeakMap<DiffReviewContext, Partial<Record<DiffAnchorSide, SplitText>>>();
+
+/** The lines of one side of the context, `undefined` without its text: split once, however many threads are placed on them. */
+export function contextLines(ctx: DiffReviewContext, side: DiffAnchorSide): readonly string[] | undefined {
+    const text = side === 'old' ? ctx.oldText : ctx.newText;
+    if (text === undefined) return undefined;
+    const split = SPLIT_TEXTS.get(ctx);
+    const kept = split?.[side];
+    if (kept?.text === text) return kept.lines;
+    const lines = splitLines(text);
+    SPLIT_TEXTS.set(ctx, { ...split, [side]: { text, lines } });
+    return lines;
+}
+
 /**
  * Lines `startLine..endLine` (1-based, inclusive) of `text`, joined by `\n`:
  * the `anchor.text` a converter fills in from the context's texts. `undefined`
  * when there is no text or the range is not inside it.
  */
-export function anchoredText(text: string | undefined, startLine: number, endLine: number): string | undefined {
+export function anchoredText(text: DiffLines | undefined, startLine: number, endLine: number): string | undefined {
     if (text === undefined || !Number.isInteger(startLine) || !Number.isInteger(endLine)) return undefined;
-    const lines = splitLines(text);
+    const lines = asLines(text);
     if (startLine < 1 || endLine < startLine || endLine > lines.length) return undefined;
     return lines.slice(startLine - 1, endLine).join('\n');
 }
@@ -209,13 +232,13 @@ export function rangeEndLine(range: Pick<DiffTextRange, 'startLine' | 'endLine' 
  * cover their lines whole are left out, so a whole-line selection is a line
  * anchor and both read the same.
  */
-export function rangeAnchor(side: DiffAnchorSide, text: string | undefined, range: DiffTextRange): DiffAnchor | undefined {
+export function rangeAnchor(side: DiffAnchorSide, text: DiffLines | undefined, range: DiffTextRange): DiffAnchor | undefined {
     if (text === undefined) return undefined;
-    const lines = splitLines(text);
+    const lines = asLines(text);
     const { startLine, startColumn } = range;
     const endLine = rangeEndLine(range);
     const toNextLine = endLine !== range.endLine;
-    const anchored = anchoredText(text, startLine, endLine);
+    const anchored = anchoredText(lines, startLine, endLine);
     if (anchored === undefined) return undefined;
     const last = lines[endLine - 1];
     const endColumn = toNextLine ? last.length : range.endColumn;
@@ -309,11 +332,12 @@ export interface DiffFittedEdits {
  * so the fix stays actionable. `undefined` when neither holds the edits (they
  * overlap, or leave a line without its break) or `text` is missing.
  */
-export function fitEdits(text: string | undefined, anchor: DiffAnchor, edits: readonly DiffTextEdit[]): DiffFittedEdits | undefined {
+export function fitEdits(text: DiffLines | undefined, anchor: DiffAnchor, edits: readonly DiffTextEdit[]): DiffFittedEdits | undefined {
     const direct = editSuggestion(anchor, edits);
     if (direct !== undefined) return { anchor, suggestion: direct };
-    const startLine = Math.min(anchor.startLine, ...edits.map((edit) => edit.range.startLine));
-    const endLine = Math.max(anchor.endLine, ...edits.map((edit) => rangeEndLine(edit.range)));
+    // Not Math.min(...edits): spreading a generated fix's edits overflows the argument limit.
+    const startLine = edits.reduce((first, edit) => Math.min(first, edit.range.startLine), anchor.startLine);
+    const endLine = edits.reduce((last, edit) => Math.max(last, rangeEndLine(edit.range)), anchor.endLine);
     const lines = anchoredText(text, startLine, endLine);
     if (lines === undefined || edits.length === 0) return undefined;
     const widened: DiffAnchor = { side: anchor.side, startLine, endLine, text: lines };
@@ -420,7 +444,7 @@ export interface DiffFinding {
  * listed in `skipped`, and every fix after it as an alternative not shown, so
  * none is lost silently.
  */
-export function findingThread(finding: DiffFinding, text: string | undefined, skipped: DiffReviewSkip[]): DiffThread {
+export function findingThread(finding: DiffFinding, text: DiffLines | undefined, skipped: DiffReviewSkip[]): DiffThread {
     let fitted: DiffFittedEdits | undefined;
     for (const fix of finding.fixes) {
         if (fitted) {
@@ -648,10 +672,11 @@ export interface DiffMentionSyntax {
  * `@username` as GitLab, Gitea, Forgejo and Bitbucket Data Center write it:
  * letters, digits, `_`, `.` and `-`, not ending in `.` or `-`, so a sentence's
  * full stop is not part of the name. Not after a word character, which keeps
- * e-mail addresses out.
+ * e-mail addresses out, and not a name that goes on to a `/` or `@`: a package
+ * (`@angular-devkit/build`) or a team, no part of which is a user.
  */
 export const AT_USERNAME: DiffMentionSyntax = {
-    pattern: /(?<![\w.+-])@(\w(?:[\w.-]*\w)?)(?![\w@/])/g,
+    pattern: /(?<![\w.+-])@(\w(?:[\w.-]*\w)?)(?=[.-]*(?:[^\w@/.-]|$))/g,
     write: (id) => `@${id}`,
 };
 
@@ -771,6 +796,40 @@ export function textOf(value: string | null | undefined): string {
     return typeof value === 'string' ? value : '';
 }
 
+/** A host id as text, empty when it is neither text nor a number. */
+export function idText(value: unknown): string {
+    return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+}
+
+/**
+ * A host value as a reason shows it. Not `String` or a template: JSON can hold an object whose
+ * own `toString` is not a function, on which both throw.
+ */
+export function shown(value: unknown): string {
+    return isObject(value) ? 'an object' : String(value);
+}
+
+/** Skip every one of `items` for one `reason`. Not `push(...items)`, which overflows the argument limit on a bulk export. */
+export function skipAll(skipped: DiffReviewSkip[], items: readonly unknown[], reason: string): void {
+    for (const item of items) skipped.push({ item, reason });
+}
+
+const WEB_ADDRESS = /^https?:\/\//i;
+
+/**
+ * `body` with the rule a finding broke named under it, linked when `url` is a web address: a log
+ * can hold any other (`javascript:`), which not every markdown renderer refuses.
+ */
+export function withRule(body: string, rule: string, url: unknown): string {
+    if (typeof url !== 'string' || !WEB_ADDRESS.test(url)) return `${body}\n\nRule: \`${rule}\``;
+    // What would end the link early.
+    const address = url.replaceAll(/[\s()<>\\]/gu, (char) => {
+        const encoded = encodeURIComponent(char);
+        return encoded === char ? `%${char.codePointAt(0)?.toString(16)}` : encoded;
+    });
+    return `${body}\n\nRule: [\`${rule}\`](${address})`;
+}
+
 /** Whether host data typed as an object really is one (hosts and hand-built files send `null`, text, numbers). */
 export function isObject(value: unknown): value is object {
     return value !== null && typeof value === 'object';
@@ -858,7 +917,7 @@ export interface DiffAuthorInput {
 
 /** A {@link DiffAuthor} from a host's user: an agent when `agent` is given, a person otherwise. Empty fields are left out. */
 export function buildAuthor(input: DiffAuthorInput): DiffAuthor {
-    const author: DiffAuthor = { id: String(input.id), name: input.name, kind: input.agent ? 'agent' : 'person' };
+    const author: DiffAuthor = { id: idText(input.id), name: input.name, kind: input.agent ? 'agent' : 'person' };
     const agent = input.agent && {
         product: input.agent.product,
         ...(input.agent.model ? { model: input.agent.model } : {}),
@@ -906,8 +965,7 @@ export interface DiffReplyChains<T> {
     readonly skipped: DiffReviewSkip[];
 }
 
-const keyOf = (value: DiffHostId): string | undefined =>
-    value === null || value === undefined || value === '' ? undefined : String(value);
+const keyOf = (value: DiffHostId): string | undefined => idText(value) || undefined;
 
 interface Indexed<T> {
     readonly link: DiffReplyLink<T>;
@@ -930,7 +988,7 @@ function indexComments<T>(
             skipped.push({ item, reason: `duplicate comment id ${id}` });
             duplicates.add(id);
         } else {
-            const time = Date.parse(keys.createdAt?.(item) ?? '');
+            const time = Date.parse(textOf(keys.createdAt?.(item)));
             const replyTo = keyOf(keys.parentId(item));
             byId.set(id, { link: { item, id, ...(replyTo ? { replyTo } : {}) }, order, time });
         }
@@ -1095,7 +1153,7 @@ const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d
 /** The anchor's line range and text: a 1-based range, and one text line per anchored line. */
 function anchorRangeProblem(anchor: DiffAnchor): string | undefined {
     if (!isWhole(anchor.startLine, 1) || !isWhole(anchor.endLine, anchor.startLine)) {
-        return `anchor lines ${anchor.startLine}..${anchor.endLine} are not a 1-based range`;
+        return `anchor lines ${shown(anchor.startLine)}..${shown(anchor.endLine)} are not a 1-based range`;
     }
     const lines = typeof anchor.text === 'string' ? anchor.text.split(LINE_BREAK).length : -1;
     return lines === anchor.endLine - anchor.startLine + 1 ? undefined : 'anchor text does not hold one line per anchored line';
@@ -1108,7 +1166,7 @@ function columnProblem(anchor: DiffAnchor): string | undefined {
     const inside = (column: number | undefined, line: string | undefined): boolean =>
         column === undefined || (isWhole(column, 0) && column <= (line ?? '').length);
     if (!inside(startColumn, lines[0]) || !inside(endColumn, lines.at(-1))) {
-        return `anchor columns ${startColumn}..${endColumn} are not whole offsets inside their lines`;
+        return `anchor columns ${shown(startColumn)}..${shown(endColumn)} are not whole offsets inside their lines`;
     }
     const backwards = anchor.startLine === anchor.endLine && (startColumn ?? 0) > (endColumn ?? Infinity);
     return backwards ? `anchor columns ${startColumn}..${endColumn} run backwards` : undefined;
@@ -1117,7 +1175,7 @@ function columnProblem(anchor: DiffAnchor): string | undefined {
 function anchorProblems(anchor: DiffAnchor | undefined): string[] {
     if (!isObject(anchor)) return ['it has no anchor'];
     const problems: string[] = [];
-    if (!SIDES.has(anchor?.side)) problems.push(`anchor side ${String(anchor?.side)} is not old or new`);
+    if (!SIDES.has(anchor?.side)) problems.push(`anchor side ${shown(anchor?.side)} is not old or new`);
     const range = anchor && anchorRangeProblem(anchor);
     const columns = anchor && !range ? columnProblem(anchor) : undefined;
     for (const problem of [range, columns]) if (problem) problems.push(problem);
@@ -1141,7 +1199,7 @@ function messagePartProblems(message: DiffMessage): string[] {
 
 function messageProblems(message: DiffMessage, earlier: ReadonlySet<string>): string[] {
     if (!isObject(message)) return ['a message is not an object'];
-    const label = `message ${String(message.id)}`;
+    const label = `message ${shown(message.id)}`;
     const problems = messagePartProblems(message).map((problem) => `${label} ${problem}`);
     if (!isText(message.id)) problems.push('a message has no id');
     else if (earlier.has(message.id)) problems.push(`${label} repeats an id`);
@@ -1150,19 +1208,82 @@ function messageProblems(message: DiffMessage, earlier: ReadonlySet<string>): st
     if (mentions !== undefined && !(Array.isArray(mentions) && mentions.every(isText))) {
         problems.push(`${label} mentions are not a list of author ids`);
     }
-    if (!ISO_TIME.test(String(message.createdAt)) || Number.isNaN(Date.parse(message.createdAt))) {
-        problems.push(`${label} createdAt ${message.createdAt} is not an ISO 8601 time`);
+    if (!isText(message.createdAt) || !ISO_TIME.test(message.createdAt) || Number.isNaN(Date.parse(message.createdAt))) {
+        problems.push(`${label} createdAt ${shown(message.createdAt)} is not an ISO 8601 time`);
     }
     if (message.replyTo !== undefined && !earlier.has(message.replyTo)) {
-        problems.push(`${label} replies to ${message.replyTo}, not an earlier message of its thread`);
+        problems.push(`${label} replies to ${shown(message.replyTo)}, not an earlier message of its thread`);
     }
     return problems;
 }
 
+/** Whether `value` is an object as JSON makes it, or a list: what a payload is walked through. */
+function isPlain(value: unknown): value is Record<string, unknown> {
+    if (!isObject(value)) return false;
+    const proto: unknown = Object.getPrototypeOf(value);
+    return Array.isArray(value) || proto === Object.prototype || proto === null;
+}
+
+/** Every object and list of a payload. A loop, not recursion: it may nest deeper than the call stack. */
+function partsOf(data: unknown): Set<Record<string, unknown>> {
+    const parts = new Set<Record<string, unknown>>();
+    const waiting: unknown[] = [data];
+    while (waiting.length > 0) {
+        const value = waiting.pop();
+        if (!isPlain(value) || parts.has(value)) continue;
+        parts.add(value);
+        for (const key of Object.keys(value)) waiting.push(value[key]);
+    }
+    return parts;
+}
+
+/** A payload a converter can read as its types say, and what each copied part of it was. */
+interface Printable<T> {
+    readonly data: T;
+    readonly originals: ReadonlyMap<unknown, unknown>;
+}
+
 /**
- * `read` as the viewer can render it: a thread the reader built from fields of the wrong kind
- * (an author name that is a number, a time that is not one, a repeated id) moves to `skipped`
- * with what is wrong with it. Every format's `read` ends here, whatever the host sent.
+ * `data` with every object able to become text. JSON can hold one that cannot, whose `toString` is
+ * no function (Bitbucket Data Center sends its paths so), and a template, `Date.parse` or a sum
+ * throws on it wherever a host was expected to send text or a number. Nothing is copied when
+ * there is none.
+ */
+function printable<T>(data: T): Printable<T> {
+    const parts = partsOf(data);
+    const mute = (part: Record<string, unknown>): boolean => typeof part['toString'] !== 'function';
+    const copies = new Map<unknown, Record<string, unknown>>();
+    if (!Array.from(parts).some(mute)) return { data, originals: copies };
+    for (const part of parts) copies.set(part, Array.isArray(part) ? (part.slice() as unknown as Record<string, unknown>) : { ...part });
+    for (const [part, copy] of copies) {
+        // Assigning `__proto__` would set the prototype; no host field has that name.
+        for (const key of Object.keys(copy)) if (key !== '__proto__') copy[key] = copies.get(copy[key]) ?? copy[key];
+        if (mute(part as Record<string, unknown>)) Object.defineProperty(copy, Symbol.toPrimitive, { value: () => '[object Object]' });
+    }
+    return { data: copies.get(data) as T, originals: new Map(Array.from(copies, ([part, copy]) => [copy, part])) };
+}
+
+/** Starts the reason a payload was skipped whole because reading it threw. */
+const GAVE_UP = 'the data could not be read';
+
+/**
+ * How every format reads: `read` is given data it can take at its word ({@link printable}), what it
+ * answers is checked ({@link validRead}), and skipped items are the ones the app passed in. Should
+ * it throw all the same, the data is skipped whole with the reason: `read` always answers.
+ */
+export function readHost<T>(data: T, read: (data: T) => DiffReviewRead): DiffReviewRead {
+    try {
+        const safe = printable(data);
+        const { threads, skipped } = validRead(read(safe.data));
+        return { threads, skipped: skipped.map((skip) => ({ ...skip, item: safe.originals.get(skip.item) ?? skip.item })) };
+    } catch (error) {
+        return { threads: [], skipped: [{ item: data, reason: `${GAVE_UP}: ${thrown(error)}` }] };
+    }
+}
+
+/**
+ * The threads the viewer can render, each other one listed in `skipped`
+ * with what is wrong with it. {@link readHost} ends here, whatever the host sent.
  */
 export function validRead(read: DiffReviewRead): DiffReviewRead {
     const threads: DiffThread[] = [];
@@ -1183,8 +1304,8 @@ function threadProblems(thread: DiffThread): string[] {
     if (!isObject(thread)) return ['a thread is not an object'];
     const problems = anchorProblems(thread.anchor);
     if (!isText(thread.id)) problems.push('it has no id');
-    if (!STATES.has(thread.state)) problems.push(`state ${String(thread.state)} is not open or resolved`);
-    if (thread.severity !== undefined && !SEVERITIES.has(thread.severity)) problems.push(`severity ${thread.severity} is unknown`);
+    if (!STATES.has(thread.state)) problems.push(`state ${shown(thread.state)} is not open or resolved`);
+    if (thread.severity !== undefined && !SEVERITIES.has(thread.severity)) problems.push(`severity ${shown(thread.severity)} is unknown`);
     if (thread.outdated !== undefined && typeof thread.outdated !== 'boolean') problems.push('outdated is not a boolean');
     const messages: readonly DiffMessage[] = Array.isArray(thread.messages) ? thread.messages : [];
     if (messages.length === 0) problems.push('it has no messages');
@@ -1193,15 +1314,29 @@ function threadProblems(thread: DiffThread): string[] {
         problems.push(...messageProblems(message, earlier));
         earlier.add(message?.id);
     }
-    return problems.map((problem) => `thread ${String(thread.id)}: ${problem}`);
+    return problems.map((problem) => `thread ${shown(thread.id)}: ${problem}`);
 }
 
 /** Whether two suggestion texts give the same lines (a final break is not a line). */
 const sameLines = (a: string, b: string): boolean => splitLines(a).join('\n') === splitLines(b).join('\n');
 
+const MESSAGE_PLACES = new WeakMap<readonly DiffMessage[], ReadonlyMap<string, number>>();
+
+/** Where each message of a thread is, the first of an id: read once per list, as every reply asks. */
+function messagePlaces(messages: readonly DiffMessage[]): ReadonlyMap<string, number> {
+    const kept = MESSAGE_PLACES.get(messages);
+    if (kept) return kept;
+    const places = new Map<string, number>();
+    messages.forEach(({ id }, i) => {
+        if (!places.has(id)) places.set(id, i);
+    });
+    MESSAGE_PLACES.set(messages, places);
+    return places;
+}
+
 /** The 0-based position of the message a message answers, so renumbered ids still compare. */
 const replyIndex = (thread: DiffThread, message: DiffMessage): number | undefined =>
-    message.replyTo === undefined ? undefined : thread.messages.findIndex((other) => other.id === message.replyTo);
+    message.replyTo === undefined ? undefined : messagePlaces(thread.messages).get(message.replyTo) ?? -1;
 
 function sameAuthor(a: DiffAuthor, b: DiffAuthor): boolean {
     return (
@@ -1289,29 +1424,53 @@ function changedFields(before: DiffThread, after: DiffThread): DiffReviewField[]
  * computing `dropped` this way cannot lose a field silently.
  */
 export function roundTripDrops(before: readonly DiffThread[], after: readonly DiffThread[]): DiffReviewDrop[] {
-    const unmatched = new Set(after);
+    const match = matcher(after);
     return before.flatMap((thread) => {
-        const other = matchOf(thread, [...unmatched]);
-        if (other) unmatched.delete(other);
+        const other = match(thread);
         const fields = other ? changedFields(thread, other) : DIFF_REVIEW_FIELDS;
         return fields.map((field) => ({ threadId: thread.id, field }));
     });
 }
 
-/** The re-read thread `thread` became: the first sharing the most of id, place and start time, none when it shares none. */
-function matchOf(thread: DiffThread, candidates: readonly DiffThread[]): DiffThread | undefined {
+/** What a thread may share with the one it was written from, the most telling first: all three of id, place and start time, then two, then one. */
+const SHARED: readonly (readonly ('id' | 'place' | 'time')[])[] = [['id', 'place', 'time'], ['id', 'place'], ['id', 'time'], ['place', 'time'], ['id'], ['place'], ['time']];
+
+function sharedKeys(thread: DiffThread): readonly string[] {
     const { side, startLine, endLine } = thread.anchor;
-    const score = (candidate: DiffThread): number =>
-        Number(candidate.id === thread.id) +
-        Number(candidate.anchor.side === side && candidate.anchor.startLine === startLine && candidate.anchor.endLine === endLine) +
-        Number(candidate.messages[0]?.createdAt === thread.messages[0]?.createdAt);
-    let best: DiffThread | undefined;
-    let bestScore = 0;
-    for (const candidate of candidates) {
-        const candidateScore = score(candidate);
-        if (candidateScore > bestScore) [best, bestScore] = [candidate, candidateScore];
+    const parts = { id: thread.id, place: `${side} ${startLine} ${endLine}`, time: thread.messages[0]?.createdAt };
+    return SHARED.map((names, i) => JSON.stringify([i, ...names.map((name) => parts[name])]));
+}
+
+/**
+ * Finds the re-read thread each written one became: the first left sharing the most of id, place
+ * and start time, none when it shares none. Looked up by what they share, not by comparing every pair.
+ */
+function matcher(after: readonly DiffThread[]): (thread: DiffThread) => DiffThread | undefined {
+    const left = new Set(after.keys());
+    // Each key's threads, last first, so the first one left is at the end.
+    const byKey = new Map<string, number[]>();
+    for (let i = after.length - 1; i >= 0; i--) {
+        for (const key of sharedKeys(after[i])) {
+            const list = byKey.get(key);
+            if (list) list.push(i);
+            else byKey.set(key, [i]);
+        }
     }
-    return best;
+    const firstLeft = (key: string): number => {
+        const list = byKey.get(key) ?? [];
+        while (list.length > 0 && !left.has(list[list.length - 1])) list.pop();
+        return list.at(-1) ?? Infinity;
+    };
+    return (thread) => {
+        const [all, idPlace, idTime, placeTime, ...single] = sharedKeys(thread);
+        for (const keys of [[all], [idPlace, idTime, placeTime], single]) {
+            const found = Math.min(...keys.map(firstLeft));
+            if (found === Infinity) continue;
+            left.delete(found);
+            return after[found];
+        }
+        return undefined;
+    };
 }
 
 /** What calling `read` gave: its result, or the problem with it. */
@@ -1471,19 +1630,26 @@ function malformedProblems<T>(format: Pick<DiffReviewFormat<T>, 'read'>, sample:
     return inputs.flatMap(({ data, what }) => {
         const { read } = safeRead(format, data as T, sample.ctx);
         if (!read) return [`read threw or answered no { threads, skipped } on ${what}`];
+        // Answered only by giving up on all of it: one bad value lost every good thread.
+        const gaveUp = read.skipped.find((skip) => skip.reason.startsWith(GAVE_UP));
+        if (gaveUp) return [`${gaveUp.reason}, on ${what}`];
         return readProblems({}, read).map((problem) => `${problem}, on ${what}`);
     });
 }
 
+/** `String(…)`, a template and `Date.parse` all throw on it, and JSON can hold it. */
+const UNPRINTABLE = { toString: null, valueOf: null };
+
 /**
- * Copies of `data`, each broken in one place at any depth: a value replaced by `null` or by a
- * value of another JSON type, or a `null` added first or last to a list.
+ * Copies of `data`, each broken in one place at any depth: a value replaced by `null`, by a
+ * value of another JSON type or by an object that cannot be text, or a `null` added first or last to a list.
  */
 function brokenCopies(data: unknown, path: string): Malformed[] {
     const other = otherType(data);
     const here: Malformed[] = [
         { data: null, what: `${path} set to null` },
         { data: other, what: `${path} set to ${Array.isArray(data) ? 'an object of its entries' : JSON.stringify(other)}` },
+        { data: UNPRINTABLE, what: `${path} set to an object that cannot be text` },
     ];
     if (Array.isArray(data)) {
         const inner = data.flatMap((item, i) =>

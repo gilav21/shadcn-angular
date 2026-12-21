@@ -43,6 +43,10 @@ import type { DiffAgentIdentity, DiffAnchor, DiffAnchorSide, DiffMessage, DiffTh
 import {
     anchorLastLine,
     anchoredText,
+    contextLines,
+    idText,
+    shown,
+    skipAll,
     buildAuthor,
     buildReplyChains,
     editSuggestion,
@@ -60,7 +64,7 @@ import {
     isObject,
     listOf,
     objectsOf,
-    validRead,
+    readHost,
     textOf,
 } from './diff-review-format';
 import { splitLines } from './text-diff';
@@ -138,14 +142,14 @@ export const gerritServiceUserAgent = (account: GerritAccount): DiffAgentIdentit
     listOf(account.tags).includes('SERVICE_USER') ? { product: accountName(account) } : undefined;
 
 function accountName(account: GerritAccount): string {
-    return account.display_name ?? account.name ?? account.username ?? String(account._account_id);
+    return account.display_name ?? account.name ?? account.username ?? idText(account._account_id);
 }
 
 const GERRIT_TIME = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?$/;
 
 /** A Gerrit timestamp as ISO 8601, to the millisecond; `undefined` when it is not one. */
 function isoTime(updated: string): string | undefined {
-    const match = GERRIT_TIME.exec(updated);
+    const match = GERRIT_TIME.exec(textOf(updated));
     if (!match) return undefined;
     const [, date, time, fraction = ''] = match;
     return `${date}T${time}.${fraction.padEnd(3, '0').slice(0, 3)}Z`;
@@ -167,7 +171,7 @@ const toRange = (range: GerritRange): DiffTextRange => ({
 /** Where a comment points, or why it cannot be placed. */
 function readAnchor(comment: GerritComment, ctx: DiffReviewContext): { anchor?: DiffAnchor; outdated?: boolean; reason?: string } {
     const side: DiffAnchorSide = comment.side === 'PARENT' ? 'old' : 'new';
-    const text = side === 'old' ? ctx.oldText : ctx.newText;
+    const text = contextLines(ctx, side);
     const { range } = comment;
     const startLine = range?.start_line ?? comment.line;
     // A range ending at character 0 ends on the line before, the way rangeAnchor reads it.
@@ -240,34 +244,35 @@ function placeable(comments: readonly GerritComment[], skipped: DiffReviewSkip[]
         let reason: string | undefined;
         if (!isObject(comment)) reason = 'not a comment';
         else if (!comment.author) reason = 'comment has no author';
-        else if (!isoTime(comment.updated ?? '')) reason = `updated ${String(comment.updated)} is not a Gerrit timestamp`;
+        else if (!isoTime(comment.updated ?? '')) reason = `updated ${shown(comment.updated)} is not a Gerrit timestamp`;
         if (reason) skipped.push({ item: comment, reason });
         return reason === undefined;
     });
 }
 
 function read(data: GerritComments, ctx: DiffReviewContext, options: GerritFormatOptions): DiffReviewRead {
-    const skipped: DiffReviewSkip[] = [];
-    const given: unknown = data;
-    if (typeof given !== 'object' || given === null || Array.isArray(given)) {
-        return { threads: [], skipped: [{ item: data, reason: 'not a Gerrit comments map' }] };
-    }
+    if (!isObject(data) || Array.isArray(data)) return { threads: [], skipped: [{ item: data, reason: 'not a Gerrit comments map' }] };
     // A path named like an Object member (`constructor`) must not read the inherited one.
     const list: unknown = (Object.hasOwn(data, ctx.path) ? data[ctx.path] : undefined) ?? [];
     if (!Array.isArray(list)) return { threads: [], skipped: [{ item: list, reason: `comments of ${ctx.path} are not a list` }] };
+    return readComments(list, ctx, options);
+}
+
+function readComments(list: readonly GerritComment[], ctx: DiffReviewContext, options: GerritFormatOptions): DiffReviewRead {
+    const skipped: DiffReviewSkip[] = [];
     const comments = placeable(list, skipped);
     const { chains, skipped: unplaced } = buildReplyChains(comments, {
         id: (comment) => comment.id,
         parentId: (comment) => comment.in_reply_to,
         createdAt: (comment) => isoTime(comment.updated),
     });
-    skipped.push(...unplaced);
+    for (const skip of unplaced) skipped.push(skip);
     const threads: DiffThread[] = [];
     for (const { root, items } of chains) {
         const { anchor, outdated, reason } = readAnchor(root.item, ctx);
         if (!anchor) {
             // The replies go with their first comment: nothing is dropped silently.
-            skipped.push(...items.map((link) => ({ item: link.item, reason: reason ?? 'comment has no anchor' })));
+            skipAll(skipped, items.map((link) => link.item), reason ?? 'comment has no anchor');
             continue;
         }
         const last = items.at(-1)?.item ?? root.item;
@@ -385,7 +390,7 @@ function write(threads: readonly DiffThread[], ctx: DiffReviewContext, options: 
 export function gerritFormat(options: GerritFormatOptions = {}): DiffReviewFormat<GerritComments> {
     return {
         id: 'gerrit',
-        read: (data, ctx) => validRead(read(data, ctx, options)),
+        read: (data, ctx) => readHost(data, (safe) => read(safe, ctx, options)),
         write: (threads, ctx) => write(threads, ctx, options),
     };
 }

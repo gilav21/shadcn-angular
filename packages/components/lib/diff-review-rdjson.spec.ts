@@ -158,4 +158,16 @@ describe('rdjsonFormat', () => {
             ['reviewdog#15', undefined],
         ]);
     });
+
+    it('reads tens of thousands of diagnostics on one long file, and skips as many', () => {
+        const count = 150_000;
+        const long = Array.from({ length: 20_000 }, (...[, i]) => `export const value${i} = ${i};`);
+        const at = (line: number) => ({ message: 'Unused export.', location: { path, range: { start: { line } } } });
+        const { threads, skipped } = FORMAT.read(
+            [...long.map((...[, i]) => at(i + 1)), ...Array.from({ length: count }, () => at(long.length + 1))],
+            { path, newText: long.join('\n') },
+        );
+        expect([threads.length, skipped.length]).toEqual([long.length, count]);
+        expect(threads.at(-1)?.anchor.text).toBe(long.at(-1));
+    });
 });
