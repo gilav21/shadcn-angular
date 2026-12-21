@@ -210,8 +210,8 @@ function suggestionFixes(diagnostic: RdjsonDiagnostic, scope: Scope, skipped: Di
     return [];
 }
 
-/** Fenced code, a code span, or a `<` that would open a tag; `<https://…>` is a link. */
-const CODE_OR_TAG = /(`{3,})[\s\S]*?(?:\1|$)|`[^`\n]+`|<https?:|<(?=[A-Za-z/])/g;
+/** Fenced code, a code span, an escape, or a `<` that would open a tag; `<https://…>` is a link. */
+const CODE_OR_TAG = /(`{3,})[\s\S]*?(?:\1|$)|`[^`\n]+`|\\.|<https?:|<(?=[A-Za-z/!?])/g;
 
 /**
  * The message as reviewdog posts it, as markdown, but with no HTML in it: linters write types

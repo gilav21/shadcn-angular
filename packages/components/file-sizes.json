@@ -7624,11 +7624,11 @@
       "lines": 117
     },
     "diff-review-rdjson.spec.ts": {
-      "bytes": 13344,
+      "bytes": 13400,
       "lines": 197
     },
     "diff-review-rdjson.ts": {
-      "bytes": 13318,
+      "bytes": 13335,
       "lines": 293
     },
     "diff-review-sarif.spec.ts": {
