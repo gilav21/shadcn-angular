@@ -94,6 +94,27 @@ describe('MorphingTextComponent', () => {
         expect(comp.currentText()).toBe('Hello');
     });
 
+    it('morphs texts that arrive late, and again after the list was emptied', () => {
+        const load = (texts: string[]): void => {
+            host.texts.set(texts);
+            fixture.detectChanges();
+        };
+        load([]);
+
+        load(['One', 'Two']);
+        vi.advanceTimersByTime(3000);
+        expect(getComp().currentText()).toBe('Two');
+
+        vi.advanceTimersByTime(1500);
+        load([]);
+        vi.advanceTimersByTime(6000);
+        load(['Three', 'Four']);
+        expect(getComp().currentVisible()).toBe(true);
+        const before = getComp().currentText();
+        vi.advanceTimersByTime(3000);
+        expect([before, getComp().currentText()].sort((a, b) => a.localeCompare(b))).toEqual(['Four', 'Three']);
+    });
+
     it('should not start the loop when only one text is provided', () => {
         host.texts.set(['Solo']);
         fixture.detectChanges();

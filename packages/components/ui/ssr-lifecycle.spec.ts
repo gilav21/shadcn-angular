@@ -8,6 +8,9 @@ import { ChatListComponent, ChatMessageComponent } from './chat';
 import { CarouselComponent, CarouselContentComponent, CarouselItemComponent } from './carousel';
 import { MasonryComponent } from './masonry';
 import { MeteorsComponent } from './meteors/meteors.component';
+import { MorphingTextComponent } from './morphing-text';
+import { TypingAnimationComponent } from './typing-animation';
+import { WordRotateComponent } from './word-rotate';
 import { ResizableHandleComponent, ResizablePanelComponent, ResizablePanelGroupComponent } from './resizable';
 import { ScrollProgressComponent } from './scroll-progress/scroll-progress.component';
 
@@ -55,6 +58,18 @@ class MasonryHost {}
     imports: [ScrollProgressComponent],
 })
 class ScrollProgressHost {}
+
+@Component({
+    template: `
+        <ui-word-rotate [words]="words" />
+        <ui-morphing-text [texts]="words" />
+        <ui-typing-animation [strings]="words" />
+    `,
+    imports: [WordRotateComponent, MorphingTextComponent, TypingAnimationComponent],
+})
+class AnimatedTextHost {
+    readonly words = ['One', 'Two'];
+}
 
 @Component({
     template: `<div style="position:relative;width:300px;height:200px"><ui-meteors [count]="5" color="red" /></div>`,
@@ -148,6 +163,24 @@ describe('ScrollProgress', () => {
         expect(() => fixture.detectChanges()).not.toThrow();
 
         expect(listen.mock.calls.filter(([type]) => type === 'scroll')).toEqual([]);
+    });
+});
+
+describe('Animated text', () => {
+    it('schedules no timer on the server, which would hold the render open for ever', () => {
+        const server = { add: { providers: [{ provide: PLATFORM_ID, useValue: 'server' }] } };
+        const interval = vi.spyOn(globalThis, 'setInterval');
+        TestBed.configureTestingModule({ imports: [AnimatedTextHost] })
+            .overrideComponent(WordRotateComponent, server)
+            .overrideComponent(MorphingTextComponent, server)
+            .overrideComponent(TypingAnimationComponent, server);
+
+        const fixture = TestBed.createComponent(AnimatedTextHost);
+        fixture.detectChanges();
+
+        expect(interval).not.toHaveBeenCalled();
+        const typed = fixture.nativeElement.querySelector('[data-slot="typing-animation"] [aria-hidden="true"]');
+        expect(typed.textContent).toBe('');
     });
 });
 
