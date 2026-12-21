@@ -533,10 +533,11 @@ describe('DiffViewerComponent review at 320 px', () => {
             const style = getComputedStyle(element);
             // Content wider than its box either spills past it or is cut off; a scroller lets the reader
             // reach it only if a keyboard can focus it (axe's scrollable-region-focusable), an ellipsis
-            // says so. A screen-reader-only text is a 1 px box by design, an inline box has no width of
+            // says so (never on a flex or grid box, which cuts its text without one). A screen-reader-only
+            // text is a 1 px box by design, an inline box has no width of
             // its own, and an agent avatar badge overhangs its corner on purpose (D14).
             const scroller = style.overflowX === 'auto' || style.overflowX === 'scroll';
-            const reachable = (scroller && (element as HTMLElement).tabIndex >= 0) || style.textOverflow === 'ellipsis';
+            const reachable = (scroller && (element as HTMLElement).tabIndex >= 0) || (style.textOverflow === 'ellipsis' && !/flex|grid/.test(style.display));
             const overhangs = element.matches('[data-slot="diff-viewer-avatar"]');
             if (!reachable && !overhangs && element.clientWidth > 1 && element.scrollWidth > element.clientWidth + 1) {
                 found.push(`${name(element)} holds ${element.scrollWidth} in ${element.clientWidth}`);
@@ -561,15 +562,16 @@ describe('DiffViewerComponent review at 320 px', () => {
     it('keeps threads, the rail fallback, find and the copy bar on a 320 px phone, in scroll and wrap modes, at a finger\'s size', async () => {
         await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
         await page.viewport(320, 700);
-        // Long, unbroken text where a phone has no room: a link an agent wrote, a selection quoted
+        // Long text where a phone has no room: an agent's product and model, a link it wrote, a selection quoted
         // from a whole line, the code an outdated thread was written against, and a suggested line.
+        const longAgent = { ...BOT, agent: { product: 'Claude Code Enterprise Review', model: 'Opus 5.5 extended thinking' } };
         const longWord = `See ${'https://example.com/a-very-long-path-without-breaks/'.repeat(3)}`;
         const longCode = '  async checkout(cartId: string, options = { retries: 3, timeoutMs: 30_000, idempotencyKey: crypto.randomUUID() }) {';
         const longSuggestion = { text: '* (1 - Math.min(line.discount, MAX_STACKED_COUPON_DISCOUNT_PER_LINE))', state: 'open' as const };
         const threads = REVIEW.map((thread): DiffThread => {
             if (thread.id === 'discount') {
                 const [first, ...rest] = thread.messages;
-                return { ...thread, messages: [{ ...first, suggestion: longSuggestion }, ...rest, message('d5', BOT, longWord)] };
+                return { ...thread, messages: [{ ...first, suggestion: longSuggestion }, ...rest, message('d5', longAgent, longWord)] };
             }
             return thread.id === 'checkout' ? { ...thread, anchor: { ...thread.anchor, text: longCode, startColumn: 2, endColumn: longCode.length } } : thread;
         });
@@ -610,6 +612,8 @@ describe('DiffViewerComponent review at 320 px', () => {
             expect(scopes.length, 'header, find, a copy bar per change, four threads').toBeGreaterThanOrEqual(7);
             expect(scopes.flatMap(outside), `wrap ${wrap}`).toEqual([]);
             expect(scopes.flatMap(small), `wrap ${wrap}`).toEqual([]);
+            const kind = threadEl(root, 'discount')?.querySelector('[data-slot="diff-viewer-author-kind"] [data-slot="badge"]');
+            expect(kind?.scrollWidth, 'an agent, its product and model fit the row').toBeLessThanOrEqual(kind?.clientWidth ?? 0);
             expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(innerWidth);
         }
     });

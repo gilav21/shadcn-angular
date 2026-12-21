@@ -2603,3 +2603,8 @@ what a reader would meet in normal use was fixed:
 4. **Left:** a line-wise rdjson suggestion with a start line alone and a trailing break adds a blank line; a second
    failed copy in a row is not announced again; round 48's inline templates; a rule's same words under
    the same id in two files' logs take a reply along.
+
+**Owner's phone check, on 05fd4ff3:** the agent badge cut its label off mid-character ("Opus 5"), since an ellipsis
+cannot apply on the badge's own flex box, at a 160 px cap the row did not need (fixed): the badge takes the row's
+width on a phone, and a label too long for that ends in an ellipsis. The 320 px test accepted `text-overflow` on a
+flex box; it no longer does, and checks that the usual label shows whole.
