@@ -4126,15 +4126,15 @@
       "lines": 8
     },
     "navigation-menu/navigation-menu.component.browser.spec.ts": {
-      "bytes": 2054,
-      "lines": 52
+      "bytes": 2325,
+      "lines": 56
     },
     "navigation-menu/navigation-menu.component.html": {
       "bytes": 1534,
       "lines": 41
     },
     "navigation-menu/navigation-menu.component.spec.ts": {
-      "bytes": 27688,
+      "bytes": 27690,
       "lines": 675
     },
     "navigation-menu/navigation-menu.component.ts": {
@@ -4154,16 +4154,16 @@
       "lines": 8
     },
     "navigation-menu/sub/navigation-menu-content.component.ts": {
-      "bytes": 2746,
-      "lines": 70
+      "bytes": 2814,
+      "lines": 71
     },
     "navigation-menu/sub/navigation-menu-indicator.component.ts": {
       "bytes": 1597,
       "lines": 42
     },
     "navigation-menu/sub/navigation-menu-item.component.ts": {
-      "bytes": 3600,
-      "lines": 102
+      "bytes": 3713,
+      "lines": 103
     },
     "navigation-menu/sub/navigation-menu-link.component.css": {
       "bytes": 173,
@@ -4274,8 +4274,8 @@
       "lines": 77
     },
     "org-chart/org-chart.component.spec.ts": {
-      "bytes": 10356,
-      "lines": 253
+      "bytes": 10412,
+      "lines": 254
     },
     "org-chart/org-chart.component.ts": {
       "bytes": 12769,
