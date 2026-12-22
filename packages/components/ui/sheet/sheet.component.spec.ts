@@ -432,7 +432,7 @@ describe('SheetComponent - [(open)]', () => {
         await TestBed.configureTestingModule({ imports: [BoundHost] }).compileComponents();
         const fixture = TestBed.createComponent(BoundHost);
         fixture.componentInstance.open = true;
-        fixture.changeDetectorRef.markForCheck();
+        fixture.autoDetectChanges();
         await fixture.whenStable();
         expect(fixture.nativeElement.textContent).toContain('Body');
 

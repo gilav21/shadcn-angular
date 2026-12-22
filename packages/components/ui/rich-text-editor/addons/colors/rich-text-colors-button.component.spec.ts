@@ -194,6 +194,9 @@ describe('RichTextColorsButtonComponent', () => {
         const picker = fixture.debugElement.query(By.directive(ColorPickerComponent))
             .componentInstance as ColorPickerComponent;
         // ngModel writes the seed asynchronously.
-        await vi.waitFor(() => expect(picker.value()).toBe('#123456'));
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(picker.value()).toBe('#123456');
+        });
     });
 });

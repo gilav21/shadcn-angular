@@ -117,7 +117,9 @@ describe('TooltipDirective', () => {
         vi.advanceTimersByTime(200);
         const before = tooltipNode()!.style.top;
 
-        buttonEl().style.marginTop = '120px';
+        const { left, top, width, height } = buttonEl().getBoundingClientRect();
+        const moved = { x: left, y: top + 120, left, top: top + 120, right: left + width, bottom: top + 120 + height, width, height };
+        vi.spyOn(buttonEl(), 'getBoundingClientRect').mockReturnValue({ ...moved, toJSON: () => moved });
         document.dispatchEvent(new Event('scroll'));
 
         expect(Number.parseFloat(tooltipNode()!.style.top)).toBeGreaterThan(Number.parseFloat(before));

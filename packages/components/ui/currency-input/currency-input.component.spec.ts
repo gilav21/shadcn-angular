@@ -151,7 +151,7 @@ describe('CurrencyInputComponent', () => {
         it('renders what the control already holds when the field is created', async () => {
             const preset = TestBed.createComponent(ReactiveHostComponent);
             preset.componentInstance.control.setValue(1234.5);
-            preset.detectChanges();
+            preset.autoDetectChanges();
 
             // Two `ngModel` layers write on their own ticks before the native field has it.
             await vi.waitFor(() => expect(preset.nativeElement.querySelector('input').value).toBe('$1,234.50'));

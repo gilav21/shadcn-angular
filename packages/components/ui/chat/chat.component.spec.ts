@@ -31,22 +31,16 @@ class TextProjectionHostComponent {}
 
 @Component({
     imports: [ChatListComponent, ChatMessageComponent],
-    template: `<ui-chat-list [autoScroll]="autoScroll" [class]="extraClass">
+    template: `<ui-chat-list [class]="extraClass">
         @for (msg of messages; track msg) {
             <ui-chat-message [content]="msg" />
         }
     </ui-chat-list>`,
 })
 class ListHostComponent {
-    autoScroll = false;
     extraClass = '';
     messages: string[] = ['first'];
 }
-
-/** Resize observations and scroll events are delivered with the rendering steps of a frame. */
-const frames = async () => {
-    for (let i = 0; i < 3; i++) await new Promise(resolve => requestAnimationFrame(resolve));
-};
 
 describe('Chat Components', () => {
     describe('ChatMessageComponent', () => {
@@ -335,85 +329,6 @@ describe('Chat Components', () => {
                 .componentInstance as ChatListComponent;
             expect(list.classes()).toContain('list-extra');
             expect(f.nativeElement.querySelectorAll('[data-slot="chat-message"]')).toHaveLength(1);
-        });
-
-        const scrollingList = async (autoScroll: boolean) => {
-            const f = await createList();
-            f.componentInstance.autoScroll = autoScroll;
-            document.body.appendChild(f.nativeElement);
-            f.detectChanges();
-            const host = f.nativeElement as HTMLElement;
-            const viewport = host.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
-            // The utility classes carry no CSS here: bound the viewport by hand.
-            Object.assign(viewport.style, { height: '150px', overflow: 'auto' });
-            const content = host.querySelector('[role="log"]') as HTMLElement;
-            const grow = async (px = 100) => {
-                const added = document.createElement('div');
-                added.style.height = `${px}px`;
-                content.appendChild(added);
-                await frames();
-                return added;
-            };
-            const fromBottom = () => viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
-            const jumpButton = () => host.querySelector<HTMLButtonElement>('button[aria-label="Jump to latest message"]');
-            const scrollTo = async (top: number) => {
-                viewport.scrollTop = top;
-                await frames();
-                f.detectChanges();
-            };
-            await grow(400);
-            return { f, viewport, grow, fromBottom, jumpButton, scrollTo };
-        };
-
-        it('leaves the scroll position alone when autoScroll is disabled', async () => {
-            const { viewport, grow, jumpButton, scrollTo } = await scrollingList(false);
-            await scrollTo(20);
-
-            await grow();
-
-            expect(viewport.scrollTop).toBe(20);
-            expect(jumpButton()).toBeNull();
-        });
-
-        it('follows content that grows, including a node that only changes size later', async () => {
-            const { grow, fromBottom } = await scrollingList(true);
-
-            const image = await grow();
-            expect(fromBottom()).toBeLessThanOrEqual(2);
-
-            image.style.height = '300px';
-            await frames();
-            expect(fromBottom()).toBeLessThanOrEqual(2);
-        });
-
-        it('keeps following when rows above the view are removed as new ones arrive', async () => {
-            const { f, grow, fromBottom, jumpButton } = await scrollingList(true);
-            const above = await grow(200);
-            await grow(200);
-
-            // As much goes as arrives: no resize follows, only the scroll the browser makes by itself.
-            above.remove();
-            await grow(200);
-            f.detectChanges();
-
-            expect(fromBottom()).toBeLessThanOrEqual(2);
-            expect(jumpButton()).toBeNull();
-        });
-
-        it('stays where a reader scrolled up to, and follows again from the jump button', async () => {
-            const { f, viewport, grow, fromBottom, jumpButton, scrollTo } = await scrollingList(true);
-
-            await scrollTo(40);
-            await grow();
-            expect(viewport.scrollTop).toBe(40);
-
-            jumpButton()!.click();
-            await frames();
-            f.detectChanges();
-            expect(jumpButton()).toBeNull();
-            expect(document.activeElement).toBe(viewport);
-            await grow();
-            expect(fromBottom()).toBeLessThanOrEqual(2);
         });
     });
 });

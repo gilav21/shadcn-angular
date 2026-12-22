@@ -420,6 +420,8 @@ describe('VirtualScrollComponent', () => {
     });
 
     it('keeps the heights measured on the rows it is still showing, and measures the others afresh', () => {
+        // The height the component reads by itself where there is layout.
+        getVs().containerHeight.set(300);
         const priv = asPrivate(getVs());
         priv.handleResizes(Array.from({ length: 10 }, (...[, i]) => resizeEntry(String(i), 120)));
         expect(priv.getOffsetForIndex(5)).toBe(600);
@@ -444,6 +446,7 @@ describe('VirtualScrollComponent', () => {
     });
 
     it('re-bases the measured heights on a new estimate, so the scrollable extent stays the sum of the rows', () => {
+        getVs().containerHeight.set(300);
         const priv = asPrivate(getVs());
         priv.handleResizes(Array.from({ length: 10 }, (...[, i]) => resizeEntry(String(i), 20)));
 

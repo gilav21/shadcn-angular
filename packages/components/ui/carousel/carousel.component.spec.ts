@@ -256,7 +256,8 @@ describe('Carousel scroll behaviour (RTL horizontal)', () => {
         carousel = getCarousel(fixture);
         carousel.rtl.set(true);
         scrollEl = getScrollEl(fixture);
-        setMetrics(scrollEl, { clientWidth: 100 });
+        setMetrics(scrollEl, { scrollLeft: 0, scrollWidth: 300, clientWidth: 100 });
+        carousel.updateScrollState();
         scrollBy = vi.fn();
         (scrollEl as unknown as { scrollBy: unknown }).scrollBy = scrollBy;
     });

@@ -355,6 +355,10 @@ describe('HoverCard integration', () => {
     };
 
     it('opens on keyboard focus, stays through a passing pointer, and hides on blur', () => {
+        // Some jsdom versions do not count a scripted focus as the keyboard's (`:focus-visible`).
+        const trigger = triggerEl(fixture);
+        vi.spyOn(trigger, 'matches').mockImplementation(selector =>
+            selector === ':focus-visible' || Element.prototype.matches.call(trigger, selector));
         triggerEl(fixture).focus();
         settle(OPEN_DELAY + 10);
         expect(triggerEl(fixture).getAttribute('aria-describedby')).toBe(contentEl(fixture)!.id);

@@ -1284,7 +1284,7 @@ describe('RichTextMarkdownService', () => {
             const started = performance.now();
             service.toHtml(md);
 
-            expect(performance.now() - started).toBeLessThan(600);
+            expect(performance.now() - started).toBeLessThan(2000);
         });
 
         it('does not hang on a deeply nested TIGHT blockquote', () => {

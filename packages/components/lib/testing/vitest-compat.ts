@@ -64,6 +64,33 @@ function expectWithMessage<T>(actual: T, message?: string): ReturnType<typeof je
 // The statics (`expect.any`, `expect.objectContaining`, `expect.extend`, …) are copied across.
 export const expect: ExpectWithMessage = Object.assign(expectWithMessage, jestExpect);
 
+/**
+ * The jsdom that Jest ships has no `PointerEvent`, which specs construct and components test with `instanceof`.
+ * Only the fields components read; a real one, where there is one, is left alone.
+ */
+class PointerEventPolyfill extends MouseEvent {
+    readonly pointerId: number;
+    readonly pointerType: string;
+    readonly isPrimary: boolean;
+    readonly pressure: number;
+    readonly width: number;
+    readonly height: number;
+
+    constructor(type: string, init: PointerEventInit = {}) {
+        super(type, init);
+        this.pointerId = init.pointerId ?? 0;
+        this.pointerType = init.pointerType ?? '';
+        this.isPrimary = init.isPrimary ?? false;
+        this.pressure = init.pressure ?? 0;
+        this.width = init.width ?? 1;
+        this.height = init.height ?? 1;
+    }
+}
+
+if (typeof PointerEvent === 'undefined') {
+    Object.defineProperty(globalThis, 'PointerEvent', { value: PointerEventPolyfill, writable: true, configurable: true });
+}
+
 /** Original descriptors of globals replaced by `vi.stubGlobal`, for restoration. */
 const stubbedGlobals = new Map<PropertyKey, PropertyDescriptor | undefined>();
 
@@ -75,7 +102,7 @@ function stubGlobal(key: PropertyKey, value: unknown): typeof vi {
     return vi;
 }
 
-function unstubAllGlobals(): typeof vi {
+function unstubAllGlobals(): void {
     for (const [key, descriptor] of stubbedGlobals) {
         if (descriptor) {
             Object.defineProperty(globalThis, key, descriptor);
@@ -84,7 +111,6 @@ function unstubAllGlobals(): typeof vi {
         }
     }
     stubbedGlobals.clear();
-    return vi;
 }
 
 const DEFAULT_WAIT_TIMEOUT = 1000;
@@ -126,9 +152,11 @@ export const vi = {
     clearAllMocks: () => jest.clearAllMocks(),
     resetAllMocks: () => jest.resetAllMocks(),
     restoreAllMocks: () => jest.restoreAllMocks(),
+    isMockFunction: (value: unknown): boolean => jest.isMockFunction(value),
     // Return nothing: Vitest returns its own `vi`, which specs hand to a hook (`beforeEach(() => vi.useFakeTimers())`)
     // and which Jest's hook types reject. Nothing chains on it.
-    useFakeTimers: (): void => { jest.useFakeTimers(); },
+    // Vitest leaves these two real; Jest fakes them, and then nothing awaited under fake timers ever resolves.
+    useFakeTimers: (): void => { jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask'] }); },
     useRealTimers: (): void => { jest.useRealTimers(); },
     advanceTimersByTime: (ms: number) => jest.advanceTimersByTime(ms),
     advanceTimersByTimeAsync: (ms: number) => jest.advanceTimersByTimeAsync(ms),

@@ -254,6 +254,8 @@ describe('MenubarService', () => {
         const svc = new MenubarService();
         const root = document.createElement('div');
         root.dir = 'rtl';
+        // The jsdom that Jest ships does not map `dir` to the computed direction.
+        root.style.direction = 'rtl';
         document.body.appendChild(root);
         try {
             svc.registerRoot(root);

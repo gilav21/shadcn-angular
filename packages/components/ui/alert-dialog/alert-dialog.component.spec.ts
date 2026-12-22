@@ -521,6 +521,7 @@ describe('AlertDialog naming', () => {
     it('points aria-labelledby at the title it renders for an input that is set after the dialog opened', async () => {
         await TestBed.configureTestingModule({ imports: [LateInputTitleHostComponent] }).compileComponents();
         const fixture = TestBed.createComponent(LateInputTitleHostComponent);
+        fixture.autoDetectChanges();
         fixture.detectChanges();
         (fixture.nativeElement.querySelector('[data-slot="alert-dialog-trigger"]') as HTMLElement).click();
         fixture.detectChanges();
@@ -542,6 +543,7 @@ describe('AlertDialog naming', () => {
     it('points aria-labelledby at a title that is projected after the dialog opened', async () => {
         await TestBed.configureTestingModule({ imports: [LateTitleHostComponent] }).compileComponents();
         const fixture = TestBed.createComponent(LateTitleHostComponent);
+        fixture.autoDetectChanges();
         fixture.detectChanges();
         (fixture.nativeElement.querySelector('[data-slot="alert-dialog-trigger"]') as HTMLElement).click();
         fixture.detectChanges();

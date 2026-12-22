@@ -788,6 +788,7 @@ describe('ColorPickerComponent', () => {
 
         it('does not emit its initial colour before any interaction, shows a bound one, and emits a pick of the colour shown', async () => {
             const solo = TestBed.createComponent(ColorPickerComponent);
+            solo.autoDetectChanges();
             const emitted: string[] = [];
             const changes: string[] = [];
             solo.componentInstance.colorChange.subscribe((value: string) => { emitted.push(value); });
@@ -806,7 +807,7 @@ describe('ColorPickerComponent', () => {
             const boundEmitted: string[] = [];
             bound.componentInstance.colorChange.subscribe((value: string) => { boundEmitted.push(value); });
             bound.componentRef.setInput('value', '#ff0000');
-            bound.detectChanges();
+            bound.autoDetectChanges();
             await bound.whenStable();
             expect([bound.componentInstance.currentColor(), bound.componentInstance.value(), boundEmitted]).toEqual(['#ff0000', '#ff0000', []]);
             // A parent that answers a pick with its own colour, then later writes the picked one, is applied both times.
@@ -890,7 +891,7 @@ describe('ColorPickerComponent', () => {
                 const seen: string[] = [];
                 fresh.componentInstance.colorChange.subscribe((value: string) => { seen.push(value); });
                 fresh.componentRef.setInput('alpha', true);
-                fresh.detectChanges();
+                fresh.autoDetectChanges();
                 await fresh.whenStable();
                 edit(fresh.componentInstance);
                 edit(fresh.componentInstance);

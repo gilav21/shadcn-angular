@@ -306,6 +306,7 @@ describe('CollapsibleTriggerComponent focus ownership', () => {
     it('tells a projected button whether the panel is open, one that arrives later included', async () => {
         await TestBed.configureTestingModule({ imports: [LateControlHost] }).compileComponents();
         const fixture = TestBed.createComponent(LateControlHost);
+        fixture.autoDetectChanges();
         const el = trigger(fixture);
         expect(el.getAttribute('role')).toBe('button');
 

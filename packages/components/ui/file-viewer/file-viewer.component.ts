@@ -73,9 +73,15 @@ function isMarkdownSource(names: readonly string[], mime: string): boolean {
     return MARKDOWN_MIME.has(essence) || names.some(name => MARKDOWN_NAME.test(name));
 }
 
-/** Runs a renderer loader outside the calling effect; async, so a loader that throws rejects like one that fails. */
-async function loadRenderer(loader: FileViewerMarkdownRenderer): Promise<Type<unknown>> {
-    return untracked(loader);
+/**
+ * Runs a renderer loader outside the calling effect; a loader that throws rejects like one that fails.
+ * Not an `async` function: a native one picks the loader's promise up a tick later, by when zone.js has
+ * already reported its rejection as unhandled.
+ */
+function loadRenderer(loader: FileViewerMarkdownRenderer): Promise<Type<unknown>> {
+    return new Promise((resolve, reject) => {
+        untracked(loader).then(resolve, reject);
+    });
 }
 
 // eslint-disable-next-line @angular-eslint/directive-selector -- element-selector projection slot; follows the ui- element convention
