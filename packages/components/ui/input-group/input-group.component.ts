@@ -55,9 +55,10 @@ export class InputGroupComponent {
   /** Extra classes merged onto the group shell — the element that owns the border, radius and focus ring, not the inner input. */
   class = input('');
   /**
-   * Dims the whole group and blocks pointer events on it. Purely visual: it does
-   * not disable the nested control, so also disable the input itself (or its
-   * `FormControl`) to actually stop input.
+   * Dims the group and disables the native controls inside it: the shell is a
+   * `<fieldset disabled>`, so a nested `ui-input` or a button in an addon cannot
+   * be used. It does not set the nested component's own `disabled` state or a
+   * `FormControl`'s, so a control that reads those still reports itself enabled.
    */
   disabled = input(false);
   /**
