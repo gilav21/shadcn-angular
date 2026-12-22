@@ -226,10 +226,15 @@ export class CodeBlockComponent {
      */
     copyToClipboard(): void {
         if (!navigator?.clipboard) { return; }
-        navigator.clipboard.writeText(this.code()).then(() => {
-            this.copied.set(true);
-            setTimeout(() => this.copied.set(false), 2000);
-        });
+        navigator.clipboard.writeText(this.code()).then(
+            () => {
+                this.copied.set(true);
+                setTimeout(() => this.copied.set(false), 2000);
+            },
+            () => {
+                // Refused (permissions policy, a sandboxed frame): the button just stays on "copy".
+            },
+        );
     }
 
     /** Folds or unfolds the scope beginning at the given line index. Folding hides every line up to the scope's end, keeping the header line visible. */

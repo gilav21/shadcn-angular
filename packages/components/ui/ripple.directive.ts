@@ -5,13 +5,13 @@ import {
     inject,
     input,
     Renderer2,
+    afterRenderEffect,
 } from '@angular/core';
 import { motionScale } from '../lib/media';
 
 @Directive({
     selector: '[uiRipple]',
     host: {
-        '[style.position]': 'uiRippleDisabled() ? null : "relative"',
         '[style.overflow]': 'uiRippleDisabled() ? null : "hidden"',
         '(click)': 'onRipple($event)',
     },
@@ -29,12 +29,30 @@ export class UiRippleDirective implements OnDestroy {
 
     private activeRipples: HTMLSpanElement[] = [];
 
+    constructor() {
+        // Before the first click too: an absolutely positioned child of the host (a badge dot)
+        // must already measure from the host, as it did when `relative` was always applied.
+        afterRenderEffect(() => {
+            if (!this.uiRippleDisabled()) this.ensureContainingBlock(this.el.nativeElement as HTMLElement);
+        });
+    }
+
+    /**
+     * The ripple is absolutely positioned, so the host must be a containing block. A host the
+     * consumer already positioned (fixed, absolute, sticky) keeps it: an inline `relative`
+     * would beat their class and drop a floating button back into the page flow.
+     */
+    private ensureContainingBlock(host: HTMLElement): void {
+        if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+    }
+
     onRipple(event: MouseEvent): void {
         if (this.uiRippleDisabled()) return;
         const scale = motionScale();
         if (scale === 0) return;
 
         const host = this.el.nativeElement as HTMLElement;
+        this.ensureContainingBlock(host);
         const rect = host.getBoundingClientRect();
         // A keyboard-initiated click has no pointer position (detail 0, coords 0,0).
         const noPointer = event.detail === 0 && event.clientX === 0 && event.clientY === 0;

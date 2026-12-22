@@ -124,6 +124,25 @@ describe('CodeBlockComponent', () => {
             expect(checkIcon).toBeTruthy();
         });
 
+        it('should stay on the copy state, with no unhandled rejection, when the write is refused', async () => {
+            vi.mocked(navigator.clipboard.writeText).mockRejectedValueOnce(new Error('denied'));
+            fixture.componentRef.setInput('code', 'test');
+            fixture.detectChanges();
+            const unhandled: PromiseRejectionEvent[] = [];
+            const record = (e: PromiseRejectionEvent): void => {
+                e.preventDefault();
+                unhandled.push(e);
+            };
+            globalThis.addEventListener('unhandledrejection', record);
+
+            component.copyToClipboard();
+            await new Promise(resolve => setTimeout(resolve, 20));
+            globalThis.removeEventListener('unhandledrejection', record);
+
+            expect(unhandled).toHaveLength(0);
+            expect(component.copied()).toBe(false);
+        });
+
         it('should reset copied to false after 2000ms', async () => {
             vi.useFakeTimers();
 

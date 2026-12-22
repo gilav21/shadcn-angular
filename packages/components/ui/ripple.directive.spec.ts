@@ -13,6 +13,12 @@ class TestHostComponent {
     duration = signal(600);
 }
 
+@Component({
+    template: `<button uiRipple class="floating">Floating</button>`,
+    imports: [UiRippleDirective],
+})
+class FloatingHostComponent {}
+
 interface MockAnimation {
     onfinish: (() => void) | null;
 }
@@ -66,15 +72,36 @@ describe('UiRippleDirective', () => {
         document.documentElement.style.removeProperty('--motion');
     });
 
-    it('should clear position and overflow styles when disabled', () => {
-        expect(button.style.position).toBe('relative');
+    it('should clear the overflow clip when disabled', () => {
         expect(button.style.overflow).toBe('hidden');
 
         host.disabled.set(true);
         fixture.detectChanges();
 
-        expect(button.style.position).toBe('');
         expect(button.style.overflow).toBe('');
+    });
+
+    it('should make a static host a containing block before any click', () => {
+        expect(button.style.position).toBe('relative');
+    });
+
+    it.each(['fixed', 'absolute', 'sticky'])('should leave a host the consumer made %s where it is', async (position) => {
+        vi.spyOn(HTMLElement.prototype, 'animate').mockReturnValue({ onfinish: null } as unknown as Animation);
+        const sheet = document.createElement('style');
+        sheet.textContent = `.floating { position: ${position}; }`;
+        document.head.append(sheet);
+
+        try {
+            const floating = TestBed.createComponent(FloatingHostComponent);
+            floating.detectChanges();
+            const el = (floating.nativeElement as HTMLElement).querySelector('button')!;
+            el.click();
+
+            expect(el.style.position).toBe('');
+            expect(getComputedStyle(el).position).toBe(position);
+        } finally {
+            sheet.remove();
+        }
     });
 
     it('should spread from the centre when a keyboard click has no pointer position', () => {
