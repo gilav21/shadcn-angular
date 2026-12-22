@@ -72,13 +72,35 @@ describe('UiRippleDirective', () => {
         document.documentElement.style.removeProperty('--motion');
     });
 
-    it('should clear the overflow clip when disabled', () => {
+    it('should clear the position and overflow it set when disabled', () => {
+        expect(button.style.position).toBe('relative');
         expect(button.style.overflow).toBe('hidden');
 
         host.disabled.set(true);
         fixture.detectChanges();
 
+        expect(button.style.position).toBe('');
         expect(button.style.overflow).toBe('');
+    });
+
+    it('should honour a position class that changes between clicks', () => {
+        vi.spyOn(HTMLElement.prototype, 'animate').mockReturnValue({ onfinish: null } as unknown as Animation);
+        const sheet = document.createElement('style');
+        sheet.textContent = '.floating { position: fixed; }';
+        document.head.append(sheet);
+
+        try {
+            button.click();
+            expect(button.style.position).toBe('relative');
+
+            button.classList.add('floating');
+            button.click();
+
+            expect(button.style.position).toBe('');
+            expect(getComputedStyle(button).position).toBe('fixed');
+        } finally {
+            sheet.remove();
+        }
     });
 
     it('should make a static host a containing block before any click', () => {

@@ -29,21 +29,40 @@ export class UiRippleDirective implements OnDestroy {
 
     private activeRipples: HTMLSpanElement[] = [];
 
+    /** Whether this directive wrote the host's inline `position`, so it only ever clears its own. */
+    private positioned = false;
+
     constructor() {
         // Before the first click too: an absolutely positioned child of the host (a badge dot)
         // must already measure from the host, as it did when `relative` was always applied.
         afterRenderEffect(() => {
-            if (!this.uiRippleDisabled()) this.ensureContainingBlock(this.el.nativeElement as HTMLElement);
+            const host = this.el.nativeElement as HTMLElement;
+            if (this.uiRippleDisabled()) this.releasePosition(host);
+            else this.ensureContainingBlock(host);
         });
     }
 
     /**
      * The ripple is absolutely positioned, so the host must be a containing block. A host the
      * consumer already positioned (fixed, absolute, sticky) keeps it: an inline `relative`
-     * would beat their class and drop a floating button back into the page flow.
+     * would beat their class and drop a floating button back into the page flow. Decided when
+     * the ripple is enabled and on every click, so a class that changes the position in between
+     * is honoured from the next click on. Without a stylesheet a directive cannot do better.
      */
     private ensureContainingBlock(host: HTMLElement): void {
-        if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+        this.releasePosition(host);
+        // jsdom reports an unpositioned element as '' rather than 'static'.
+        const position = getComputedStyle(host).position;
+        if (position === 'static' || position === '') {
+            host.style.position = 'relative';
+            this.positioned = true;
+        }
+    }
+
+    private releasePosition(host: HTMLElement): void {
+        if (!this.positioned) return;
+        host.style.position = '';
+        this.positioned = false;
     }
 
     onRipple(event: MouseEvent): void {
