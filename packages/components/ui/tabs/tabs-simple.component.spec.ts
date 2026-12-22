@@ -283,6 +283,7 @@ describe('TabsComponent - template mode with a selection no trigger has', () => 
     it('keeps every trigger reachable by Tab until one of them is selected', async () => {
         await TestBed.configureTestingModule({ imports: [StaleHost] }).compileComponents();
         const fixture = TestBed.createComponent(StaleHost);
+        fixture.autoDetectChanges();
         await fixture.whenStable();
         const tabStops = () => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('[role="tab"]'), tab => tab.getAttribute('tabindex'));
         expect(tabStops()).toEqual(['0', '0']);

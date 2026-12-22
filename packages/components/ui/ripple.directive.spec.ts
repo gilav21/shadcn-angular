@@ -13,6 +13,12 @@ class TestHostComponent {
     duration = signal(600);
 }
 
+@Component({
+    template: `<button uiRipple class="floating">Floating</button>`,
+    imports: [UiRippleDirective],
+})
+class FloatingHostComponent {}
+
 interface MockAnimation {
     onfinish: (() => void) | null;
 }
@@ -66,7 +72,7 @@ describe('UiRippleDirective', () => {
         document.documentElement.style.removeProperty('--motion');
     });
 
-    it('should clear position and overflow styles when disabled', () => {
+    it('should clear the position and overflow it set when disabled', () => {
         expect(button.style.position).toBe('relative');
         expect(button.style.overflow).toBe('hidden');
 
@@ -75,6 +81,56 @@ describe('UiRippleDirective', () => {
 
         expect(button.style.position).toBe('');
         expect(button.style.overflow).toBe('');
+    });
+
+    it('should honour a position class that changes between clicks', () => {
+        vi.spyOn(HTMLElement.prototype, 'animate').mockReturnValue({ onfinish: null } as unknown as Animation);
+        const sheet = document.createElement('style');
+        sheet.textContent = '.floating { position: fixed; }';
+        document.head.append(sheet);
+
+        try {
+            button.click();
+            expect(button.style.position).toBe('relative');
+
+            // As a `[style.position]` binding writes it, over the directive's own value.
+            button.style.position = 'absolute';
+            button.click();
+            expect(button.style.position).toBe('absolute');
+            button.style.position = '';
+            button.click();
+            expect(button.style.position).toBe('relative');
+
+            // Reduced motion draws no ripple, and must not hold the old position either.
+            document.documentElement.style.setProperty('--motion', '0');
+            button.classList.add('floating');
+            button.click();
+
+            expect(button.style.position).toBe('');
+            expect(getComputedStyle(button).position).toBe('fixed');
+        } finally {
+            sheet.remove();
+        }
+    });
+
+    it('should leave a host the consumer made fixed where it is', () => {
+        const position = 'fixed';
+        vi.spyOn(HTMLElement.prototype, 'animate').mockReturnValue({ onfinish: null } as unknown as Animation);
+        const sheet = document.createElement('style');
+        sheet.textContent = `.floating { position: ${position}; }`;
+        document.head.append(sheet);
+
+        try {
+            const floating = TestBed.createComponent(FloatingHostComponent);
+            floating.detectChanges();
+            const el = (floating.nativeElement as HTMLElement).querySelector('button')!;
+            el.click();
+
+            expect(el.style.position).toBe('');
+            expect(getComputedStyle(el).position).toBe(position);
+        } finally {
+            sheet.remove();
+        }
     });
 
     it('should spread from the centre when a keyboard click has no pointer position', () => {

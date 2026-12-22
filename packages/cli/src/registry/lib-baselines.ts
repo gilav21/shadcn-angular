@@ -930,9 +930,17 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
   ],
   "shortcut-binding.service.ts": [
     "0aa7d9ae93fd86ffbc72ae2f25d8446bd0e126dfb9211eb65824c0f042947e80",
+    "17a279b6f64282097401b2e39f841c3406e12ec48bcab6795e430c89350635d0",
     "3591766bc882593440f932fe076fc2c775d2e29c7a528e5a2c4852a2334aad49",
+    "53e1fbbda7ddb67b8a53e3c289e98e3ccc41ff8281b122eaf51abfb6508865e9",
     "5eca6a4d140057606a326db4ca3315be242a65c2612c75728e29c58f4b6335d8",
+    "bb4eb31535af0abf9a5325051bb4d90c82018a3adb8207e5dcfa9b32a671a7db",
     "eb6d265cce5e9f181bb4ab0a845e30a29fb79ad405689aad5d3469239174a5f9"
+  ],
+  "shortcut-key.ts": [
+    "05c0abf27c4b74b22376bbaa4e53061e39294abd2d0e27c28379106bbd3c5001",
+    "85a3bf856a9281c93f4d474b6e5bd809ece8e8484cf2f8354f2a065cd265a4ce",
+    "ee3fc650582fbf1a7ba04c43d8fcaaada13c0d34b7c7f466cb957fc9066b7ef5"
   ],
   "sortable-aria-live.ts": [
     "48e8e38f16238338447f665bf0637e4f8f3ec9fe5a81604413011da0485b7ae4",
@@ -954,10 +962,12 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "b4ba19beb00e87b574a0a253de6a4f3d84cc14bf8b3e3bbf1819e852e7eda8cf"
   ],
   "testing/vitest-compat.ts": [
+    "07a6e89488a3d8ccbfb6ddc2148fc2aaf3053dd8004d00990a415147534c7ec5",
     "07f6da8b90f97f1ac11d566512514a69039431fff407ee625ab9df7d5523ed4a",
     "1c1bb1736a074c070f609067d0c423ceddb84bf4729c3bc60e5d724604116ff1",
     "5ff79935ad7e2d535051a4123acb11108cea461dc3428bd0d99259cd7cd409ef",
-    "99017fe522293c4edd699e9dfdb8e0e6934fd550834c678becc0d35eb8eb4006"
+    "99017fe522293c4edd699e9dfdb8e0e6934fd550834c678becc0d35eb8eb4006",
+    "eb48f32c291ca305c04a529f49c1f939c11c02b576a94261f36ec6b5a1ec85f3"
   ],
   "text-diff.ts": [
     "001c6c266e5f0347314c8a2e6925458b2b6c4aa1523faa7d7ff41a28cf524afe",

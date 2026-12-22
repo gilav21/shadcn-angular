@@ -52,10 +52,11 @@ async function formHost(initial: string | null = ''): Promise<ComponentFixture<F
     return fixture;
 }
 
-function paste(fixture: ComponentFixture<unknown>, text: string): ClipboardEvent {
-    const clipboardData = new DataTransfer();
-    clipboardData.setData('text', text);
-    const event = new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true });
+function paste(fixture: ComponentFixture<unknown>, text: string): Event {
+    // Not `new ClipboardEvent`: jsdom has neither it nor DataTransfer.
+    const event = Object.assign(new Event('paste', { bubbles: true, cancelable: true }), {
+        clipboardData: { getData: () => text },
+    });
     numberField(fixture).dispatchEvent(event);
     return event;
 }

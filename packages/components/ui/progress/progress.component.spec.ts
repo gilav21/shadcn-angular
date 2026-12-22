@@ -43,6 +43,23 @@ describe('ProgressComponent', () => {
         expect(component.percentage()).toBe(0);
     });
 
+    it('reads a bar with nothing to measure as empty, not NaN%', () => {
+        // 0 / 0 (max 0), and a value or max bound before its data arrived (undefined: the native element throws on it).
+        for (const inputs of [{ value: 0, max: 0 }, { value: undefined, max: 100 }, { value: 0, max: undefined }]) {
+            for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+            fixture.detectChanges();
+
+            expect(component.percentage()).toBe(0);
+            expect(fixture.debugElement.query(By.css('progress')).nativeElement.getAttribute('aria-valuetext')).toBe('0%');
+        }
+
+        // An `async` pipe gives null before its first value: a max still to come, not a max of 0.
+        fixture.componentRef.setInput('value', 40);
+        fixture.componentRef.setInput('max', null);
+        fixture.detectChanges();
+        expect(component.percentage()).toBe(40);
+    });
+
     it('should respect custom max value', () => {
         fixture.componentRef.setInput('value', 50);
         fixture.componentRef.setInput('max', 200);

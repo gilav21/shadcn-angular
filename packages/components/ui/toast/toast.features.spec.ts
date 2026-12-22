@@ -422,6 +422,8 @@ describe('ui-toaster — auto-dismiss pauses while the user is on the stack', ()
     });
 
     it('does not freeze the replacement for a toast whose focused action removed it', () => {
+        // Attached to the app, as a real toaster is: its render and its post-render check share one tick.
+        fixture.autoDetectChanges();
         const id = service.toast({ title: 'Deleted', duration: 5000, action: { label: 'Undo', onClick: () => undefined } });
         fixture.detectChanges();
         (fixture.nativeElement.querySelector('button') as HTMLButtonElement).focus();

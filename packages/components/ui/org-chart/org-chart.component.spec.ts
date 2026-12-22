@@ -83,6 +83,21 @@ describe('OrgChartComponent', () => {
         expect(emitted).toBeNull();
     });
 
+    it('dims the other cards on an SVG group, never with CSS on the HTML inside foreignObject', () => {
+        const cards: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('button'));
+        const dimming = (): (string | null)[] => cards.map(card => card.closest('g')?.getAttribute('opacity') ?? null);
+
+        cards[1].dispatchEvent(new MouseEvent('mouseenter'));
+        fixture.detectChanges();
+        expect(dimming()).toEqual(['0.5', null, '0.5']);
+        // jsdom reports an unset opacity as ''.
+        expect(cards.map(card => getComputedStyle(card).opacity || '1')).toEqual(['1', '1', '1']);
+
+        cards[1].dispatchEvent(new MouseEvent('mouseleave'));
+        fixture.detectChanges();
+        expect(dimming()).toEqual([null, null, null]);
+    });
+
     it('should build tree with correct parent-child relationships', () => {
         const tree = component.tree()!;
         expect(tree.node.name).toBe('CEO');

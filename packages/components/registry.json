@@ -1005,6 +1005,7 @@
       "ime.ts",
       "media.ts",
       "query.ts",
+      "shortcut-key.ts",
       "theme-presets.ts",
       "touch.ts"
     ],
@@ -1962,7 +1963,9 @@
     ],
     "libFiles": [
       "custom-mode.ts",
+      "ime.ts",
       "outside-click.ts",
+      "overlay-stack.service.ts",
       "touch.ts"
     ],
     "testFiles": [
@@ -6863,6 +6866,7 @@
       "i18n/index.ts",
       "media.ts",
       "observers.ts",
+      "shortcut-key.ts",
       "sortable-aria-live.ts",
       "touch.ts"
     ],
@@ -7200,8 +7204,8 @@
       "diff-viewer/addons/bitbucket-cloud/index.ts"
     ],
     "libFiles": [
-      "diff-review-format.ts",
       "diff-review-bitbucket-cloud.ts",
+      "diff-review-format.ts",
       "diff-review.ts",
       "text-diff.ts"
     ],
@@ -7228,8 +7232,8 @@
       "diff-viewer/addons/bitbucket-dc/index.ts"
     ],
     "libFiles": [
-      "diff-review-format.ts",
       "diff-review-bitbucket-dc.ts",
+      "diff-review-format.ts",
       "diff-review.ts",
       "text-diff.ts"
     ],

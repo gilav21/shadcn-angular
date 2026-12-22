@@ -43,6 +43,30 @@ describe('ShortcutBindingService', () => {
             expect(called).toBe(1);
         });
 
+        it('dispatches a Ctrl chord typed on a non-Latin layout, and captures it as the Latin letter', () => {
+            let called = 0;
+            service.registerShortcut('editor-1', makeRegistration({
+                actionId: 'link',
+                defaultShortcut: 'ctrl+k',
+                scope: 'component',
+                handler: () => called++,
+            }));
+            const hebrewK = { key: 'ל', code: 'KeyK', ctrlKey: true };
+
+            expect(service.dispatch(keydown(hebrewK), { componentId: 'editor-1' })).toBe(true);
+            expect(service.shortcutFromEvent(keydown(hebrewK))).toBe('ctrl+k');
+            // A binding saved while the layout's own letter was captured still works, and beats the physical key.
+            let saved = 0;
+            service.registerShortcut('editor-1', makeRegistration({
+                actionId: 'saved',
+                defaultShortcut: 'ctrl+ל',
+                scope: 'component',
+                handler: () => saved++,
+            }));
+            expect(service.dispatch(keydown(hebrewK), { componentId: 'editor-1' })).toBe(true);
+            expect([called, saved]).toEqual([1, 1]);
+        });
+
         it('does not dispatch when modifiers differ', () => {
             let called = 0;
             service.registerShortcut('editor-1', makeRegistration({

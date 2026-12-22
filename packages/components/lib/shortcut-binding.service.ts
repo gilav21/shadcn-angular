@@ -185,37 +185,56 @@ export class ShortcutBindingService {
             return a.registrationOrder - b.registrationOrder;
         });
 
-        for (const registration of ordered) {
-            if (!this.matchesContext(registration, context)) {
-                continue;
-            }
+        const candidates = ordered.filter(registration => this.matchesContext(registration, context));
+        const typed = this.normalizeEventKey(event.key);
+        const physical = this.normalizeEventKey(this.chordKey(event));
+        // A binding on the typed letter wins over one on the physical key of a non-Latin layout.
+        const registration = this.findByKey(candidates, event, typed)
+            ?? (physical === typed ? undefined : this.findByKey(candidates, event, physical));
+        if (!registration) {
+            return false;
+        }
 
+        if (registration.preventDefault !== false) {
+            event.preventDefault();
+        }
+        if (registration.stopPropagation) {
+            event.stopPropagation();
+        }
+        registration.handler(event);
+        this.handledEvents.add(event);
+        return true;
+    }
+
+    private findByKey(
+        candidates: InternalShortcutRegistration[],
+        event: KeyboardEvent,
+        key: string,
+    ): InternalShortcutRegistration | undefined {
+        return candidates.find(registration => {
             if (registration.when && !registration.when()) {
-                continue;
+                return false;
             }
-
             const effectiveShortcut = this.getEffectiveShortcut(
                 registration.actionId,
                 registration.defaultShortcut,
                 registration.componentName,
                 registration.componentId,
             );
-            if (!this.matchesShortcut(event, effectiveShortcut)) {
-                continue;
-            }
+            return this.matchesShortcut(event, key, effectiveShortcut);
+        });
+    }
 
-            if (registration.preventDefault !== false) {
-                event.preventDefault();
-            }
-            if (registration.stopPropagation) {
-                event.stopPropagation();
-            }
-            registration.handler(event);
-            this.handledEvents.add(event);
-            return true;
-        }
-
-        return false;
+    /**
+     * The same rule as `shortcutKey` in `./shortcut-key`, repeated here because this file must import
+     * nothing from `lib/`: `init` installs it on its own, including from already published CLIs.
+     */
+    private chordKey(event: KeyboardEvent): string {
+        const key = (event.key || '').toLowerCase();
+        const isChord = (event.ctrlKey || event.metaKey) && !event.altKey;
+        if (!isChord || !/[^ -~]/.test(key) || /(?!ı)\p{Script=Latin}/u.test(key)) return key;
+        const letter = /^Key([A-Z])$/.exec(event.code ?? '');
+        return letter ? letter[1].toLowerCase() : key;
     }
 
     setShortcutOverride(actionId: string, shortcut: string): void {
@@ -516,7 +535,7 @@ export class ShortcutBindingService {
     }
 
     shortcutFromEvent(event: KeyboardEvent): string | null {
-        const key = this.normalizeEventKey(event.key);
+        const key = this.normalizeEventKey(this.chordKey(event));
         if (!key || this.isModifierKey(key)) {
             return null;
         }
@@ -602,13 +621,13 @@ export class ShortcutBindingService {
         return this.getShortcutOverrideForComponent(actionId, componentName) ?? defaultShortcut;
     }
 
-    private matchesShortcut(event: KeyboardEvent, shortcut: string): boolean {
+    private matchesShortcut(event: KeyboardEvent, key: string, shortcut: string): boolean {
         const parsed = this.parseShortcut(shortcut);
         if (!parsed) {
             return false;
         }
 
-        if (this.normalizeEventKey(event.key) !== parsed.key) {
+        if (key !== parsed.key) {
             return false;
         }
 

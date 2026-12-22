@@ -204,6 +204,7 @@ describe('FieldAutoErrorsComponent', () => {
 
     it('reports on a control that appears after the field rendered', async () => {
         const late = TestBed.createComponent(LateControlHostComponent);
+        late.autoDetectChanges();
         await late.whenStable();
         late.componentInstance.loaded.set(true);
         late.componentInstance.email.markAsTouched();
@@ -214,6 +215,7 @@ describe('FieldAutoErrorsComponent', () => {
 
     it('keeps reporting its control when another appears above it', async () => {
         const late = TestBed.createComponent(LateControlHostComponent);
+        late.autoDetectChanges();
         late.componentInstance.loaded.set(true);
         late.componentInstance.email.markAsTouched();
         await late.whenStable();
@@ -225,6 +227,7 @@ describe('FieldAutoErrorsComponent', () => {
 
     it('follows a control swapped under the same input', async () => {
         const swapped = TestBed.createComponent(LateControlHostComponent);
+        swapped.autoDetectChanges();
         swapped.componentInstance.loaded.set(true);
         swapped.componentInstance.email.markAsTouched();
         await swapped.whenStable();

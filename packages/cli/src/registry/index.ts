@@ -510,7 +510,7 @@ export const registry = defineRegistry({
     files: ['data-table/data-table-column-builder.ts', 'data-table/data-table.cell-content.ts', 'data-table/data-table.cell-flash.css', 'data-table/data-table.component.css', 'data-table/data-table.component.html', 'data-table/data-table.component.ts', 'data-table/data-table.host.ts', 'data-table/data-table.locales.ts', 'data-table/data-table.spreadsheet.ts', 'data-table/data-table.types.ts', 'data-table/data-table.utils.ts', 'data-table/index.ts', 'data-table/sub/data-table-cell-flash.directive.ts', 'data-table/sub/data-table-column-header.component.html', 'data-table/sub/data-table-column-header.component.ts', 'data-table/sub/data-table-date-filter.component.html', 'data-table/sub/data-table-date-filter.component.ts', 'data-table/sub/data-table-date-range-filter.component.html', 'data-table/sub/data-table-date-range-filter.component.ts', 'data-table/sub/data-table-date-utils.ts', 'data-table/sub/data-table-multiselect-filter.component.html', 'data-table/sub/data-table-multiselect-filter.component.ts', 'data-table/sub/data-table-pagination.component.html', 'data-table/sub/data-table-pagination.component.ts'],
     dependencies: ['badge', 'button', 'calendar', 'checkbox', 'command', 'component-outlet', 'date-picker', 'icon', 'input', 'pagination', 'popover', 'query-builder', 'select', 'skeleton', 'table'],
     testFiles: ['data-table/data-table-advanced-filter.spec.ts', 'data-table/data-table-ai.spec.ts', 'data-table/data-table-autofit.spec.ts', 'data-table/data-table-column-builder.spec.ts', 'data-table/data-table-editor-types.spec.ts', 'data-table/data-table-fill.spec.ts', 'data-table/data-table-grid-semantics.spec.ts', 'data-table/data-table-key-scope.spec.ts', 'data-table/data-table-paste.spec.ts', 'data-table/data-table-query.spec.ts', 'data-table/data-table-roving-focus.spec.ts', 'data-table/data-table-view-state.spec.ts', 'data-table/data-table-virtual-scroll.spec.ts', 'data-table/data-table.component.spec.ts', 'data-table/data-table.coverage.spec.ts', 'data-table/data-table.host.spec.ts', 'data-table/sub/data-table-column-header.component.spec.ts', 'data-table/sub/data-table-date-filter.component.spec.ts', 'data-table/sub/data-table-multiselect-filter.component.spec.ts', 'data-table/sub/data-table-pagination.component.spec.ts'],
-    libFiles: ['addon-slots.ts', 'ai.ts', 'component-pool.service.ts', 'i18n/calendar.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'media.ts', 'query.ts', 'theme-presets.ts', 'touch.ts'],
+    libFiles: ['addon-slots.ts', 'ai.ts', 'component-pool.service.ts', 'i18n/calendar.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'media.ts', 'query.ts', 'shortcut-key.ts', 'theme-presets.ts', 'touch.ts'],
     addons: ['data-table/context-menu', 'data-table/export', 'data-table/pivot'],
     presets: {
       core: [],
@@ -787,7 +787,7 @@ export const registry = defineRegistry({
     description: 'Site navigation with dropdown panels of links and a sliding indicator.',
     tags: ['navigation-menu', 'navbar', 'menu', 'links', 'navigation'],
     files: ['navigation-menu/index.ts', 'navigation-menu/navigation-menu.component.html', 'navigation-menu/navigation-menu.component.ts', 'navigation-menu/navigation-menu.service.ts', 'navigation-menu/sub/navigation-menu-content.component.css', 'navigation-menu/sub/navigation-menu-content.component.ts', 'navigation-menu/sub/navigation-menu-indicator.component.ts', 'navigation-menu/sub/navigation-menu-item.component.ts', 'navigation-menu/sub/navigation-menu-link.component.css', 'navigation-menu/sub/navigation-menu-link.component.ts', 'navigation-menu/sub/navigation-menu-list.component.ts', 'navigation-menu/sub/navigation-menu-trigger.component.css', 'navigation-menu/sub/navigation-menu-trigger.component.ts'],
-    libFiles: ['custom-mode.ts', 'outside-click.ts', 'touch.ts'],
+    libFiles: ['custom-mode.ts', 'ime.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'touch.ts'],
     testFiles: ['navigation-menu/navigation-menu.component.spec.ts'],
   },
   'number-input': {
@@ -2281,7 +2281,7 @@ export const registry = defineRegistry({
     description: "The infinite canvas's edit mode: a runnable graph of typed ports, with live dataflow, undo, keyboard and screen-reader support.",
     tags: ['node-editor', 'graph', 'flow', 'ports', 'diagram', 'canvas', 'workflow'],
     files: ['infinite-canvas/addons/node-editor/index.ts', 'infinite-canvas/addons/node-editor/node-editor-node.directive.ts', 'infinite-canvas/addons/node-editor/node-editor.component.css', 'infinite-canvas/addons/node-editor/node-editor.component.html', 'infinite-canvas/addons/node-editor/node-editor.component.ts', 'infinite-canvas/addons/node-editor/node-editor.graph.ts', 'infinite-canvas/addons/node-editor/node-editor.history.ts', 'infinite-canvas/addons/node-editor/node-editor.layout.ts', 'infinite-canvas/addons/node-editor/node-editor.locales.ts', 'infinite-canvas/addons/node-editor/node-editor.materialize.ts', 'infinite-canvas/addons/node-editor/node-editor.runtime.ts', 'infinite-canvas/addons/node-editor/node-editor.runtime.types.ts', 'infinite-canvas/addons/node-editor/node-editor.serialize.ts', 'infinite-canvas/addons/node-editor/node-editor.types.ts', 'infinite-canvas/addons/node-editor/node-editor.validate.ts', 'infinite-canvas/addons/node-editor/sub/node-editor-node.component.html', 'infinite-canvas/addons/node-editor/sub/node-editor-node.component.ts', 'infinite-canvas/addons/node-editor/sub/node-editor-port.component.html', 'infinite-canvas/addons/node-editor/sub/node-editor-port.component.ts'],
-    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'media.ts', 'observers.ts', 'sortable-aria-live.ts', 'touch.ts'],
+    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'media.ts', 'observers.ts', 'shortcut-key.ts', 'sortable-aria-live.ts', 'touch.ts'],
     dependencies: ['infinite-canvas'],
     attach: {
       import: "NodeEditorComponent from './ui/infinite-canvas/addons/node-editor'",
@@ -2408,7 +2408,7 @@ export const registry = defineRegistry({
     description: "Bitbucket Cloud pull request comments as diff-viewer threads and back: line ranges, nested replies, resolved state, drafts, @mentions.",
     tags: ['diff-viewer', 'bitbucket', 'code-review', 'pull-request', 'addon'],
     files: ['diff-viewer/addons/bitbucket-cloud/index.ts'],
-    libFiles: ['diff-review-format.ts', 'diff-review-bitbucket-cloud.ts', 'diff-review.ts', 'text-diff.ts'],
+    libFiles: ['diff-review-bitbucket-cloud.ts', 'diff-review-format.ts', 'diff-review.ts', 'text-diff.ts'],
     attach: {
       import: "BITBUCKET_CLOUD_REVIEW_FORMAT from './ui/diff-viewer/addons/bitbucket-cloud'",
       selector: 'BITBUCKET_CLOUD_REVIEW_FORMAT',
@@ -2423,7 +2423,7 @@ export const registry = defineRegistry({
     description: "Bitbucket Data Center pull request comments as diff-viewer threads and back: ranges, nested replies, resolved, orphaned, suggestions.",
     tags: ['diff-viewer', 'bitbucket', 'bitbucket-server', 'code-review', 'addon'],
     files: ['diff-viewer/addons/bitbucket-dc/index.ts'],
-    libFiles: ['diff-review-format.ts', 'diff-review-bitbucket-dc.ts', 'diff-review.ts', 'text-diff.ts'],
+    libFiles: ['diff-review-bitbucket-dc.ts', 'diff-review-format.ts', 'diff-review.ts', 'text-diff.ts'],
     attach: {
       import: "BITBUCKET_DC_REVIEW_FORMAT from './ui/diff-viewer/addons/bitbucket-dc'",
       selector: 'BITBUCKET_DC_REVIEW_FORMAT',

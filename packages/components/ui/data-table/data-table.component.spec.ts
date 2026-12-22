@@ -7315,6 +7315,7 @@ describe('DataTableComponent smart paste (B2)', () => {
             component.focusedCell.set({ rowIndex: 0, columnKey: 'n' });
             component.onTableKeydown(new KeyboardEvent('keydown', { key: 'x', ctrlKey: true }));
 
+            component.onTableKeydown(new KeyboardEvent('keydown', { key: 'V', ctrlKey: true, shiftKey: true }));
             component.focusedCell.set(null);
             component.onTableKeydown(new KeyboardEvent('keydown', { key: 'v', ctrlKey: true }));
 
@@ -7324,11 +7325,11 @@ describe('DataTableComponent smart paste (B2)', () => {
         }
     });
 
-    it('onTableKeydown short-circuits to handlePasteKeydown on Ctrl+V', async () => {
+    it('onTableKeydown short-circuits to handlePasteKeydown on Ctrl+V, on a Hebrew layout too', async () => {
         const readText = vi.fn(() => Promise.resolve('9'));
         vi.stubGlobal('navigator', { clipboard: { readText } });
         component.focusedCell.set({ rowIndex: 0, columnKey: 'n' });
-        component.onTableKeydown(new KeyboardEvent('keydown', { key: 'v', ctrlKey: true }));
+        component.onTableKeydown(new KeyboardEvent('keydown', { key: 'ה', code: 'KeyV', ctrlKey: true }));
         await Promise.resolve();
         await Promise.resolve();
         expect(component.data()[0].n).toBe(9);
@@ -7403,10 +7404,11 @@ describe('DataTableComponent edit history (B3)', () => {
         component.onTableKeydown(new KeyboardEvent('keydown', { key: 'y', ctrlKey: true }));
         expect(component.data().map((r) => r.n)).toEqual([1, 2, 3, 4]);
 
-        component.onTableKeydown(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
+        // Z on a Hebrew layout.
+        component.onTableKeydown(new KeyboardEvent('keydown', { key: 'ז', code: 'KeyZ', ctrlKey: true }));
         expect(component.data().map((r) => r.n)).toEqual([1, 2, 0, 0]);
 
-        component.onTableKeydown(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, shiftKey: true }));
+        component.onTableKeydown(new KeyboardEvent('keydown', { key: 'ז', code: 'KeyZ', ctrlKey: true, shiftKey: true }));
         expect(component.data().map((r) => r.n)).toEqual([1, 2, 3, 4]);
     });
 

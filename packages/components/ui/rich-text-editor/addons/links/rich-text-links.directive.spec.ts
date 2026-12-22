@@ -307,13 +307,14 @@ describe('RichTextLinksDirective', () => {
         const { el, cmp } = setContent(fixture, '<p><a href="https://old.test">old</a></p>');
         await fixture.whenStable();
         caretInside(el.querySelector('a')!.firstChild!, 1);
+        // The editor saves its caret when it blurs into the overlay's field,
+        // which zone.js focuses before the mouseup below returns.
+        cmp.onBlur();
         cmp.contentRoot.dispatchEvent(new Event('mouseup', { bubbles: true }));
         fixture.detectChanges();
         expect(overlayForms(fixture)).toHaveLength(1);
-        // The editor blurs into the overlay's field and saves its caret; the
-        // toolbar button's mousedown then closes the overlay as an outside click
-        // and leaves no live selection at all.
-        cmp.onBlur();
+        // The toolbar button's mousedown then closes the overlay as an outside
+        // click and leaves no live selection at all.
         document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
         fixture.detectChanges();
         expect(overlayForms(fixture)).toHaveLength(0);

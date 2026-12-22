@@ -35,3 +35,25 @@ describe('ButtonComponent sizes (browser)', () => {
         expect(style.paddingTop).toBe('0px');
     });
 });
+
+describe('ButtonComponent ripple (browser)', () => {
+    function renderRipple(extraClass = ''): HTMLElement {
+        const fixture = TestBed.createComponent(ButtonComponent);
+        fixture.componentRef.setInput('ripple', true);
+        fixture.componentRef.setInput('class', extraClass);
+        fixture.detectChanges();
+        return (fixture.nativeElement as HTMLElement).querySelector('button')!;
+    }
+
+    it('is a containing block for children placed against it, and a position utility of the consumer still wins', () => {
+        const sheet = document.createElement('style');
+        sheet.textContent = '@layer components, utilities; @layer utilities { .fixed { position: fixed; } }';
+        document.head.append(sheet);
+        try {
+            expect(getComputedStyle(renderRipple()).position).toBe('relative');
+            expect(getComputedStyle(renderRipple('fixed')).position).toBe('fixed');
+        } finally {
+            sheet.remove();
+        }
+    });
+});

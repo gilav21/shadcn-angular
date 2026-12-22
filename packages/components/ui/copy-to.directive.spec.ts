@@ -96,6 +96,20 @@ describe('CopyToDirective', () => {
 		expect(document.body.querySelector('.ui-copy-indicator')).toBeNull();
 	});
 
+	it('should stay silent where the clipboard API does not exist', async () => {
+		Object.defineProperty(navigator, 'clipboard', { value: undefined, writable: true, configurable: true });
+		const button = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+		const initialCount = host.copiedCount;
+
+		clickButton(button);
+		// A throwing listener is reported to Angular's error handler, which the test app rethrows.
+		await fixture.whenStable();
+		appRef.tick();
+
+		expect(host.copiedCount).toBe(initialCount);
+		expect(document.body.querySelector('.ui-copy-indicator')).toBeNull();
+	});
+
 	it('should emit copied output after successful copy', async () => {
 		const button = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
 		const initialCount = host.copiedCount;

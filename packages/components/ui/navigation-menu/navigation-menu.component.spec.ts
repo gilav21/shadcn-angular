@@ -11,6 +11,7 @@ import {
     NavigationMenuItem,
 } from './index';
 import { Component, signal } from '@angular/core';
+import { OverlayStackService } from '../../lib/overlay-stack.service';
 import { By } from '@angular/platform-browser';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -474,7 +475,7 @@ describe('NavigationMenu keyboard', () => {
     const triggers = (): HTMLElement[] =>
         Array.from(fixture.nativeElement.querySelectorAll('[data-slot="navigation-menu-trigger"]'));
     const press = (target: Element, key: string): void => {
-        target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, composed: true }));
         fixture.detectChanges();
     };
     const panelLinks = (): HTMLElement[] =>
@@ -538,6 +539,98 @@ describe('NavigationMenu keyboard', () => {
         press(document.activeElement!, 'Escape');
         expect(panelLinks()).toEqual([]);
         expect(document.activeElement).toBe(first);
+    });
+
+    it('gives Escape to an overlay opened inside the panel before the panel itself', () => {
+        const [first] = triggers();
+        first.focus();
+        press(first, 'ArrowDown');
+        // As a popover or select inside the panel registers itself when it opens.
+        const dismiss = vi.fn<() => void>();
+        const release = TestBed.inject(OverlayStackService).register({ modal: false, dismiss });
+
+        try {
+            press(document.activeElement!, 'Escape');
+            expect(dismiss).toHaveBeenCalledTimes(1);
+            expect(panelLinks()).not.toEqual([]);
+
+            press(document.activeElement!, 'Escape');
+            expect(panelLinks()).toEqual([]);
+            expect(document.activeElement).toBe(first);
+        } finally {
+            release();
+        }
+    });
+
+    it('returns focus to the trigger on Escape inside a shadow root', () => {
+        const shadowHost = document.createElement('div');
+        document.body.append(shadowHost);
+        const root = shadowHost.attachShadow({ mode: 'open' });
+        root.append(fixture.nativeElement);
+        try {
+            const [first] = triggers();
+            first.focus();
+            press(first, 'ArrowDown');
+            expect(root.activeElement).toBe(panelLinks()[0]);
+
+            press(root.activeElement!, 'Escape');
+            expect(panelLinks()).toEqual([]);
+            expect(root.activeElement).toBe(first);
+        } finally {
+            shadowHost.remove();
+        }
+    });
+
+    it('closes a panel opened by hover on Escape without moving focus into the menu', () => {
+        const field = document.createElement('input');
+        document.body.append(field);
+        field.focus();
+        try {
+            triggers()[0].closest('li')!.dispatchEvent(new MouseEvent('mouseenter'));
+            fixture.detectChanges();
+            expect(panelLinks()).not.toEqual([]);
+
+            press(field, 'Escape');
+            expect(panelLinks()).toEqual([]);
+            expect(document.activeElement).toBe(field);
+        } finally {
+            field.remove();
+        }
+    });
+
+    it('keeps Escape for an enclosing overlay unless a panel is open to close', () => {
+        // What an enclosing dialog or sheet sees: it dismisses on an Escape nobody consumed.
+        const leftForOverlay = (from: Element): boolean => {
+            let left = false;
+            const onDocumentKeydown = (event: KeyboardEvent): void => {
+                left = !event.defaultPrevented;
+            };
+            document.addEventListener('keydown', onDocumentKeydown);
+            try {
+                press(from, 'Escape');
+            } finally {
+                document.removeEventListener('keydown', onDocumentKeydown);
+            }
+            return left;
+        };
+        const [first] = triggers();
+        press(first, 'ArrowDown');
+
+        expect(leftForOverlay(document.activeElement!)).toBe(false);
+        expect(panelLinks()).toEqual([]);
+        expect(leftForOverlay(first)).toBe(true);
+
+        // Hovering a link-only item makes it active although no panel stands behind it.
+        const linkOnly = TestBed.createComponent(NavigationMenuComponent);
+        linkOnly.componentRef.setInput('items', [{ label: 'Pricing', href: '/pricing' }]);
+        linkOnly.detectChanges();
+        const item = linkOnly.nativeElement.querySelector('[data-slot="navigation-menu-item"]');
+        item.dispatchEvent(new MouseEvent('mouseenter'));
+        expect(linkOnly.debugElement.injector.get(NavigationMenuService).activeItem()).not.toBeNull();
+        const link = item.querySelector('a');
+        link.focus();
+        expect(leftForOverlay(link)).toBe(true);
+        linkOnly.destroy();
     });
 
     it('leaves Home and End to a text field inside an open panel', () => {

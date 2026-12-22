@@ -9,8 +9,8 @@ import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { TreeComponent, TreeNode } from '../tree';
 import { PopoverTriggerComponent, PopoverContentComponent } from '../popover';
 
-/** The built-in popup; each instance numbers its own. */
-const POPUP = '[id^="ui-tree-select-popup-"]';
+/** The open popup's tree. Looked up in the document: once placed, the popup's panel moves to the body. */
+const openTree = (): HTMLElement | null => document.querySelector('ui-tree');
 
 const SAMPLE_NODES: TreeNode[] = [
     {
@@ -178,16 +178,12 @@ describe('TreeSelect Integration', () => {
 
     it('should open popover and show tree nodes', async () => {
         const trigger = fixture.debugElement.query(By.css('button[role="combobox"]'));
+        fixture.autoDetectChanges();
         trigger.nativeElement.click();
-
-        fixture.detectChanges();
         await fixture.whenStable();
 
-        fixture.detectChanges();
-
-        const panel = document.querySelector(POPUP);
-        expect(panel?.querySelector('ui-tree')?.textContent).toContain('Documents');
-        expect(panel?.querySelector('ui-tree')?.textContent).toContain('Images');
+        expect(openTree()?.textContent).toContain('Documents');
+        expect(openTree()?.textContent).toContain('Images');
     });
 
     it('should update value when selection changes', async () => {
@@ -252,11 +248,10 @@ describe('TreeSelect ControlValueAccessor', () => {
     it('marks the control touched when the user leaves it: closing the popover (dismiss or pick) or blurring the closed trigger', async () => {
         const trigger = fixture.debugElement.query(By.css('button[role="combobox"]')).nativeElement as HTMLButtonElement;
         const elsewhere = (fixture.nativeElement as HTMLElement).querySelector('#elsewhere') as HTMLButtonElement;
+        fixture.autoDetectChanges();
         const open = async (): Promise<void> => {
             trigger.click();
-            fixture.detectChanges();
             await fixture.whenStable();
-            fixture.detectChanges();
         };
 
         await open();
@@ -269,7 +264,7 @@ describe('TreeSelect ControlValueAccessor', () => {
 
         component.control.markAsUntouched();
         await open();
-        const node = document.querySelector<HTMLElement>(`${POPUP} [data-key="images"] > div`);
+        const node = openTree()?.querySelector<HTMLElement>('[data-key="images"] > div');
         node?.click();
         fixture.detectChanges();
         expect(component.control.value).toBe('images');
@@ -302,7 +297,7 @@ describe('TreeSelect Custom Mode', () => {
 
     it('should not render default tree in custom mode', () => {
         expect(fixture.nativeElement.querySelector('[data-slot="tree-select-trigger"]')).toBeNull();
-        expect(document.querySelector(POPUP)).toBeNull();
+        expect(document.querySelector('[id^="ui-tree-select-popup-"]')).toBeNull();
     });
 
     const panelText = (): string | undefined =>
@@ -482,12 +477,10 @@ describe('TreeSelectComponent — i18n integration', () => {
         // Open the popover so the dropdown wrapper renders. The inner wrapper
         // around <ui-tree> must also carry dir="rtl" because ui-popover-content
         // may portal to document.body and lose the host's dir.
+        fixture.autoDetectChanges();
         fixture.componentInstance.isOpen.set(true);
-        fixture.detectChanges();
         await fixture.whenStable();
-        fixture.detectChanges();
-        const tree = document.querySelector(`${POPUP} ui-tree`);
-        expect(tree?.closest('div[dir]')?.getAttribute('dir')).toBe('rtl');
+        expect(openTree()?.closest('div[dir]')?.getAttribute('dir')).toBe('rtl');
     });
 
     it('falls back to UI_LOCALE_ID when no locale input is set', async () => {

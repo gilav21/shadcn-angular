@@ -657,6 +657,7 @@ describe('RatingComponent — a form value read by an OnPush parent', () => {
         const fixture = TestBed.createComponent(FormValueReaderHostComponent);
         const element = fixture.nativeElement as HTMLElement;
         document.body.appendChild(element);
+        fixture.autoDetectChanges();
         await fixture.whenStable();
         const touch = (type: string, point: { clientX: number; clientY: number }): Event =>
             Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: [point] });
