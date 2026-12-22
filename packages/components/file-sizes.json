@@ -4134,8 +4134,8 @@
       "lines": 41
     },
     "navigation-menu/navigation-menu.component.spec.ts": {
-      "bytes": 26983,
-      "lines": 656
+      "bytes": 27688,
+      "lines": 675
     },
     "navigation-menu/navigation-menu.component.ts": {
       "bytes": 7180,
@@ -4154,7 +4154,7 @@
       "lines": 8
     },
     "navigation-menu/sub/navigation-menu-content.component.ts": {
-      "bytes": 2701,
+      "bytes": 2746,
       "lines": 70
     },
     "navigation-menu/sub/navigation-menu-indicator.component.ts": {
