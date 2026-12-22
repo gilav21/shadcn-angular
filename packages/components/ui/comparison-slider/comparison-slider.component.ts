@@ -174,6 +174,19 @@ export class ComparisonSliderComponent implements AfterViewInit {
         }
     }
 
+    /**
+     * The handle is a native range input, so assistive tech can change its value
+     * without a key event: a screen reader's swipe-to-adjust gesture and the
+     * browser's own PageUp/PageDown fire `input` only. Without this the native
+     * value moves while the divider stays put. The value is the position, so
+     * an "increase" gesture or PageUp moves the divider towards the end edge
+     * in both orientations (unlike ArrowUp, which moves it up when vertical).
+     */
+    onInput(event: Event): void {
+        const value = (event.target as HTMLInputElement).valueAsNumber;
+        if (Number.isFinite(value)) this.position.set(this.clamp(value));
+    }
+
     private keyDelta(key: string): number | undefined {
         const horizontal = this.isHorizontal();
         switch (key) {

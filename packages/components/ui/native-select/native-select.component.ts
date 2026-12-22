@@ -8,6 +8,7 @@ import {
   inject,
   ElementRef,
   ViewChild,
+  AfterContentChecked,
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn } from '../../lib/utils';
@@ -39,7 +40,7 @@ import { cn } from '../../lib/utils';
     '[attr.aria-label]': 'null',
   },
 })
-export class NativeSelectComponent implements ControlValueAccessor {
+export class NativeSelectComponent implements ControlValueAccessor, AfterContentChecked {
   @ViewChild('select') selectEl!: ElementRef<HTMLSelectElement>;
 
   /** Extra classes merged onto the inner `<select>`, not onto the positioning wrapper that holds the chevron. */
@@ -68,6 +69,15 @@ export class NativeSelectComponent implements ControlValueAccessor {
   invalid = input(false);
 
   protected innerValue = signal('');
+  /**
+   * True while the value the form last wrote is still the one to show: set by
+   * {@link writeValue}, cleared by the user's own pick. A pick is already on
+   * screen and a one-way binding (`[ngModel]="''"`) never echoes it back, so
+   * re-applying it later would resurrect a choice the host has since discarded.
+   * The cost: options re-created after a pick are not re-selected for it, which
+   * is how a select behaved before this flag existed.
+   */
+  private applyWritten = false;
 
   private readonly formDisabled = signal(false);
   isDisabled = computed(() => this.disabled() || this.formDisabled());
@@ -84,16 +94,48 @@ export class NativeSelectComponent implements ControlValueAccessor {
     this.class()
   ));
 
+  /**
+   * The `[value]` binding only runs when the stored value changes, but the
+   * projected `<option>`s can arrive later or be re-rendered (an `@for` over
+   * data still loading or refetched). A value written before its option exists
+   * matches nothing, and the browser then selects the first option once the
+   * options land, so the select would show one choice while the form holds
+   * another. Re-applying the written value after a content check keeps the two
+   * in step. It does nothing while no option carries the value: forcing it
+   * would blank the select (`selectedIndex = -1`) after the picked option was
+   * removed and the browser fell back to its first option. The select then
+   * shows that fallback while the form keeps the old value, which is a gap the
+   * owner of the options has to close by writing the form value.
+   */
+  ngAfterContentChecked(): void {
+    const el = this.selectEl?.nativeElement;
+    const value = this.innerValue();
+    if (!this.applyWritten || !el || el.value === value) return;
+    // Array.from, not for-of: HTMLOptionsCollection is only iterable with the dom.iterable lib, which a consumer's tsconfig may not include.
+    if (Array.from(el.options).some(option => option.value === value)) el.value = value;
+  }
+
+  /**
+   * A pick can start before `change` fires (some browsers move the value on
+   * arrow keys), and a content check in between must not snap it back to the
+   * written value. The form is still notified from {@link onSelectChange}.
+   */
+  onSelectInput(): void {
+    this.applyWritten = false;
+  }
+
   /** Reads the newly picked option's value off the native `change` event, stores it and notifies the form. Touched is raised separately on blur. */
   onSelectChange(event: Event): void {
     const value = (event.target as HTMLSelectElement).value;
+    this.applyWritten = false;
     this.innerValue.set(value);
     this.onChange(value);
   }
 
   /** Pushes a form value into the `<select>`, coercing `null`/`undefined` to `''` so it falls back to the empty/placeholder option. */
   writeValue(value: string): void {
-    this.innerValue.set(value ?? '');
+    this.applyWritten = true;
+    this.innerValue.set(String(value ?? ''));
   }
 
   /** Stores the form's change callback, invoked from {@link onSelectChange}. */

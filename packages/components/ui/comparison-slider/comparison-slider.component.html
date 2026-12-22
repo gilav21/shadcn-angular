@@ -2,7 +2,6 @@
     #root
     [class]="classes()"
     [attr.dir]="dir()"
-    [attr.dir]="dir()"
     [attr.data-slot]="'comparison-slider'"
     (mousedown)="onTrackMouseDown($event)"
     (touchstart)="onTrackTouchStart($event)"
@@ -43,6 +42,7 @@
             [attr.aria-valuetext]="ariaValueText()"
             [attr.aria-orientation]="orientation()"
             (keydown)="onKeydown($event)"
+            (input)="onInput($event)"
         />
         <div [class]="handleClass()" aria-hidden="true">
             @if (isHorizontal()) {
