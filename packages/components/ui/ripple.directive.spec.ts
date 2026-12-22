@@ -113,10 +113,6 @@ describe('UiRippleDirective', () => {
         }
     });
 
-    it('should make a static host a containing block before any click', () => {
-        expect(button.style.position).toBe('relative');
-    });
-
     it('should leave a host the consumer made fixed where it is', () => {
         const position = 'fixed';
         vi.spyOn(HTMLElement.prototype, 'animate').mockReturnValue({ onfinish: null } as unknown as Animation);

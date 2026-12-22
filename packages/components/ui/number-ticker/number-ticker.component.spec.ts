@@ -243,9 +243,11 @@ describe('NumberTickerComponent — animation (deterministic frames)', () => {
         const fixture = await makeTicker({ value: undefined as unknown as number, duration: 1 });
         const cmp = fixture.componentInstance;
         expect(fixture.nativeElement.querySelector('.sr-only').textContent).toBe('');
-        fixture.componentRef.setInput('value', Number.NaN);
-        fixture.detectChanges();
-        expect(fixture.nativeElement.querySelector('.sr-only').textContent).toBe('');
+        for (const loading of [null, Number.NaN]) {
+            fixture.componentRef.setInput('value', loading);
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('.sr-only').textContent).toBe('');
+        }
 
         vi.advanceTimersByTime(1);
         flushFrame(0);

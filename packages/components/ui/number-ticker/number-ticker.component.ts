@@ -59,12 +59,12 @@ export class NumberTickerComponent implements OnDestroy {
      * The target number as text, for assistive technology. The visible digit
      * cells are decorative and aria-hidden: every cell stacks the previous and
      * the current digit, so reading them gives each digit twice, and mid-count
-     * they hold intermediate numbers. Empty while the value is NaN or
-     * undefined (still loading), so nothing is announced instead of "NaN".
+     * they hold intermediate numbers. Empty while the value is NaN,
+     * undefined or null (still loading), so nothing is announced instead of "NaN".
      */
     readonly accessibleValue = computed(() => {
         const value = this.value();
-        if (Number.isNaN(Number(value))) return '';
+        if (Number.isNaN(Number(value ?? Number.NaN))) return '';
         try {
             return this.format(value);
         } catch {

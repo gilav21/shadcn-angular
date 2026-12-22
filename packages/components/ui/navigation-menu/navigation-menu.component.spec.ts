@@ -11,6 +11,7 @@ import {
     NavigationMenuItem,
 } from './index';
 import { Component, signal } from '@angular/core';
+import { OverlayStackService } from '../../lib/overlay-stack.service';
 import { By } from '@angular/platform-browser';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -538,6 +539,44 @@ describe('NavigationMenu keyboard', () => {
         press(document.activeElement!, 'Escape');
         expect(panelLinks()).toEqual([]);
         expect(document.activeElement).toBe(first);
+    });
+
+    it('gives Escape to an overlay opened inside the panel before the panel itself', () => {
+        const [first] = triggers();
+        first.focus();
+        press(first, 'ArrowDown');
+        // As a popover or select inside the panel registers itself when it opens.
+        const dismiss = vi.fn<() => void>();
+        const release = TestBed.inject(OverlayStackService).register({ modal: false, dismiss });
+
+        try {
+            press(document.activeElement!, 'Escape');
+            expect(dismiss).toHaveBeenCalledOnce();
+            expect(panelLinks()).not.toEqual([]);
+
+            press(document.activeElement!, 'Escape');
+            expect(panelLinks()).toEqual([]);
+            expect(document.activeElement).toBe(first);
+        } finally {
+            release();
+        }
+    });
+
+    it('closes a panel opened by hover on Escape without moving focus into the menu', () => {
+        const field = document.createElement('input');
+        document.body.append(field);
+        field.focus();
+        try {
+            triggers()[0].closest('li')!.dispatchEvent(new MouseEvent('mouseenter'));
+            fixture.detectChanges();
+            expect(panelLinks()).not.toEqual([]);
+
+            press(field, 'Escape');
+            expect(panelLinks()).toEqual([]);
+            expect(document.activeElement).toBe(field);
+        } finally {
+            field.remove();
+        }
     });
 
     it('keeps Escape for an enclosing overlay unless a panel is open to close', () => {

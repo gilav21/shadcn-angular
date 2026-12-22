@@ -4,7 +4,9 @@ import {
   input,
   computed,
   inject,
+  ElementRef,
 } from '@angular/core';
+import { bindOverlayLayer } from '../../../lib/overlay-stack.service';
 import { cn } from '../../../lib/utils';
 import { NAVIGATION_MENU_ITEM } from './navigation-menu-item.component';
 
@@ -40,6 +42,22 @@ export class NavigationMenuContentComponent {
    */
   class = input('');
   readonly item = inject(NAVIGATION_MENU_ITEM);
+  private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  constructor() {
+    // The stack gives Escape to the innermost layer: a popover or select opened inside the panel
+    // first, then the panel, then an enclosing dialog or sheet.
+    bindOverlayLayer(() => this.item.isOpen(), { modal: false, dismiss: () => this.closeAndRefocus() });
+  }
+
+  /** Closes the panel. Focus returns to its trigger, unless it was elsewhere (a panel opened by hover). */
+  private closeAndRefocus(): void {
+    const host = this.el.nativeElement;
+    const itemElement = host.closest('[data-item-id]');
+    const hadFocus = !!itemElement?.contains(host.ownerDocument.activeElement);
+    this.item.close();
+    if (hadFocus) itemElement?.querySelector<HTMLElement>('[data-slot="navigation-menu-trigger"]')?.focus();
+  }
 
   classes = computed(() => cn(
     'start-0 top-full mt-1.5',

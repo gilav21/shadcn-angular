@@ -787,7 +787,7 @@ export const registry = defineRegistry({
     description: 'Site navigation with dropdown panels of links and a sliding indicator.',
     tags: ['navigation-menu', 'navbar', 'menu', 'links', 'navigation'],
     files: ['navigation-menu/index.ts', 'navigation-menu/navigation-menu.component.html', 'navigation-menu/navigation-menu.component.ts', 'navigation-menu/navigation-menu.service.ts', 'navigation-menu/sub/navigation-menu-content.component.css', 'navigation-menu/sub/navigation-menu-content.component.ts', 'navigation-menu/sub/navigation-menu-indicator.component.ts', 'navigation-menu/sub/navigation-menu-item.component.ts', 'navigation-menu/sub/navigation-menu-link.component.css', 'navigation-menu/sub/navigation-menu-link.component.ts', 'navigation-menu/sub/navigation-menu-list.component.ts', 'navigation-menu/sub/navigation-menu-trigger.component.css', 'navigation-menu/sub/navigation-menu-trigger.component.ts'],
-    libFiles: ['custom-mode.ts', 'outside-click.ts', 'touch.ts'],
+    libFiles: ['custom-mode.ts', 'ime.ts', 'outside-click.ts', 'overlay-stack.service.ts', 'touch.ts'],
     testFiles: ['navigation-menu/navigation-menu.component.spec.ts'],
   },
   'number-input': {
@@ -2408,7 +2408,7 @@ export const registry = defineRegistry({
     description: "Bitbucket Cloud pull request comments as diff-viewer threads and back: line ranges, nested replies, resolved state, drafts, @mentions.",
     tags: ['diff-viewer', 'bitbucket', 'code-review', 'pull-request', 'addon'],
     files: ['diff-viewer/addons/bitbucket-cloud/index.ts'],
-    libFiles: ['diff-review-format.ts', 'diff-review-bitbucket-cloud.ts', 'diff-review.ts', 'text-diff.ts'],
+    libFiles: ['diff-review-bitbucket-cloud.ts', 'diff-review-format.ts', 'diff-review.ts', 'text-diff.ts'],
     attach: {
       import: "BITBUCKET_CLOUD_REVIEW_FORMAT from './ui/diff-viewer/addons/bitbucket-cloud'",
       selector: 'BITBUCKET_CLOUD_REVIEW_FORMAT',
@@ -2423,7 +2423,7 @@ export const registry = defineRegistry({
     description: "Bitbucket Data Center pull request comments as diff-viewer threads and back: ranges, nested replies, resolved, orphaned, suggestions.",
     tags: ['diff-viewer', 'bitbucket', 'bitbucket-server', 'code-review', 'addon'],
     files: ['diff-viewer/addons/bitbucket-dc/index.ts'],
-    libFiles: ['diff-review-format.ts', 'diff-review-bitbucket-dc.ts', 'diff-review.ts', 'text-diff.ts'],
+    libFiles: ['diff-review-bitbucket-dc.ts', 'diff-review-format.ts', 'diff-review.ts', 'text-diff.ts'],
     attach: {
       import: "BITBUCKET_DC_REVIEW_FORMAT from './ui/diff-viewer/addons/bitbucket-dc'",
       selector: 'BITBUCKET_DC_REVIEW_FORMAT',
