@@ -658,16 +658,16 @@
       "lines": 45
     },
     "button/button.component.browser.spec.ts": {
-      "bytes": 1743,
-      "lines": 37
+      "bytes": 2728,
+      "lines": 59
     },
     "button/button.component.css": {
-      "bytes": 993,
-      "lines": 32
+      "bytes": 1242,
+      "lines": 37
     },
     "button/button.component.html": {
-      "bytes": 825,
-      "lines": 30
+      "bytes": 871,
+      "lines": 31
     },
     "button/button.component.spec.ts": {
       "bytes": 5400,
@@ -1142,12 +1142,12 @@
       "lines": 43
     },
     "code-block/code-block.component.spec.ts": {
-      "bytes": 32051,
-      "lines": 783
+      "bytes": 32935,
+      "lines": 802
     },
     "code-block/code-block.component.ts": {
-      "bytes": 12623,
-      "lines": 295
+      "bytes": 12794,
+      "lines": 300
     },
     "code-block/code-block.locales.ts": {
       "bytes": 1972,
@@ -1506,12 +1506,12 @@
       "lines": 95
     },
     "copy-to.directive.spec.ts": {
-      "bytes": 5448,
-      "lines": 167
+      "bytes": 6051,
+      "lines": 181
     },
     "copy-to.directive.ts": {
-      "bytes": 3890,
-      "lines": 118
+      "bytes": 4025,
+      "lines": 120
     },
     "copy-to.stories.ts": {
       "bytes": 6595,
@@ -3654,8 +3654,8 @@
       "lines": 153
     },
     "input-group/input-group.component.ts": {
-      "bytes": 2629,
-      "lines": 76
+      "bytes": 2747,
+      "lines": 77
     },
     "input-group/input-group.stories.ts": {
       "bytes": 6012,
@@ -4134,12 +4134,12 @@
       "lines": 41
     },
     "navigation-menu/navigation-menu.component.spec.ts": {
-      "bytes": 23889,
-      "lines": 582
+      "bytes": 25508,
+      "lines": 617
     },
     "navigation-menu/navigation-menu.component.ts": {
-      "bytes": 7598,
-      "lines": 195
+      "bytes": 8010,
+      "lines": 199
     },
     "navigation-menu/navigation-menu.service.ts": {
       "bytes": 1798,
@@ -4618,16 +4618,16 @@
       "lines": 48
     },
     "progress/progress.component.html": {
-      "bytes": 410,
+      "bytes": 422,
       "lines": 18
     },
     "progress/progress.component.spec.ts": {
-      "bytes": 4434,
-      "lines": 114
+      "bytes": 5086,
+      "lines": 125
     },
     "progress/progress.component.ts": {
-      "bytes": 2638,
-      "lines": 68
+      "bytes": 3361,
+      "lines": 82
     },
     "progress/progress.stories.ts": {
       "bytes": 2217,
@@ -5778,12 +5778,12 @@
       "lines": 201
     },
     "ripple.directive.spec.ts": {
-      "bytes": 7707,
-      "lines": 208
+      "bytes": 9522,
+      "lines": 258
     },
     "ripple.directive.ts": {
-      "bytes": 3049,
-      "lines": 78
+      "bytes": 4763,
+      "lines": 116
     },
     "ripple.stories.ts": {
       "bytes": 6430,

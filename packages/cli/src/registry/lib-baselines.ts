@@ -930,9 +930,15 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
   ],
   "shortcut-binding.service.ts": [
     "0aa7d9ae93fd86ffbc72ae2f25d8446bd0e126dfb9211eb65824c0f042947e80",
+    "17a279b6f64282097401b2e39f841c3406e12ec48bcab6795e430c89350635d0",
     "3591766bc882593440f932fe076fc2c775d2e29c7a528e5a2c4852a2334aad49",
     "5eca6a4d140057606a326db4ca3315be242a65c2612c75728e29c58f4b6335d8",
+    "bb4eb31535af0abf9a5325051bb4d90c82018a3adb8207e5dcfa9b32a671a7db",
     "eb6d265cce5e9f181bb4ab0a845e30a29fb79ad405689aad5d3469239174a5f9"
+  ],
+  "shortcut-key.ts": [
+    "05c0abf27c4b74b22376bbaa4e53061e39294abd2d0e27c28379106bbd3c5001",
+    "85a3bf856a9281c93f4d474b6e5bd809ece8e8484cf2f8354f2a065cd265a4ce"
   ],
   "sortable-aria-live.ts": [
     "48e8e38f16238338447f665bf0637e4f8f3ec9fe5a81604413011da0485b7ae4",
