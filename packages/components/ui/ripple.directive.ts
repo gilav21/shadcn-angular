@@ -61,18 +61,18 @@ export class UiRippleDirective implements OnDestroy {
     }
 
     private releasePosition(host: HTMLElement): void {
-        if (!this.positioned) return;
-        host.style.position = '';
+        // A `[style.position]` the consumer bound since then has replaced ours: leave it.
+        if (this.positioned && host.style.position === 'relative') host.style.position = '';
         this.positioned = false;
     }
 
     onRipple(event: MouseEvent): void {
         if (this.uiRippleDisabled()) return;
+        const host = this.el.nativeElement as HTMLElement;
+        this.ensureContainingBlock(host);
         const scale = motionScale();
         if (scale === 0) return;
 
-        const host = this.el.nativeElement as HTMLElement;
-        this.ensureContainingBlock(host);
         const rect = host.getBoundingClientRect();
         // A keyboard-initiated click has no pointer position (detail 0, coords 0,0).
         const noPointer = event.detail === 0 && event.clientX === 0 && event.clientY === 0;

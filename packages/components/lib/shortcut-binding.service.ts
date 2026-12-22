@@ -232,7 +232,7 @@ export class ShortcutBindingService {
     private chordKey(event: KeyboardEvent): string {
         const key = (event.key || '').toLowerCase();
         const isChord = (event.ctrlKey || event.metaKey) && !event.altKey;
-        if (!isChord || !/[^ -~]/.test(key)) return key;
+        if (!isChord || !/[^ -~]/.test(key) || /(?!ı)\p{Script=Latin}/u.test(key)) return key;
         const letter = /^Key([A-Z])$/.exec(event.code ?? '');
         return letter ? letter[1].toLowerCase() : key;
     }

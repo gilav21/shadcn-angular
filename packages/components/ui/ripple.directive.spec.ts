@@ -93,6 +93,16 @@ describe('UiRippleDirective', () => {
             button.click();
             expect(button.style.position).toBe('relative');
 
+            // As a `[style.position]` binding writes it, over the directive's own value.
+            button.style.position = 'absolute';
+            button.click();
+            expect(button.style.position).toBe('absolute');
+            button.style.position = '';
+            button.click();
+            expect(button.style.position).toBe('relative');
+
+            // Reduced motion draws no ripple, and must not hold the old position either.
+            document.documentElement.style.setProperty('--motion', '0');
             button.classList.add('floating');
             button.click();
 

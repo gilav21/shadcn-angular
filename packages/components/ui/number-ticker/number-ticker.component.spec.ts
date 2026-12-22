@@ -224,9 +224,27 @@ describe('NumberTickerComponent — animation (deterministic frames)', () => {
         }
     });
 
+    it('lays its digits out directly in the root, so flex and gap classes passed to it still apply', async () => {
+        const sheet = document.createElement('style');
+        sheet.textContent = '.contents { display: contents; }';
+        document.head.append(sheet);
+        try {
+            const fixture = await makeTicker({ value: 12, class: 'inline-flex gap-1' });
+            const root = (fixture.nativeElement as HTMLElement).querySelector('.gap-1');
+            let box = root?.querySelector('ui-number-ticker-digit')?.parentElement;
+            while (box && getComputedStyle(box).display === 'contents') box = box.parentElement;
+            expect(box).toBe(root);
+        } finally {
+            sheet.remove();
+        }
+    });
+
     it('counts a real value from zero after a non-finite one (a number still loading), announcing nothing meanwhile', async () => {
-        const fixture = await makeTicker({ value: Number.NaN, duration: 1 });
+        const fixture = await makeTicker({ value: undefined as unknown as number, duration: 1 });
         const cmp = fixture.componentInstance;
+        expect(fixture.nativeElement.querySelector('.sr-only').textContent).toBe('');
+        fixture.componentRef.setInput('value', Number.NaN);
+        fixture.detectChanges();
         expect(fixture.nativeElement.querySelector('.sr-only').textContent).toBe('');
 
         vi.advanceTimersByTime(1);

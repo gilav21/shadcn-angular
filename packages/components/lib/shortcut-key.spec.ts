@@ -18,6 +18,8 @@ describe('shortcutKey', () => {
         ['a Cmd chord on an Arabic key that types two letters', press('لا', 'KeyB', { metaKey: true }), 'b'],
         ['Caps Lock', press('C', 'KeyC', { ctrlKey: true }), 'c'],
         ['AZERTY, which keeps its own letter', press('a', 'KeyQ', { ctrlKey: true }), 'a'],
+        ['BÉPO, which keeps its own accented letter', press('à', 'KeyZ', { ctrlKey: true }), 'à'],
+        ['the Turkish dotless i', press('ı', 'KeyI', { ctrlKey: true }), 'i'],
         ['plain typing on a Hebrew layout', press('ל', 'KeyK'), 'ל'],
         ['AltGr, which types a letter', press('ą', 'KeyA', { ctrlKey: true, altKey: true }), 'ą'],
         ['a named key', press('ArrowDown', 'ArrowDown', { ctrlKey: true }), 'arrowdown'],

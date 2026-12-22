@@ -52,6 +52,12 @@ describe('ProgressComponent', () => {
             expect(component.percentage()).toBe(0);
             expect(fixture.debugElement.query(By.css('progress')).nativeElement.getAttribute('aria-valuetext')).toBe('0%');
         }
+
+        // An `async` pipe gives null before its first value: a max still to come, not a max of 0.
+        fixture.componentRef.setInput('value', 40);
+        fixture.componentRef.setInput('max', null);
+        fixture.detectChanges();
+        expect(component.percentage()).toBe(40);
     });
 
     it('should respect custom max value', () => {

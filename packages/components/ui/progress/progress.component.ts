@@ -45,7 +45,7 @@ export class ProgressComponent {
 
   /**
    * What the native `<progress>` receives. Its `value`/`max` setters throw on a non-finite
-   * number, so a value bound before its data arrived (`undefined`) or a stray `NaN` would
+   * number, so a value bound before its data arrived (`undefined`, `null`) or a stray `NaN` would
    * otherwise crash change detection; it reads as the empty/default bar instead.
    */
   protected readonly nativeValue = computed(() => finiteOr(this.value(), 0));
@@ -77,6 +77,7 @@ export class ProgressComponent {
 }
 
 function finiteOr(value: unknown, fallback: number): number {
-  const number = Number(value);
+  // `Number(null)` is 0, but a null (an `async` pipe before its first value) is a missing number.
+  const number = Number(value ?? Number.NaN);
   return Number.isFinite(number) ? number : fallback;
 }

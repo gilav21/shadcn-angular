@@ -1,6 +1,6 @@
 <span [class]="classes()" [attr.data-slot]="'number-ticker'" #ticker>
   <span class="sr-only">{{ accessibleValue() }}</span>
-  <span aria-hidden="true">
+  <span class="contents" aria-hidden="true">
     @for (char of displayDigits(); track $index) {
       <ui-number-ticker-digit [digit]="char" [motion]="runMotionScale()"/>
     }
