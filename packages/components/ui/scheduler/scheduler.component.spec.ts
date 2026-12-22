@@ -59,6 +59,14 @@ describe('SchedulerComponent', () => {
         expect(overlapping[1].left).toBeGreaterThanOrEqual(overlapping[0].right - 0.5);
         expect(overlapping[2].left).toBeGreaterThanOrEqual(overlapping[1].right - 0.5);
         expect(overlapping.reduce((sum, each) => sum + each.width, 0)).toBeGreaterThan(box.width - 10);
+
+        // The day name and number sit together, centred over their column.
+        const header = one(root, '[data-slot="scheduler-day-header"][data-date="2027-03-10"]').getBoundingClientRect();
+        const part = (slot: string): DOMRect => one(root, `[data-date="2027-03-10"] [data-slot="${slot}"]`).getBoundingClientRect();
+        const name = part('scheduler-weekday');
+        const number = part('scheduler-day-number');
+        expect(number.left - name.right).toBeGreaterThan(2);
+        expect(name.left - header.left).toBeCloseTo(header.right - number.right, -1);
     });
 
     it('expands the series, leaves out the cancelled day, shows the moved one at its new time', async () => {
@@ -198,7 +206,7 @@ describe('SchedulerComponent', () => {
         const { root } = await render(Host);
 
         expect(one(root, '[role="grid"]').getAttribute('aria-label')).toContain('2027');
-        expect(column(root, '2027-03-10').getAttribute('role')).toBe('gridcell');
+        expect(column(root, '2027-03-10').matches('table[role="grid"] td[role="gridcell"]')).toBe(true);
         expect(column(root, '2027-03-10').getAttribute('aria-label')).toContain('Wednesday');
         expect(eventsOf(root, 'standup')[0].getAttribute('aria-label')).toMatch(/Standup, .*Monday.*09:00.*Room Spree, Repeats/);
     });

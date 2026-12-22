@@ -1,15 +1,16 @@
-<div #scroller data-slot="scheduler-scroller" role="grid" [class]="classes()" [attr.aria-label]="store.title()"
+<div #scroller data-slot="scheduler-scroller" [class]="classes()"
      [style.--scheduler-columns]="columns().length" [attr.data-secondary]="zoneNames() ? '' : null">
-    <div data-slot="scheduler-head" role="rowgroup">
-        <div data-slot="scheduler-row" role="row">
-            <div data-slot="scheduler-gutter" role="presentation">
+<table data-slot="scheduler-table" role="grid" [attr.aria-label]="store.title()">
+    <thead data-slot="scheduler-head">
+        <tr data-slot="scheduler-row">
+            <td data-slot="scheduler-gutter">
                 @if (zoneNames(); as names) {
                     <span data-slot="scheduler-zone">{{ names.secondary }}</span>
                     <span data-slot="scheduler-zone">{{ names.primary }}</span>
                 }
-            </div>
+            </td>
             @for (column of columns(); track column.day) {
-                <div data-slot="scheduler-day-header" role="columnheader" [attr.aria-label]="column.name"
+                <th data-slot="scheduler-day-header" scope="col" [attr.aria-label]="column.name"
                      [attr.data-date]="column.header.iso" [attr.data-today]="column.header.isToday ? '' : null">
                     @if (store.inputs.dayHeaderTemplate(); as custom) {
                         <ng-container *ngTemplateOutlet="custom; context: { $implicit: column.header }" />
@@ -17,14 +18,14 @@
                         <span data-slot="scheduler-weekday">{{ column.header.weekday }}</span>
                         <span data-slot="scheduler-day-number">{{ column.header.dayOfMonth }}</span>
                     }
-                </div>
+                </th>
             }
-        </div>
+        </tr>
 
-        <div data-slot="scheduler-all-day" role="row" [style.--scheduler-lanes]="lanes()">
-            <div data-slot="scheduler-gutter" role="rowheader">{{ store.t().allDay }}</div>
+        <tr data-slot="scheduler-all-day" [style.--scheduler-lanes]="lanes()">
+            <th data-slot="scheduler-gutter" scope="row">{{ store.t().allDay }}</th>
             @for (column of columns(); track column.day; let index = $index) {
-                <div data-slot="scheduler-all-day-cell" role="gridcell" tabindex="0" [attr.aria-label]="column.name + ', ' + store.t().allDay"
+                <td data-slot="scheduler-all-day-cell" role="gridcell" tabindex="0" [attr.aria-label]="column.name + ', ' + store.t().allDay"
                      [attr.data-date]="column.header.iso"
                      (click)="activateAllDay(column.day)" (keydown.enter)="activateAllDay(column.day)">
                     @for (bar of banners(); track bar.occurrence.key) {
@@ -34,13 +35,14 @@
                             </div>
                         }
                     }
-                </div>
+                </td>
             }
-        </div>
-    </div>
+        </tr>
+    </thead>
 
-    <div #body data-slot="scheduler-body" role="row" [style.--scheduler-hours]="hourCount()" [style.--scheduler-hour-input.px]="store.inputs.hourHeight()">
-        <div data-slot="scheduler-gutter" role="presentation" aria-hidden="true">
+    <tbody>
+    <tr #body data-slot="scheduler-body" [style.--scheduler-hours]="hourCount()" [style.--scheduler-hour-input.px]="store.inputs.hourHeight()">
+        <td data-slot="scheduler-gutter" aria-hidden="true">
             @for (label of hourLabels(); track label.top) {
                 <span data-slot="scheduler-hour-label" [style.top.%]="label.top">
                     @if (label.secondary) {
@@ -49,9 +51,9 @@
                     <span>{{ label.text }}</span>
                 </span>
             }
-        </div>
+        </td>
         @for (column of columns(); track column.day) {
-            <div data-slot="scheduler-column" role="gridcell" tabindex="0" [attr.aria-label]="column.name" [attr.data-date]="column.header.iso"
+            <td data-slot="scheduler-column" role="gridcell" tabindex="0" [attr.aria-label]="column.name" [attr.data-date]="column.header.iso"
                  (click)="activateAt($event, column.day)" (keydown.enter)="activateDay(column.day)">
                 @if (column.working) {
                     <div data-slot="scheduler-off-hours" [style.top.%]="0" [style.height.%]="working().start"></div>
@@ -79,7 +81,9 @@
                         <div data-slot="scheduler-now" aria-hidden="true" [style.top.%]="line.top"></div>
                     }
                 }
-            </div>
+            </td>
         }
-    </div>
+    </tr>
+    </tbody>
+</table>
 </div>

@@ -125,7 +125,7 @@ export function viewRange(view: SchedulerView, day: number, options: ViewOptions
         case 'agenda': return { start: day, end: day + Math.max(1, options.agendaDays) * DAY };
         default: {
             const days = visibleDays(view, day, options);
-            return { start: days[0], end: days[days.length - 1] + DAY };
+            return { start: days[0], end: (days.at(-1) ?? days[0]) + DAY };
         }
     }
 }
@@ -246,7 +246,7 @@ export function bannerBars<T>(wall: readonly Occurrence<T>[], days: readonly num
         if (covered.length === 0) continue;
         originals.set(occurrence.key, occurrence);
         // `layoutMonthWeek` packs bars of one week: hand it the columns as consecutive dates from day 0.
-        columns.push({ ...occurrence, start: covered[0] * DAY, end: (covered[covered.length - 1] + 1) * DAY, allDay: true });
+        columns.push({ ...occurrence, start: covered[0] * DAY, end: ((covered.at(-1) ?? covered[0]) + 1) * DAY, allDay: true });
     }
     return layoutMonthWeek(columns, 0, 'UTC', Number.POSITIVE_INFINITY).bars.map(bar => {
         const occurrence = originals.get(bar.occurrence.key) ?? bar.occurrence;
