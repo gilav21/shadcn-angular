@@ -788,12 +788,11 @@ describe('ColorPickerComponent', () => {
 
         it('does not emit its initial colour before any interaction, shows a bound one, and emits a pick of the colour shown', async () => {
             const solo = TestBed.createComponent(ColorPickerComponent);
-            solo.autoDetectChanges();
             const emitted: string[] = [];
             const changes: string[] = [];
             solo.componentInstance.colorChange.subscribe((value: string) => { emitted.push(value); });
             solo.componentInstance.registerOnChange((value: string) => { changes.push(value); });
-            solo.detectChanges();
+            solo.autoDetectChanges();
             await solo.whenStable();
             expect(emitted).toEqual([]);
             expect(changes).toEqual([]);

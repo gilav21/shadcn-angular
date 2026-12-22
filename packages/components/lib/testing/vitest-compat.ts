@@ -66,28 +66,27 @@ export const expect: ExpectWithMessage = Object.assign(expectWithMessage, jestEx
 
 /**
  * The jsdom that Jest ships has no `PointerEvent`, which specs construct and components test with `instanceof`.
- * Only the fields components read; a real one, where there is one, is left alone.
+ * Only the fields components read; a real one is left alone, and a run without a DOM gets none.
  */
-class PointerEventPolyfill extends MouseEvent {
-    readonly pointerId: number;
-    readonly pointerType: string;
-    readonly isPrimary: boolean;
-    readonly pressure: number;
-    readonly width: number;
-    readonly height: number;
+if (typeof PointerEvent === 'undefined' && typeof MouseEvent !== 'undefined') {
+    class PointerEventPolyfill extends MouseEvent {
+        readonly pointerId: number;
+        readonly pointerType: string;
+        readonly isPrimary: boolean;
+        readonly pressure: number;
+        readonly width: number;
+        readonly height: number;
 
-    constructor(type: string, init: PointerEventInit = {}) {
-        super(type, init);
-        this.pointerId = init.pointerId ?? 0;
-        this.pointerType = init.pointerType ?? '';
-        this.isPrimary = init.isPrimary ?? false;
-        this.pressure = init.pressure ?? 0;
-        this.width = init.width ?? 1;
-        this.height = init.height ?? 1;
+        constructor(type: string, init: PointerEventInit = {}) {
+            super(type, init);
+            this.pointerId = init.pointerId ?? 0;
+            this.pointerType = init.pointerType ?? '';
+            this.isPrimary = init.isPrimary ?? false;
+            this.pressure = init.pressure ?? 0;
+            this.width = init.width ?? 1;
+            this.height = init.height ?? 1;
+        }
     }
-}
-
-if (typeof PointerEvent === 'undefined') {
     Object.defineProperty(globalThis, 'PointerEvent', { value: PointerEventPolyfill, writable: true, configurable: true });
 }
 
