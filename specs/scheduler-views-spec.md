@@ -447,7 +447,10 @@ Choices made while building, where they differ from the text above:
   calendar keeps showing, and each is reported once on the console.
 - `views` offers only the four time-grid views until PR 2.
 - Arrow-key navigation, the phone default view and swipe are PR 3.
-- Not yet done for PR 1: the mutation check, the Sonar gate and the review.
+- Mutation check (2026-12-22): 29 breaks; 14 got through the first tests,
+  cases were added, all 29 are caught. The tests were written after the code,
+  not before it.
+- Not yet done for PR 1: the Sonar gate and the review.
 
 Library findings (from the model spec's build log) that these views can hit,
 for PR 4: `concurrency` has no lookaround past the view edge; `partial: true`

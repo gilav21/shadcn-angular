@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SCHEDULER_EVENT_ADAPTER, toOccurrences } from '../../lib/scheduler';
-import type { Occurrence } from '../../lib/scheduler';
+import type { Occurrence, SchedulerEvent } from '../../lib/scheduler';
 import { TEAM_WEEK } from './__fixtures__/team-week';
 import { bannerBars, clockMinutes, dayColumn, dayStamp, isoDay, stepDay, toDayStamp, toWall, viewRange } from './scheduler.utils';
 import type { ViewOptions } from './scheduler.utils';
@@ -61,7 +61,7 @@ describe('scheduler view math', () => {
     });
 
     it('keeps an all-day item of another zone on that zone\'s date', () => {
-        const events = [{ id: 'holiday', title: 'Holiday', start: '2027-03-10', end: '2027-03-11', timeZone: 'Pacific/Auckland' }];
+        const events: SchedulerEvent[] = [{ id: 'holiday', title: 'Holiday', start: '2027-03-10', end: '2027-03-11', timeZone: 'Pacific/Auckland' }];
         const range = { start: dayStamp(2027, 3, 8), end: dayStamp(2027, 3, 15) };
         const [holiday] = toOccurrences(events, SCHEDULER_EVENT_ADAPTER, range, 'America/New_York').occurrences;
 

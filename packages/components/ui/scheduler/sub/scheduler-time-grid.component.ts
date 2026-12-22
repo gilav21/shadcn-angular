@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, inject, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { cn } from '../../../lib/utils';
 import { SchedulerStore } from '../scheduler.store';
 import { DAY, bannerBars, clockMinutes, dayColumn, instantOfWall, wallOf } from '../scheduler.utils';
 import { SchedulerEventBlockComponent } from './scheduler-event-block.component';
@@ -15,6 +16,9 @@ const MINUTE = 60_000;
     styleUrl: './scheduler-time-grid.component.css',
 })
 export class SchedulerTimeGridComponent {
+    readonly class = input('');
+
+    protected readonly classes = computed(() => cn(this.class()));
     protected readonly store = inject(SchedulerStore);
     private readonly scroller = viewChild.required<ElementRef<HTMLElement>>('scroller');
     private readonly body = viewChild.required<ElementRef<HTMLElement>>('body');

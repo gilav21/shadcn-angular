@@ -1,4 +1,4 @@
-<div #scroller data-slot="scheduler-scroller" role="grid" [attr.aria-label]="store.title()"
+<div #scroller data-slot="scheduler-scroller" role="grid" [class]="classes()" [attr.aria-label]="store.title()"
      [style.--scheduler-columns]="columns().length" [attr.data-secondary]="zoneNames() ? '' : null">
     <div data-slot="scheduler-head" role="rowgroup">
         <div data-slot="scheduler-row" role="row">
