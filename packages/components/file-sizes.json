@@ -4218,15 +4218,15 @@
       "lines": 2
     },
     "number-ticker/number-ticker.component.html": {
-      "bytes": 303,
+      "bytes": 320,
       "lines": 8
     },
     "number-ticker/number-ticker.component.spec.ts": {
-      "bytes": 20622,
-      "lines": 529
+      "bytes": 21568,
+      "lines": 547
     },
     "number-ticker/number-ticker.component.ts": {
-      "bytes": 6769,
+      "bytes": 6790,
       "lines": 175
     },
     "number-ticker/number-ticker.stories.ts": {
@@ -4622,12 +4622,12 @@
       "lines": 18
     },
     "progress/progress.component.spec.ts": {
-      "bytes": 5086,
-      "lines": 125
+      "bytes": 5372,
+      "lines": 131
     },
     "progress/progress.component.ts": {
-      "bytes": 3361,
-      "lines": 82
+      "bytes": 3482,
+      "lines": 83
     },
     "progress/progress.stories.ts": {
       "bytes": 2217,
@@ -5778,11 +5778,11 @@
       "lines": 201
     },
     "ripple.directive.spec.ts": {
-      "bytes": 9522,
-      "lines": 258
+      "bytes": 10040,
+      "lines": 268
     },
     "ripple.directive.ts": {
-      "bytes": 4763,
+      "bytes": 4875,
       "lines": 116
     },
     "ripple.stories.ts": {
@@ -8340,16 +8340,16 @@
       "lines": 529
     },
     "shortcut-binding.service.ts": {
-      "bytes": 31185,
+      "bytes": 31224,
       "lines": 906
     },
     "shortcut-key.spec.ts": {
-      "bytes": 1703,
-      "lines": 35
+      "bytes": 1885,
+      "lines": 37
     },
     "shortcut-key.ts": {
-      "bytes": 1003,
-      "lines": 19
+      "bytes": 1120,
+      "lines": 20
     },
     "sortable-aria-live.spec.ts": {
       "bytes": 2745,
