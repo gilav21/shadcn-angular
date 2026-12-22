@@ -72,42 +72,29 @@ describe('UiRippleDirective', () => {
         document.documentElement.style.removeProperty('--motion');
     });
 
-    it('should clear the position and overflow it set when disabled', () => {
-        expect(button.style.position).toBe('relative');
+    it('should clip the ripple only while enabled', () => {
         expect(button.style.overflow).toBe('hidden');
 
         host.disabled.set(true);
         fixture.detectChanges();
 
-        expect(button.style.position).toBe('');
         expect(button.style.overflow).toBe('');
     });
 
-    it('should honour a position class that changes between clicks', () => {
-        vi.spyOn(HTMLElement.prototype, 'animate').mockReturnValue({ onfinish: null } as unknown as Animation);
-        const sheet = document.createElement('style');
-        sheet.textContent = '.floating { position: fixed; }';
-        document.head.append(sheet);
+    it('should make a static host a containing block while its ripple plays, then give it back', () => {
+        let finish: (() => void) | undefined;
+        vi.spyOn(HTMLElement.prototype, 'animate').mockReturnValue({
+            set onfinish(cb: () => void) { finish = cb; },
+        } as unknown as Animation);
 
-        try {
-            button.click();
-            expect(button.style.position).toBe('relative');
-
-            button.classList.add('floating');
-            button.click();
-
-            expect(button.style.position).toBe('');
-            expect(getComputedStyle(button).position).toBe('fixed');
-        } finally {
-            sheet.remove();
-        }
-    });
-
-    it('should make a static host a containing block before any click', () => {
+        button.click();
         expect(button.style.position).toBe('relative');
+
+        finish?.();
+        expect(button.style.position).toBe('');
     });
 
-    it.each(['fixed', 'absolute', 'sticky'])('should leave a host the consumer made %s where it is', async (position) => {
+    it.each(['fixed', 'absolute', 'sticky'])('should leave a host the consumer made %s where it is', (position) => {
         vi.spyOn(HTMLElement.prototype, 'animate').mockReturnValue({ onfinish: null } as unknown as Animation);
         const sheet = document.createElement('style');
         sheet.textContent = `.floating { position: ${position}; }`;
@@ -121,6 +108,29 @@ describe('UiRippleDirective', () => {
 
             expect(el.style.position).toBe('');
             expect(getComputedStyle(el).position).toBe(position);
+        } finally {
+            sheet.remove();
+        }
+    });
+
+    it('should honour a position class added between two ripples', () => {
+        let finish: (() => void) | undefined;
+        vi.spyOn(HTMLElement.prototype, 'animate').mockReturnValue({
+            set onfinish(cb: () => void) { finish = cb; },
+        } as unknown as Animation);
+        const sheet = document.createElement('style');
+        sheet.textContent = '.floating { position: fixed; }';
+        document.head.append(sheet);
+
+        try {
+            button.click();
+            finish?.();
+
+            button.classList.add('floating');
+            button.click();
+
+            expect(button.style.position).toBe('');
+            expect(getComputedStyle(button).position).toBe('fixed');
         } finally {
             sheet.remove();
         }
