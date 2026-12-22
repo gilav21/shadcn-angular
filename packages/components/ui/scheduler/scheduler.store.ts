@@ -144,7 +144,7 @@ export class SchedulerStore<T = unknown> {
     /** The real-time occurrence behind a drawn one. */
     original(key: string): Occurrence<T> {
         const found = this.originals().get(key);
-        if (!found) throw new Error(`ui-scheduler: no drawn occurrence ${key}`);
+        if (!found) throw new Error(`Scheduler: no drawn occurrence ${key}`);
         return found;
     }
 
@@ -242,7 +242,7 @@ export class SchedulerStore<T = unknown> {
     private validZone(zone: string | undefined): string | undefined {
         if (!zone) return undefined;
         if (isZone(zone)) return zone;
-        this.report(`zone:${zone}`, `ui-scheduler: unknown time zone "${zone}"`);
+        this.report(`zone:${zone}`, `Scheduler: unknown time zone "${zone}"`);
         return undefined;
     }
 
@@ -258,7 +258,7 @@ export class SchedulerStore<T = unknown> {
                 parseRRule(series.rrule);
                 return series;
             } catch (error) {
-                this.report(`rrule:${adapter.id(item)}`, `ui-scheduler: item "${adapter.id(item)}" has an unusable rrule and is shown once — ${String(error)}`);
+                this.report(`rrule:${adapter.id(item)}`, `Scheduler: item "${adapter.id(item)}" has an unusable rrule and is shown once — ${String(error)}`);
                 return { ...series, rrule: undefined };
             }
         };
@@ -274,7 +274,7 @@ export class SchedulerStore<T = unknown> {
             adapter.recurrence(item, zone);
             return true;
         } catch (error) {
-            this.report(`item:${adapter.id(item)}`, `ui-scheduler: item "${adapter.id(item)}" cannot be read and is not shown — ${String(error)}`);
+            this.report(`item:${adapter.id(item)}`, `Scheduler: item "${adapter.id(item)}" cannot be read and is not shown — ${String(error)}`);
             return false;
         }
     }
