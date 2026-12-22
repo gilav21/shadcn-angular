@@ -13,7 +13,7 @@ import { SchedulerItemDirective } from './sub/scheduler-item.directive';
 @Component({
     imports: [SchedulerComponent],
     template: `
-        <ui-scheduler [items]="items()" [(view)]="view" [(date)]="date" timeZone="Europe/Berlin" locale="en-GB"
+        <ui-scheduler [items]="items()" [(view)]="view" [(date)]="date" [timeZone]="zone()" locale="en-GB"
                       [secondaryTimeZone]="secondary()" style="width: 1000px; height: 600px"
                       (rangeChange)="ranges.push($event)" (eventClick)="clicks.push($event)" (slotClick)="slots.push($event)" />
     `,
@@ -24,6 +24,7 @@ class Host {
     readonly view = signal<SchedulerView>('week');
     readonly date = signal<Date | string>('2027-03-10');
     readonly secondary = signal<string | undefined>(undefined);
+    readonly zone = signal('Europe/Berlin');
     readonly ranges: SchedulerRange[] = [];
     readonly clicks: SchedulerEventClick<SchedulerEvent>[] = [];
     readonly slots: SchedulerSlotClick[] = [];
@@ -81,6 +82,25 @@ describe('SchedulerComponent', () => {
         expect(eventsOf(root, 'offsite')[0].hasAttribute('data-ends-after')).toBe(true);
     });
 
+    it('opens scrolled to the start of the working day', async () => {
+        const { root } = await render(Host);
+        const box = column(root, '2027-03-10').getBoundingClientRect();
+        const head = one(root, '[data-slot="scheduler-head"]').getBoundingClientRect();
+
+        expect(box.top + (box.height * 9) / 24 - head.bottom).toBeCloseTo(8, -1);
+    });
+
+    it('keeps an all-day item on its date when its zone is a day away from the display zone', async () => {
+        const { fixture, root } = await render(Host);
+        fixture.componentInstance.zone.set('Pacific/Pago_Pago');
+        fixture.componentInstance.items.set([
+            { id: 'holiday', title: 'Holiday', start: '2027-03-08', end: '2027-03-09', timeZone: 'Pacific/Kiritimati' },
+        ]);
+        await fixture.whenStable();
+
+        expect(eventsOf(root, 'holiday')[0].closest('[data-date]')!.getAttribute('data-date')).toBe('2027-03-08');
+    });
+
     it('moves by the view\'s unit and reports the exact new range', async () => {
         const { fixture, root } = await render(Host);
         const host = fixture.componentInstance;
@@ -95,6 +115,11 @@ describe('SchedulerComponent', () => {
         expect(host.view()).toBe('day');
         expect(all(root, '[data-slot="scheduler-column"]').map(each => each.dataset['date'])).toEqual(['2027-03-17']);
         expect(one(root, '[data-slot="scheduler-announcer"]').textContent).toContain('17 March 2027');
+
+        all(root, '[data-slot="scheduler-nav"] button').find(each => each.textContent?.trim() === 'Today')!.click();
+        await fixture.whenStable();
+        const shown = host.ranges.at(-1)!;
+        expect(shown.start.getTime() <= Date.now() && Date.now() < shown.end.getTime()).toBe(true);
     });
 
     it('draws in the display zone and labels a second gutter in the secondary one', async () => {
@@ -144,6 +169,8 @@ describe('SchedulerComponent', () => {
         eventsOf(root, 'hiring')[0].click();
         expect(host.clicks.map(click => click.occurrence.item)).toEqual([TEAM_WEEK.find(each => each.id === 'hiring')]);
         expect(host.slots).toEqual([]);
+        // Real time, not the Berlin clock the grid is drawn in.
+        expect(host.clicks[0].occurrence.start).toBe(Date.parse(String(TEAM_WEEK.find(each => each.id === 'hiring')!.start)));
 
         const tuesday = column(root, '2027-03-09');
         const box = tuesday.getBoundingClientRect();
@@ -156,6 +183,15 @@ describe('SchedulerComponent', () => {
             ['2027-03-09T08:00:00.000Z', '2027-03-09T08:30:00.000Z', false],
             ['2027-03-08T23:00:00.000Z', '2027-03-09T23:00:00.000Z', true],
         ]);
+
+        // 02:30 to 03:00 on the night the clocks spring forward: 02:30 does not exist.
+        host.date.set('2027-03-28');
+        await fixture.whenStable();
+        const sunday = column(root, '2027-03-28');
+        const sundayBox = sunday.getBoundingClientRect();
+        sunday.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: sundayBox.left + 5, clientY: sundayBox.top + (sundayBox.height * 2.75) / 24 }));
+        const skipped = host.slots.at(-1)!;
+        expect([skipped.start.toISOString(), skipped.end.toISOString()]).toEqual(['2027-03-28T01:30:00.000Z', '2027-03-28T02:00:00.000Z']);
     });
 
     it('is a grid with dated cells and fully named events', async () => {
@@ -192,6 +228,7 @@ interface Shift {
     from: Date;
     to: Date;
     kind: string;
+    color?: string;
 }
 
 @Component({
@@ -214,6 +251,7 @@ class ShiftHost {
     ];
     readonly shifts: Shift[] = [
         { ref: 's1', who: 'Dana', from: new Date('2027-03-10T07:00:00Z'), to: new Date('2027-03-10T15:00:00Z'), kind: 'day' },
+        { ref: 's3', who: 'Noa', from: new Date('2027-03-11T07:00:00Z'), to: new Date('2027-03-11T15:00:00Z'), kind: 'day', color: 'rgb(255, 0, 0)' },
         { ref: 's2', who: 'Amir', from: new Date('2027-03-10T15:00:00Z'), to: new Date('2027-03-10T23:00:00Z'), kind: 'night' },
     ];
     clicked: Shift | undefined;
@@ -233,6 +271,8 @@ describe('SchedulerComponent with your own data', () => {
         const text = (id: string): string => eventsOf(root, id)[0].textContent!.replaceAll(/\s+/g, ' ').trim();
         expect([text('s1'), text('s2')]).toEqual(['Dana 7:00 AM', 'night Amir']);
         expect(getComputedStyle(eventsOf(root, 's1')[0]).borderInlineStartColor).toBe('rgb(0, 128, 0)');
+        // An item's own colour beats its type's.
+        expect(getComputedStyle(eventsOf(root, 's3')[0]).borderInlineStartColor).toBe('rgb(255, 0, 0)');
 
         fixture.componentInstance.generic.set(true);
         await fixture.whenStable();
