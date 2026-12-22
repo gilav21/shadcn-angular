@@ -4082,12 +4082,12 @@
       "lines": 13
     },
     "morphing-text/morphing-text.component.spec.ts": {
-      "bytes": 4961,
-      "lines": 150
+      "bytes": 5711,
+      "lines": 171
     },
     "morphing-text/morphing-text.component.ts": {
-      "bytes": 2719,
-      "lines": 78
+      "bytes": 3159,
+      "lines": 82
     },
     "morphing-text/morphing-text.stories.ts": {
       "bytes": 3725,
@@ -4270,12 +4270,12 @@
       "lines": 2
     },
     "org-chart/org-chart.component.html": {
-      "bytes": 2858,
-      "lines": 75
+      "bytes": 3007,
+      "lines": 77
     },
     "org-chart/org-chart.component.spec.ts": {
-      "bytes": 9622,
-      "lines": 239
+      "bytes": 10356,
+      "lines": 253
     },
     "org-chart/org-chart.component.ts": {
       "bytes": 12769,
@@ -6486,8 +6486,8 @@
       "lines": 47
     },
     "ssr-lifecycle.spec.ts": {
-      "bytes": 8770,
-      "lines": 210
+      "bytes": 10137,
+      "lines": 243
     },
     "stacked-bar-chart/index.ts": {
       "bytes": 92,
@@ -7278,12 +7278,12 @@
       "lines": 8
     },
     "typing-animation/typing-animation.component.spec.ts": {
-      "bytes": 9289,
-      "lines": 290
+      "bytes": 9865,
+      "lines": 303
     },
     "typing-animation/typing-animation.component.ts": {
-      "bytes": 6535,
-      "lines": 171
+      "bytes": 6909,
+      "lines": 178
     },
     "typing-animation/typing-animation.stories.ts": {
       "bytes": 6155,
@@ -7394,12 +7394,12 @@
       "lines": 8
     },
     "word-rotate/word-rotate.component.spec.ts": {
-      "bytes": 4478,
-      "lines": 123
+      "bytes": 5476,
+      "lines": 153
     },
     "word-rotate/word-rotate.component.ts": {
-      "bytes": 2628,
-      "lines": 77
+      "bytes": 2971,
+      "lines": 80
     },
     "word-rotate/word-rotate.stories.ts": {
       "bytes": 4196,

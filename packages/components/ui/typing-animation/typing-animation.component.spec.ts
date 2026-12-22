@@ -89,6 +89,19 @@ describe('TypingAnimationComponent', () => {
         expect(comp.displayText()).toBe('He');
     });
 
+    it('types and deletes an emoji whole, never half a surrogate pair', () => {
+        fixture.destroy();
+        fixture = TestBed.createComponent(TestHostComponent);
+        fixture.componentInstance.strings.set(['A\u{1F44B}']);
+        fixture.detectChanges();
+        const seen = new Set<string>();
+        for (let elapsed = 0; elapsed < 2500; elapsed += 10) {
+            seen.add(getComp(fixture).displayText());
+            vi.advanceTimersByTime(10);
+        }
+        expect([...seen].sort((a, b) => a.localeCompare(b))).toEqual(['', 'A', 'A\u{1F44B}']);
+    });
+
     it('should keep typing when the strings list shrinks below the running index', () => {
         host.strings.set(['Hello', 'World', 'Third']);
         fixture.detectChanges();

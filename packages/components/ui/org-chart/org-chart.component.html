@@ -23,6 +23,8 @@
 
     <g class="org-chart-nodes">
       @for (pos of flatNodes(); track pos.node.id) {
+        <!-- Dimmed on an SVG group: CSS opacity on HTML inside a scaled foreignObject makes WebKit paint it out of place. -->
+        <g [attr.opacity]="hoveredId() !== null && hoveredId() !== pos.node.id ? 0.5 : null">
         <foreignObject
           [attr.x]="pos.x"
           [attr.y]="pos.y"
@@ -35,7 +37,6 @@
             class="w-full h-full p-3 rounded-lg border bg-card text-card-foreground shadow-sm cursor-pointer hover:shadow-md transition-shadow flex flex-col justify-center overflow-hidden text-left"
             [style.borderLeftColor]="getNodeColor(pos)"
             [style.borderLeftWidth.px]="4"
-            [class.opacity-50]="hoveredId() !== null && hoveredId() !== pos.node.id"
             [attr.aria-label]="getNodeAriaLabel(pos.node)"
             (mouseenter)="onNodeHover(pos.node)"
             (mouseleave)="onNodeLeave()"
@@ -69,6 +70,7 @@
             }
           </button>
         </foreignObject>
+        </g>
       }
     </g>
   </svg>

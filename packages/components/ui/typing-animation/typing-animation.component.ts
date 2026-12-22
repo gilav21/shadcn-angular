@@ -9,7 +9,10 @@ import {
     OnInit,
     OnDestroy,
     output,
+    inject,
+    PLATFORM_ID,
 } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import { cn } from '../../lib/utils';
 import { prefersReducedMotion } from '../../lib/media';
 
@@ -52,6 +55,7 @@ export class TypingAnimationComponent implements OnInit, OnDestroy {
 
     displayText = signal('');
     private readonly state = signal<TypingState>('typing');
+    private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
     private stringIndex = 0;
     private charIndex = 0;
     /** True while there is no phrase to type and so no timer pending. */
@@ -99,6 +103,8 @@ export class TypingAnimationComponent implements OnInit, OnDestroy {
             return;
         }
         this.starved = false;
+        // A looping run never ends, and a server render would wait for it.
+        if (!this.isBrowser) return;
 
         if (prefersReducedMotion()) {
             this.displayText.set(strs[0]);
@@ -134,13 +140,14 @@ export class TypingAnimationComponent implements OnInit, OnDestroy {
             return;
         }
         this.restartIfListShrank(strs.length);
-        const current = strs[this.stringIndex];
+        // By code point, so an emoji never shows as half a surrogate pair.
+        const current = Array.from(strs[this.stringIndex]);
         const s = this.state();
 
         if (s === 'typing') {
             if (this.charIndex < current.length) {
                 this.charIndex++;
-                this.displayText.set(current.slice(0, this.charIndex));
+                this.displayText.set(current.slice(0, this.charIndex).join(''));
                 this.timeoutId = setTimeout(() => this.tick(), this.typeSpeed());
             } else {
                 if (!this.loop() && this.stringIndex === strs.length - 1) {
@@ -156,7 +163,7 @@ export class TypingAnimationComponent implements OnInit, OnDestroy {
         } else if (s === 'deleting') {
             if (this.charIndex > 0) {
                 this.charIndex--;
-                this.displayText.set(current.slice(0, this.charIndex));
+                this.displayText.set(current.slice(0, this.charIndex).join(''));
                 this.timeoutId = setTimeout(() => this.tick(), this.deleteSpeed());
             } else {
                 this.stringIndex = (this.stringIndex + 1) % strs.length;

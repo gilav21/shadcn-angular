@@ -11796,13 +11796,13 @@
         {
           "name": "interval",
           "type": "number",
-          "description": "Milliseconds for a full swap cycle. The internal timer actually fires every `interval / 2` — one tick fades out, the next advances and fades in — and the CSS transition is `min(interval / 3, 500)ms`. Read once in `ngOnInit`; later changes do not restart the timer.",
+          "description": "Milliseconds for a full swap cycle. The internal timer actually fires every `interval / 2` — one tick fades out, the next advances and fades in — and the CSS transition is `min(interval / 3, 500)ms`. The timer reads it when it starts; later changes do not restart the timer.",
           "default": "3000"
         },
         {
           "name": "texts",
           "type": "string[]",
-          "description": "Phrases cycled through, in order, looping back to the first. The wrapper is sized to the longest entry so the surrounding layout never reflows mid-cycle. With 0 or 1 entries no timer is started and the single value (or nothing) is shown statically.",
+          "description": "Phrases cycled through, in order, looping back to the first. The wrapper is sized to the longest entry so the surrounding layout never reflows mid-cycle. With 0 or 1 entries the single value (or nothing) is shown statically; the timer runs while there are 2 or more, however late they arrive.",
           "default": "[]"
         }
       ],
@@ -20721,13 +20721,13 @@
         {
           "name": "duration",
           "type": "number",
-          "description": "Milliseconds each word stays on screen before the next slides up. Read once in `ngOnInit` — changing it later does not restart the timer. The timer is never started at all when the user prefers reduced motion.",
+          "description": "Milliseconds each word stays on screen before the next slides up. Read when the timer starts — changing it later does not restart it. The timer is never started when the user prefers reduced motion, or on the server.",
           "default": "2000"
         },
         {
           "name": "words",
           "type": "string[]",
-          "description": "Words cycled through in order, wrapping back to the first. All of them are rendered stacked and offset vertically; only the active one is visible. With 0 or 1 entries no timer starts and the value stays put.",
+          "description": "Words cycled through in order, wrapping back to the first. All of them are rendered stacked and offset vertically; only the active one is visible. The timer runs while there are 2 or more entries, however late they arrive.",
           "default": "[]"
         }
       ],

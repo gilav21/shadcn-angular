@@ -97,6 +97,36 @@ describe('WordRotateComponent', () => {
         expect(texts).toEqual(['Foo', 'Bar']);
     });
 
+    it('rotates words that arrive late, and again after the list was emptied or shrank', () => {
+        const late = TestBed.createComponent(TestHostComponent);
+        const shown = (): string[] => wordSpans(late)
+            .filter(span => span.nativeElement.classList.contains('opacity-100'))
+            .map(span => span.nativeElement.textContent.trim());
+        const tick = (ms: number): void => {
+            vi.advanceTimersByTime(ms);
+            late.detectChanges();
+        };
+        const load = (words: string[]): void => {
+            late.componentInstance.words.set(words);
+            late.detectChanges();
+        };
+        load([]);
+
+        load(['One', 'Two', 'Three']);
+        tick(2000);
+        expect(shown()).toEqual(['Two']);
+
+        load([]);
+        tick(4000);
+        load(['Four', 'Five', 'Six']);
+        tick(2000);
+        expect(shown()).toEqual(['Six']);
+
+        tick(2000);
+        load(['Only']);
+        expect(shown()).toEqual(['Only']);
+    });
+
     it('should not schedule rotation at --motion 0 (which reduced motion sets)', () => {
         document.documentElement.style.setProperty('--motion', '0');
 
