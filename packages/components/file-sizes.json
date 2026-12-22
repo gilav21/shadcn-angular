@@ -1202,8 +1202,8 @@
       "lines": 470
     },
     "color-picker/color-picker.component.spec.ts": {
-      "bytes": 63623,
-      "lines": 1353
+      "bytes": 63589,
+      "lines": 1352
     },
     "color-picker/color-picker.component.ts": {
       "bytes": 39887,
@@ -8372,8 +8372,8 @@
       "lines": 49
     },
     "testing/vitest-compat.ts": {
-      "bytes": 7671,
-      "lines": 174
+      "bytes": 7789,
+      "lines": 173
     },
     "text-diff.spec.ts": {
       "bytes": 29872,
