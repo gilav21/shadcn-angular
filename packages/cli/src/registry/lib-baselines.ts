@@ -962,6 +962,7 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "b4ba19beb00e87b574a0a253de6a4f3d84cc14bf8b3e3bbf1819e852e7eda8cf"
   ],
   "testing/vitest-compat.ts": [
+    "07a6e89488a3d8ccbfb6ddc2148fc2aaf3053dd8004d00990a415147534c7ec5",
     "07f6da8b90f97f1ac11d566512514a69039431fff407ee625ab9df7d5523ed4a",
     "1c1bb1736a074c070f609067d0c423ceddb84bf4729c3bc60e5d724604116ff1",
     "5ff79935ad7e2d535051a4123acb11108cea461dc3428bd0d99259cd7cd409ef",
