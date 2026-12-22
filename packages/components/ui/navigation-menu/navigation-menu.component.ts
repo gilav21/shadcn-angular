@@ -92,13 +92,14 @@ export class NavigationMenuComponent {
    * Keyboard model, bound to `keydown` on the host. On the bar: Left/Right (mirrored in RTL) and
    * Home/End move between top-level entries and carry an open panel to the next trigger; Down
    * opens a trigger's panel and focuses its first link. In a panel: Up/Down, Home/End walk the
-   * links; Escape closes the panel and returns focus to its trigger.
+   * links; Escape closes the panel and returns focus to its trigger. That Escape is consumed only
+   * when a panel was open: with none open it is left for an enclosing dialog or sheet.
    */
   onKeydown(event: KeyboardEvent): void {
     const target = event.target as HTMLElement;
     const panel = target.closest<HTMLElement>('[data-slot="navigation-menu-content"]');
     if (event.key === 'Escape') {
-      this.closeAndRefocus(target, panel);
+      this.closeAndRefocus(event, target, panel);
     } else if (panel) {
       this.onPanelKey(event, panel);
     } else {
@@ -165,9 +166,12 @@ export class NavigationMenuComponent {
     if (links.length) links[(next + links.length) % links.length].focus();
   }
 
-  private closeAndRefocus(target: HTMLElement, panel: HTMLElement | null): void {
+  private closeAndRefocus(event: KeyboardEvent, target: HTMLElement, panel: HTMLElement | null): void {
     const active = this.service.activeItem();
     if (!active) return;
+    // Hovering a link-only item makes it active with no panel behind it: nothing was closed, so an
+    // enclosing dialog or sheet keeps this Escape.
+    if (this.itemElement(active)?.querySelector('[data-slot="navigation-menu-content"]')) event.preventDefault();
     const trigger = (panel ?? target).closest('[data-item-id]')?.querySelector<HTMLElement>('[data-slot="navigation-menu-trigger"]');
     this.service.setActive(null);
     trigger?.focus();
