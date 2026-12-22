@@ -4134,12 +4134,12 @@
       "lines": 41
     },
     "navigation-menu/navigation-menu.component.spec.ts": {
-      "bytes": 25508,
-      "lines": 617
+      "bytes": 26983,
+      "lines": 656
     },
     "navigation-menu/navigation-menu.component.ts": {
-      "bytes": 8010,
-      "lines": 199
+      "bytes": 7180,
+      "lines": 185
     },
     "navigation-menu/navigation-menu.service.ts": {
       "bytes": 1798,
@@ -4154,8 +4154,8 @@
       "lines": 8
     },
     "navigation-menu/sub/navigation-menu-content.component.ts": {
-      "bytes": 1799,
-      "lines": 52
+      "bytes": 2701,
+      "lines": 70
     },
     "navigation-menu/sub/navigation-menu-indicator.component.ts": {
       "bytes": 1597,
@@ -4222,11 +4222,11 @@
       "lines": 8
     },
     "number-ticker/number-ticker.component.spec.ts": {
-      "bytes": 21568,
-      "lines": 547
+      "bytes": 21639,
+      "lines": 549
     },
     "number-ticker/number-ticker.component.ts": {
-      "bytes": 6790,
+      "bytes": 6810,
       "lines": 175
     },
     "number-ticker/number-ticker.stories.ts": {
@@ -5778,8 +5778,8 @@
       "lines": 201
     },
     "ripple.directive.spec.ts": {
-      "bytes": 10040,
-      "lines": 268
+      "bytes": 9895,
+      "lines": 264
     },
     "ripple.directive.ts": {
       "bytes": 4875,
