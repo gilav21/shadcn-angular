@@ -33,11 +33,14 @@ class Host {}
 
 /** Only a browser knows that focus came from the keyboard (`:focus-visible`). */
 describe('NavigationMenu keyboard focus and the pointer (browser)', () => {
-    it('keeps a panel open when the pointer leaves while keyboard focus is inside it', async () => {
+    it.each(['the page', 'a shadow root'])('keeps a panel open in %s when the pointer leaves while keyboard focus is inside it', async (mount) => {
         const fixture = TestBed.createComponent(Host);
         fixture.autoDetectChanges();
         await fixture.whenStable();
         const root = fixture.nativeElement as HTMLElement;
+        const shadowHost = document.createElement('div');
+        document.body.append(shadowHost);
+        if (mount === 'a shadow root') shadowHost.attachShadow({ mode: 'open' }).append(root);
         const trigger = root.querySelector<HTMLElement>('button')!;
         trigger.focus();
         await userEvent.keyboard('{ArrowDown}');
@@ -48,5 +51,6 @@ describe('NavigationMenu keyboard focus and the pointer (browser)', () => {
         await fixture.whenStable();
 
         expect(trigger.getAttribute('aria-expanded')).toBe('true');
+        shadowHost.remove();
     });
 });

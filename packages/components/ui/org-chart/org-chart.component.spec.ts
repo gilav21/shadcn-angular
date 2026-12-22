@@ -90,7 +90,8 @@ describe('OrgChartComponent', () => {
         cards[1].dispatchEvent(new MouseEvent('mouseenter'));
         fixture.detectChanges();
         expect(dimming()).toEqual(['0.5', null, '0.5']);
-        expect(cards.map(card => getComputedStyle(card).opacity)).toEqual(['1', '1', '1']);
+        // jsdom reports an unset opacity as ''.
+        expect(cards.map(card => getComputedStyle(card).opacity || '1')).toEqual(['1', '1', '1']);
 
         cards[1].dispatchEvent(new MouseEvent('mouseleave'));
         fixture.detectChanges();

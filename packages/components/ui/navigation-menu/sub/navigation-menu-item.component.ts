@@ -76,7 +76,8 @@ export class NavigationMenuItemComponent {
     if (isTouchDevice()) return;
     // A panel the keyboard is inside must not close under a stray pointer.
     const host: HTMLElement = this.host.nativeElement;
-    const active = host.ownerDocument.activeElement;
+    // Not document.activeElement: inside a shadow root that is only the shadow host.
+    const active = (host.getRootNode() as Document | ShadowRoot).activeElement;
     if (this.isOpen() && active && host.contains(active) && active.matches(':focus-visible')) return;
     this.service.scheduleClose();
   }

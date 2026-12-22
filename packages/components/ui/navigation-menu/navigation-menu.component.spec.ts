@@ -551,7 +551,7 @@ describe('NavigationMenu keyboard', () => {
 
         try {
             press(document.activeElement!, 'Escape');
-            expect(dismiss).toHaveBeenCalledOnce();
+            expect(dismiss).toHaveBeenCalledTimes(1);
             expect(panelLinks()).not.toEqual([]);
 
             press(document.activeElement!, 'Escape');
