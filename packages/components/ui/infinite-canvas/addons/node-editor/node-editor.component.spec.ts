@@ -656,8 +656,11 @@ describe('NodeEditorComponent', () => {
             expect(host.connections()).toEqual([]);
         });
 
-        it('selects everything with Ctrl+A', async () => {
-            key(root, { key: 'a', ctrlKey: true });
+        it('selects everything with Ctrl+A, on a Hebrew layout too', async () => {
+            key(root, { key: 'A', ctrlKey: true, shiftKey: true });
+            await settle();
+            expect(host.selection().nodes).toEqual([]);
+            key(root, { key: 'ש', code: 'KeyA', ctrlKey: true });
             await settle();
             expect(host.selection().nodes).toHaveLength(3);
         });

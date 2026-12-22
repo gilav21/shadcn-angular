@@ -1005,6 +1005,7 @@
       "ime.ts",
       "media.ts",
       "query.ts",
+      "shortcut-key.ts",
       "theme-presets.ts",
       "touch.ts"
     ],
@@ -6863,6 +6864,7 @@
       "i18n/index.ts",
       "media.ts",
       "observers.ts",
+      "shortcut-key.ts",
       "sortable-aria-live.ts",
       "touch.ts"
     ],

@@ -21,6 +21,7 @@ import {
 import { DOCUMENT } from '@angular/common';
 import { UI_LOCALE_ID, interpolate, resolveLocale } from '../../../../lib/i18n';
 import { motionScale } from '../../../../lib/media';
+import { shortcutKey } from '../../../../lib/shortcut-key';
 import { acquireAriaLive } from '../../../../lib/sortable-aria-live';
 import { isSecondaryTouch, onDoubleTap } from '../../../../lib/touch';
 import { cn } from '../../../../lib/utils';
@@ -2046,7 +2047,8 @@ export class NodeEditorComponent {
       }
       return true;
     }
-    if (event.key === 'a' && (event.ctrlKey || event.metaKey)) {
+    const letter = event.ctrlKey || event.metaKey ? shortcutKey(event) : '';
+    if (letter === 'a' && !event.shiftKey) {
       this.selection.set({
         nodes: this.sizedNodes().map(node => node.id),
         connections: this.connections().map(connection => connection.id),
@@ -2058,14 +2060,14 @@ export class NodeEditorComponent {
       this.deleteSelection();
       return true;
     }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+    if (letter === 'z') {
       // Shift+Ctrl+Z redoes, which is the convention everywhere except a few
       // editors that also accept Ctrl+Y — handled below.
       if (event.shiftKey) this.redo();
       else this.undo();
       return true;
     }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
+    if (letter === 'y') {
       this.redo();
       return true;
     }
