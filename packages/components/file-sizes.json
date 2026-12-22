@@ -4218,16 +4218,16 @@
       "lines": 2
     },
     "number-ticker/number-ticker.component.html": {
-      "bytes": 204,
-      "lines": 5
+      "bytes": 303,
+      "lines": 8
     },
     "number-ticker/number-ticker.component.spec.ts": {
-      "bytes": 18321,
-      "lines": 475
+      "bytes": 20622,
+      "lines": 529
     },
     "number-ticker/number-ticker.component.ts": {
-      "bytes": 5966,
-      "lines": 156
+      "bytes": 6769,
+      "lines": 175
     },
     "number-ticker/number-ticker.stories.ts": {
       "bytes": 3198,
