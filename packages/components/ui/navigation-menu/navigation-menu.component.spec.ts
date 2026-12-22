@@ -475,7 +475,7 @@ describe('NavigationMenu keyboard', () => {
     const triggers = (): HTMLElement[] =>
         Array.from(fixture.nativeElement.querySelectorAll('[data-slot="navigation-menu-trigger"]'));
     const press = (target: Element, key: string): void => {
-        target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, composed: true }));
         fixture.detectChanges();
     };
     const panelLinks = (): HTMLElement[] =>
@@ -559,6 +559,25 @@ describe('NavigationMenu keyboard', () => {
             expect(document.activeElement).toBe(first);
         } finally {
             release();
+        }
+    });
+
+    it('returns focus to the trigger on Escape inside a shadow root', () => {
+        const shadowHost = document.createElement('div');
+        document.body.append(shadowHost);
+        const root = shadowHost.attachShadow({ mode: 'open' });
+        root.append(fixture.nativeElement);
+        try {
+            const [first] = triggers();
+            first.focus();
+            press(first, 'ArrowDown');
+            expect(root.activeElement).toBe(panelLinks()[0]);
+
+            press(root.activeElement!, 'Escape');
+            expect(panelLinks()).toEqual([]);
+            expect(root.activeElement).toBe(first);
+        } finally {
+            shadowHost.remove();
         }
     });
 

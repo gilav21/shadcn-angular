@@ -52,9 +52,9 @@ export class NavigationMenuContentComponent {
 
   /** Closes the panel. Focus returns to its trigger, unless it was elsewhere (a panel opened by hover). */
   private closeAndRefocus(): void {
-    const host = this.el.nativeElement;
-    const itemElement = host.closest('[data-item-id]');
-    const hadFocus = !!itemElement?.contains(host.ownerDocument.activeElement);
+    const itemElement = this.el.nativeElement.closest('[data-item-id]');
+    // Not document.activeElement: inside a shadow root that is only the shadow host.
+    const hadFocus = !!itemElement?.matches(':focus-within');
     this.item.close();
     if (hadFocus) itemElement?.querySelector<HTMLElement>('[data-slot="navigation-menu-trigger"]')?.focus();
   }
