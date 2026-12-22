@@ -1,0 +1,218 @@
+:host {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    --_d: var(--density-scheduler, var(--density, 1));
+}
+
+[data-slot="scheduler-scroller"] {
+    flex: 1;
+    min-width: 0;
+    overflow: auto;
+    --_gutter: 3rem;
+    --_template: var(--_gutter) repeat(var(--scheduler-columns), minmax(0, 1fr));
+}
+
+[data-slot="scheduler-scroller"][data-secondary] {
+    --_gutter: 5.5rem;
+}
+
+[data-slot="scheduler-head"] {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--background);
+    border-bottom: 1px solid var(--border);
+}
+
+[data-slot="scheduler-row"],
+[data-slot="scheduler-all-day"],
+[data-slot="scheduler-body"] {
+    display: grid;
+    grid-template-columns: var(--_template);
+}
+
+[data-slot="scheduler-row"] [data-slot="scheduler-gutter"] {
+    display: flex;
+    justify-content: space-around;
+    align-items: end;
+}
+
+@layer components {
+    [data-slot="scheduler-day-header"] {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        align-items: center;
+        column-gap: 0.25rem;
+        min-width: 0;
+        padding: calc(0.375rem * var(--_d)) 0.125rem;
+        border-inline-start: 1px solid var(--border);
+        font-size: 0.875rem;
+    }
+
+    [data-slot="scheduler-weekday"] {
+        color: var(--muted-foreground);
+    }
+
+    [data-today] [data-slot="scheduler-day-number"] {
+        min-width: 1.5rem;
+        padding-inline: 0.25rem;
+        border-radius: 9999px;
+        text-align: center;
+        background: var(--primary);
+        color: var(--primary-foreground);
+    }
+
+    [data-slot="scheduler-gutter"] {
+        font-size: 0.6875rem;
+        color: var(--muted-foreground);
+    }
+
+    [data-slot="scheduler-all-day"] [data-slot="scheduler-gutter"] {
+        padding: calc(0.25rem * var(--_d)) 0.25rem;
+        overflow-wrap: anywhere;
+    }
+}
+
+[data-slot="scheduler-all-day"] {
+    --_lane: calc(1.375rem + 0.25rem * var(--_d));
+    max-height: 8rem;
+    overflow-y: auto;
+    overflow-x: clip;
+}
+
+[data-slot="scheduler-all-day-cell"] {
+    position: relative;
+    min-height: calc(var(--_lane) * max(1, var(--scheduler-lanes)) + 2px);
+    border-inline-start: 1px solid var(--border);
+}
+
+[data-slot="scheduler-bar"] {
+    position: absolute;
+    z-index: 1;
+    inset-inline-start: 1px;
+    top: calc(var(--scheduler-lane) * var(--_lane) + 1px);
+    width: calc(var(--scheduler-span) * (100% + 1px) - 4px);
+    height: calc(var(--_lane) - 2px);
+}
+
+[data-slot="scheduler-body"] {
+    --_hour: var(--scheduler-hour-input, calc(3rem * var(--_d)));
+    height: calc(var(--scheduler-hours) * var(--_hour));
+}
+
+[data-slot="scheduler-body"] [data-slot="scheduler-gutter"] {
+    position: relative;
+}
+
+[data-slot="scheduler-hour-label"] {
+    position: absolute;
+    inset-inline: 0;
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.25rem;
+    padding-inline-end: 0.25rem;
+    white-space: nowrap;
+    transform: translateY(-50%);
+}
+
+[data-slot="scheduler-hour-label"]:first-child {
+    transform: none;
+}
+
+[data-slot="scheduler-secondary-label"] {
+    opacity: 0.75;
+}
+
+[data-slot="scheduler-column"] {
+    position: relative;
+    min-width: 0;
+    border-inline-start: 1px solid var(--border);
+    cursor: pointer;
+}
+
+[data-slot="scheduler-column"]:focus-visible,
+[data-slot="scheduler-all-day-cell"]:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+}
+
+[data-slot="scheduler-off-hours"] {
+    position: absolute;
+    inset-inline: 0;
+    background: color-mix(in srgb, var(--muted) 60%, transparent);
+    pointer-events: none;
+}
+
+[data-slot="scheduler-line"] {
+    position: absolute;
+    inset-inline: 0;
+    border-top: 1px dashed color-mix(in srgb, var(--border) 60%, transparent);
+    pointer-events: none;
+}
+
+[data-slot="scheduler-line"][data-hour] {
+    border-top: 1px solid var(--border);
+}
+
+[data-slot="scheduler-block"] {
+    position: absolute;
+    box-sizing: border-box;
+    min-height: 1.25rem;
+    padding-inline-end: 2px;
+}
+
+[data-slot="scheduler-hidden-count"] {
+    position: absolute;
+    z-index: 1;
+    inset-inline-end: 2px;
+    padding-inline: 0.25rem;
+    border-radius: 0.25rem;
+    font-size: 0.6875rem;
+    background: var(--muted);
+    color: var(--muted-foreground);
+}
+
+[data-edge="top"] {
+    top: 2px;
+}
+
+[data-edge="bottom"] {
+    bottom: 2px;
+}
+
+[data-slot="scheduler-now"] {
+    position: absolute;
+    z-index: 1;
+    inset-inline: 0;
+    border-top: 2px solid var(--destructive);
+    pointer-events: none;
+}
+
+[data-slot="scheduler-now"]::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: -4px;
+    top: -5px;
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+    background: var(--destructive);
+}
+
+/* A column is narrower than 44px on a phone with seven days: the global touch minimum must not widen it past the screen. */
+@media (pointer: coarse) {
+    [data-slot="scheduler-column"],
+    [data-slot="scheduler-all-day-cell"] {
+        min-width: 0;
+    }
+}
+
+@media (max-width: 639px) {
+    [data-slot="scheduler-day-number"],
+    [data-slot="scheduler-weekday"] {
+        font-size: 0.75rem;
+    }
+}

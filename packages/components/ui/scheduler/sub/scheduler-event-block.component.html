@@ -1,0 +1,29 @@
+<button
+    type="button"
+    data-slot="scheduler-event"
+    [class]="classes()"
+    [style.--scheduler-event-color]="color()"
+    [attr.data-event-id]="wall().id"
+    [attr.data-timed]="timed() ? '' : null"
+    [attr.data-starts-before]="startsBefore() ? '' : null"
+    [attr.data-ends-after]="endsAfter() ? '' : null"
+    [attr.aria-label]="label()"
+    [title]="label()"
+    (click)="activate($event)"
+    (keydown.enter)="$event.stopPropagation()">
+    @if (template(); as custom) {
+        <ng-container *ngTemplateOutlet="custom; context: context()" />
+    } @else {
+        <span data-slot="scheduler-event-title" dir="auto">
+            @if (wall().isRecurring) {
+                <svg data-slot="scheduler-recurrence" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3" />
+                </svg>
+            }
+            {{ title() }}
+        </span>
+        @if (timed()) {
+            <span data-slot="scheduler-event-detail" dir="auto">{{ time() }}@if (location()) { · {{ location() }} }</span>
+        }
+    }
+</button>

@@ -300,6 +300,7 @@ export class AppComponent {
     // Patterns
     { id: 'chat', name: 'Chat', category: 'Patterns', icon: '💬' },
     { id: 'dock', name: 'Dock', category: 'Patterns', icon: '⚓' },
+    { id: 'scheduler', name: 'Scheduler', category: 'Patterns', icon: '🗓' },
     { id: 'kanban', name: 'Kanban Board', category: 'Patterns', icon: '📋' },
     { id: 'page-builder', name: 'Page Builder', category: 'Patterns', icon: '🏗️' },
     { id: 'page-renderer', name: 'Page Renderer', category: 'Patterns', icon: '📄' },

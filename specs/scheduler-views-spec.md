@@ -378,14 +378,14 @@ panel), `ui-tooltip` — barrel imports only.
 
 | # | Task | Proves | Status | Completed | Score | Retrospective |
 |---|------|--------|--------|-----------|-------|---------------|
-| 1 | Write failing tests T-1…T-8, T-14, T-16 + fixture | UC-1…UC-9, UC-15, UC-17 | ⬜ Not started | — | — | — |
-| 2 | Shell, store, toolbar/nav/switcher, locales, density css | UC-2, UC-3, UC-9, UC-22 | ⬜ Not started | — | — | — |
-| 3 | Time-grid views (day/week/work-week/N-day): layout, all-day row, now line, zones, secondary gutter, event block | UC-1, UC-4…UC-8, UC-15 | ⬜ Not started | — | — | — |
+| 1 | Write failing tests T-1…T-8, T-14, T-16 + fixture | UC-1…UC-9, UC-15, UC-17 | PR 1: built, waiting for the owner to see the demo | — | — | — |
+| 2 | Shell, store, toolbar/nav/switcher, locales, density css | UC-2, UC-3, UC-9, UC-22 | PR 1: built, waiting for the owner to see the demo | — | — | — |
+| 3 | Time-grid views (day/week/work-week/N-day): layout, all-day row, now line, zones, secondary gutter, event block | UC-1, UC-4…UC-8, UC-15 | PR 1: built, waiting for the owner to see the demo | — | — | — |
 | 4 | Write failing tests T-9…T-13; implement month (+N more popover), year, agenda | UC-10…UC-12 | ⬜ Not started | — | — | — |
 | 5 | Side panel: mini-month + calendars list | UC-13, UC-14 | ⬜ Not started | — | — | — |
 | 6 | Write failing T-15, T-17…T-20; keyboard, grid a11y, RTL, responsive/mobile, swipe, custom templates | UC-16…UC-21 | ⬜ Not started | — | — | — |
 | 7 | Perf test T-22 and fixes | UC-23 | ⬜ Not started | — | — | — |
-| 7a | (revision 2) Write failing T-25, T-26; generic `ui-scheduler<T>` with adapter and item types (do this **inside tasks 2–3** if they are not started yet; the store must be generic from its first line) | UC-24, UC-25 | ⬜ Not started | — | — | — |
+| 7a | (revision 2) Write failing T-25, T-26; generic `ui-scheduler<T>` with adapter and item types (do this **inside tasks 2–3** if they are not started yet; the store must be generic from its first line) | UC-24, UC-25 | PR 1: built, waiting for the owner to see the demo | — | — | — |
 | 7b | (revision 2) Write failing T-27…T-29, T-32; violation markings, conflicts panel, markings rendering | UC-26…UC-28 | ⬜ Not started | — | — | — |
 | 7c | (revision 2) Write failing T-30, T-31; itemClass/slotClass, named time slots, dimension filter/colour/side list | UC-29…UC-31 | ⬜ Not started | — | — | — |
 | 7d | Write failing T-33; default-off behaviour, `[doubleBooking]` and `[blocks]` inputs (⚠️ rev 3: the input is `[overlap]` with thresholds; T-33 reads `[overlap]`) | UC-32 | ⬜ Not started | — | — | — |
@@ -422,3 +422,33 @@ Marking a row Done without all five is a process violation, not a shortcut.
 ## 5. Build log
 
 _(append-only; never delete entries)_
+
+### 2026-12-22 — PR 1: shell, store, navigation, time grid (branch `feat/scheduler-views`)
+
+Owner decisions for this spec (2026-12-22): five PRs, each merged into master
+before the next; the registry entry, stories, e2e and docs come last. The
+per-task review gate in "Definition of Done" is replaced by one gate per PR
+(`sonar:gate` with 0 new issues, `/code-review high`, at most three rounds).
+
+Choices made while building, where they differ from the text above:
+
+- **Grid in wall-clock time (changes the DST edge case in 2.2).** Week columns
+  share one hour gutter, so a 23 or 25 hour day cannot show its real hours in
+  one column only. Every day has the same rows, as in Outlook; the two
+  occurrences of a repeated hour are laid out side by side.
+- **All-day items stay on their own dates** in every display zone (the decision
+  the model spec left open).
+- **`scrollToTime` input is `scrollTime`**: the name is taken by the method.
+- **Event colours** are a tint of the colour with normal text, so contrast does
+  not depend on the colour given.
+- **T-4, T-12:** colour is `item.color`, else the item type's; the calendar
+  list's colour arrives with PR 2.
+- **Unreadable items** (bad date, zone or rule) are handled in the store: the
+  calendar keeps showing, and each is reported once on the console.
+- `views` offers only the four time-grid views until PR 2.
+- Arrow-key navigation, the phone default view and swipe are PR 3.
+- Not yet done for PR 1: the mutation check, the Sonar gate and the review.
+
+Library findings (from the model spec's build log) that these views can hit,
+for PR 4: `concurrency` has no lookaround past the view edge; `partial: true`
+for averaged windows was never built (UC-33 needs it).

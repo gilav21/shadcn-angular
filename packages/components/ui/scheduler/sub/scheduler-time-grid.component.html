@@ -1,0 +1,85 @@
+<div #scroller data-slot="scheduler-scroller" role="grid" [attr.aria-label]="store.title()"
+     [style.--scheduler-columns]="columns().length" [attr.data-secondary]="zoneNames() ? '' : null">
+    <div data-slot="scheduler-head" role="rowgroup">
+        <div data-slot="scheduler-row" role="row">
+            <div data-slot="scheduler-gutter" role="presentation">
+                @if (zoneNames(); as names) {
+                    <span data-slot="scheduler-zone">{{ names.secondary }}</span>
+                    <span data-slot="scheduler-zone">{{ names.primary }}</span>
+                }
+            </div>
+            @for (column of columns(); track column.day) {
+                <div data-slot="scheduler-day-header" role="columnheader" [attr.aria-label]="column.name"
+                     [attr.data-date]="column.header.iso" [attr.data-today]="column.header.isToday ? '' : null">
+                    @if (store.inputs.dayHeaderTemplate(); as custom) {
+                        <ng-container *ngTemplateOutlet="custom; context: { $implicit: column.header }" />
+                    } @else {
+                        <span data-slot="scheduler-weekday">{{ column.header.weekday }}</span>
+                        <span data-slot="scheduler-day-number">{{ column.header.dayOfMonth }}</span>
+                    }
+                </div>
+            }
+        </div>
+
+        <div data-slot="scheduler-all-day" role="row" [style.--scheduler-lanes]="lanes()">
+            <div data-slot="scheduler-gutter" role="rowheader">{{ store.t().allDay }}</div>
+            @for (column of columns(); track column.day; let index = $index) {
+                <div data-slot="scheduler-all-day-cell" role="gridcell" tabindex="0" [attr.aria-label]="column.name + ', ' + store.t().allDay"
+                     [attr.data-date]="column.header.iso"
+                     (click)="activateAllDay(column.day)" (keydown.enter)="activateAllDay(column.day)">
+                    @for (bar of banners(); track bar.occurrence.key) {
+                        @if (bar.first === index) {
+                            <div data-slot="scheduler-bar" [style.--scheduler-lane]="bar.lane" [style.--scheduler-span]="bar.last - bar.first + 1">
+                                <ui-scheduler-event-block [wall]="bar.occurrence" [startsBefore]="bar.continuesBefore" [endsAfter]="bar.continuesAfter" />
+                            </div>
+                        }
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    <div #body data-slot="scheduler-body" role="row" [style.--scheduler-hours]="hourCount()" [style.--scheduler-hour-input.px]="store.inputs.hourHeight()">
+        <div data-slot="scheduler-gutter" role="presentation" aria-hidden="true">
+            @for (label of hourLabels(); track label.top) {
+                <span data-slot="scheduler-hour-label" [style.top.%]="label.top">
+                    @if (label.secondary) {
+                        <span data-slot="scheduler-secondary-label">{{ label.secondary }}</span>
+                    }
+                    <span>{{ label.text }}</span>
+                </span>
+            }
+        </div>
+        @for (column of columns(); track column.day) {
+            <div data-slot="scheduler-column" role="gridcell" tabindex="0" [attr.aria-label]="column.name" [attr.data-date]="column.header.iso"
+                 (click)="activateAt($event, column.day)" (keydown.enter)="activateDay(column.day)">
+                @if (column.working) {
+                    <div data-slot="scheduler-off-hours" [style.top.%]="0" [style.height.%]="working().start"></div>
+                    <div data-slot="scheduler-off-hours" [style.top.%]="working().end" [style.height.%]="100 - working().end"></div>
+                } @else {
+                    <div data-slot="scheduler-off-hours" [style.top.%]="0" [style.height.%]="100"></div>
+                }
+                @for (line of lines(); track line.top) {
+                    <div data-slot="scheduler-line" [attr.data-hour]="line.hour ? '' : null" [style.top.%]="line.top"></div>
+                }
+                @for (block of column.blocks; track block.occurrence.key) {
+                    <div data-slot="scheduler-block" [style.top.%]="block.top" [style.height.%]="block.height"
+                         [style.inset-inline-start.%]="block.offset" [style.width.%]="block.width">
+                        <ui-scheduler-event-block [wall]="block.occurrence" [timed]="true" [startsBefore]="block.startsBefore" [endsAfter]="block.endsAfter" />
+                    </div>
+                }
+                @if (column.earlier) {
+                    <span data-slot="scheduler-hidden-count" data-edge="top">{{ store.t().earlier.replace('{count}', '' + column.earlier) }}</span>
+                }
+                @if (column.later) {
+                    <span data-slot="scheduler-hidden-count" data-edge="bottom">{{ store.t().later.replace('{count}', '' + column.later) }}</span>
+                }
+                @if (nowLine(); as line) {
+                    @if (line.day === column.day) {
+                        <div data-slot="scheduler-now" aria-hidden="true" [style.top.%]="line.top"></div>
+                    }
+                }
+            </div>
+        }
+    </div>
+</div>
