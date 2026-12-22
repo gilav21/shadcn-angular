@@ -54,6 +54,8 @@ export class CopyToDirective implements OnDestroy {
 	 * escapes any clipping ancestor; it is removed on destroy.
 	 */
 	onClick(): void {
+		// No clipboard API at all off a secure origin (plain http, e.g. a dev server on a LAN address).
+		if (!navigator.clipboard) return;
 		navigator.clipboard.writeText(this.uiCopyTo()).then(
 			() => {
 				this.copied.emit();

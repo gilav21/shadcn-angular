@@ -2,6 +2,11 @@
     --_d: var(--density-button, var(--density, 1));
 }
 @layer components {
+    /* A containing block for the ripple and for children placed against the button. In the
+       components layer, so a consumer's `fixed`/`absolute` utility still wins. */
+    [data-slot="button"][data-ripple] {
+        position: relative;
+    }
     [data-slot="button"] {
         height: calc(2.25rem * var(--_d));
         padding-inline: calc(1rem * var(--_d));
