@@ -60,10 +60,13 @@ function dependenciesOf(file: string, content: string, root: string): string[] {
 function reverseGraph(root: string): { importers: Map<string, string[]>; globbing: string[] } {
     const importers = new Map<string, string[]>();
     const globbing: string[] = [];
-    for (const file of ROOTS.flatMap(dir => sourceFiles(root, dir))) {
+    // Grows as imports lead outside the roots (recipes, CLI templates, scripts).
+    const files = new Set(ROOTS.flatMap(dir => sourceFiles(root, dir)));
+    for (const file of files) {
         const content = readFileSync(path.join(root, file), 'utf8');
         if (file.endsWith('.spec.ts') && content.includes('import.meta.glob')) globbing.push(file);
         for (const dependency of dependenciesOf(file, content, root)) {
+            if (dependency.endsWith('.ts')) files.add(dependency);
             const known = importers.get(dependency);
             if (known) known.push(file);
             else importers.set(dependency, [file]);
@@ -92,7 +95,8 @@ function closure(changed: readonly string[], importers: ReadonlyMap<string, stri
  */
 export function selectAffected(changed: readonly string[], root: string): Affected {
     const { importers, globbing } = reverseGraph(root);
-    const walked = changed.filter(file => WALKED.test(file) && !INERT.test(file));
+    // Anything imported counts, wherever it lives; the rest only inside the browser's trees.
+    const walked = changed.filter(file => importers.has(file) || (WALKED.test(file) && !INERT.test(file)));
     const untraceable = walked.some(file => !existsSync(path.join(root, file)) || (!file.endsWith('.ts') && !importers.has(file)));
     const reached = closure(walked, importers);
     if (walked.length > 0) for (const spec of globbing) reached.add(spec);
@@ -100,7 +104,8 @@ export function selectAffected(changed: readonly string[], root: string): Affect
         [...reached].filter(file => file.endsWith(suffix) && existsSync(path.join(root, file))).sort((a, b) => a.localeCompare(b));
 
     return {
-        tests: untraceable || changed.some(file => EVERY_TEST.test(file)) ? 'all' : ending('.spec.ts'),
+        // Vitest skips benchmarks, and fails a run whose filters match nothing else.
+        tests: untraceable || changed.some(file => EVERY_TEST.test(file)) ? 'all' : ending('.spec.ts').filter(file => !file.endsWith('.workload.spec.ts')),
         stories: untraceable || changed.some(file => EVERY_STORY.test(file)) ? 'all' : ending('.stories.ts'),
     };
 }

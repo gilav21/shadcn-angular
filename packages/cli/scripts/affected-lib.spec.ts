@@ -25,6 +25,16 @@ const FILES: Record<string, string> = {
     'packages/components/registry.json': '{}',
     [`${UI}/calendar/sample.txt`]: 'text a spec might fetch',
     [`${UI}/button/button.component.raw.spec.ts`]: "import source from './button.component.ts?raw';",
+    // What the demo loads from outside the walked trees.
+    'demo/src/app/recipes.spec.ts': [
+        "import { confirm } from '../../../e2e/recipes/confirm.recipe';",
+        "import { STYLES } from '../../../packages/cli/src/templates/styles';",
+        "import registry from '../../../packages/components/registry.json?raw';",
+    ].join('\n'),
+    'e2e/recipes/confirm.recipe.ts': "import { Button } from '@/components/ui/button/button.component';",
+    'packages/cli/src/templates/styles.ts': "export { base as STYLES } from './base';",
+    'packages/cli/src/templates/base.ts': 'export const base = 0;',
+    [`${LIB}/week/week.workload.spec.ts`]: "import { first } from './week-start';",
 };
 
 let root: string;
@@ -61,8 +71,17 @@ describe('selectAffected', () => {
         expect(selectAffected([`${UI}/button/button.component.ts`], root).tests).toContain(`${UI}/button/button.component.raw.spec.ts`);
     });
 
+    it('follows imports that lead outside the walked trees', () => {
+        const recipes = 'demo/src/app/recipes.spec.ts';
+        for (const file of ['e2e/recipes/confirm.recipe.ts', 'packages/cli/src/templates/base.ts', 'packages/components/registry.json']) {
+            expect(selectAffected([file], root).tests, file).toContain(recipes);
+        }
+        // Through the recipe, a component change reaches the demo spec too.
+        expect(selectAffected([`${UI}/button/button.component.ts`], root).tests).toContain(recipes);
+    });
+
     it('selects no browser work for a change outside what the browser loads', () => {
-        const outside = ['packages/cli/src/index.ts', 'scripts/preflight.mjs', 'eslint.config.mjs', 'docs/x.md', 'packages/components/registry.json', `${UI}/calendar/README.md`];
+        const outside = ['packages/cli/src/index.ts', 'scripts/preflight.mjs', 'eslint.config.mjs', 'docs/x.md', 'packages/components/api-docs.json', `${UI}/calendar/README.md`];
 
         expect(selectAffected(outside, root)).toEqual({ tests: [], stories: [] });
     });
