@@ -455,3 +455,9 @@ Choices made while building, where they differ from the text above:
 Library findings (from the model spec's build log) that these views can hit,
 for PR 4: `concurrency` has no lookaround past the view edge; `partial: true`
 for averaged windows was never built (UC-33 needs it).
+
+2026-12-23, PR 1 Sonar gate: the first run reported 12 issues (10 ARIA roles
+where native elements exist, 2 `.at()`). The time grid is now a
+`table role="grid"` (S6842 excluded, as for the calendar). The second run
+reported 1 more, `aria-hidden` on the hour gutter cell; the attribute moved to
+the hour labels. The final verdict is the gate run on the PR's final head.
