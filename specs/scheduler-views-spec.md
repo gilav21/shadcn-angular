@@ -487,3 +487,4 @@ Tests for tasks 4 and 5 were written first (`scheduler.period-views.spec.ts`).
 - `ui-virtual-scroll` types its item as unknown, so the agenda casts it: the
   demo build rejected the template that `typecheck:templates` accepted.
 
+- **Separate days (owner request, after PR 2 was built).** Ctrl/Cmd+click or a long press on a day of the side panel's mini month adds it to the columns shown, starting from the current date; picking it again takes it out, and one left is an ordinary day. New two-way `selectedDays` (ISO dates), used by the `day` view with two or more, at most 14. A plain click or another view drops the pick; Previous/Next move it by whole weeks. Phones have no side panel, so they have no pick.
