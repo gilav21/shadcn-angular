@@ -41,10 +41,13 @@ export class SchedulerTimeGridComponent {
     /** Hours the grid spans: its height is this many hour rows. */
     protected readonly hourCount = computed(() => (this.store.hours().max - this.store.hours().min) / 60);
 
+    /** Minutes per slot, as drawn and as reported. */
+    private readonly slot = computed(() => Math.max(5, this.store.inputs.slotDuration() || 30));
+
     /** A line at every slot boundary; the ones on the hour are drawn stronger. */
     protected readonly lines = computed(() => {
         const { min, max } = this.store.hours();
-        const step = Math.max(5, this.store.inputs.slotDuration());
+        const step = this.slot();
         const count = Math.ceil((max - min) / step);
         return Array.from({ length: count }, (...[, index]) => {
             const minute = min + index * step;
@@ -57,7 +60,9 @@ export class SchedulerTimeGridComponent {
         const format = this.store.formatter({ hour: 'numeric' });
         const zone = this.store.zone();
         const secondary = this.store.secondaryZone();
-        const day = this.store.days()[0];
+        // One gutter serves every column. The middle day speaks for most of them in a week with a clock change.
+        const days = this.store.days();
+        const day = days[Math.floor(days.length / 2)];
         const first = Math.ceil(min / 60);
         return Array.from({ length: Math.max(0, Math.ceil(max / 60) - first) }, (...[, index]) => {
             const minute = (first + index) * 60;
@@ -113,18 +118,23 @@ export class SchedulerTimeGridComponent {
 
     /** Enter on a day column: the first working slot of that day. */
     protected activateDay(day: number): void {
-        const start = day + clockMinutes(this.store.inputs.workingHours().start, this.store.hours().min) * MINUTE;
-        this.store.activateSlot(start, start + this.store.inputs.slotDuration() * MINUTE, false);
+        this.activateSlotAt(day, clockMinutes(this.store.inputs.workingHours().start, this.store.hours().min));
     }
 
     /** A click or tap on a day column: the slot under the pointer. */
     protected activateAt(event: MouseEvent, day: number): void {
         const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
         const { min, max } = this.store.hours();
-        const slot = this.store.inputs.slotDuration();
-        const pointed = min + ((event.clientY - box.top) / box.height) * (max - min);
-        const minute = Math.min(max - slot, Math.max(min, Math.floor(pointed / slot) * slot));
-        this.store.activateSlot(day + minute * MINUTE, day + (minute + slot) * MINUTE, false);
+        this.activateSlotAt(day, min + ((event.clientY - box.top) / box.height) * (max - min));
+    }
+
+    /** The drawn slot holding `minute`: slots are counted from the first visible hour. */
+    private activateSlotAt(day: number, minute: number): void {
+        const { min, max } = this.store.hours();
+        const slot = this.slot();
+        const last = min + (Math.ceil((max - min) / slot) - 1) * slot;
+        const start = Math.min(last, Math.max(min, min + Math.floor((minute - min) / slot) * slot));
+        this.store.activateSlot(day + start * MINUTE, day + Math.min(max, start + slot) * MINUTE, false);
     }
 
     protected activateAllDay(day: number): void {

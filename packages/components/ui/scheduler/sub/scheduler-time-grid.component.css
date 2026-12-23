@@ -133,7 +133,8 @@
     transform: translateY(-50%);
 }
 
-[data-slot="scheduler-hour-label"]:first-child {
+/* Centred on its line, except at the very top, where half of it would be cut. */
+[data-slot="scheduler-hour-label"][data-first] {
     transform: none;
 }
 

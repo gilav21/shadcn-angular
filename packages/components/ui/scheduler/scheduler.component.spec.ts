@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
+import { provideUiLocale } from '../../lib/i18n';
 import { defineSchedulerAdapter } from '../../lib/scheduler';
-import type { SchedulerEvent, SchedulerItemType } from '../../lib/scheduler';
+import type { SchedulerEvent, SchedulerItemType, Weekday } from '../../lib/scheduler';
 import { TEAM_WEEK } from './__fixtures__/team-week';
 import { SchedulerComponent } from './scheduler.component';
 import type { SchedulerEventClick, SchedulerRange, SchedulerSlotClick, SchedulerView } from './scheduler.types';
@@ -14,7 +15,8 @@ import { SchedulerItemDirective } from './sub/scheduler-item.directive';
     imports: [SchedulerComponent],
     template: `
         <ui-scheduler [items]="items()" [(view)]="view" [(date)]="date" [timeZone]="zone()" locale="en-GB"
-                      [secondaryTimeZone]="secondary()" style="width: 1000px; height: 600px"
+                      [secondaryTimeZone]="secondary()" [weekStartsOn]="weekStartsOn()"
+                      [minTime]="minTime()" [slotDuration]="slot()" style="width: 1000px; height: 600px"
                       (rangeChange)="ranges.push($event)" (eventClick)="clicks.push($event)" (slotClick)="slots.push($event)" />
     `,
 })
@@ -25,6 +27,9 @@ class Host {
     readonly date = signal<Date | string>('2027-03-10');
     readonly secondary = signal<string | undefined>(undefined);
     readonly zone = signal('Europe/Berlin');
+    readonly weekStartsOn = signal<Weekday | undefined>(undefined);
+    readonly minTime = signal('00:00');
+    readonly slot = signal(30);
     readonly ranges: SchedulerRange[] = [];
     readonly clicks: SchedulerEventClick<SchedulerEvent>[] = [];
     readonly slots: SchedulerSlotClick[] = [];
@@ -124,6 +129,13 @@ describe('SchedulerComponent', () => {
         expect(all(root, '[data-slot="scheduler-column"]').map(each => each.dataset['date'])).toEqual(['2027-03-17']);
         expect(one(root, '[data-slot="scheduler-announcer"]').textContent).toContain('17 March 2027');
 
+        // The day navigated to stays that day in a zone further west.
+        host.zone.set('America/New_York');
+        await fixture.whenStable();
+        expect(all(root, '[data-slot="scheduler-column"]').map(each => each.dataset['date'])).toEqual(['2027-03-17']);
+        host.zone.set('Europe/Berlin');
+        await fixture.whenStable();
+
         all(root, '[data-slot="scheduler-nav"] button').find(each => each.textContent?.trim() === 'Today')!.click();
         await fixture.whenStable();
         const shown = host.ranges.at(-1)!;
@@ -141,6 +153,12 @@ describe('SchedulerComponent', () => {
         const labels = all(root, '[data-slot="scheduler-hour-label"]');
         expect(labels[15].textContent).toContain('9:00');
         expect(labels[15].textContent).toContain('15:00');
+
+        // Sunday 14 March starts six hours ahead of New York; the rest of that week is five.
+        fixture.componentInstance.weekStartsOn.set(0);
+        fixture.componentInstance.date.set('2027-03-17');
+        await fixture.whenStable();
+        expect(all(root, '[data-slot="scheduler-hour-label"]')[0].textContent).toContain('19:00');
     });
 
     it('draws the now line at the display zone\'s time and stops the clock while hidden', async () => {
@@ -200,6 +218,20 @@ describe('SchedulerComponent', () => {
         sunday.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: sundayBox.left + 5, clientY: sundayBox.top + (sundayBox.height * 2.75) / 24 }));
         const skipped = host.slots.at(-1)!;
         expect([skipped.start.toISOString(), skipped.end.toISOString()]).toEqual(['2027-03-28T01:30:00.000Z', '2027-03-28T02:00:00.000Z']);
+
+        host.date.set('2027-03-09');
+        host.minTime.set('08:30');
+        host.slot.set(60);
+        await fixture.whenStable();
+        const late = column(root, '2027-03-09');
+        const lateBox = late.getBoundingClientRect();
+        // 09:10 lies in the first drawn slot, 08:30 to 09:30, on a grid of 15.5 hours.
+        late.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: lateBox.left + 5, clientY: lateBox.top + (lateBox.height * 40) / 930 }));
+        const first = host.slots.at(-1)!;
+        expect([first.start.toISOString(), first.end.toISOString()]).toEqual(['2027-03-09T07:30:00.000Z', '2027-03-09T08:30:00.000Z']);
+        // The 09:00 label sits centred on its line, also when it is the first one.
+        const label = one(root, '[data-slot="scheduler-hour-label"]').getBoundingClientRect();
+        expect((label.top + label.bottom) / 2).toBeCloseTo(lateBox.top + (lateBox.height * 30) / 930, -0.5);
     });
 
     it('is a grid with dated cells and fully named events', async () => {
@@ -219,14 +251,39 @@ describe('SchedulerComponent', () => {
             { id: 'bad-date', title: 'Bad date', start: 'next tuesday', end: '2027-03-10T10:00:00Z' },
             { id: 'bad-rule', title: 'Bad rule', start: '2027-03-09T10:00:00+01:00', end: '2027-03-09T11:00:00+01:00', rrule: 'FREQ=HOURLY' },
             { id: 'bad-zone', title: 'Bad zone', start: '2027-03-10T10:00:00+01:00', end: '2027-03-10T11:00:00+01:00', timeZone: 'Europe/Jeruslem' },
+            { id: 'no-date', title: 'No date', start: new Date(Number.NaN) as unknown as string, end: new Date(Number.NaN) as unknown as string, rrule: 'FREQ=DAILY' },
         ]);
         await fixture.whenStable();
 
         const shown = all(root, '[data-event-id]').map(each => each.dataset['eventId']);
         shown.sort(byName);
         expect(shown).toEqual(['bad-rule', 'bad-zone']);
-        expect(errors).toHaveBeenCalledTimes(3);
+        expect(errors).toHaveBeenCalledTimes(4);
         errors.mockRestore();
+    });
+});
+
+@Component({
+    imports: [SchedulerComponent],
+    template: `<ui-scheduler date="2027-03-10" timeZone="Europe/Berlin" [locale]="locale()" [dayCount]="10" />`,
+})
+class PlainHost {
+    readonly locale = signal<string | undefined>(undefined);
+}
+
+describe('SchedulerComponent without a locale of its own', () => {
+    it('follows the app-wide locale\'s region, and survives a malformed tag', async () => {
+        TestBed.configureTestingModule({ providers: [provideUiLocale('en-GB')] });
+        const { fixture, root } = await render(PlainHost);
+        const firstDate = (): string | undefined => one(root, '[data-slot="scheduler-column"]').dataset['date'];
+        // en-GB weeks start on Monday; bare "en" would start on Sunday the 7th.
+        expect(firstDate()).toBe('2027-03-08');
+        // The view clamps 10 days to 7, and says so.
+        expect(one(root, '[data-view="days"]').textContent).toContain('7 days');
+
+        fixture.componentInstance.locale.set('en_US');
+        await fixture.whenStable();
+        expect(all(root, '[data-slot="scheduler-column"]')).toHaveLength(7);
     });
 });
 

@@ -1,11 +1,12 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import type { ModelSignal, Signal, TemplateRef } from '@angular/core';
 import { SCHEDULER_EVENT_ADAPTER, assertTimeZone, parseRRule, resolveItemType, toOccurrences, weekStartFor } from '../../lib/scheduler';
 import type { Occurrence, SchedulerAdapter, SchedulerItemType, Weekday } from '../../lib/scheduler';
+import { UI_LOCALE_ID } from '../../lib/i18n';
 import type { LocaleInput } from '../../lib/i18n';
 import type { SchedulerLocale } from './scheduler.locales';
 import type { SchedulerDay, SchedulerEventClick, SchedulerHours, SchedulerSlotClick, SchedulerView } from './scheduler.types';
-import { DAY, clockMinutes, instantOfWall, isoDay, stepDay, toDayStamp, toWall, viewRange, visibleDays } from './scheduler.utils';
+import { DAY, clampDayCount, clockMinutes, instantOfWall, isoDay, stepDay, toDayStamp, toWall, viewRange, visibleDays } from './scheduler.utils';
 import type { DayRange, HourBounds, ViewOptions } from './scheduler.utils';
 
 /** What the shell hands the store: its inputs, as signals. */
@@ -54,6 +55,15 @@ const isZone = (zone: string): boolean => {
     }
 };
 
+/** Whether `Intl` can write dates in `tag`; a malformed one (`en_US`) throws rather than answering. */
+const isDateLocale = (tag: string): boolean => {
+    try {
+        return Intl.DateTimeFormat.supportedLocalesOf(tag).length > 0;
+    } catch {
+        return false;
+    }
+};
+
 /**
  * The shell's state, shared with its sub-components. Everything is derived from
  * the shell's inputs; the only state of its own is the clock.
@@ -62,6 +72,8 @@ const isZone = (zone: string): boolean => {
 export class SchedulerStore<T = unknown> {
     private source!: SchedulerSource<T>;
     private readonly reported = new Set<string>();
+    /** The shell's `locale`, else the app-wide one. */
+    private readonly localeId = inject(UI_LOCALE_ID);
 
     /** The current instant; the time grid advances it once a minute. */
     readonly now = signal(Date.now());
@@ -76,11 +88,8 @@ export class SchedulerStore<T = unknown> {
 
     readonly t = computed(() => this.source.t());
 
-    /** The BCP 47 tag dates are written in: a `locale` string keeps its region (`en-GB`). */
-    readonly localeCode = computed(() => {
-        const input = this.source.locale();
-        return typeof input === 'string' && Intl.DateTimeFormat.supportedLocalesOf(input).length > 0 ? input : this.t().code;
-    });
+    /** The BCP 47 tag dates are written in: it keeps its region (`en-GB`), which the dictionary's code does not have. */
+    readonly localeCode = computed(() => (isDateLocale(this.localeId()) ? this.localeId() : this.t().code));
 
     readonly zone = computed(() => this.validZone(this.source.timeZone()) ?? browserZone());
 
@@ -91,7 +100,7 @@ export class SchedulerStore<T = unknown> {
     readonly viewOptions = computed<ViewOptions>(() => ({
         weekStartsOn: this.source.weekStartsOn() ?? weekStartFor(this.localeCode()),
         workingDays: this.source.workingDays(),
-        dayCount: this.source.dayCount(),
+        dayCount: clampDayCount(this.source.dayCount()),
         agendaDays: this.source.agendaDays(),
     }));
 
@@ -217,7 +226,8 @@ export class SchedulerStore<T = unknown> {
     }
 
     goToDay(day: number): void {
-        this.source.date.set(new Date(instantOfWall(day, this.zone())));
+        // The calendar date itself: an instant would name another day in a zone further west.
+        this.source.date.set(isoDay(day));
     }
 
     goToday(): void {
@@ -269,8 +279,8 @@ export class SchedulerStore<T = unknown> {
     private isReadable(item: T, adapter: SchedulerAdapter<T>): boolean {
         const zone = this.zone();
         try {
-            adapter.start(item, zone);
-            adapter.end(item, zone);
+            // An invalid `Date` reads as NaN without throwing, and a series starting at NaN would throw while expanding.
+            if (!Number.isFinite(adapter.start(item, zone) + adapter.end(item, zone))) throw new RangeError('it has an invalid date');
             adapter.recurrence(item, zone);
             return true;
         } catch (error) {

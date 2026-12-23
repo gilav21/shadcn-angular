@@ -461,3 +461,12 @@ where native elements exist, 2 `.at()`). The time grid is now a
 `table role="grid"` (S6842 excluded, as for the calendar). The second run
 reported 1 more, `aria-hidden` on the hour gutter cell; the attribute moved to
 the hour labels. The final verdict is the gate run on the PR's final head.
+
+2026-12-23, PR 1 code review (round 1, `/code-review high`): 9 findings. Fixed
+with a failing test first: an invalid `Date` blanked the calendar; an app-wide
+locale lost its region; a malformed tag (`en_US`) threw; changing the zone after
+navigating moved the period (navigation now sets `date` to `YYYY-MM-DD`);
+second-zone labels in a clock-change week; slots not matching the grid when
+`minTime` is off the hour; the first hour label; the day-count label. Left for
+PR 4: with an hour row under 60px, the 1.25rem minimum height can cover the top
+of a short event starting 20 minutes later.

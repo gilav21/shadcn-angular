@@ -82,7 +82,8 @@ const weekStartOf = (day: number, weekStartsOn: Weekday): number => day - ((week
 
 const sequence = (start: number, count: number): number[] => Array.from({ length: count }, (...[, index]) => start + index * DAY);
 
-const clampDayCount = (count: number): number => Math.min(7, Math.max(1, Math.trunc(count) || 1));
+/** The days of the `days` view: 1 to 7. */
+export const clampDayCount = (count: number): number => Math.min(7, Math.max(1, Math.trunc(count) || 1));
 
 function workDays(day: number, options: ViewOptions): number[] {
     const week = sequence(weekStartOf(day, options.weekStartsOn), 7);

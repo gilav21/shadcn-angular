@@ -45,7 +45,7 @@ export class SchedulerComponent<T = unknown> {
     readonly adapter = input<SchedulerAdapter<T>>();
     readonly itemTypes = input<readonly SchedulerItemType<T>[]>([]);
     readonly view = model<SchedulerView>('week');
-    /** The day the view is built around: `YYYY-MM-DD`, or an instant read in the display zone. */
+    /** The day the view is built around: `YYYY-MM-DD`, or an instant read in the display zone. Navigating sets the former. */
     readonly date = model<Date | string>(new Date());
     /** The views the switcher offers. */
     readonly views = input<readonly SchedulerView[]>(TIME_GRID_VIEWS);

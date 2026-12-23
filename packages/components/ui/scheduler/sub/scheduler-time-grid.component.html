@@ -44,7 +44,7 @@
     <tr #body data-slot="scheduler-body" [style.--scheduler-hours]="hourCount()" [style.--scheduler-hour-input.px]="store.inputs.hourHeight()">
         <td data-slot="scheduler-gutter">
             @for (label of hourLabels(); track label.top) {
-                <span data-slot="scheduler-hour-label" aria-hidden="true" [style.top.%]="label.top">
+                <span data-slot="scheduler-hour-label" aria-hidden="true" [attr.data-first]="label.top === 0 ? '' : null" [style.top.%]="label.top">
                     @if (label.secondary) {
                         <span data-slot="scheduler-secondary-label">{{ label.secondary }}</span>
                     }
