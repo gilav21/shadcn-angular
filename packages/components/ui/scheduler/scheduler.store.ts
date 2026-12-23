@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import type { ModelSignal, Signal, TemplateRef } from '@angular/core';
-import { SCHEDULER_EVENT_ADAPTER, assertTimeZone, parseRRule, resolveItemType, toOccurrences, weekStartFor } from '../../lib/scheduler';
+import { SCHEDULER_EVENT_ADAPTER, assertTimeZone, parseRRule, resolveItemType, toOccurrences, weekStartFor, workingDaysFor } from '../../lib/scheduler';
 import type { Occurrence, SchedulerAdapter, SchedulerItemType, Weekday } from '../../lib/scheduler';
 import { UI_LOCALE_ID } from '../../lib/i18n';
 import type { LocaleInput } from '../../lib/i18n';
@@ -22,7 +22,7 @@ export interface SchedulerSource<T> {
     readonly timeZone: Signal<string | undefined>;
     readonly secondaryTimeZone: Signal<string | undefined>;
     readonly weekStartsOn: Signal<Weekday | undefined>;
-    readonly workingDays: Signal<readonly number[]>;
+    readonly workingDays: Signal<readonly number[] | undefined>;
     readonly workingHours: Signal<SchedulerHours>;
     readonly slotDuration: Signal<number>;
     readonly hourHeight: Signal<number | undefined>;
@@ -99,7 +99,7 @@ export class SchedulerStore<T = unknown> {
 
     readonly viewOptions = computed<ViewOptions>(() => ({
         weekStartsOn: this.source.weekStartsOn() ?? weekStartFor(this.localeCode()),
-        workingDays: this.source.workingDays(),
+        workingDays: this.source.workingDays() ?? workingDaysFor(this.localeCode()),
         dayCount: clampDayCount(this.source.dayCount()),
         agendaDays: this.source.agendaDays(),
     }));

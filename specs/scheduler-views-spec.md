@@ -470,3 +470,5 @@ second-zone labels in a clock-change week; slots not matching the grid when
 `minTime` is off the hour; the first hour label; the day-count label. Left for
 PR 4: with an hour row under 60px, the 1.25rem minimum height can cover the top
 of a short event starting 20 minutes later.
+
+- 2026-12-23, owner question on PR 1: `workingDays` defaulted to Monday-Friday for every locale, so a Hebrew calendar's work week dropped Sunday. The default is now the days outside the locale's weekend (`workingDaysFor` in `lib/scheduler/week-start.ts`), which replaces `workingDays = [1,2,3,4,5]` above. The input still overrides it.

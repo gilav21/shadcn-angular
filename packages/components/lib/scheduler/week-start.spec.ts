@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { weekStartFor } from './week-start';
+import { weekStartFor, workingDaysFor } from './week-start';
 
 type WeekInfoMember = 'getWeekInfo' | 'weekInfo';
 const MEMBERS: readonly WeekInfoMember[] = ['getWeekInfo', 'weekInfo'];
@@ -59,6 +59,19 @@ describe('weekStartFor', () => {
         expect(weekStartFor('de-u-ca-gregory-fw-sun')).toBe(0);
     });
 
+    it('leaves the locale\'s weekend out of the working days, with or without engine week data', () => {
+        stubLocaleMember('weekInfo', undefined);
+        stubLocaleMember('getWeekInfo', { value: () => ({ firstDay: 1, weekend: [2, 7] }) });
+        expect(workingDaysFor('en-US')).toEqual([1, 3, 4, 5, 6]);
+
+        stubLocaleMember('getWeekInfo', undefined);
+        expect(workingDaysFor('he')).toEqual([0, 1, 2, 3, 4]);
+        expect(workingDaysFor('en-US')).toEqual([1, 2, 3, 4, 5]);
+        expect(workingDaysFor('fa-IR')).toEqual([0, 1, 2, 3, 4, 6]);
+        expect(workingDaysFor('en-IN')).toEqual([1, 2, 3, 4, 5, 6]);
+        expect(workingDaysFor('fa-AF')).toEqual([0, 1, 2, 3, 6]);
+    });
+
     // The table exists for engines without week data; where the engine has its
     // own, the two must agree, so a CLDR update the table missed turns this red
     // (the cue to refresh it). Engines without week data skip it.
@@ -69,9 +82,10 @@ describe('weekStartFor', () => {
         const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
         const regions = [...letters].flatMap(first => [...letters].map(second => first + second))
             .filter(region => names.of(region) !== region && new Intl.Locale(`und-${region}`).maximize().region === region);
-        const fromEngine = regions.map(region => [region, weekStartFor(`und-${region}`)]);
+        const weekData = (): unknown[] => regions.map(region => [region, weekStartFor(`und-${region}`), workingDaysFor(`und-${region}`)]);
+        const fromEngine = weekData();
 
         for (const { key } of saved) stubLocaleMember(key, undefined);
-        expect(regions.map(region => [region, weekStartFor(`und-${region}`)])).toEqual(fromEngine);
+        expect(weekData()).toEqual(fromEngine);
     });
 });

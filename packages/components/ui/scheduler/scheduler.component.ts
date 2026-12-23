@@ -58,7 +58,8 @@ export class SchedulerComponent<T = unknown> {
     readonly secondaryTimeZone = input<string>();
     /** 0 = Sunday. Default: the locale's. */
     readonly weekStartsOn = input<Weekday>();
-    readonly workingDays = input<readonly number[]>([1, 2, 3, 4, 5]);
+    /** 0 = Sunday. Default: the days outside the locale's weekend. */
+    readonly workingDays = input<readonly number[]>();
     readonly workingHours = input<SchedulerHours>({ start: '09:00', end: '17:00' });
     /** Minutes per slot. */
     readonly slotDuration = input(30);

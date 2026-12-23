@@ -265,13 +265,28 @@ describe('SchedulerComponent', () => {
 
 @Component({
     imports: [SchedulerComponent],
-    template: `<ui-scheduler date="2027-03-10" timeZone="Europe/Berlin" [locale]="locale()" [dayCount]="10" />`,
+    template: `<ui-scheduler date="2027-03-10" timeZone="Europe/Berlin" [locale]="locale()" [dayCount]="10" [view]="view()" [workingDays]="workingDays()" />`,
 })
 class PlainHost {
     readonly locale = signal<string | undefined>(undefined);
+    readonly view = signal<SchedulerView>('week');
+    readonly workingDays = signal<number[] | undefined>(undefined);
 }
 
 describe('SchedulerComponent without a locale of its own', () => {
+    it('shows the locale\'s own work week unless working days are given', async () => {
+        const { fixture, root } = await render(PlainHost);
+        const dates = (): (string | undefined)[] => all(root, '[data-slot="scheduler-column"]').map(each => each.dataset['date']);
+        fixture.componentInstance.view.set('workWeek');
+        fixture.componentInstance.locale.set('he');
+        await fixture.whenStable();
+        expect(dates()).toEqual(['2027-03-07', '2027-03-08', '2027-03-09', '2027-03-10', '2027-03-11']);
+
+        fixture.componentInstance.workingDays.set([1, 3]);
+        await fixture.whenStable();
+        expect(dates()).toEqual(['2027-03-08', '2027-03-10']);
+    });
+
     it('follows the app-wide locale\'s region, and survives a malformed tag', async () => {
         TestBed.configureTestingModule({ providers: [provideUiLocale('en-GB')] });
         const { fixture, root } = await render(PlainHost);
