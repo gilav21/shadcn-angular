@@ -103,10 +103,18 @@ manually with `npx simple-git-hooks`.
 | pre-push   | `preflight --since <merge-base>`, then `a11y-staged --since` — details below | scoped **~1–2 min** · tripwired **~4 min** |
 
 The scoped pre-push runs: eslint on the changed files, tsc + Angular template
-typecheck, registry, i18n, completeness, **`test-cli`** (always), the component tests
-related to the diff, then axe over the touched components' stories. When the
-diff touches shared `lib/`, the CLI, tooling or the manifests (`TRIPWIRES` in
-`preflight.mjs`) scoping is given up and the full, uninstrumented gate runs.
+typecheck, registry, i18n, completeness, **`test-cli`** (always), the component
+specs the diff reaches, then axe over the stories it reaches. ESLint covers the
+whole repo only when its config, `tsconfig` or the manifests change.
+
+"Reaches" follows the imports (`packages/cli/scripts/affected.ts`, which reuses
+the `sync-registry` walker): a changed file selects whatever imports it, however
+indirectly, including templates, the `@/components` alias and dynamic
+`import()`. Specs that read the tree with `import.meta.glob` run whenever any
+component file changed. A CLI-, script- or docs-only diff runs no browser test.
+Everything runs when the imports cannot answer: test config or setup,
+`tsconfig`, the manifests, a deleted file, an asset nothing imports, or a
+selection too long for a Windows command line.
 
 The merge-base scoping means "what this branch adds", not "what the last commit
 touched" — rebasing or amending cannot shrink the audited set.
@@ -120,13 +128,12 @@ never the assertion**. It runs in the **pre-push** hook, scoped to the diff
 
 | in the diff | what runs |
 |---|---|
-| nothing UI-ish (docs, CLI, e2e, scripts) | nothing — skipped, ~0 s |
-| `packages/components/ui/<name>/**` | axe over *those components'* `*.stories.ts` only |
-| a **global** file (`.storybook/**`, `lib/**`, any `*.css`, a flat file under `ui/`) or a component with no story | the **full** pass: 926 stories, ~76 s |
+| nothing a story imports (docs, CLI, e2e, scripts, specs) | nothing — skipped, ~0 s |
+| component or `lib/` source | axe over the stories that import it, directly or not |
+| a stylesheet, `.storybook/**`, `tsconfig`, the manifests, a deleted file | the **full** pass |
 
-The global fallback is the point: a change to `lib/a11y.ts` or to the global
-stylesheet can break the a11y of any component, so scoping it to the (empty)
-set of touched components would be a false green.
+Stylesheets run everything because a global one can change any component's
+contrast without any story importing it.
 
 **Honest cost.** Booting Storybook (~25 s) dominates a scoped run: auditing one
 component's stories is ~5–10 s, everything else is boot. It is paid once per

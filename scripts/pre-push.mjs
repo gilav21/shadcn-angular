@@ -6,8 +6,7 @@
 // this branch adds", not "what the last commit touched": rebasing or amending
 // cannot shrink the audited set.
 //
-// Scoping is given up (full gate) when the diff touches shared lib or tooling —
-// see TRIPWIRES in preflight.mjs. The coverage ratchets deliberately do NOT run
+// What runs follows the imports (packages/cli/scripts/affected.ts). The coverage ratchets deliberately do NOT run
 // here; they need a full `npm run coverage` and gate releases instead.
 import { execFileSync, spawnSync } from 'node:child_process';
 
@@ -51,7 +50,8 @@ function run(command, args) {
  * suite; `test:ci` runs the same suite uninstrumented in its place.
  */
 function runFullGate() {
-  return run('npm', ['run', 'preflight', '--', '--skip', 'test'])
+  return run('npm', ['run', 'preflight', '--', '--skip', 'test', '--skip', 'test-cli'])
+    || run('npm', ['run', 'test:cli', '--', '--run'])
     || run('npm', ['run', 'test:ci'])
     || run('npm', ['run', 'test-storybook:a11y']);
 }
@@ -65,9 +65,7 @@ if (base === null) {
 
 console.log(`[pre-push] scoping to changes since ${base.slice(0, 8)}.`);
 
-// `preflight --since` handles both shapes itself: scoped when the diff is
-// ordinary, full-but-uninstrumented when it trips a tripwire. Either way it
-// never runs the coverage ratchet — that belongs to `npm run coverage`.
+// `preflight --since` never runs the coverage ratchet — that belongs to `npm run coverage`.
 const preflight = run('npm', ['run', 'preflight', '--', '--since', base]);
 if (preflight !== 0) process.exit(preflight);
 
