@@ -24,7 +24,7 @@ interface AgendaRow {
     template: `
         <div [class]="classes()" data-slot="scheduler-agenda">
             @if (rows().length > 0) {
-                <ui-virtual-scroll class="h-full" [items]="rows()" [minItemHeight]="36">
+                <ui-virtual-scroll class="h-full" data-slot="scheduler-agenda-list" [items]="rows()" [minItemHeight]="36">
                     <ng-template uiVirtualItem let-item>
                         @let row = asRow(item);
                         @if (row.wall) {
@@ -55,7 +55,7 @@ interface AgendaRow {
             min-height: 0;
         }
 
-        ui-virtual-scroll {
+        [data-slot="scheduler-agenda-list"] {
             display: block;
             height: 100%;
         }
