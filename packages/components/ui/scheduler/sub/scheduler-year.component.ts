@@ -14,7 +14,7 @@ import { SchedulerMiniMonthComponent } from './scheduler-mini-month.component';
             @for (month of months(); track month.stamp) {
                 <section data-slot="scheduler-year-month">
                     <h3 data-slot="scheduler-year-title">{{ month.name }}</h3>
-                    <ui-scheduler-mini-month [month]="month.stamp" [busy]="busy()" (pick)="open($event)" />
+                    <ui-scheduler-mini-month [month]="month.stamp" [busy]="busy()" (pick)="open($event)" (toggleDay)="open($event)" />
                 </section>
             }
         </div>
@@ -63,7 +63,6 @@ export class SchedulerYearComponent {
     protected readonly busy = computed(() => this.store.busyDays(this.store.period()));
 
     protected open(day: number): void {
-        this.store.goToDay(day);
-        this.store.setView('day');
+        this.store.openDay(day);
     }
 }

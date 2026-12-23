@@ -11,7 +11,7 @@ import type { SchedulerCalendar, SchedulerSlotClick, SchedulerView } from './sch
     imports: [SchedulerComponent],
     template: `
         <ui-scheduler [items]="items()" [(view)]="view" [(date)]="date" timeZone="Europe/Berlin" locale="en-GB"
-                      [calendars]="calendars()" (calendarsChange)="changes.push($event)" [sidePanel]="sidePanel()"
+                      [calendars]="calendars()" (calendarsChange)="changes.push($event)" [sidePanel]="sidePanel()" [views]="views()"
                       [(selectedDays)]="selectedDays" [showWeekNumbers]="true" style="width: 1100px" [style.height.px]="height()"
                       (slotClick)="slots.push($event)" />
     `,
@@ -22,6 +22,7 @@ class Host {
     readonly date = signal<Date | string>('2027-03-10');
     readonly calendars = signal<SchedulerCalendar[]>([]);
     readonly sidePanel = signal(false);
+    readonly views = signal<readonly SchedulerView[]>(['day', 'week', 'month', 'year', 'agenda']);
     readonly selectedDays = signal<readonly string[]>([]);
     readonly height = signal(800);
     readonly slots: SchedulerSlotClick[] = [];
@@ -74,6 +75,36 @@ describe('SchedulerComponent month view', () => {
         expect(fixture.componentInstance.slots).toEqual([]);
     });
 
+    it('keeps a second "+N more" filled when another one was open', async () => {
+        const { fixture, root } = await render(host => host.items.set(crowd(6, '2027-03-02', '2027-03-24')));
+        for (const date of ['2027-03-02', '2027-03-24']) {
+            one(cell(root, date), '[data-slot="scheduler-more"] button').click();
+            // The one open before closes on a timer, after this one has opened.
+            await new Promise(resolve => setTimeout(resolve, 20));
+            await fixture.whenStable();
+        }
+        expect(all(document, '[data-slot="scheduler-day-events"] [data-event-id]').map(each => each.dataset['eventId']![8] + each.dataset['eventId']![9]))
+            .toEqual(['24', '24', '24', '24', '24', '24']);
+    });
+
+    it('fits the bars to the rows again when the month has more weeks', async () => {
+        const { fixture, root } = await render(host => {
+            host.items.set(crowd(6, '2027-03-10', '2027-05-12'));
+            host.height.set(700);
+        });
+        fixture.componentInstance.date.set('2027-05-12');
+        await fixture.whenStable();
+        const day = cell(root, '2027-05-12');
+        const bottom = Math.max(...all(day, '[data-event-id]').map(each => box(each).bottom));
+        expect(all(root, '[data-slot="scheduler-month-cell"]')).toHaveLength(42);
+        expect(bottom).toBeLessThanOrEqual(box(one(day, '[data-slot="scheduler-more"]')).top + 1);
+    });
+
+    it('writes the start time on the first bar of a timed item only', async () => {
+        const { root } = await render(host => host.items.set([{ id: 'shift', title: 'Shift', start: '2027-03-13T21:00:00Z', end: '2027-03-16T06:00:00Z' }]));
+        expect(bars(root, 'shift').map(each => each.querySelector('[data-slot="scheduler-event-time"]') !== null)).toEqual([true, false]);
+    });
+
     it('reports an activated day as an all-day slot, and opens the day from its number', async () => {
         const { fixture, root } = await render();
         cell(root, '2027-03-24').click();
@@ -99,7 +130,26 @@ describe('SchedulerComponent year view', () => {
         await fixture.whenStable();
         expect([fixture.componentInstance.view(), fixture.componentInstance.date()]).toEqual(['day', '2027-03-20']);
     });
+
+    it('opens a day activated with Ctrl too, and stays when the day view is not offered', async () => {
+        const { fixture, root } = await render(host => host.view.set('year'));
+        one(root, '[data-date="2027-03-20"]').dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+        await fixture.whenStable();
+        expect([fixture.componentInstance.view(), fixture.componentInstance.date()]).toEqual(['day', '2027-03-20']);
+
+        fixture.componentInstance.views.set(['month', 'year']);
+        fixture.componentInstance.view.set('year');
+        await fixture.whenStable();
+        one(root, '[data-date="2027-04-02"]').click();
+        await fixture.whenStable();
+        expect([fixture.componentInstance.view(), fixture.componentInstance.date()]).toEqual(['year', '2027-04-02']);
+    });
 });
+
+/** `count` half-hour items on each of `days`, from 09:00. */
+const crowd = (count: number, ...days: string[]): SchedulerEvent[] => days.flatMap(day => Array.from({ length: count }, (...[, index]) => ({
+    id: `${day}-${index}`, title: `Item ${index}`, start: `${day}T${String(9 + index).padStart(2, '0')}:00:00Z`, end: `${day}T${String(9 + index).padStart(2, '0')}:30:00Z`,
+})));
 
 const releases = (root: ParentNode): HTMLElement[] => all(root, '[data-slot="scheduler-agenda"] [data-event-id="release"]');
 
@@ -133,6 +183,25 @@ describe('SchedulerComponent agenda view', () => {
     });
 });
 
+describe('SchedulerComponent agenda view, moving on', () => {
+    it('starts each period at its top', async () => {
+        const { fixture, root } = await render(host => {
+            host.view.set('agenda');
+            host.height.set(400);
+            host.items.set(crowd(10, '2027-03-12', '2027-03-20', '2027-04-12', '2027-04-20'));
+        });
+        const list = one(root, '[data-slot="scheduler-agenda-list"] > div');
+        list.scrollTop = 400;
+        list.dispatchEvent(new Event('scroll'));
+        await fixture.whenStable();
+        expect(list.scrollTop).toBeGreaterThan(0);
+
+        one(root, '[data-slot="scheduler-nav"] [aria-label="Next"]').click();
+        await fixture.whenStable();
+        expect(one(root, '[data-slot="scheduler-agenda-list"] > div').scrollTop).toBe(0);
+    });
+});
+
 const CALENDARS: SchedulerCalendar[] = [
     { id: 'team', name: 'Team', color: 'rgb(0, 128, 0)' },
     { id: 'private', name: 'Private', color: 'rgb(0, 0, 255)' },
@@ -161,6 +230,18 @@ describe('SchedulerComponent side panel', () => {
         expect(bars(root, 'dentist')).toHaveLength(0);
         expect(bars(root, 'planning')).toHaveLength(1);
         expect(fixture.componentInstance.changes.at(-1)).toEqual([CALENDARS[0], { ...CALENDARS[1], visible: false }]);
+    });
+
+    it('hides a calendar without bringing back what was moved out of it', async () => {
+        const { root } = await render(host => {
+            host.sidePanel.set(true);
+            host.calendars.set([{ ...CALENDARS[0] }, { ...CALENDARS[1], visible: false }]);
+            host.items.set([
+                { id: 'sync', title: 'Sync', start: '2027-03-09T09:00:00Z', end: '2027-03-09T10:00:00Z', rrule: 'FREQ=WEEKLY;COUNT=2', calendarId: 'team' },
+                { id: 'moved', title: 'Sync', start: '2027-03-17T09:00:00Z', end: '2027-03-17T10:00:00Z', seriesId: 'sync', recurrenceId: '2027-03-16T09:00:00Z', calendarId: 'private' },
+            ]);
+        });
+        expect(all(root, '[data-slot="scheduler-month"] [data-event-id]').map(each => each.dataset['eventId'])).toEqual(['sync']);
     });
 
     it('shows the visible period and busy days in the mini month, and goes to the day picked', async () => {
@@ -232,6 +313,25 @@ describe('SchedulerComponent separate days', () => {
         one(root, 'button[data-view="week"], [data-view="week"] button').click();
         await fixture.whenStable();
         expect([columns(root).length, host.selectedDays()]).toEqual([7, []]);
+    });
+
+    it('only moves the date on Ctrl when the day view is not offered', async () => {
+        const { fixture, host, toggle } = await pickDays();
+        host.views.set(['week', 'month']);
+        await fixture.whenStable();
+        await toggle('2027-03-18');
+        expect([host.view(), host.date(), host.selectedDays()]).toEqual(['week', '2027-03-18', []]);
+    });
+
+    it('ends the pick when the date is set away from it', async () => {
+        const { fixture, root, host } = await pickDays(...march('12'));
+        host.date.set('2027-03-12');
+        await fixture.whenStable();
+        expect(columns(root)).toEqual(march('10', '12'));
+
+        host.date.set('2027-03-25');
+        await fixture.whenStable();
+        expect([columns(root), host.selectedDays()]).toEqual([march('25'), []]);
     });
 
     it('picks a day by long press, for touch', async () => {

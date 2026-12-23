@@ -189,13 +189,13 @@ export class SchedulerStore<T = unknown> {
     private expand({ start, end }: DayRange): DrawnOccurrence<T>[] {
         const zone = this.zone();
         const adapter = this.readable();
-        const items = this.source.items().filter(item => this.isReadable(item, adapter) && this.isShown(item, adapter));
+        const items = this.source.items().filter(item => this.isReadable(item, adapter));
         // Two days of margin: an all-day item of a far zone is pinned to its date, which can lie outside the instants of the period.
         const range = { start: instantOfWall(start - 2 * DAY, zone), end: instantOfWall(end + 2 * DAY, zone) };
-        return toOccurrences(items, adapter, range, zone).occurrences.map(occurrence => ({
-            occurrence,
-            wall: toWall(occurrence, zone, adapter.timeZone(occurrence.item) ?? zone),
-        }));
+        // Hidden calendars are dropped after expansion: without its override, a series shows the occurrence that was moved away.
+        return toOccurrences(items, adapter, range, zone).occurrences
+            .filter(occurrence => this.isShown(occurrence.item, adapter))
+            .map(occurrence => ({ occurrence, wall: toWall(occurrence, zone, adapter.timeZone(occurrence.item) ?? zone) }));
     }
 
     private readonly originals = computed(() => new Map(this.drawn().map(each => [each.occurrence.key, each.occurrence])));
@@ -283,6 +283,22 @@ export class SchedulerStore<T = unknown> {
         this.source.date.set(isoDay(day));
     }
 
+    /** Goes to a day and shows it alone, where the day view is offered. */
+    openDay(day: number): void {
+        this.goToDay(day);
+        if (this.offersDayView()) this.setView('day');
+    }
+
+    /** A date set from outside, away from the picked days, ends the pick. */
+    leavePick(day: number): void {
+        const zone = this.zone();
+        if (!this.source.selectedDays().some(each => toDayStamp(each, zone) === day)) this.dropPicked();
+    }
+
+    private offersDayView(): boolean {
+        return this.source.views().includes('day');
+    }
+
     goToday(): void {
         this.now.set(Date.now());
         this.goToDay(toDayStamp(new Date(this.now()), this.zone()));
@@ -290,6 +306,10 @@ export class SchedulerStore<T = unknown> {
 
     /** Adds a day to the ones shown side by side, or takes it out; the pick starts from the current date. */
     toggleDay(day: number): void {
+        if (!this.offersDayView()) {
+            this.goToDay(day);
+            return;
+        }
         const picked = this.picked();
         const base = picked.length > 0 ? picked : [this.day()];
         const next = base.includes(day) ? base.filter(each => each !== day) : [...base, day].sort((a, b) => a - b);

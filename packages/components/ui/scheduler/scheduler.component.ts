@@ -147,6 +147,15 @@ export class SchedulerComponent<T = unknown> {
         };
         this.store.connect(source);
 
+        let shown: number | undefined;
+        effect(() => {
+            const day = this.store.day();
+            untracked(() => {
+                if (shown !== undefined && day !== shown) this.store.leavePick(day);
+                shown = day;
+            });
+        });
+
         effect(() => {
             const { start, end } = this.store.period();
             const zone = this.store.zone();

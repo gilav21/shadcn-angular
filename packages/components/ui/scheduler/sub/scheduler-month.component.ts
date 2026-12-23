@@ -27,12 +27,19 @@ export class SchedulerMonthComponent {
     private readonly body = viewChild.required<ElementRef<HTMLElement>>('body');
     private readonly probe = viewChild.required<ElementRef<HTMLElement>>('probe');
 
-    /** Bars that fit a week row, from its measured height. */
-    private readonly lanes = signal(3);
+    /** Heights in px of the weeks' area and of one lane; 0 until measured. */
+    private readonly area = signal(0);
+    private readonly lane = signal(LANE);
 
     private readonly days = computed(() => {
         const { start, end } = this.store.period();
         return Array.from({ length: Math.round((end - start) / DAY) }, (...[, index]) => start + index * DAY);
+    });
+
+    /** Bars that fit a week row. From the week count too: the area keeps its height when a month has more weeks. */
+    private readonly lanes = computed(() => {
+        const row = this.area() / (this.days().length / 7);
+        return row > 0 ? Math.max(1, Math.floor((row - HEAD - MORE) / this.lane())) : 3;
     });
 
     protected readonly weekdays = computed(() => {
@@ -84,13 +91,19 @@ export class SchedulerMonthComponent {
             const measure = (): void => this.measure();
             const observer = new ResizeObserver(measure);
             observer.observe(this.body().nativeElement);
+            // The lane follows the density.
+            observer.observe(this.probe().nativeElement);
             destroy.onDestroy(() => observer.disconnect());
             measure();
         });
     }
 
     protected open(day: number, open: boolean): void {
-        this.opened.set(open ? day : null);
+        // The popover that was open before closes after the next one has opened.
+        this.opened.update(current => {
+            if (open) return day;
+            return current === day ? null : current;
+        });
     }
 
     protected activate(event: Event, day: number): void {
@@ -101,14 +114,11 @@ export class SchedulerMonthComponent {
 
     protected goTo(event: Event, day: number): void {
         event.stopPropagation();
-        this.store.goToDay(day);
-        this.store.setView('day');
+        this.store.openDay(day);
     }
 
     private measure(): void {
-        const weeks = this.days().length / 7;
-        const row = this.body().nativeElement.clientHeight / weeks;
-        const lane = this.probe().nativeElement.offsetHeight || LANE;
-        if (row > 0) this.lanes.set(Math.max(1, Math.floor((row - HEAD - MORE) / lane)));
+        this.area.set(this.body().nativeElement.clientHeight);
+        this.lane.set(this.probe().nativeElement.offsetHeight || LANE);
     }
 }

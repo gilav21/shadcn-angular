@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, untracked, viewChild } from '@angular/core';
 import { cn } from '../../../lib/utils';
 import type { Occurrence } from '../../../lib/scheduler';
 import { VirtualItemDirective, VirtualScrollComponent } from '../../virtual-scroll';
@@ -85,6 +85,15 @@ export class SchedulerAgendaComponent {
 
     protected readonly classes = computed(() => cn(this.class()));
     protected readonly store = inject(SchedulerStore);
+    private readonly list = viewChild(VirtualScrollComponent);
+
+    constructor() {
+        // The list is reused from one period to the next, and would keep its scroll position.
+        effect(() => {
+            this.store.period();
+            untracked(() => this.list()?.scrollToTop());
+        });
+    }
 
     /** The virtual list hands its item template an untyped value. */
     protected asRow(item: unknown): AgendaRow {

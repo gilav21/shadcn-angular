@@ -21,7 +21,7 @@
                 </svg>
             }
             @if (showTime() && time()) {
-                <span data-slot="scheduler-event-time">{{ time() }}</span>
+                <bdi data-slot="scheduler-event-time">{{ time() }}</bdi>
             }
             {{ title() }}
         </span>

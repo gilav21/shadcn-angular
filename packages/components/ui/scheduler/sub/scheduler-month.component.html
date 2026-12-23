@@ -27,7 +27,7 @@
                         @for (bar of day.bars; track bar.occurrence.key) {
                             <div data-slot="scheduler-month-bar" [style.--scheduler-lane]="bar.lane"
                                  [style.--scheduler-span]="bar.endDay - bar.startDay + 1">
-                                <ui-scheduler-event-block [wall]="bar.occurrence" showTime
+                                <ui-scheduler-event-block [wall]="bar.occurrence" [showTime]="!bar.continuesBefore"
                                                           [startsBefore]="bar.continuesBefore" [endsAfter]="bar.continuesAfter" />
                             </div>
                         }
