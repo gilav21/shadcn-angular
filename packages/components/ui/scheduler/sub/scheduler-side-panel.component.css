@@ -1,0 +1,55 @@
+:host {
+    flex-direction: column;
+    flex: 0 0 15rem;
+    min-height: 0;
+    border-inline-end: 1px solid var(--border);
+    --_d: var(--density-scheduler, var(--density, 1));
+}
+
+[data-slot="scheduler-side-panel"] {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+}
+
+@layer components {
+    [data-slot="scheduler-side-panel"] {
+        display: flex;
+        flex-direction: column;
+        gap: calc(0.75rem * var(--_d));
+        padding: calc(0.5rem * var(--_d));
+    }
+
+    [data-slot="scheduler-mini-nav"] {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    [data-slot="scheduler-mini-title"] {
+        font-size: 0.875rem;
+        font-weight: 500;
+    }
+
+    [data-slot="scheduler-calendars-title"] {
+        margin-bottom: 0.25rem;
+        font-size: 0.875rem;
+        font-weight: 500;
+    }
+
+    [data-slot="scheduler-calendar"] {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding-block: calc(0.25rem * var(--_d));
+        font-size: 0.875rem;
+    }
+
+    [data-slot="scheduler-swatch"] {
+        flex: none;
+        width: 0.75rem;
+        height: 0.75rem;
+        border-radius: 0.25rem;
+    }
+}

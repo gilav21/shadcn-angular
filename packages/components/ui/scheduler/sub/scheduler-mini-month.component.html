@@ -1,0 +1,24 @@
+<table data-slot="scheduler-mini-month" [class]="classes()" [attr.data-month]="key()" [attr.aria-label]="name()">
+    <thead>
+        <tr data-slot="scheduler-mini-row">
+            @for (weekday of weekdays(); track $index) {
+                <th scope="col" data-slot="scheduler-mini-weekday">{{ weekday }}</th>
+            }
+        </tr>
+    </thead>
+    <tbody>
+        @for (week of weeks(); track $index) {
+            <tr data-slot="scheduler-mini-row">
+                @for (cell of week; track $index) {
+                    <td>
+                        @if (cell) {
+                            <button type="button" data-slot="scheduler-mini-day" [attr.data-date]="cell.iso" [attr.aria-label]="cell.name"
+                                    [attr.data-today]="cell.today ? '' : null" [attr.data-busy]="cell.busy ? '' : null"
+                                    [attr.data-in-range]="cell.inRange ? '' : null" (click)="pick.emit(cell.day)">{{ cell.label }}</button>
+                        }
+                    </td>
+                }
+            </tr>
+        }
+    </tbody>
+</table>

@@ -5,7 +5,8 @@
 
 @layer components {
     [data-slot="scheduler-event"] {
-        padding: calc(0.125rem * var(--_d)) calc(0.375rem * var(--_d));
+        padding: calc(0.125rem * var(--_d)) var(--scheduler-event-inline-padding, calc(0.375rem * var(--_d)));
+        font-size: var(--scheduler-event-font-size, 0.75rem);
         line-height: 1.25;
         color: var(--foreground);
         background: color-mix(in srgb, var(--scheduler-event-color) 18%, var(--background));
@@ -40,7 +41,7 @@
         display: block;
         font-weight: 500;
         overflow: hidden;
-        text-overflow: ellipsis;
+        text-overflow: var(--scheduler-event-overflow, ellipsis);
         white-space: nowrap;
     }
 
@@ -49,8 +50,13 @@
         white-space: normal;
     }
 
+    /* A view with little room (a phone's month) drops these through the property. */
+    [data-slot="scheduler-event-time"] {
+        display: var(--scheduler-event-extra-display, inline);
+    }
+
     [data-slot="scheduler-recurrence"] {
-        display: inline;
+        display: var(--scheduler-event-extra-display, inline);
         width: 0.75rem;
         height: 0.75rem;
         vertical-align: -0.1em;

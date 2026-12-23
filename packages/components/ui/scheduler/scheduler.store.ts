@@ -1,12 +1,12 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, linkedSignal, signal } from '@angular/core';
 import type { ModelSignal, Signal, TemplateRef } from '@angular/core';
 import { SCHEDULER_EVENT_ADAPTER, assertTimeZone, parseRRule, resolveItemType, toOccurrences, weekStartFor, workingDaysFor } from '../../lib/scheduler';
 import type { Occurrence, SchedulerAdapter, SchedulerItemType, Weekday } from '../../lib/scheduler';
 import { UI_LOCALE_ID } from '../../lib/i18n';
 import type { LocaleInput } from '../../lib/i18n';
 import type { SchedulerLocale } from './scheduler.locales';
-import type { SchedulerDay, SchedulerEventClick, SchedulerHours, SchedulerSlotClick, SchedulerView } from './scheduler.types';
-import { DAY, clampDayCount, clockMinutes, instantOfWall, isoDay, stepDay, toDayStamp, toWall, viewRange, visibleDays } from './scheduler.utils';
+import type { SchedulerCalendar, SchedulerDay, SchedulerEventClick, SchedulerHours, SchedulerSlotClick, SchedulerView } from './scheduler.types';
+import { DAY, clampDayCount, clockMinutes, dayOfWall, instantOfWall, isoDay, stepDay, toDayStamp, toWall, viewRange, visibleDays } from './scheduler.utils';
 import type { DayRange, HourBounds, ViewOptions } from './scheduler.utils';
 
 /** What the shell hands the store: its inputs, as signals. */
@@ -17,6 +17,8 @@ export interface SchedulerSource<T> {
     readonly view: ModelSignal<SchedulerView>;
     readonly date: ModelSignal<Date | string>;
     readonly views: Signal<readonly SchedulerView[]>;
+    readonly calendars: Signal<readonly SchedulerCalendar[]>;
+    readonly showWeekNumbers: Signal<boolean>;
     readonly dayCount: Signal<number>;
     readonly agendaDays: Signal<number>;
     readonly timeZone: Signal<string | undefined>;
@@ -36,6 +38,7 @@ export interface SchedulerSource<T> {
     readonly dayHeaderTemplate: Signal<TemplateRef<unknown> | undefined>;
     eventClick(click: SchedulerEventClick<T>): void;
     slotClick(click: SchedulerSlotClick): void;
+    calendarsChange(calendars: SchedulerCalendar[]): void;
 }
 
 /** An occurrence as a view draws it: `occurrence` is real time, `wall` the display zone's clock. */
@@ -132,21 +135,49 @@ export class SchedulerStore<T = unknown> {
             : format.formatRange(start, end - DAY);
     });
 
+    /** The calendar list as it was last toggled; the input wins again when it changes. */
+    readonly calendars = linkedSignal(() => this.source.calendars());
+
+    private readonly calendarById = computed(() => new Map(this.calendars().map(each => [each.id, each])));
+
     /** The items of the visible period, in real time and on the display clock. */
-    readonly drawn = computed<DrawnOccurrence<T>[]>(() => {
+    readonly drawn = computed<DrawnOccurrence<T>[]>(() => this.expand(this.period()));
+
+    readonly wall = computed(() => this.drawn().map(each => each.wall));
+
+    /** The day stamps of `range` that hold at least one visible item. */
+    busyDays(range: DayRange): Set<number> {
+        const busy = new Set<number>();
+        for (const { wall } of this.expand(range)) {
+            const last = Math.min(range.end, Math.max(wall.end, wall.start + 1));
+            for (let day = Math.max(range.start, dayOfWall(wall.start)); day < last; day += DAY) busy.add(day);
+        }
+        return busy;
+    }
+
+    toggleCalendar(id: string, visible: boolean): void {
+        const next = this.calendars().map(each => (each.id === id ? { ...each, visible } : each));
+        this.calendars.set(next);
+        this.source.calendarsChange(next);
+    }
+
+    /** An item of switched-off calendars only is hidden; one without a calendar always shows. */
+    private isShown(item: T, adapter: SchedulerAdapter<T>): boolean {
+        const keys = adapter.dimensionKeys(item, 'calendar');
+        return keys.length === 0 || keys.some(key => this.calendarById().get(key)?.visible !== false);
+    }
+
+    private expand({ start, end }: DayRange): DrawnOccurrence<T>[] {
         const zone = this.zone();
         const adapter = this.readable();
-        const items = this.source.items().filter(item => this.isReadable(item, adapter));
-        const { start, end } = this.period();
+        const items = this.source.items().filter(item => this.isReadable(item, adapter) && this.isShown(item, adapter));
         // Two days of margin: an all-day item of a far zone is pinned to its date, which can lie outside the instants of the period.
         const range = { start: instantOfWall(start - 2 * DAY, zone), end: instantOfWall(end + 2 * DAY, zone) };
         return toOccurrences(items, adapter, range, zone).occurrences.map(occurrence => ({
             occurrence,
             wall: toWall(occurrence, zone, adapter.timeZone(occurrence.item) ?? zone),
         }));
-    });
-
-    readonly wall = computed(() => this.drawn().map(each => each.wall));
+    }
 
     private readonly originals = computed(() => new Map(this.drawn().map(each => [each.occurrence.key, each.occurrence])));
 
@@ -178,11 +209,13 @@ export class SchedulerStore<T = unknown> {
         return this.formatter({ weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).format(day);
     }
 
-    /** `item.color`, else its type's colour. */
+    /** `item.color`, else its type's colour, else its calendar's. */
     color(item: T): string {
         const own = this.adapter().get(item, 'color');
         if (typeof own === 'string' && own) return own;
-        return resolveItemType(item, this.adapter(), this.source.itemTypes())?.color ?? 'var(--chart-1)';
+        const type = resolveItemType(item, this.adapter(), this.source.itemTypes())?.color;
+        const calendar = this.adapter().dimensionKeys(item, 'calendar').map(key => this.calendarById().get(key)?.color).find(Boolean);
+        return type ?? calendar ?? 'var(--chart-1)';
     }
 
     template(item: T): TemplateRef<unknown> | undefined {

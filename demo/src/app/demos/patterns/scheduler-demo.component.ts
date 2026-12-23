@@ -7,6 +7,7 @@ import {
   SchedulerComponent,
   SchedulerItemDirective,
   SwitchComponent,
+  type SchedulerCalendar,
   type SchedulerSlotClick,
   type SchedulerView,
 } from '../../../../../packages/components/ui';
@@ -53,7 +54,10 @@ const shift = (id: string, nurse: string, ward: string, kind: Shift['kind'], fro
       <ui-switch [(checked)]="secondZone" [ariaLabel]="t().secondZone" />
       <span class="ms-2 text-sm">{{ t().secondZone }}</span>
       <ui-scheduler
+        sidePanel
+        showWeekNumbers
         [items]="events"
+        [calendars]="calendars"
         [(view)]="view"
         [(date)]="date"
         [secondaryTimeZone]="secondZone() ? 'America/New_York' : undefined"
@@ -97,16 +101,22 @@ export class SchedulerDemoComponent {
     this.last.set(click.allDay ? click.start.toLocaleDateString() : click.start.toLocaleString());
   }
 
+  protected readonly calendars: SchedulerCalendar[] = [
+    { id: 'team', name: 'Team', color: 'var(--chart-1)' },
+    { id: 'leads', name: 'Leads', color: 'var(--chart-2)' },
+    { id: 'partners', name: 'Partners', color: 'var(--chart-3)' },
+  ];
+
   protected readonly events: SchedulerEvent[] = [
-    meeting('standup', 'Standup', -7, '09:00', '09:15', { rrule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', location: 'Room Spree' }),
-    meeting('design-review', 'Design review', 2, '10:00', '11:30', { location: 'Room Havel', color: 'var(--chart-5)' }),
-    meeting('hiring', 'Hiring sync', 2, '10:00', '10:45'),
-    meeting('incident', 'Incident follow-up', 2, '10:15', '11:00', { color: 'var(--chart-2)' }),
-    meeting('partner', 'Partner call', 0, '16:00', '17:00', { timeZone: 'Asia/Jerusalem', color: 'var(--chart-3)' }),
-    meeting('one-on-one', '1:1 Dana / Noa', 1, '14:00', '14:45', { rrule: 'FREQ=WEEKLY;INTERVAL=2;BYDAY=TU', color: 'var(--chart-2)' }),
-    meeting('release', 'Release window', 4, '22:00', '23:30', { end: thisWeek(5, '01:00'), color: 'var(--chart-4)' }),
-    { id: 'offsite', title: 'Team offsite', start: thisWeek(3, ''), end: thisWeek(8, ''), color: 'var(--chart-4)' },
-    meeting('lunch', 'Team lunch', 3, '12:30', '13:30', { location: 'Canteen' }),
+    meeting('standup', 'Standup', -7, '09:00', '09:15', { calendarId: 'team', rrule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', location: 'Room Spree' }),
+    meeting('design-review', 'Design review', 2, '10:00', '11:30', { calendarId: 'team', location: 'Room Havel', color: 'var(--chart-5)' }),
+    meeting('hiring', 'Hiring sync', 2, '10:00', '10:45', { calendarId: 'leads' }),
+    meeting('incident', 'Incident follow-up', 2, '10:15', '11:00', { calendarId: 'team', color: 'var(--chart-2)' }),
+    meeting('partner', 'Partner call', 0, '16:00', '17:00', { calendarId: 'partners', timeZone: 'Asia/Jerusalem', color: 'var(--chart-3)' }),
+    meeting('one-on-one', '1:1 Dana / Noa', 1, '14:00', '14:45', { calendarId: 'leads', rrule: 'FREQ=WEEKLY;INTERVAL=2;BYDAY=TU', color: 'var(--chart-2)' }),
+    meeting('release', 'Release window', 4, '22:00', '23:30', { calendarId: 'team', end: thisWeek(5, '01:00'), color: 'var(--chart-4)' }),
+    { id: 'offsite', calendarId: 'team', title: 'Team offsite', start: thisWeek(3, ''), end: thisWeek(8, ''), color: 'var(--chart-4)' },
+    meeting('lunch', 'Team lunch', 3, '12:30', '13:30', { calendarId: 'team', location: 'Canteen' }),
   ];
 
   protected readonly shiftAdapter = defineSchedulerAdapter<Shift>({
@@ -136,6 +146,8 @@ export class SchedulerDemoComponent {
   [items]="events"
   [(view)]="view"
   [(date)]="date"
+  [calendars]="calendars"
+  sidePanel
   secondaryTimeZone="America/New_York"
   (rangeChange)="load($event)"
   (eventClick)="open($event.occurrence.item)" />`,
