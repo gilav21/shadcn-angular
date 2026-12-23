@@ -23,6 +23,8 @@ const FILES: Record<string, string> = {
     [`${UI}/button/button.stories.ts`]: "import { Button } from '@/components/ui/button/button.component';",
     'demo/src/app/demo.spec.ts': "import { C } from '../../../packages/components/ui/calendar';",
     'packages/components/registry.json': '{}',
+    'packages/styles.css': ':root {}',
+    'packages/test-setup.ts': "import './styles.css';",
     [`${UI}/calendar/sample.txt`]: 'text a spec might fetch',
     [`${UI}/button/button.component.raw.spec.ts`]: "import source from './button.component.ts?raw';",
     // What the demo loads from outside the walked trees.
@@ -90,6 +92,8 @@ describe('selectAffected', () => {
         for (const file of ['vitest.config.ts', 'package-lock.json', 'tsconfig.json', 'packages/test-setup.ts']) {
             expect(selectAffected([file], root).tests, file).toBe('all');
         }
+        // No spec imports the setup, but every spec loads it, and it loads the global stylesheet.
+        expect(selectAffected(['packages/styles.css'], root).tests).toBe('all');
         // Nothing imports it, so something else may load it.
         expect(selectAffected([`${UI}/calendar/sample.txt`], root).tests).toBe('all');
         // A deleted file has no importers left to follow.

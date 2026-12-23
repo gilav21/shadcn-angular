@@ -81,7 +81,8 @@ function lintStage(changed) {
   const everything = changed.some((f) => LINT_EVERYTHING.some((t) => t.test(f)))
     || lintable.length > MAX_SCOPED_FILES
     || lintable.some((f) => !SAFE_PATH.test(f));
-  if (everything) return STAGES.find((stage) => stage.id === 'lint');
+  // Not the full run's `check:all`: the typechecks have a stage of their own here.
+  if (everything) return { id: 'lint', label: 'ESLint (whole repo)', command: 'npm run lint' };
   return {
     id: 'lint',
     label: `ESLint (${lintable.length} changed file(s))`,

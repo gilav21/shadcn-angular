@@ -100,7 +100,7 @@ manually with `npx simple-git-hooks`.
 | hook       | runs                                    | measured wall-clock (2026-09-03) |
 |------------|-----------------------------------------|--------------------|
 | pre-commit | `lint-staged` → `eslint --fix` on staged files. Nothing else — a commit is local; the audits run at push | a few seconds |
-| pre-push   | `preflight --since <merge-base>`, then `a11y-staged --since` — details below | scoped **~1–2 min** · tripwired **~4 min** |
+| pre-push   | `preflight --since <merge-base>`, then `a11y-staged --since` — details below | scoped **~1–2 min** · everything reached **~4 min** |
 
 The scoped pre-push runs: eslint on the changed files, tsc + Angular template
 typecheck, registry, i18n, completeness, **`test-cli`** (always), the component

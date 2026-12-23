@@ -105,7 +105,7 @@ export function selectAffected(changed: readonly string[], root: string): Affect
 
     return {
         // Vitest skips benchmarks, and fails a run whose filters match nothing else.
-        tests: untraceable || changed.some(file => EVERY_TEST.test(file)) ? 'all' : ending('.spec.ts').filter(file => !file.endsWith('.workload.spec.ts')),
+        tests: untraceable || [...changed, ...reached].some(file => EVERY_TEST.test(file)) ? 'all' : ending('.spec.ts').filter(file => !file.endsWith('.workload.spec.ts')),
         stories: untraceable || changed.some(file => EVERY_STORY.test(file)) ? 'all' : ending('.stories.ts'),
     };
 }
