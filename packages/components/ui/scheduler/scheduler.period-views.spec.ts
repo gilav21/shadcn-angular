@@ -69,6 +69,8 @@ describe('SchedulerComponent month view', () => {
         await fixture.whenStable();
         expect(all(document, '[data-slot="scheduler-day-events"] [data-event-id]').map(each => each.dataset['eventId']).sort((a, b) => String(a).localeCompare(String(b))))
             .toEqual(['design-review', 'hiring', 'incident', 'standup']);
+        // The popover sits inside the day's cell: a click in it is not a click on the day.
+        one(document, '[data-slot="scheduler-day-events-title"]').click();
         expect(fixture.componentInstance.slots).toEqual([]);
     });
 
