@@ -1,9 +1,9 @@
 <aside data-slot="scheduler-side-panel" [class]="classes()">
     <div data-slot="scheduler-mini-nav">
+        <span data-slot="scheduler-mini-title">{{ title() }}</span>
         <ui-button data-slot="scheduler-mini-previous" variant="ghost" size="icon-sm" [ariaLabel]="store.t().previous" (clicked)="browse(-1)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-4 rtl:rotate-180" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
         </ui-button>
-        <span data-slot="scheduler-mini-title">{{ title() }}</span>
         <ui-button data-slot="scheduler-mini-next" variant="ghost" size="icon-sm" [ariaLabel]="store.t().next" (clicked)="browse(1)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-4 rtl:rotate-180" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
         </ui-button>
@@ -15,8 +15,7 @@
             @for (calendar of store.calendars(); track calendar.id) {
                 <div data-slot="scheduler-calendar" [attr.data-calendar-id]="calendar.id">
                     <ui-checkbox [checked]="calendar.visible !== false" [label]="calendar.name"
-                                 (checkedChange)="store.toggleCalendar(calendar.id, $event)" />
-                    <span data-slot="scheduler-swatch" [style.background]="calendar.color" aria-hidden="true"></span>
+                                 [style.--primary]="calendar.color" (checkedChange)="store.toggleCalendar(calendar.id, $event)" />
                 </div>
             }
         </fieldset>

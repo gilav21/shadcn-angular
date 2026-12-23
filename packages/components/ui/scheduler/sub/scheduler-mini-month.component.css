@@ -23,27 +23,51 @@
     }
 
     [data-slot="scheduler-mini-weekday"] {
+        padding-block: 0.25rem;
         font-size: 0.6875rem;
         color: var(--muted-foreground);
     }
 
+    td {
+        display: flex;
+        justify-content: center;
+        margin-block: 1px;
+    }
+
+    /* The range is one band per week: painted on the cells, which touch, and rounded only where it ends. */
+    td:has([data-in-range]) {
+        background: var(--accent);
+    }
+
+    td:has([data-in-range]):first-child,
+    td:not(:has([data-in-range])) + td:has([data-in-range]) {
+        border-start-start-radius: 9999px;
+        border-end-start-radius: 9999px;
+    }
+
+    td:has([data-in-range]):last-child,
+    td:has([data-in-range]):has(+ td:not(:has([data-in-range]))) {
+        border-start-end-radius: 9999px;
+        border-end-end-radius: 9999px;
+    }
+
     [data-slot="scheduler-mini-day"] {
         position: relative;
-        width: 100%;
+        width: 1.75rem;
         height: 1.75rem;
-        border-radius: 0.375rem;
+        border-radius: 9999px;
         font-size: 0.75rem;
         cursor: pointer;
     }
 
-    [data-slot="scheduler-mini-day"]:hover,
-    [data-in-range] {
+    [data-slot="scheduler-mini-day"]:hover {
         background: var(--accent);
     }
 
     [data-slot="scheduler-mini-day"][data-today] {
         background: var(--primary);
         color: var(--primary-foreground);
+        font-weight: 600;
     }
 }
 
@@ -51,16 +75,19 @@
     content: "";
     position: absolute;
     bottom: 2px;
-    left: calc(50% - 2px);
-    width: 4px;
-    height: 4px;
+    left: calc(50% - 1.5px);
+    width: 3px;
+    height: 3px;
     border-radius: 9999px;
     background: currentColor;
+    opacity: 0.6;
 }
 
 @media (pointer: coarse) {
     [data-slot="scheduler-mini-day"] {
         min-width: 0;
-        min-height: 2.25rem;
+        min-height: 2rem;
+        width: 2rem;
+        height: 2rem;
     }
 }

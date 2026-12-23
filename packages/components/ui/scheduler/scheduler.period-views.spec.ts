@@ -150,6 +150,8 @@ describe('SchedulerComponent side panel', () => {
         });
         expect(colorOf(bars(root, 'planning')[0])).toBe('rgb(0, 128, 0)');
         expect(colorOf(bars(root, 'demo')[0])).toBe('rgb(255, 0, 0)');
+        const box = one(root, '[data-calendar-id="team"] [data-slot="checkbox"]');
+        expect(getComputedStyle(box).backgroundColor).toBe('rgb(0, 128, 0)');
 
         one(root, '[data-calendar-id="private"] input').click();
         await fixture.whenStable();
