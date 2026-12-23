@@ -12,7 +12,7 @@ import type { SchedulerCalendar, SchedulerSlotClick, SchedulerView } from './sch
     template: `
         <ui-scheduler [items]="items()" [(view)]="view" [(date)]="date" timeZone="Europe/Berlin" locale="en-GB"
                       [calendars]="calendars()" (calendarsChange)="changes.push($event)" [sidePanel]="sidePanel()"
-                      [showWeekNumbers]="true" style="width: 1100px" [style.height.px]="height()"
+                      [(selectedDays)]="selectedDays" [showWeekNumbers]="true" style="width: 1100px" [style.height.px]="height()"
                       (slotClick)="slots.push($event)" />
     `,
 })
@@ -22,6 +22,7 @@ class Host {
     readonly date = signal<Date | string>('2027-03-10');
     readonly calendars = signal<SchedulerCalendar[]>([]);
     readonly sidePanel = signal(false);
+    readonly selectedDays = signal<readonly string[]>([]);
     readonly height = signal(800);
     readonly slots: SchedulerSlotClick[] = [];
     readonly changes: SchedulerCalendar[][] = [];
@@ -170,6 +171,8 @@ describe('SchedulerComponent side panel', () => {
         expect(all(panel, '[data-in-range]').map(each => each.dataset['date'])).toEqual(
             ['08', '09', '10', '11', '12', '13', '14'].map(day => `2027-03-${day}`));
         expect(one(panel, '[data-date="2027-03-10"]').hasAttribute('data-busy')).toBe(true);
+        const last = getComputedStyle(one(panel, '[data-date="2027-03-14"]').parentElement!);
+        expect([last.borderStartStartRadius, last.borderStartEndRadius === '0px']).toEqual(['0px', false]);
 
         one(panel, '[data-slot="scheduler-mini-next"] button').click();
         await fixture.whenStable();
@@ -179,5 +182,66 @@ describe('SchedulerComponent side panel', () => {
         await fixture.whenStable();
         expect([fixture.componentInstance.view(), fixture.componentInstance.date()]).toEqual(['week', '2027-04-07']);
         expect(box(panel).right).toBeLessThanOrEqual(box(one(root, 'ui-scheduler-time-grid')).left + 1);
+    });
+});
+
+describe('SchedulerComponent separate days', () => {
+    const march = (...days: string[]): string[] => days.map(day => `2027-03-${day}`);
+    const columns = (root: ParentNode): string[] => all(root, '[data-slot="scheduler-day-header"]').map(each => each.dataset['date']!);
+    const marked = (root: ParentNode): string[] => all(root, '[data-slot="scheduler-side-panel"] [data-in-range]').map(each => each.dataset['date']!);
+    const day = (root: ParentNode, date: string): HTMLElement => one(root, `[data-slot="scheduler-side-panel"] [data-date="${date}"]`);
+
+    async function pickDays(...dates: string[]) {
+        const rendered = await render(host => {
+            host.view.set('week');
+            host.sidePanel.set(true);
+        });
+        const toggle = async (date: string): Promise<void> => {
+            day(rendered.root, date).dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+            await rendered.fixture.whenStable();
+        };
+        for (const date of dates) await toggle(date);
+        return { ...rendered, host: rendered.fixture.componentInstance, toggle };
+    }
+
+    it('shows the days picked with Ctrl beside each other, and drops one picked again', async () => {
+        const { fixture, root, host, toggle } = await pickDays(...march('16', '12'));
+        // The pick starts from the current date.
+        expect(columns(root)).toEqual(march('10', '12', '16'));
+        expect(marked(root)).toEqual(march('10', '12', '16'));
+        expect([host.view(), host.selectedDays()]).toEqual(['day', march('10', '12', '16')]);
+
+        await toggle('2027-03-10');
+        await toggle('2027-03-16');
+        expect([columns(root), host.selectedDays(), host.date()]).toEqual([march('12'), [], '2027-03-12']);
+
+        await toggle('2027-03-18');
+        day(root, '2027-03-22').click();
+        await fixture.whenStable();
+        expect([columns(root), host.selectedDays()]).toEqual([march('22'), []]);
+    });
+
+    it('moves the picked days by whole weeks, and drops the pick on another view', async () => {
+        const { fixture, root, host } = await pickDays(...march('12'));
+        one(root, '[data-slot="scheduler-nav"] [aria-label="Next"]').click();
+        await fixture.whenStable();
+        expect(columns(root)).toEqual(march('17', '19'));
+
+        one(root, 'button[data-view="week"], [data-view="week"] button').click();
+        await fixture.whenStable();
+        expect([columns(root).length, host.selectedDays()]).toEqual([7, []]);
+    });
+
+    it('picks a day by long press, for touch', async () => {
+        const { fixture, root } = await pickDays();
+        const target = day(root, '2027-03-12');
+        target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        target.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [new Touch({ identifier: 1, target })] }));
+        await new Promise(resolve => setTimeout(resolve, 600));
+        target.dispatchEvent(new TouchEvent('touchend', { bubbles: true }));
+        // The click a browser sends after the finger lifts must not replace the pick.
+        target.click();
+        await fixture.whenStable();
+        expect(columns(root)).toEqual(march('10', '12'));
     });
 });

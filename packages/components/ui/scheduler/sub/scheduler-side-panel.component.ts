@@ -3,7 +3,7 @@ import { cn } from '../../../lib/utils';
 import { ButtonComponent } from '../../button';
 import { CheckboxComponent } from '../../checkbox';
 import { SchedulerStore } from '../scheduler.store';
-import { addMonthsTo } from '../scheduler.utils';
+import { DAY, addMonthsTo } from '../scheduler.utils';
 import { SchedulerMiniMonthComponent } from './scheduler-mini-month.component';
 
 /** A mini month to move by, and the calendars to show or hide. */
@@ -30,8 +30,14 @@ export class SchedulerSidePanelComponent {
 
     protected readonly busy = computed(() => this.store.busyDays({ start: this.month(), end: addMonthsTo(this.month(), 1) }));
 
-    /** In the month and year views the period is all the mini month shows: tinting it would say nothing. */
-    protected readonly range = computed(() => (this.store.view() === 'month' || this.store.view() === 'year' ? null : this.store.period()));
+    /** The days shown. The month and year views show all the mini month does: marking them would say nothing. */
+    protected readonly marked = computed(() => {
+        const view = this.store.view();
+        if (view === 'month' || view === 'year') return new Set<number>();
+        if (view !== 'agenda') return new Set(this.store.days());
+        const { start, end } = this.store.period();
+        return new Set(Array.from({ length: (end - start) / DAY }, (...[, index]) => start + index * DAY));
+    });
 
     protected browse(months: number): void {
         this.month.set(addMonthsTo(this.month(), months));

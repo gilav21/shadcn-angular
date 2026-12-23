@@ -16,6 +16,7 @@ export interface SchedulerSource<T> {
     readonly itemTypes: Signal<readonly SchedulerItemType<T>[]>;
     readonly view: ModelSignal<SchedulerView>;
     readonly date: ModelSignal<Date | string>;
+    readonly selectedDays: ModelSignal<readonly string[]>;
     readonly views: Signal<readonly SchedulerView[]>;
     readonly calendars: Signal<readonly SchedulerCalendar[]>;
     readonly showWeekNumbers: Signal<boolean>;
@@ -46,6 +47,11 @@ export interface DrawnOccurrence<T> {
     occurrence: Occurrence<T>;
     wall: Occurrence<T>;
 }
+
+/** More columns than this are unreadable. */
+const MAX_PICKED = 14;
+
+const WEEK = 7 * DAY;
 
 const browserZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -113,11 +119,22 @@ export class SchedulerStore<T = unknown> {
 
     readonly today = computed(() => toDayStamp(new Date(this.now()), this.zone()));
 
-    readonly days = computed(() => visibleDays(this.view(), this.day(), this.viewOptions()), {
+    /** Day stamps picked one by one, ascending. They apply to the day view, and only when there are at least two. */
+    private readonly picked = computed<number[]>(() => {
+        if (this.view() !== 'day') return [];
+        const zone = this.zone();
+        const days = [...new Set(this.source.selectedDays().map(each => toDayStamp(each, zone)))].sort((a, b) => a - b);
+        return days.length > 1 ? days : [];
+    });
+
+    readonly days = computed(() => (this.picked().length > 0 ? this.picked() : visibleDays(this.view(), this.day(), this.viewOptions())), {
         equal: (a, b) => a.length === b.length && a.every((day, index) => day === b[index]),
     });
 
-    readonly period = computed<DayRange>(() => viewRange(this.view(), this.day(), this.viewOptions()), {
+    readonly period = computed<DayRange>(() => {
+        const picked = this.picked();
+        return picked.length > 0 ? { start: picked[0], end: picked[picked.length - 1] + DAY } : viewRange(this.view(), this.day(), this.viewOptions());
+    }, {
         equal: (a, b) => a.start === b.start && a.end === b.end,
     });
 
@@ -128,6 +145,8 @@ export class SchedulerStore<T = unknown> {
     });
 
     readonly title = computed(() => {
+        const picked = this.picked();
+        if (picked.length > 0) return this.pickedTitle(picked);
         const { start, end } = this.period();
         const format = this.formatter(this.view() === 'year' ? { year: 'numeric' } : this.titleOptions());
         return this.view() === 'month'
@@ -259,6 +278,7 @@ export class SchedulerStore<T = unknown> {
     }
 
     goToDay(day: number): void {
+        this.dropPicked();
         // The calendar date itself: an instant would name another day in a zone further west.
         this.source.date.set(isoDay(day));
     }
@@ -268,12 +288,56 @@ export class SchedulerStore<T = unknown> {
         this.goToDay(toDayStamp(new Date(this.now()), this.zone()));
     }
 
+    /** Adds a day to the ones shown side by side, or takes it out; the pick starts from the current date. */
+    toggleDay(day: number): void {
+        const picked = this.picked();
+        const base = picked.length > 0 ? picked : [this.day()];
+        const next = base.includes(day) ? base.filter(each => each !== day) : [...base, day].sort((a, b) => a - b);
+        if (next.length === 0 || next.length > MAX_PICKED) return;
+        this.source.view.set('day');
+        if (next.length === 1) {
+            this.goToDay(next[0]);
+            return;
+        }
+        this.source.selectedDays.set(next.map(isoDay));
+        if (!next.includes(this.day())) this.source.date.set(isoDay(next[0]));
+    }
+
     step(direction: 1 | -1): void {
+        const picked = this.picked();
+        if (picked.length > 0) {
+            this.shiftPicked(picked, direction);
+            return;
+        }
         this.goToDay(stepDay(this.view(), this.day(), direction, this.viewOptions()));
     }
 
     setView(view: SchedulerView): void {
+        this.dropPicked();
         this.source.view.set(view);
+    }
+
+    private dropPicked(): void {
+        if (this.source.selectedDays().length > 0) this.source.selectedDays.set([]);
+    }
+
+    /** Whole weeks, enough to clear the pick, so every column keeps its weekday. */
+    private shiftPicked(picked: readonly number[], direction: 1 | -1): void {
+        const shift = direction * (Math.floor((picked[picked.length - 1] - picked[0]) / WEEK) + 1) * WEEK;
+        const day = this.day() + shift;
+        this.source.selectedDays.set(picked.map(each => isoDay(each + shift)));
+        this.source.date.set(isoDay(day));
+    }
+
+    /** A range would claim the days between, so a short pick is listed and a long one counted. */
+    private pickedTitle(picked: readonly number[]): string {
+        const format = this.formatter({ year: 'numeric', month: 'short', day: 'numeric' });
+        if (picked.length > 4) {
+            const count = this.t().days.replace('{count}', String(picked.length));
+            return `${count} · ${format.formatRange(picked[0], picked[picked.length - 1])}`;
+        }
+        const short = this.formatter({ month: 'short', day: 'numeric' });
+        return picked.map((each, index) => (index === picked.length - 1 ? format : short).format(each)).join(', ');
     }
 
     private titleOptions(): Intl.DateTimeFormatOptions {

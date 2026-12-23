@@ -53,6 +53,12 @@ export class SchedulerComponent<T = unknown> {
     readonly view = model<SchedulerView>('week');
     /** The day the view is built around: `YYYY-MM-DD`, or an instant read in the display zone. Navigating sets the former. */
     readonly date = model<Date | string>(new Date());
+    /**
+     * Separate days shown side by side, as `YYYY-MM-DD`: Ctrl/Cmd+click or a
+     * long press in the side panel's mini month. Used by the `day` view when
+     * there are at least two.
+     */
+    readonly selectedDays = model<readonly string[]>([]);
     /** The views the switcher offers. */
     readonly views = input<readonly SchedulerView[]>(ALL_VIEWS);
     /** Calendars the items belong to: their colours, and the list of the side panel. */
@@ -114,6 +120,7 @@ export class SchedulerComponent<T = unknown> {
             itemTypes: this.itemTypes,
             view: this.view,
             date: this.date,
+            selectedDays: this.selectedDays,
             views: this.views,
             calendars: this.calendars,
             showWeekNumbers: this.showWeekNumbers,

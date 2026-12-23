@@ -10,11 +10,11 @@
         @for (week of weeks(); track $index) {
             <tr data-slot="scheduler-mini-row">
                 @for (cell of week; track $index) {
-                    <td>
+                    <td [attr.data-marked]="cell?.inRange ? '' : null">
                         @if (cell) {
                             <button type="button" data-slot="scheduler-mini-day" [attr.data-date]="cell.iso" [attr.aria-label]="cell.name"
                                     [attr.data-today]="cell.today ? '' : null" [attr.data-busy]="cell.busy ? '' : null"
-                                    [attr.data-in-range]="cell.inRange ? '' : null" (click)="pick.emit(cell.day)">{{ cell.label }}</button>
+                                    [attr.data-in-range]="cell.inRange ? '' : null" (pointerdown)="held = false" (click)="press($event, cell.day)">{{ cell.label }}</button>
                         }
                     </td>
                 }
