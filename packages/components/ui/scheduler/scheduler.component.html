@@ -1,0 +1,7 @@
+<ng-content select="ui-scheduler-toolbar">
+    <ui-scheduler-toolbar />
+</ng-content>
+<span class="sr-only" aria-live="polite" data-slot="scheduler-announcer">{{ announcement() }}</span>
+@if (isTimeGrid()) {
+    <ui-scheduler-time-grid />
+}

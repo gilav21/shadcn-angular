@@ -138,6 +138,7 @@ export const DEMO_ROUTES: Routes = [
   { path: 'confetti', loadComponent: () => import('./demos/animations/confetti-demo.component').then(m => m.ConfettiDemoComponent) },
 
   // Patterns
+  { path: 'scheduler', loadComponent: () => import('./demos/patterns/scheduler-demo.component').then(m => m.SchedulerDemoComponent) },
   { path: 'kanban', loadComponent: () => import('./demos/patterns/kanban-demo.component').then(m => m.KanbanDemoComponent) },
   { path: 'chat', loadComponent: () => import('./demos/patterns/chat-demo.component').then(m => m.ChatDemoComponent) },
   { path: 'dock', loadComponent: () => import('./demos/patterns/dock-demo.component').then(m => m.DockDemoComponent) },

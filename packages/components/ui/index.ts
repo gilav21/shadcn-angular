@@ -162,6 +162,7 @@ export * from './particles';
 
 // Kanban
 export * from './kanban';
+export * from './scheduler';
 
 // Tour
 export * from './tour';

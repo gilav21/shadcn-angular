@@ -414,3 +414,6 @@ date picker pattern prescribes. The role says the table is one widget: a single
 tab stop, arrow keys between days, `aria-selected` on the cells. Dropping it
 would announce a data table; replacing the table with `div`s brings back
 `Web:S6819` for every row and cell. Scoped to that one file.
+
+The scheduler's time grid (`scheduler/sub/scheduler-time-grid.component.html`) is
+accepted on the same grounds: a table of focusable day cells that is one widget.

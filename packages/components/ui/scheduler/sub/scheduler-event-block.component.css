@@ -1,0 +1,74 @@
+:host {
+    display: contents;
+    --_d: var(--density-scheduler, var(--density, 1));
+}
+
+@layer components {
+    [data-slot="scheduler-event"] {
+        padding: calc(0.125rem * var(--_d)) calc(0.375rem * var(--_d));
+        line-height: 1.25;
+        color: var(--foreground);
+        background: color-mix(in srgb, var(--scheduler-event-color) 18%, var(--background));
+        border-inline-start: 3px solid var(--scheduler-event-color);
+        box-shadow: 0 0 0 1px var(--background);
+    }
+
+    [data-slot="scheduler-event"]:hover {
+        background: color-mix(in srgb, var(--scheduler-event-color) 28%, var(--background));
+    }
+
+    [data-slot="scheduler-event"]:focus-visible {
+        box-shadow: 0 0 0 2px var(--ring);
+    }
+
+    [data-starts-before] {
+        border-start-start-radius: 0;
+        border-start-end-radius: 0;
+    }
+
+    [data-ends-after] {
+        border-end-start-radius: 0;
+        border-end-end-radius: 0;
+    }
+
+    /* A short block cuts its text at the bottom; shrinking the lines would cut the title instead. */
+    [data-slot="scheduler-event"] > * {
+        flex-shrink: 0;
+    }
+
+    [data-slot="scheduler-event-title"] {
+        display: block;
+        font-weight: 500;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    /* A tall block wraps between words; a word wider than the block is cut with an ellipsis, not split. */
+    [data-timed] [data-slot="scheduler-event-title"] {
+        white-space: normal;
+    }
+
+    [data-slot="scheduler-recurrence"] {
+        display: inline;
+        width: 0.75rem;
+        height: 0.75rem;
+        vertical-align: -0.1em;
+    }
+
+    [data-slot="scheduler-event-detail"] {
+        display: block;
+        color: var(--muted-foreground);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+/* The library's 44px touch minimum would stretch a 15-minute block over its neighbours: a block's height is its duration. */
+@media (pointer: coarse) {
+    [data-slot="scheduler-event"] {
+        min-height: 0;
+        min-width: 0;
+    }
+}
