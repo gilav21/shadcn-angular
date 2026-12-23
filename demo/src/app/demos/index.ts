@@ -113,6 +113,7 @@ export { ConfettiDemoComponent } from './animations/confetti-demo.component';
 export { ChatDemoComponent } from './patterns/chat-demo.component';
 export { DockDemoComponent } from './patterns/dock-demo.component';
 export { KanbanDemoComponent } from './patterns/kanban-demo.component';
+export { SchedulerDemoComponent } from './patterns/scheduler-demo.component';
 export { TourDemoComponent } from './patterns/tour-demo.component';
 export { PageBuilderDemoComponent } from './patterns/page-builder-demo.component';
 export { PageRendererDemoComponent } from './patterns/page-renderer-demo.component';
