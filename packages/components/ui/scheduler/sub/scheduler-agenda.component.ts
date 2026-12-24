@@ -108,8 +108,10 @@ export class SchedulerAgendaComponent {
             const items = onDay(wall, day);
             if (items.length === 0) continue;
             const date = isoDay(day);
-            rows.push({ id: date, date, heading: this.store.dayName(day), wall: null, continued: false });
-            rows.push(...items.map(each => ({ id: `${date}/${each.key}`, date, heading: '', wall: each, continued: each.start < day })));
+            rows.push(
+                { id: date, date, heading: this.store.dayName(day), wall: null, continued: false },
+                ...items.map(each => ({ id: `${date}/${each.key}`, date, heading: '', wall: each, continued: each.start < day })),
+            );
         }
         return rows;
     });

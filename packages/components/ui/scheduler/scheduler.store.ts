@@ -53,6 +53,9 @@ const MAX_PICKED = 14;
 
 const WEEK = 7 * DAY;
 
+/** The latest of a pick. Callers have already checked that there is one. */
+const lastOf = (days: readonly number[]): number => days.at(-1) ?? 0;
+
 const browserZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 const isZone = (zone: string): boolean => {
@@ -133,7 +136,7 @@ export class SchedulerStore<T = unknown> {
 
     readonly period = computed<DayRange>(() => {
         const picked = this.picked();
-        return picked.length > 0 ? { start: picked[0], end: picked[picked.length - 1] + DAY } : viewRange(this.view(), this.day(), this.viewOptions());
+        return picked.length > 0 ? { start: picked[0], end: lastOf(picked) + DAY } : viewRange(this.view(), this.day(), this.viewOptions());
     }, {
         equal: (a, b) => a.start === b.start && a.end === b.end,
     });
@@ -343,7 +346,7 @@ export class SchedulerStore<T = unknown> {
 
     /** Whole weeks, enough to clear the pick, so every column keeps its weekday. */
     private shiftPicked(picked: readonly number[], direction: 1 | -1): void {
-        const shift = direction * (Math.floor((picked[picked.length - 1] - picked[0]) / WEEK) + 1) * WEEK;
+        const shift = direction * (Math.floor((lastOf(picked) - picked[0]) / WEEK) + 1) * WEEK;
         const day = this.day() + shift;
         this.source.selectedDays.set(picked.map(each => isoDay(each + shift)));
         this.source.date.set(isoDay(day));
@@ -354,7 +357,7 @@ export class SchedulerStore<T = unknown> {
         const format = this.formatter({ year: 'numeric', month: 'short', day: 'numeric' });
         if (picked.length > 4) {
             const count = this.t().days.replace('{count}', String(picked.length));
-            return `${count} · ${format.formatRange(picked[0], picked[picked.length - 1])}`;
+            return `${count} · ${format.formatRange(picked[0], lastOf(picked))}`;
         }
         const short = this.formatter({ month: 'short', day: 'numeric' });
         return picked.map((each, index) => (index === picked.length - 1 ? format : short).format(each)).join(', ');

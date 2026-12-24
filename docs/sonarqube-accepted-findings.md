@@ -415,5 +415,6 @@ tab stop, arrow keys between days, `aria-selected` on the cells. Dropping it
 would announce a data table; replacing the table with `div`s brings back
 `Web:S6819` for every row and cell. Scoped to that one file.
 
-The scheduler's time grid (`scheduler/sub/scheduler-time-grid.component.html`) is
+The scheduler's time grid and month view (`scheduler-time-grid.component.html`,
+`scheduler-month.component.html` in `scheduler/sub/`) are
 accepted on the same grounds: a table of focusable day cells that is one widget.
