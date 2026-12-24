@@ -378,14 +378,14 @@ panel), `ui-tooltip` — barrel imports only.
 
 | # | Task | Proves | Status | Completed | Score | Retrospective |
 |---|------|--------|--------|-----------|-------|---------------|
-| 1 | Write failing tests T-1…T-8, T-14, T-16 + fixture | UC-1…UC-9, UC-15, UC-17 | PR 1: built, waiting for the owner to see the demo | — | — | — |
-| 2 | Shell, store, toolbar/nav/switcher, locales, density css | UC-2, UC-3, UC-9, UC-22 | PR 1: built, waiting for the owner to see the demo | — | — | — |
-| 3 | Time-grid views (day/week/work-week/N-day): layout, all-day row, now line, zones, secondary gutter, event block | UC-1, UC-4…UC-8, UC-15 | PR 1: built, waiting for the owner to see the demo | — | — | — |
-| 4 | Write failing tests T-9…T-13; implement month (+N more popover), year, agenda | UC-10…UC-12 | ⬜ Not started | — | — | — |
-| 5 | Side panel: mini-month + calendars list | UC-13, UC-14 | ⬜ Not started | — | — | — |
+| 1 | Write failing tests T-1…T-8, T-14, T-16 + fixture | UC-1…UC-9, UC-15, UC-17 | PR 1: merged (#500) | — | — | — |
+| 2 | Shell, store, toolbar/nav/switcher, locales, density css | UC-2, UC-3, UC-9, UC-22 | PR 1: merged (#500) | — | — | — |
+| 3 | Time-grid views (day/week/work-week/N-day): layout, all-day row, now line, zones, secondary gutter, event block | UC-1, UC-4…UC-8, UC-15 | PR 1: merged (#500) | — | — | — |
+| 4 | Write failing tests T-9…T-13; implement month (+N more popover), year, agenda | UC-10…UC-12 | PR 2: built, not yet reviewed | — | — | — |
+| 5 | Side panel: mini-month + calendars list | UC-13, UC-14 | PR 2: built, not yet reviewed | — | — | — |
 | 6 | Write failing T-15, T-17…T-20; keyboard, grid a11y, RTL, responsive/mobile, swipe, custom templates | UC-16…UC-21 | ⬜ Not started | — | — | — |
 | 7 | Perf test T-22 and fixes | UC-23 | ⬜ Not started | — | — | — |
-| 7a | (revision 2) Write failing T-25, T-26; generic `ui-scheduler<T>` with adapter and item types (do this **inside tasks 2–3** if they are not started yet; the store must be generic from its first line) | UC-24, UC-25 | PR 1: built, waiting for the owner to see the demo | — | — | — |
+| 7a | (revision 2) Write failing T-25, T-26; generic `ui-scheduler<T>` with adapter and item types (do this **inside tasks 2–3** if they are not started yet; the store must be generic from its first line) | UC-24, UC-25 | PR 1: merged (#500) | — | — | — |
 | 7b | (revision 2) Write failing T-27…T-29, T-32; violation markings, conflicts panel, markings rendering | UC-26…UC-28 | ⬜ Not started | — | — | — |
 | 7c | (revision 2) Write failing T-30, T-31; itemClass/slotClass, named time slots, dimension filter/colour/side list | UC-29…UC-31 | ⬜ Not started | — | — | — |
 | 7d | Write failing T-33; default-off behaviour, `[doubleBooking]` and `[blocks]` inputs (⚠️ rev 3: the input is `[overlap]` with thresholds; T-33 reads `[overlap]`) | UC-32 | ⬜ Not started | — | — | — |
@@ -472,3 +472,21 @@ PR 4: with an hour row under 60px, the 1.25rem minimum height can cover the top
 of a short event starting 20 minutes later.
 
 - 2026-12-23, owner question on PR 1: `workingDays` defaulted to Monday-Friday for every locale, so a Hebrew calendar's work week dropped Sunday. The default is now the days outside the locale's weekend (`workingDaysFor` in `lib/scheduler/week-start.ts`), which replaces `workingDays = [1,2,3,4,5]` above. The input still overrides it.
+
+### 2026-12-23 — PR 2: month, year, agenda, side panel (branch `feat/scheduler-month`)
+
+Tests for tasks 4 and 5 were written first (`scheduler.period-views.spec.ts`).
+
+- The views list now offers all seven views by default.
+- The mini month tints the visible period only for the day-based views and the
+  agenda; in month and year view the tint would cover everything (narrows UC-14).
+- The side panel is hidden where the scheduler is narrower than 640px; the
+  toolbar button that opens it there (UC-19) is PR 3.
+- A narrow month shows "+N" and titles without times.
+- On the days after its first, an item shows no start time (agenda, "+N more").
+- `ui-virtual-scroll` types its item as unknown, so the agenda casts it: the
+  demo build rejected the template that `typecheck:templates` accepted.
+
+- **Separate days (owner request, after PR 2 was built).** Ctrl/Cmd+click or a long press on a day of the side panel's mini month adds it to the columns shown, starting from the current date; picking it again takes it out, and one left is an ordinary day. New two-way `selectedDays` (ISO dates), used by the `day` view with two or more, at most 14. A plain click or another view drops the pick; Previous/Next move it by whole weeks. Phones have no side panel, so they have no pick.
+
+- **PR 2 review, round 1.** Fixed: a second "+N more" opened empty; month lanes stayed stale when the week count changed; hiding a calendar revived a moved occurrence (calendars are now filtered after expansion); the agenda kept its scroll across periods; `date` set from outside was ignored while days were picked; the day view opened although `views` left it out (now only the date moves); a continued month bar repeated its start time; Ctrl/long press did nothing in the year view; a 12-hour time could turn an RTL title around. Left for PR 3: day buttons under 44px on touch (seven do not fit the 15rem panel or a phone month).

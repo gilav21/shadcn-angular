@@ -1,0 +1,27 @@
+:host {
+    container: scheduler / inline-size;
+}
+
+[data-slot="scheduler-main"] {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+}
+
+[data-slot="scheduler-view"] {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+}
+
+ui-scheduler-side-panel {
+    display: none;
+}
+
+@container scheduler (min-width: 640px) {
+    ui-scheduler-side-panel {
+        display: flex;
+    }
+}

@@ -2,6 +2,19 @@
     <ui-scheduler-toolbar />
 </ng-content>
 <span class="sr-only" aria-live="polite" data-slot="scheduler-announcer">{{ announcement() }}</span>
-@if (isTimeGrid()) {
-    <ui-scheduler-time-grid />
-}
+<div data-slot="scheduler-main">
+    @if (sidePanel()) {
+        <ui-scheduler-side-panel />
+    }
+    <div data-slot="scheduler-view">
+        @if (isTimeGrid()) {
+            <ui-scheduler-time-grid />
+        } @else if (current() === 'month') {
+            <ui-scheduler-month />
+        } @else if (current() === 'year') {
+            <ui-scheduler-year />
+        } @else {
+            <ui-scheduler-agenda />
+        }
+    </div>
+</div>

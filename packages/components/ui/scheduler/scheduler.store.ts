@@ -1,12 +1,12 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, linkedSignal, signal } from '@angular/core';
 import type { ModelSignal, Signal, TemplateRef } from '@angular/core';
 import { SCHEDULER_EVENT_ADAPTER, assertTimeZone, parseRRule, resolveItemType, toOccurrences, weekStartFor, workingDaysFor } from '../../lib/scheduler';
 import type { Occurrence, SchedulerAdapter, SchedulerItemType, Weekday } from '../../lib/scheduler';
 import { UI_LOCALE_ID } from '../../lib/i18n';
 import type { LocaleInput } from '../../lib/i18n';
 import type { SchedulerLocale } from './scheduler.locales';
-import type { SchedulerDay, SchedulerEventClick, SchedulerHours, SchedulerSlotClick, SchedulerView } from './scheduler.types';
-import { DAY, clampDayCount, clockMinutes, instantOfWall, isoDay, stepDay, toDayStamp, toWall, viewRange, visibleDays } from './scheduler.utils';
+import type { SchedulerCalendar, SchedulerDay, SchedulerEventClick, SchedulerHours, SchedulerSlotClick, SchedulerView } from './scheduler.types';
+import { DAY, clampDayCount, clockMinutes, dayOfWall, instantOfWall, isoDay, stepDay, toDayStamp, toWall, viewRange, visibleDays } from './scheduler.utils';
 import type { DayRange, HourBounds, ViewOptions } from './scheduler.utils';
 
 /** What the shell hands the store: its inputs, as signals. */
@@ -16,7 +16,10 @@ export interface SchedulerSource<T> {
     readonly itemTypes: Signal<readonly SchedulerItemType<T>[]>;
     readonly view: ModelSignal<SchedulerView>;
     readonly date: ModelSignal<Date | string>;
+    readonly selectedDays: ModelSignal<readonly string[]>;
     readonly views: Signal<readonly SchedulerView[]>;
+    readonly calendars: Signal<readonly SchedulerCalendar[]>;
+    readonly showWeekNumbers: Signal<boolean>;
     readonly dayCount: Signal<number>;
     readonly agendaDays: Signal<number>;
     readonly timeZone: Signal<string | undefined>;
@@ -36,6 +39,7 @@ export interface SchedulerSource<T> {
     readonly dayHeaderTemplate: Signal<TemplateRef<unknown> | undefined>;
     eventClick(click: SchedulerEventClick<T>): void;
     slotClick(click: SchedulerSlotClick): void;
+    calendarsChange(calendars: SchedulerCalendar[]): void;
 }
 
 /** An occurrence as a view draws it: `occurrence` is real time, `wall` the display zone's clock. */
@@ -43,6 +47,14 @@ export interface DrawnOccurrence<T> {
     occurrence: Occurrence<T>;
     wall: Occurrence<T>;
 }
+
+/** More columns than this are unreadable. */
+const MAX_PICKED = 14;
+
+const WEEK = 7 * DAY;
+
+/** The latest of a pick. Callers have already checked that there is one. */
+const lastOf = (days: readonly number[]): number => days.at(-1) ?? 0;
 
 const browserZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -110,11 +122,22 @@ export class SchedulerStore<T = unknown> {
 
     readonly today = computed(() => toDayStamp(new Date(this.now()), this.zone()));
 
-    readonly days = computed(() => visibleDays(this.view(), this.day(), this.viewOptions()), {
+    /** Day stamps picked one by one, ascending. They apply to the day view, and only when there are at least two. */
+    private readonly picked = computed<number[]>(() => {
+        if (this.view() !== 'day') return [];
+        const zone = this.zone();
+        const days = [...new Set(this.source.selectedDays().map(each => toDayStamp(each, zone)))].sort((a, b) => a - b);
+        return days.length > 1 ? days : [];
+    });
+
+    readonly days = computed(() => (this.picked().length > 0 ? this.picked() : visibleDays(this.view(), this.day(), this.viewOptions())), {
         equal: (a, b) => a.length === b.length && a.every((day, index) => day === b[index]),
     });
 
-    readonly period = computed<DayRange>(() => viewRange(this.view(), this.day(), this.viewOptions()), {
+    readonly period = computed<DayRange>(() => {
+        const picked = this.picked();
+        return picked.length > 0 ? { start: picked[0], end: lastOf(picked) + DAY } : viewRange(this.view(), this.day(), this.viewOptions());
+    }, {
         equal: (a, b) => a.start === b.start && a.end === b.end,
     });
 
@@ -125,6 +148,8 @@ export class SchedulerStore<T = unknown> {
     });
 
     readonly title = computed(() => {
+        const picked = this.picked();
+        if (picked.length > 0) return this.pickedTitle(picked);
         const { start, end } = this.period();
         const format = this.formatter(this.view() === 'year' ? { year: 'numeric' } : this.titleOptions());
         return this.view() === 'month'
@@ -132,21 +157,49 @@ export class SchedulerStore<T = unknown> {
             : format.formatRange(start, end - DAY);
     });
 
+    /** The calendar list as it was last toggled; the input wins again when it changes. */
+    readonly calendars = linkedSignal(() => this.source.calendars());
+
+    private readonly calendarById = computed(() => new Map(this.calendars().map(each => [each.id, each])));
+
     /** The items of the visible period, in real time and on the display clock. */
-    readonly drawn = computed<DrawnOccurrence<T>[]>(() => {
+    readonly drawn = computed<DrawnOccurrence<T>[]>(() => this.expand(this.period()));
+
+    readonly wall = computed(() => this.drawn().map(each => each.wall));
+
+    /** The day stamps of `range` that hold at least one visible item. */
+    busyDays(range: DayRange): Set<number> {
+        const busy = new Set<number>();
+        for (const { wall } of this.expand(range)) {
+            const last = Math.min(range.end, Math.max(wall.end, wall.start + 1));
+            for (let day = Math.max(range.start, dayOfWall(wall.start)); day < last; day += DAY) busy.add(day);
+        }
+        return busy;
+    }
+
+    toggleCalendar(id: string, visible: boolean): void {
+        const next = this.calendars().map(each => (each.id === id ? { ...each, visible } : each));
+        this.calendars.set(next);
+        this.source.calendarsChange(next);
+    }
+
+    /** An item of switched-off calendars only is hidden; one without a calendar always shows. */
+    private isShown(item: T, adapter: SchedulerAdapter<T>): boolean {
+        const keys = adapter.dimensionKeys(item, 'calendar');
+        return keys.length === 0 || keys.some(key => this.calendarById().get(key)?.visible !== false);
+    }
+
+    private expand({ start, end }: DayRange): DrawnOccurrence<T>[] {
         const zone = this.zone();
         const adapter = this.readable();
         const items = this.source.items().filter(item => this.isReadable(item, adapter));
-        const { start, end } = this.period();
         // Two days of margin: an all-day item of a far zone is pinned to its date, which can lie outside the instants of the period.
         const range = { start: instantOfWall(start - 2 * DAY, zone), end: instantOfWall(end + 2 * DAY, zone) };
-        return toOccurrences(items, adapter, range, zone).occurrences.map(occurrence => ({
-            occurrence,
-            wall: toWall(occurrence, zone, adapter.timeZone(occurrence.item) ?? zone),
-        }));
-    });
-
-    readonly wall = computed(() => this.drawn().map(each => each.wall));
+        // Hidden calendars are dropped after expansion: without its override, a series shows the occurrence that was moved away.
+        return toOccurrences(items, adapter, range, zone).occurrences
+            .filter(occurrence => this.isShown(occurrence.item, adapter))
+            .map(occurrence => ({ occurrence, wall: toWall(occurrence, zone, adapter.timeZone(occurrence.item) ?? zone) }));
+    }
 
     private readonly originals = computed(() => new Map(this.drawn().map(each => [each.occurrence.key, each.occurrence])));
 
@@ -178,11 +231,13 @@ export class SchedulerStore<T = unknown> {
         return this.formatter({ weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).format(day);
     }
 
-    /** `item.color`, else its type's colour. */
+    /** `item.color`, else its type's colour, else its calendar's. */
     color(item: T): string {
         const own = this.adapter().get(item, 'color');
         if (typeof own === 'string' && own) return own;
-        return resolveItemType(item, this.adapter(), this.source.itemTypes())?.color ?? 'var(--chart-1)';
+        const type = resolveItemType(item, this.adapter(), this.source.itemTypes())?.color;
+        const calendar = this.adapter().dimensionKeys(item, 'calendar').map(key => this.calendarById().get(key)?.color).find(Boolean);
+        return type ?? calendar ?? 'var(--chart-1)';
     }
 
     template(item: T): TemplateRef<unknown> | undefined {
@@ -226,8 +281,25 @@ export class SchedulerStore<T = unknown> {
     }
 
     goToDay(day: number): void {
+        this.dropPicked();
         // The calendar date itself: an instant would name another day in a zone further west.
         this.source.date.set(isoDay(day));
+    }
+
+    /** Goes to a day and shows it alone, where the day view is offered. */
+    openDay(day: number): void {
+        this.goToDay(day);
+        if (this.offersDayView()) this.setView('day');
+    }
+
+    /** A date set from outside, away from the picked days, ends the pick. */
+    leavePick(day: number): void {
+        const zone = this.zone();
+        if (!this.source.selectedDays().some(each => toDayStamp(each, zone) === day)) this.dropPicked();
+    }
+
+    private offersDayView(): boolean {
+        return this.source.views().includes('day');
     }
 
     goToday(): void {
@@ -235,12 +307,60 @@ export class SchedulerStore<T = unknown> {
         this.goToDay(toDayStamp(new Date(this.now()), this.zone()));
     }
 
+    /** Adds a day to the ones shown side by side, or takes it out; the pick starts from the current date. */
+    toggleDay(day: number): void {
+        if (!this.offersDayView()) {
+            this.goToDay(day);
+            return;
+        }
+        const picked = this.picked();
+        const base = picked.length > 0 ? picked : [this.day()];
+        const next = base.includes(day) ? base.filter(each => each !== day) : [...base, day].sort((a, b) => a - b);
+        if (next.length === 0 || next.length > MAX_PICKED) return;
+        this.source.view.set('day');
+        if (next.length === 1) {
+            this.goToDay(next[0]);
+            return;
+        }
+        this.source.selectedDays.set(next.map(isoDay));
+        if (!next.includes(this.day())) this.source.date.set(isoDay(next[0]));
+    }
+
     step(direction: 1 | -1): void {
+        const picked = this.picked();
+        if (picked.length > 0) {
+            this.shiftPicked(picked, direction);
+            return;
+        }
         this.goToDay(stepDay(this.view(), this.day(), direction, this.viewOptions()));
     }
 
     setView(view: SchedulerView): void {
+        this.dropPicked();
         this.source.view.set(view);
+    }
+
+    private dropPicked(): void {
+        if (this.source.selectedDays().length > 0) this.source.selectedDays.set([]);
+    }
+
+    /** Whole weeks, enough to clear the pick, so every column keeps its weekday. */
+    private shiftPicked(picked: readonly number[], direction: 1 | -1): void {
+        const shift = direction * (Math.floor((lastOf(picked) - picked[0]) / WEEK) + 1) * WEEK;
+        const day = this.day() + shift;
+        this.source.selectedDays.set(picked.map(each => isoDay(each + shift)));
+        this.source.date.set(isoDay(day));
+    }
+
+    /** A range would claim the days between, so a short pick is listed and a long one counted. */
+    private pickedTitle(picked: readonly number[]): string {
+        const format = this.formatter({ year: 'numeric', month: 'short', day: 'numeric' });
+        if (picked.length > 4) {
+            const count = this.t().days.replace('{count}', String(picked.length));
+            return `${count} · ${format.formatRange(picked[0], lastOf(picked))}`;
+        }
+        const short = this.formatter({ month: 'short', day: 'numeric' });
+        return picked.map((each, index) => (index === picked.length - 1 ? format : short).format(each)).join(', ');
     }
 
     private titleOptions(): Intl.DateTimeFormatOptions {

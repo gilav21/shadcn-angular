@@ -16,7 +16,7 @@ export const SCHEDULER_DEMO_LOCALES: Record<string, SchedulerDemoLocale> = {
   en: {
     code: 'en',
     title: 'Scheduler',
-    description: 'A calendar over your own objects. This first part shows the day, week, work week and N-day views.',
+    description: 'A calendar over your own objects. Day, week, work week, N-day, month, year and agenda views, with a side panel.',
     basicHeading: 'A team week',
     basicDescription: 'Plain events: recurring meetings, an offsite over the weekend, a call from another zone and three meetings at once.',
     ownDataHeading: 'Your own data',
@@ -29,7 +29,7 @@ export const SCHEDULER_DEMO_LOCALES: Record<string, SchedulerDemoLocale> = {
     code: 'he',
     rtl: true,
     title: 'לוח זמנים',
-    description: 'לוח שנה מעל האובייקטים שלכם. החלק הראשון מציג תצוגות יום, שבוע, שבוע עבודה ומספר ימים.',
+    description: 'לוח שנה מעל האובייקטים שלכם. תצוגות יום, שבוע, שבוע עבודה, מספר ימים, חודש, שנה וסדר יום, עם לוח צד.',
     basicHeading: 'שבוע של צוות',
     basicDescription: 'אירועים פשוטים: פגישות חוזרות, יום גיבוש על פני סוף השבוע, שיחה מאזור זמן אחר ושלוש פגישות במקביל.',
     ownDataHeading: 'הנתונים שלכם',

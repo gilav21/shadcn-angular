@@ -92,7 +92,7 @@ function workDays(day: number, options: ViewOptions): number[] {
 }
 
 /** `day` moved by whole months; a day the target month lacks becomes its last one. */
-function addMonthsTo(day: number, months: number): number {
+export function addMonthsTo(day: number, months: number): number {
     const date = new Date(day);
     const year = date.getUTCFullYear();
     const month = date.getUTCMonth() + months;
@@ -159,6 +159,13 @@ export function toWall<T>(occurrence: Occurrence<T>, zone: string, itemZone: str
     const end = wallOf(occurrence.end, zone);
     // An event ending in the repeated hour can read as ending before it started: keep its real length then.
     return { ...occurrence, start, end: end > start || occurrence.end === occurrence.start ? end : start + occurrence.end - occurrence.start };
+}
+
+/** The occurrences that touch `day`: all-day ones first, then by start. Occurrences are in wall time. */
+export function onDay<T>(wall: readonly Occurrence<T>[], day: number): Occurrence<T>[] {
+    return wall
+        .filter(each => each.start < day + DAY && (each.end > day || each.start >= day))
+        .sort((a, b) => Number(isBanner(b)) - Number(isBanner(a)) || a.start - b.start || a.key.localeCompare(b.key));
 }
 
 /** Whether an occurrence belongs in the all-day row: all-day items, and timed ones a day or longer. */

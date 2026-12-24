@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, contentChild, contentChildren, effect, inject, input, model, output, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, booleanAttribute, computed, contentChild, contentChildren, effect, inject, input, model, output, untracked, viewChild } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { createLocaleBindings, provideComponentLocale } from '../../lib/i18n';
 import type { LocaleInput } from '../../lib/i18n';
@@ -7,15 +7,20 @@ import { SCHEDULER_LOCALES } from './scheduler.locales';
 import type { SchedulerLocale } from './scheduler.locales';
 import { SchedulerStore } from './scheduler.store';
 import type { SchedulerSource } from './scheduler.store';
-import type { SchedulerEventClick, SchedulerHours, SchedulerRange, SchedulerSlotClick, SchedulerView } from './scheduler.types';
+import type { SchedulerCalendar, SchedulerEventClick, SchedulerHours, SchedulerRange, SchedulerSlotClick, SchedulerView } from './scheduler.types';
 import { instantOfWall, toDayStamp } from './scheduler.utils';
 import { SchedulerDayHeaderDirective } from './sub/scheduler-day-header.directive';
 import { SchedulerEventDirective } from './sub/scheduler-event.directive';
 import { SchedulerItemDirective } from './sub/scheduler-item.directive';
+import { SchedulerAgendaComponent } from './sub/scheduler-agenda.component';
+import { SchedulerMonthComponent } from './sub/scheduler-month.component';
+import { SchedulerSidePanelComponent } from './sub/scheduler-side-panel.component';
+import { SchedulerYearComponent } from './sub/scheduler-year.component';
 import { SchedulerTimeGridComponent } from './sub/scheduler-time-grid.component';
 import { SchedulerToolbarComponent } from './sub/scheduler-toolbar.component';
 
 const TIME_GRID_VIEWS: readonly SchedulerView[] = ['day', 'week', 'workWeek', 'days'];
+const ALL_VIEWS: readonly SchedulerView[] = [...TIME_GRID_VIEWS, 'month', 'year', 'agenda'];
 
 /**
  * A calendar over your own objects: bind `items`, and an `adapter` when they
@@ -28,9 +33,10 @@ const TIME_GRID_VIEWS: readonly SchedulerView[] = ['day', 'week', 'workWeek', 'd
 @Component({
     selector: 'ui-scheduler',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [SchedulerToolbarComponent, SchedulerTimeGridComponent],
+    imports: [SchedulerToolbarComponent, SchedulerTimeGridComponent, SchedulerMonthComponent, SchedulerYearComponent, SchedulerAgendaComponent, SchedulerSidePanelComponent],
     providers: [SchedulerStore, provideComponentLocale(() => SchedulerComponent)],
     templateUrl: './scheduler.component.html',
+    styleUrl: './scheduler.component.css',
     host: {
         '[class]': 'classes()',
         '[attr.dir]': 'dir()',
@@ -47,8 +53,20 @@ export class SchedulerComponent<T = unknown> {
     readonly view = model<SchedulerView>('week');
     /** The day the view is built around: `YYYY-MM-DD`, or an instant read in the display zone. Navigating sets the former. */
     readonly date = model<Date | string>(new Date());
+    /**
+     * Separate days shown side by side, as `YYYY-MM-DD`: Ctrl/Cmd+click or a
+     * long press in the side panel's mini month. Used by the `day` view when
+     * there are at least two.
+     */
+    readonly selectedDays = model<readonly string[]>([]);
     /** The views the switcher offers. */
-    readonly views = input<readonly SchedulerView[]>(TIME_GRID_VIEWS);
+    readonly views = input<readonly SchedulerView[]>(ALL_VIEWS);
+    /** Calendars the items belong to: their colours, and the list of the side panel. */
+    readonly calendars = input<readonly SchedulerCalendar[]>([]);
+    /** A mini month and the calendar list beside the views. Hidden where the scheduler is narrow. */
+    readonly sidePanel = input(false, { transform: booleanAttribute });
+    /** ISO week numbers in the month view. */
+    readonly showWeekNumbers = input(false, { transform: booleanAttribute });
     /** Days of the `days` view, 1–7. */
     readonly dayCount = input(3);
     readonly agendaDays = input(30);
@@ -76,6 +94,8 @@ export class SchedulerComponent<T = unknown> {
     readonly rangeChange = output<SchedulerRange>();
     readonly eventClick = output<SchedulerEventClick<T>>();
     readonly slotClick = output<SchedulerSlotClick>();
+    /** A calendar was switched on or off in the side panel. */
+    readonly calendarsChange = output<SchedulerCalendar[]>();
 
     private readonly i18n = createLocaleBindings(this.locale, SCHEDULER_LOCALES);
     protected readonly dir = this.i18n.dir;
@@ -87,6 +107,7 @@ export class SchedulerComponent<T = unknown> {
 
     protected readonly isTimeGrid = computed(() => TIME_GRID_VIEWS.includes(this.view()));
     protected readonly announcement = this.store.title;
+    protected readonly current = computed(() => this.view());
 
     protected readonly classes = computed(() =>
         cn('bg-background text-foreground flex h-[480px] w-full min-w-0 flex-col overflow-hidden rounded-lg border sm:h-[600px] md:h-[720px]', this.class()),
@@ -99,7 +120,10 @@ export class SchedulerComponent<T = unknown> {
             itemTypes: this.itemTypes,
             view: this.view,
             date: this.date,
+            selectedDays: this.selectedDays,
             views: this.views,
+            calendars: this.calendars,
+            showWeekNumbers: this.showWeekNumbers,
             dayCount: this.dayCount,
             agendaDays: this.agendaDays,
             timeZone: this.timeZone,
@@ -119,8 +143,18 @@ export class SchedulerComponent<T = unknown> {
             dayHeaderTemplate: computed(() => this.dayHeader()?.template),
             eventClick: click => this.eventClick.emit(click),
             slotClick: click => this.slotClick.emit(click),
+            calendarsChange: calendars => this.calendarsChange.emit(calendars),
         };
         this.store.connect(source);
+
+        let shown: number | undefined;
+        effect(() => {
+            const day = this.store.day();
+            untracked(() => {
+                if (shown !== undefined && day !== shown) this.store.leavePick(day);
+                shown = day;
+            });
+        });
 
         effect(() => {
             const { start, end } = this.store.period();

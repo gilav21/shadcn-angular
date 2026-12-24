@@ -1,7 +1,16 @@
 import type { Occurrence } from '../../lib/scheduler';
 
-/** What the scheduler shows. `month`, `year` and `agenda` are not rendered yet. */
+/** What the scheduler shows. */
 export type SchedulerView = 'day' | 'week' | 'workWeek' | 'days' | 'month' | 'year' | 'agenda';
+
+/** A calendar items belong to (the adapter's `calendar` dimension). */
+export interface SchedulerCalendar {
+    id: string;
+    name: string;
+    color?: string;
+    /** Default: `true`. */
+    visible?: boolean;
+}
 
 /** A visible period: `end` is exclusive. */
 export interface SchedulerRange {

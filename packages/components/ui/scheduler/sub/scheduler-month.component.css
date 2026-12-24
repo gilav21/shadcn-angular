@@ -1,0 +1,190 @@
+:host {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    position: relative;
+    --_d: var(--density-scheduler, var(--density, 1));
+    --_lane: calc(1.125rem + 0.25rem * var(--_d));
+}
+
+/* The table gives the grid its semantics; the layout is CSS grid on its rows. */
+[data-slot="scheduler-month"],
+[data-slot="scheduler-month-head"] {
+    display: block;
+    width: 100%;
+}
+
+[data-slot="scheduler-month"] {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+[data-slot="scheduler-month-body"] {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden auto;
+}
+
+[data-slot="scheduler-month-row"] {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+[data-weeks] [data-slot="scheduler-month-row"] {
+    grid-template-columns: 2rem repeat(7, minmax(0, 1fr));
+}
+
+[data-slot="scheduler-month-body"] [data-slot="scheduler-month-row"] {
+    flex: 1 0 0;
+    min-height: calc(var(--_lane) + 3rem);
+    border-top: 1px solid var(--border);
+}
+
+@layer components {
+    :where(th, td) {
+        display: block;
+        padding: 0;
+        font-weight: inherit;
+    }
+
+    [data-slot="scheduler-month-weekday"] {
+        padding: calc(0.25rem * var(--_d)) 0.125rem;
+        font-size: 0.75rem;
+        text-align: center;
+        color: var(--muted-foreground);
+    }
+
+    [data-slot="scheduler-week-gutter"] {
+        padding-top: 0.375rem;
+        font-size: 0.6875rem;
+        text-align: center;
+        color: var(--muted-foreground);
+    }
+
+    [data-slot="scheduler-day-link"] {
+        display: block;
+        margin: 2px;
+        width: 1.375rem;
+        height: 1.375rem;
+        border-radius: 9999px;
+        font-size: 0.75rem;
+        cursor: pointer;
+    }
+
+    [data-slot="scheduler-day-link"]:hover {
+        background: var(--accent);
+    }
+
+    [data-today] [data-slot="scheduler-day-link"] {
+        background: var(--primary);
+        color: var(--primary-foreground);
+    }
+
+    [data-slot="scheduler-more-button"] {
+        padding-inline: 0.25rem;
+        border-radius: 0.25rem;
+        font-size: 0.75rem;
+        white-space: nowrap;
+        color: var(--muted-foreground);
+        cursor: pointer;
+    }
+
+    [data-slot="scheduler-more-button"]:hover {
+        background: var(--accent);
+    }
+
+    [data-slot="scheduler-day-events"] {
+        display: flex;
+        flex-direction: column;
+        gap: calc(0.25rem * var(--_d));
+    }
+
+    [data-slot="scheduler-day-events-title"] {
+        font-size: 0.875rem;
+        font-weight: 500;
+    }
+}
+
+[data-slot="scheduler-month-cell"] {
+    position: relative;
+    min-width: 0;
+    border-inline-start: 1px solid var(--border);
+    cursor: pointer;
+}
+
+[data-slot="scheduler-month-cell"]:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+}
+
+[data-outside] {
+    background: color-mix(in srgb, var(--muted) 50%, transparent);
+}
+
+[data-outside] [data-slot="scheduler-day-link"] {
+    color: var(--muted-foreground);
+}
+
+[data-slot="scheduler-month-bar"] {
+    position: absolute;
+    z-index: 1;
+    inset-inline-start: 1px;
+    top: calc(1.625rem + var(--scheduler-lane) * var(--_lane));
+    width: calc(var(--scheduler-span) * (100% + 1px) - 4px);
+    height: calc(var(--_lane) - 2px);
+}
+
+[data-slot="scheduler-more"] {
+    position: absolute;
+    inset-inline-start: 2px;
+    bottom: 1px;
+}
+
+[data-slot="scheduler-lane-probe"] {
+    position: absolute;
+    visibility: hidden;
+    width: 0;
+    height: var(--_lane);
+}
+
+/* Seven columns on a phone: the global touch minimum must not widen them past the screen. */
+@media (pointer: coarse) {
+    [data-slot="scheduler-month-cell"],
+    [data-slot="scheduler-day-link"],
+    [data-slot="scheduler-more-button"] {
+        min-width: 0;
+        min-height: 0;
+    }
+}
+
+[data-slot="scheduler-more-short"] {
+    display: none;
+}
+
+/* A day of a narrow scheduler is some 44px wide: room for a title or a count, not for times and words. */
+@container scheduler (max-width: 639px) {
+    [data-weeks] [data-slot="scheduler-month-row"] {
+        grid-template-columns: 1.25rem repeat(7, minmax(0, 1fr));
+    }
+
+    [data-slot="scheduler-month-bar"] {
+        --scheduler-event-extra-display: none;
+        --scheduler-event-overflow: clip;
+        --scheduler-event-inline-padding: 0.125rem;
+        --scheduler-event-font-size: 0.625rem;
+    }
+
+    [data-slot="scheduler-more-long"] {
+        display: none;
+    }
+
+    [data-slot="scheduler-more-short"] {
+        display: inline;
+    }
+}

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, booleanAttribute, computed, inject, input } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { cn } from '../../../lib/utils';
 import type { Occurrence } from '../../../lib/scheduler';
@@ -18,11 +18,13 @@ export class SchedulerEventBlockComponent {
     /** The occurrence on the display zone's clock. */
     readonly wall = input.required<Occurrence<unknown>>();
     readonly timed = input(false);
+    /** Writes the start time before the title, for timed items shown as a single line. */
+    readonly showTime = input(false, { transform: booleanAttribute });
     readonly startsBefore = input(false);
     readonly endsAfter = input(false);
     readonly class = input('');
 
-    protected readonly classes = computed(() => cn('flex size-full flex-col items-stretch justify-start cursor-pointer overflow-hidden rounded-md text-start text-xs outline-none', this.class()));
+    protected readonly classes = computed(() => cn('flex size-full flex-col items-stretch justify-start cursor-pointer overflow-hidden rounded-md text-start outline-none', this.class()));
 
     protected readonly template = computed(() => this.store.template(this.wall().item));
     protected readonly context = computed(() => ({ $implicit: this.store.original(this.wall().key) }));

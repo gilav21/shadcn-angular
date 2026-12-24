@@ -1,0 +1,95 @@
+:host {
+    display: block;
+    min-width: 0;
+}
+
+[data-slot="scheduler-mini-month"],
+[data-slot="scheduler-mini-month"] > * {
+    display: block;
+    width: 100%;
+}
+
+[data-slot="scheduler-mini-row"] {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+@layer components {
+    :where(th, td) {
+        display: block;
+        padding: 0;
+        font-weight: inherit;
+        text-align: center;
+    }
+
+    [data-slot="scheduler-mini-weekday"] {
+        padding-block: 0.25rem;
+        font-size: 0.6875rem;
+        color: var(--muted-foreground);
+    }
+
+    td {
+        display: flex;
+        justify-content: center;
+        margin-block: 1px;
+    }
+
+    /* The range is one band per week: painted on the cells, which touch, and rounded only where it ends. */
+    td[data-marked] {
+        background: var(--accent);
+    }
+
+    td[data-marked]:first-child,
+    td:not([data-marked]) + td[data-marked] {
+        border-start-start-radius: 9999px;
+        border-end-start-radius: 9999px;
+    }
+
+    td[data-marked]:last-child,
+    td[data-marked]:has(+ td:not([data-marked])) {
+        border-start-end-radius: 9999px;
+        border-end-end-radius: 9999px;
+    }
+
+    [data-slot="scheduler-mini-day"] {
+        position: relative;
+        width: 1.75rem;
+        height: 1.75rem;
+        border-radius: 9999px;
+        font-size: 0.75rem;
+        cursor: pointer;
+        user-select: none;
+        -webkit-touch-callout: none;
+    }
+
+    [data-slot="scheduler-mini-day"]:hover {
+        background: var(--accent);
+    }
+
+    [data-slot="scheduler-mini-day"][data-today] {
+        background: var(--primary);
+        color: var(--primary-foreground);
+        font-weight: 600;
+    }
+}
+
+[data-busy]::after {
+    content: "";
+    position: absolute;
+    bottom: 2px;
+    left: calc(50% - 1.5px);
+    width: 3px;
+    height: 3px;
+    border-radius: 9999px;
+    background: currentColor;
+    opacity: 0.6;
+}
+
+@media (pointer: coarse) {
+    [data-slot="scheduler-mini-day"] {
+        min-width: 0;
+        min-height: 2rem;
+        width: 2rem;
+        height: 2rem;
+    }
+}
