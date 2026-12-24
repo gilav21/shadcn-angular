@@ -54,3 +54,9 @@
         padding-inline: 0.375rem;
     }
 }
+
+@media (pointer: coarse) {
+    [data-slot="scheduler-calendar"] {
+        min-height: 2.75rem;
+    }
+}

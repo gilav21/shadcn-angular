@@ -19,10 +19,11 @@
                     </th>
                 }
                 @for (day of week.days; track day.day) {
-                    <td data-slot="scheduler-month-cell" tabindex="0" [attr.data-date]="day.iso" [attr.aria-label]="day.name"
+                    <td data-slot="scheduler-month-cell" data-cell [attr.tabindex]="cursor() === day.day ? 0 : -1" [attr.data-date]="day.iso" [attr.aria-label]="day.name"
                         [attr.data-outside]="day.outside ? '' : null" [attr.data-today]="day.today ? '' : null"
+                        (focus)="cursor.set(day.day)" (keydown)="onKey($event, day.day)"
                         (click)="activate($event, day.day)" (keydown.enter)="activate($event, day.day)">
-                        <button type="button" data-slot="scheduler-day-link" [attr.aria-label]="day.name"
+                        <button type="button" data-slot="scheduler-day-link" tabindex="-1" [attr.aria-label]="day.name"
                                 (click)="goTo($event, day.day)" (keydown.enter)="$event.stopPropagation()">{{ day.label }}</button>
                         @for (bar of day.bars; track bar.occurrence.key) {
                             <div data-slot="scheduler-month-bar" [style.--scheduler-lane]="bar.lane"

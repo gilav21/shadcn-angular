@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, computed, inject, input, linkedSignal, output } from '@angular/core';
 import { onLongPress } from '../../../lib/touch';
 import { cn } from '../../../lib/utils';
+import { focusAfterRender, hasModifier, sideStep } from '../scheduler.keyboard';
 import { SchedulerStore } from '../scheduler.store';
 import { DAY, isoDay } from '../scheduler.utils';
 
@@ -21,11 +22,41 @@ export class SchedulerMiniMonthComponent {
     /** A day picked with Ctrl/Cmd or a long press: add it to the days shown, or take it out. */
     readonly toggleDay = output<number>();
 
+    /** The keyboard stepped off this month, to this day: the parent shows its month and focuses it. */
+    readonly leave = output<number>();
+
+    private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    private readonly injector = inject(Injector);
+
+    /** The day last focused here; the calendar's date until then. */
+    protected readonly cursor = linkedSignal(() => this.store.day());
+
+    /** The one tab stop: a month without the cursor offers today, else its first day. */
+    protected readonly stop = computed(() => {
+        const month = this.month();
+        const inside = (day: number): boolean => isoDay(day).startsWith(isoDay(month).slice(0, 7));
+        return [this.cursor(), this.store.today()].find(inside) ?? month;
+    });
+
+    protected onKey(event: KeyboardEvent, day: number): void {
+        const moves: Partial<Record<string, number>> = { ArrowUp: -7, ArrowDown: 7 };
+        const move = sideStep(event.key, this.store.rtl()) || moves[event.key];
+        if (move === undefined || hasModifier(event)) return;
+        event.preventDefault();
+        const next = day + move * DAY;
+        if (isoDay(next).slice(0, 7) !== this.key()) {
+            this.leave.emit(next);
+            return;
+        }
+        this.cursor.set(next);
+        focusAfterRender(this.element, `[data-date="${isoDay(next)}"]`, this.injector);
+    }
+
     /** A long press has been answered: the click that follows the lifted finger is not a pick. */
     protected held = false;
 
     constructor() {
-        const stop = onLongPress(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement, event => {
+        const stop = onLongPress(this.element, event => {
             const date = (event.target as Element).closest<HTMLElement>('[data-date]')?.dataset['date'];
             if (!date) return;
             this.held = true;

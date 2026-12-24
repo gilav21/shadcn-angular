@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, computed, inject, input } from '@angular/core';
 import { cn } from '../../../lib/utils';
+import { focusAfterRender } from '../scheduler.keyboard';
 import { SchedulerStore } from '../scheduler.store';
-import { dayStamp } from '../scheduler.utils';
+import { dayStamp, isoDay } from '../scheduler.utils';
 import { SchedulerMiniMonthComponent } from './scheduler-mini-month.component';
 
 /** The year view: twelve small months; picking a day opens it. */
@@ -14,7 +15,7 @@ import { SchedulerMiniMonthComponent } from './scheduler-mini-month.component';
             @for (month of months(); track month.stamp) {
                 <section data-slot="scheduler-year-month">
                     <h3 data-slot="scheduler-year-title">{{ month.name }}</h3>
-                    <ui-scheduler-mini-month [month]="month.stamp" [busy]="busy()" (pick)="open($event)" (toggleDay)="open($event)" />
+                    <ui-scheduler-mini-month [month]="month.stamp" [busy]="busy()" (pick)="open($event)" (toggleDay)="open($event)" (leave)="moveTo($event)" />
                 </section>
             }
         </div>
@@ -50,6 +51,8 @@ export class SchedulerYearComponent {
 
     protected readonly classes = computed(() => cn(this.class()));
     private readonly store = inject(SchedulerStore);
+    private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    private readonly injector = inject(Injector);
 
     protected readonly months = computed(() => {
         const year = new Date(this.store.day()).getUTCFullYear();
@@ -61,6 +64,11 @@ export class SchedulerYearComponent {
     });
 
     protected readonly busy = computed(() => this.store.busyDays(this.store.period()));
+
+    protected moveTo(day: number): void {
+        if (new Date(day).getUTCFullYear() !== new Date(this.store.day()).getUTCFullYear()) this.store.goToDay(day);
+        focusAfterRender(this.element, `[data-date="${isoDay(day)}"]`, this.injector);
+    }
 
     protected open(day: number): void {
         this.store.openDay(day);

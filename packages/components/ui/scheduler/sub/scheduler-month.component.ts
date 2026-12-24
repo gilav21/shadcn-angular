@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, input, linkedSignal, signal, viewChild } from '@angular/core';
 import { cn } from '../../../lib/utils';
 import { isoWeek, layoutMonthWeek } from '../../../lib/scheduler';
 import { PopoverComponent, PopoverContentComponent, PopoverTriggerComponent } from '../../popover';
+import { focusAfterRender, hasModifier, sideStep } from '../scheduler.keyboard';
 import { SchedulerStore } from '../scheduler.store';
-import { DAY, onDay } from '../scheduler.utils';
+import { DAY, isoDay, onDay } from '../scheduler.utils';
 import { SchedulerEventBlockComponent } from './scheduler-event-block.component';
 
 /** Heights in px of what a week row holds besides its bars: the day number and "+N more". */
@@ -26,6 +27,11 @@ export class SchedulerMonthComponent {
     protected readonly store = inject(SchedulerStore);
     private readonly body = viewChild.required<ElementRef<HTMLElement>>('body');
     private readonly probe = viewChild.required<ElementRef<HTMLElement>>('probe');
+    private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    private readonly injector = inject(Injector);
+
+    /** The day the keyboard is on, the one tab stop of the grid; a change of date takes it along. */
+    protected readonly cursor = linkedSignal(() => this.store.day());
 
     /** Heights in px of the weeks' area and of one lane; 0 until measured. */
     private readonly area = signal(0);
@@ -110,6 +116,21 @@ export class SchedulerMonthComponent {
         // "+N more" and what it opens sit inside the cell, but are not a click on the day.
         if ((event.target as Element).closest('[data-slot="scheduler-more"]')) return;
         this.store.activateSlot(day, day + DAY, true);
+    }
+
+    protected onKey(event: KeyboardEvent, day: number): void {
+        // "+N more" and the events inside a cell keep their own keys.
+        if (event.target !== event.currentTarget || hasModifier(event)) return;
+        const column = Math.round((day - this.store.period().start) / DAY) % 7;
+        const moves: Partial<Record<string, number>> = { ArrowUp: -7, ArrowDown: 7, Home: -column, End: 6 - column };
+        const move = sideStep(event.key, this.store.rtl()) || moves[event.key];
+        if (move === undefined) return;
+        event.preventDefault();
+        const next = day + move * DAY;
+        const { start, end } = this.store.period();
+        if (next < start || next >= end) this.store.goToDay(next);
+        this.cursor.set(next);
+        focusAfterRender(this.element, `[data-slot="scheduler-month-cell"][data-date="${isoDay(next)}"]`, this.injector);
     }
 
     protected goTo(event: Event, day: number): void {

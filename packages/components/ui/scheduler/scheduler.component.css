@@ -17,11 +17,10 @@
 }
 
 ui-scheduler-side-panel {
-    display: none;
+    display: flex;
 }
 
-@container scheduler (min-width: 640px) {
-    ui-scheduler-side-panel {
-        display: flex;
-    }
+/* In the sheet the panel is the content, not a column beside it. */
+ui-sheet-content ui-scheduler-side-panel {
+    justify-content: center;
 }

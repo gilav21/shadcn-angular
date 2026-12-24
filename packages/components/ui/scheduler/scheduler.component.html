@@ -1,12 +1,14 @@
-<ng-content select="ui-scheduler-toolbar">
+<ng-content select="ui-scheduler-toolbar" />
+@if (!toolbar()) {
     <ui-scheduler-toolbar />
-</ng-content>
+}
 <span class="sr-only" aria-live="polite" data-slot="scheduler-announcer">{{ announcement() }}</span>
+<span class="sr-only" aria-live="polite" data-slot="scheduler-slot-announcer">{{ store.notice() }}</span>
 <div data-slot="scheduler-main">
-    @if (sidePanel()) {
+    @if (sidePanel() && !store.narrow()) {
         <ui-scheduler-side-panel />
     }
-    <div data-slot="scheduler-view">
+    <div data-slot="scheduler-view" tabindex="-1" (touchstart)="swipeStart($event)" (touchend)="swipeEnd($event)" (touchcancel)="swipeCancel()">
         @if (isTimeGrid()) {
             <ui-scheduler-time-grid />
         } @else if (current() === 'month') {
@@ -18,3 +20,10 @@
         }
     </div>
 </div>
+@if (sidePanel() && store.narrow()) {
+    <ui-sheet [open]="store.panelOpen()" (openChange)="store.panelOpen.set($event)">
+        <ui-sheet-content side="left" class="w-full sm:max-w-sm" [title]="store.t().sidePanel">
+            <ui-scheduler-side-panel />
+        </ui-sheet-content>
+    </ui-sheet>
+}

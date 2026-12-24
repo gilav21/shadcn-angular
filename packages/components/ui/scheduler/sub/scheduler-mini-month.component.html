@@ -12,9 +12,9 @@
                 @for (cell of week; track $index) {
                     <td [attr.data-marked]="cell?.inRange ? '' : null">
                         @if (cell) {
-                            <button type="button" data-slot="scheduler-mini-day" [attr.data-date]="cell.iso" [attr.aria-label]="cell.name"
+                            <button type="button" data-slot="scheduler-mini-day" data-cell [attr.tabindex]="stop() === cell.day ? 0 : -1" [attr.data-date]="cell.iso" [attr.aria-label]="cell.name"
                                     [attr.data-today]="cell.today ? '' : null" [attr.data-busy]="cell.busy ? '' : null"
-                                    [attr.data-in-range]="cell.inRange ? '' : null" (pointerdown)="held = false" (click)="press($event, cell.day)">{{ cell.label }}</button>
+                                    [attr.data-in-range]="cell.inRange ? '' : null" (focus)="cursor.set(cell.day)" (keydown)="onKey($event, cell.day)" (pointerdown)="held = false" (click)="press($event, cell.day)">{{ cell.label }}</button>
                         }
                     </td>
                 }

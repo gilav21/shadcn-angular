@@ -21,6 +21,8 @@ export interface SchedulerSource<T> {
     readonly calendars: Signal<readonly SchedulerCalendar[]>;
     readonly showWeekNumbers: Signal<boolean>;
     readonly dayCount: Signal<number>;
+    readonly mobileDayCount: Signal<number>;
+    readonly sidePanel: Signal<boolean>;
     readonly agendaDays: Signal<number>;
     readonly timeZone: Signal<string | undefined>;
     readonly secondaryTimeZone: Signal<string | undefined>;
@@ -90,6 +92,15 @@ export class SchedulerStore<T = unknown> {
     /** The current instant; the time grid advances it once a minute. */
     readonly now = signal(Date.now());
 
+    /** Narrower than a phone breakpoint; measured by the shell. */
+    readonly narrow = signal(false);
+
+    /** The side panel of a narrow scheduler, which opens over the calendar. */
+    readonly panelOpen = signal(false);
+
+    /** Said aloud as the keyboard moves through the hours of a day, which no focus change announces. */
+    readonly notice = signal('');
+
     connect(source: SchedulerSource<T>): void {
         this.source = source;
     }
@@ -112,11 +123,13 @@ export class SchedulerStore<T = unknown> {
     readonly viewOptions = computed<ViewOptions>(() => ({
         weekStartsOn: this.source.weekStartsOn() ?? weekStartFor(this.localeCode()),
         workingDays: this.source.workingDays() ?? workingDaysFor(this.localeCode()),
-        dayCount: clampDayCount(this.source.dayCount()),
+        dayCount: clampDayCount(this.narrow() ? this.source.mobileDayCount() : this.source.dayCount()),
         agendaDays: this.source.agendaDays(),
     }));
 
     readonly view = computed(() => this.source.view());
+
+    readonly rtl = computed(() => this.t().rtl === true);
 
     readonly day = computed(() => toDayStamp(this.source.date(), this.zone()));
 

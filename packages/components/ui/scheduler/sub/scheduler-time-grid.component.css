@@ -155,6 +155,21 @@
     outline-offset: -2px;
 }
 
+/* Only the keyboard has a cursor to show. Clear of the sticky header when scrolled into view. */
+[data-slot="scheduler-cursor"] {
+    display: none;
+    position: absolute;
+    inset-inline: 2px;
+    scroll-margin-block: 6rem 1rem;
+    border: 2px solid var(--ring);
+    border-radius: 0.25rem;
+    pointer-events: none;
+}
+
+[data-slot="scheduler-column"]:focus-visible [data-slot="scheduler-cursor"] {
+    display: block;
+}
+
 [data-slot="scheduler-off-hours"] {
     position: absolute;
     inset-inline: 0;
@@ -230,5 +245,12 @@
     [data-slot="scheduler-day-number"],
     [data-slot="scheduler-weekday"] {
         font-size: 0.75rem;
+    }
+}
+
+/* A bar of the all-day row is a whole target; a timed block is as tall as its duration. */
+@media (pointer: coarse) {
+    [data-slot="scheduler-all-day"] {
+        --_lane: 2.875rem;
     }
 }

@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, computed, inject, input, linkedSignal } from '@angular/core';
 import { cn } from '../../../lib/utils';
 import { ButtonComponent } from '../../button';
 import { CheckboxComponent } from '../../checkbox';
+import { focusAfterRender } from '../scheduler.keyboard';
 import { SchedulerStore } from '../scheduler.store';
-import { DAY, addMonthsTo } from '../scheduler.utils';
+import { DAY, addMonthsTo, isoDay } from '../scheduler.utils';
 import { SchedulerMiniMonthComponent } from './scheduler-mini-month.component';
 
 /** A mini month to move by, and the calendars to show or hide. */
@@ -19,6 +20,8 @@ export class SchedulerSidePanelComponent {
 
     protected readonly classes = computed(() => cn(this.class()));
     protected readonly store = inject(SchedulerStore);
+    private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    private readonly injector = inject(Injector);
 
     /** The month browsed: the calendar's, until the arrows move it. */
     protected readonly month = linkedSignal(() => {
@@ -38,6 +41,12 @@ export class SchedulerSidePanelComponent {
         const { start, end } = this.store.period();
         return new Set(Array.from({ length: (end - start) / DAY }, (...[, index]) => start + index * DAY));
     });
+
+    protected moveTo(day: number): void {
+        const date = new Date(day);
+        this.month.set(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
+        focusAfterRender(this.element, `[data-date="${isoDay(day)}"]`, this.injector);
+    }
 
     protected browse(months: number): void {
         this.month.set(addMonthsTo(this.month(), months));

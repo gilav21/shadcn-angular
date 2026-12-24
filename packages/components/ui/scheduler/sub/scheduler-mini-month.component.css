@@ -88,8 +88,9 @@
 @media (pointer: coarse) {
     [data-slot="scheduler-mini-day"] {
         min-width: 0;
-        min-height: 2rem;
-        width: 2rem;
-        height: 2rem;
+        min-height: 2.75rem;
+        width: 100%;
+        max-width: 2.75rem;
+        height: 2.75rem;
     }
 }
