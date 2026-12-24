@@ -381,9 +381,9 @@ panel), `ui-tooltip` — barrel imports only.
 | 1 | Write failing tests T-1…T-8, T-14, T-16 + fixture | UC-1…UC-9, UC-15, UC-17 | PR 1: merged (#500) | — | — | — |
 | 2 | Shell, store, toolbar/nav/switcher, locales, density css | UC-2, UC-3, UC-9, UC-22 | PR 1: merged (#500) | — | — | — |
 | 3 | Time-grid views (day/week/work-week/N-day): layout, all-day row, now line, zones, secondary gutter, event block | UC-1, UC-4…UC-8, UC-15 | PR 1: merged (#500) | — | — | — |
-| 4 | Write failing tests T-9…T-13; implement month (+N more popover), year, agenda | UC-10…UC-12 | PR 2: built, not yet reviewed | — | — | — |
-| 5 | Side panel: mini-month + calendars list | UC-13, UC-14 | PR 2: built, not yet reviewed | — | — | — |
-| 6 | Write failing T-15, T-17…T-20; keyboard, grid a11y, RTL, responsive/mobile, swipe, custom templates | UC-16…UC-21 | ⬜ Not started | — | — | — |
+| 4 | Write failing tests T-9…T-13; implement month (+N more popover), year, agenda | UC-10…UC-12 | PR 2: merged (#502) | — | — | — |
+| 5 | Side panel: mini-month + calendars list | UC-13, UC-14 | PR 2: merged (#502) | — | — | — |
+| 6 | Write failing T-15, T-17…T-20; keyboard, grid a11y, RTL, responsive/mobile, swipe, custom templates | UC-16…UC-21 | PR 3: built, not yet reviewed | — | — | — |
 | 7 | Perf test T-22 and fixes | UC-23 | ⬜ Not started | — | — | — |
 | 7a | (revision 2) Write failing T-25, T-26; generic `ui-scheduler<T>` with adapter and item types (do this **inside tasks 2–3** if they are not started yet; the store must be generic from its first line) | UC-24, UC-25 | PR 1: merged (#500) | — | — | — |
 | 7b | (revision 2) Write failing T-27…T-29, T-32; violation markings, conflicts panel, markings rendering | UC-26…UC-28 | ⬜ Not started | — | — | — |
@@ -490,3 +490,23 @@ Tests for tasks 4 and 5 were written first (`scheduler.period-views.spec.ts`).
 - **Separate days (owner request, after PR 2 was built).** Ctrl/Cmd+click or a long press on a day of the side panel's mini month adds it to the columns shown, starting from the current date; picking it again takes it out, and one left is an ordinary day. New two-way `selectedDays` (ISO dates), used by the `day` view with two or more, at most 14. A plain click or another view drops the pick; Previous/Next move it by whole weeks. Phones have no side panel, so they have no pick.
 
 - **PR 2 review, round 1.** Fixed: a second "+N more" opened empty; month lanes stayed stale when the week count changed; hiding a calendar revived a moved occurrence (calendars are now filtered after expansion); the agenda kept its scroll across periods; `date` set from outside was ignored while days were picked; the day view opened although `views` left it out (now only the date moves); a continued month bar repeated its start time; Ctrl/long press did nothing in the year view; a 12-hour time could turn an RTL title around. Left for PR 3: day buttons under 44px on touch (seven do not fit the 15rem panel or a phone month).
+
+### 2026-12-25 — PR 3: keyboard, phone, touch (branch `feat/scheduler-a11y-touch`)
+
+Tests first (`scheduler.a11y-touch.spec.ts`). Mutation check: 23 breaks, 22 caught at first;
+the phone day count needed a test where it differs from the desktop one.
+
+Choices made where the text above leaves room or differs:
+
+- **One tab stop per grid** (time grid, month, each small month). Arrows move; Enter
+  activates the slot the cursor is on, which a click also moves. Events stay tab stops.
+- **Phone** means the scheduler itself is under 640px, not the window. It opens in
+  three days (`mobileDayCount` defaults to 3, not the 1 of 3.1: one column wastes the
+  width and "1 days" is a day). Only the default `week` view gives way, and only once.
+- The side panel opens as a full-width sheet from a button in `ui-scheduler-nav`, so a
+  custom toolbar that reuses the nav keeps it.
+- Keys are read by letter, or by position on a layout that types another alphabet.
+- **Under 44px on touch, left as they are:** timed blocks (as tall as their duration),
+  and the month view's day number, "+N" and bars (a phone month cell is about 45px wide).
+- A real touch device has not been tried; swipe and long press are tested with
+  synthetic touch events, and the 44px sizes were measured in the emulated phone.

@@ -14,7 +14,7 @@ import { SchedulerToolbarComponent } from './sub/scheduler-toolbar.component';
         <input aria-label="outside" />
         <div [style.width.px]="width()">
             <ui-scheduler [items]="items" [(view)]="view" [(date)]="date" timeZone="Europe/Berlin" [locale]="locale()"
-                          [sidePanel]="true" [mobileView]="mobileView()" style="height: 600px" (slotClick)="slots.push($event)" />
+                          [sidePanel]="true" [mobileView]="mobileView()" [dayCount]="5" [views]="views()" style="height: 600px" (slotClick)="slots.push($event)" />
         </div>
     `,
 })
@@ -25,6 +25,7 @@ class Host {
     readonly locale = signal('en-GB');
     readonly width = signal(1000);
     readonly mobileView = signal<SchedulerView>('days');
+    readonly views = signal<readonly SchedulerView[]>(['day', 'week', 'days', 'month', 'year', 'agenda']);
     readonly slots: SchedulerSlotClick[] = [];
 }
 
@@ -128,6 +129,9 @@ describe('SchedulerComponent keyboard, phone and touch', () => {
         await press(fixture, 'ש', { code: 'KeyA' });
         expect(host.view()).toBe('agenda');
         await press(fixture, '2');
+        expect(host.view()).toBe('week');
+        // The work week is not offered here.
+        await press(fixture, '3');
         expect(host.view()).toBe('week');
         await press(fixture, 't');
         expect(host.date()).not.toBe('2027-03-10');
