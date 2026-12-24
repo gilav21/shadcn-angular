@@ -510,3 +510,5 @@ Choices made where the text above leaves room or differs:
   and the month view's day number, "+N" and bars (a phone month cell is about 45px wide).
 - A real touch device has not been tried; swipe and long press are tested with
   synthetic touch events, and the 44px sizes were measured in the emulated phone.
+
+- **PR 3 review, round 1.** Fixed: the phone default ignored `views`; it was skipped for a scheduler first drawn hidden; an open phone panel survived widening and swallowed the keys; Page keys no longer scrolled the agenda and year views (they scroll there again, so UC-16's period change applies to the grids and the toolbar); a narrow `days` view could show more columns than `dayCount` (`mobileDayCount` is now a maximum); punctuation switched views on AZERTY and Dvorak; mini-month days were ovals on a touch tablet; a toolbar wrapped in another element removed the built-in one; a swipe in the "+N more" list changed the month.

@@ -12,9 +12,9 @@ import { SchedulerToolbarComponent } from './sub/scheduler-toolbar.component';
     imports: [SchedulerComponent],
     template: `
         <input aria-label="outside" />
-        <div [style.width.px]="width()">
+        <div [style.width.px]="width()" [style.display]="hidden() ? 'none' : null">
             <ui-scheduler [items]="items" [(view)]="view" [(date)]="date" timeZone="Europe/Berlin" [locale]="locale()"
-                          [sidePanel]="true" [mobileView]="mobileView()" [dayCount]="5" [views]="views()" style="height: 600px" (slotClick)="slots.push($event)" />
+                          [sidePanel]="true" [mobileView]="mobileView()" [dayCount]="dayCount()" [views]="views()" style="height: 600px" (slotClick)="slots.push($event)" />
         </div>
     `,
 })
@@ -24,12 +24,14 @@ class Host {
     readonly date = signal<Date | string>('2027-03-10');
     readonly locale = signal('en-GB');
     readonly width = signal(1000);
+    readonly hidden = signal(false);
+    readonly dayCount = signal(5);
     readonly mobileView = signal<SchedulerView>('days');
     readonly views = signal<readonly SchedulerView[]>(['day', 'week', 'days', 'month', 'year', 'agenda']);
     readonly slots: SchedulerSlotClick[] = [];
 }
 
-type Setup = Partial<{ view: SchedulerView; date: string; locale: string; width: number; mobileView: SchedulerView }>;
+type Setup = Partial<{ view: SchedulerView; date: string; locale: string; width: number; mobileView: SchedulerView; views: SchedulerView[]; dayCount: number; hidden: boolean }>;
 
 const settle = async (fixture: ComponentFixture<unknown>): Promise<void> => {
     await fixture.whenStable();
@@ -45,6 +47,9 @@ async function render(setup: Setup = {}): Promise<{ fixture: ComponentFixture<Ho
     if (setup.locale) host.locale.set(setup.locale);
     if (setup.width) host.width.set(setup.width);
     if (setup.mobileView) host.mobileView.set(setup.mobileView);
+    if (setup.views) host.views.set(setup.views);
+    if (setup.dayCount) host.dayCount.set(setup.dayCount);
+    if (setup.hidden) host.hidden.set(true);
     await settle(fixture);
     return { fixture, host, root: fixture.nativeElement as HTMLElement };
 }
@@ -198,9 +203,49 @@ describe('SchedulerComponent keyboard, phone and touch', () => {
     it('keeps the view a phone was asked to keep, or was not left at the default', async () => {
         expect((await render({ width: 320, mobileView: 'week' })).host.view()).toBe('week');
         expect((await render({ width: 320, view: 'month' })).host.view()).toBe('month');
+        expect((await render({ width: 320, views: ['week', 'month'] })).host.view()).toBe('week');
         const wide = await render();
         expect(wide.host.view()).toBe('week');
         expect(wide.root.querySelector('[data-slot="scheduler-panel-button"]')).toBeNull();
+    });
+
+    it('takes the phone view when it first has a width, with no more days than were asked for', async () => {
+        const { fixture, host, root } = await render({ width: 320, hidden: true, dayCount: 2 });
+        expect(host.view()).toBe('week');
+        host.hidden.set(false);
+        await settle(fixture);
+        expect(host.view()).toBe('days');
+        expect(columns(root)).toHaveLength(2);
+    });
+
+    it('forgets an open panel once wide again, so the keys work', async () => {
+        const { fixture, host, root } = await render({ width: 320, view: 'day' });
+        one(root, '[data-slot="scheduler-panel-button"] button').click();
+        await settle(fixture);
+        host.width.set(1000);
+        await settle(fixture);
+        column(root, '2027-03-10').focus();
+        await press(fixture, 'PageDown');
+        expect(host.date()).toBe('2027-03-11');
+        host.width.set(320);
+        await settle(fixture);
+        expect(root.querySelector('[data-slot="sheet-content"]')).toBeNull();
+    });
+
+    it('leaves the Page keys to scrolling in the agenda, and punctuation to nobody', async () => {
+        const { fixture, host, root } = await render({ view: 'agenda' });
+        const scroll = new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true, cancelable: true });
+        one(root, '[data-slot="scheduler-view"]').dispatchEvent(scroll);
+        await settle(fixture);
+        expect([scroll.defaultPrevented, host.date()]).toEqual([false, '2027-03-10']);
+
+        one(root, '[data-slot="scheduler-view"]').focus();
+        // AZERTY types a comma where QWERTY has M.
+        await press(fixture, ',', { code: 'KeyM' });
+        expect(host.view()).toBe('agenda');
+        // A Hebrew layout types an apostrophe where QWERTY has W.
+        await press(fixture, "'", { code: 'KeyW' });
+        expect(host.view()).toBe('week');
     });
 
     it('changes period on a sideways swipe, mirrored right to left, and not on a scroll', async () => {
@@ -219,6 +264,14 @@ describe('SchedulerComponent keyboard, phone and touch', () => {
         await swipe(fixture, view(), 120);
         expect(host.date()).toBe('2027-03-17');
     });
+
+    it('does not take a swipe inside the list of a day for a swipe of the month', async () => {
+        const { fixture, host, root } = await render({ view: 'month' });
+        one(root, '[data-date="2027-03-10"] [data-slot="scheduler-more-button"]').click();
+        await settle(fixture);
+        await swipe(fixture, one(root, '[data-slot="scheduler-day-events"]'), -120);
+        expect(host.date()).toBe('2027-03-10');
+    });
 });
 
 @Component({
@@ -228,6 +281,7 @@ describe('SchedulerComponent keyboard, phone and touch', () => {
             @if (custom()) {
                 <ui-scheduler-toolbar><span class="mine">Team</span></ui-scheduler-toolbar>
             }
+            <div><ui-scheduler-toolbar><span>Wrapped</span></ui-scheduler-toolbar></div>
             <ng-template uiSchedulerDayHeader let-day><em>{{ day.dayOfMonth }}!</em></ng-template>
         </ui-scheduler>
     `,

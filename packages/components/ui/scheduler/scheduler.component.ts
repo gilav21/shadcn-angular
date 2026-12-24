@@ -73,9 +73,9 @@ export class SchedulerComponent<T = unknown> {
      * there are at least two.
      */
     readonly selectedDays = model<readonly string[]>([]);
-    /** The view a narrow scheduler opens in, in place of the default week. */
+    /** The view a narrow scheduler opens in, in place of the default week, where `views` offers it. */
     readonly mobileView = input<SchedulerView>('days');
-    /** Columns of the `days` view while narrow. */
+    /** The most columns the `days` view shows while narrow. */
     readonly mobileDayCount = input(3);
     /** The views the switcher offers. */
     readonly views = input<readonly SchedulerView[]>(ALL_VIEWS);
@@ -122,7 +122,7 @@ export class SchedulerComponent<T = unknown> {
     private readonly itemTemplates = contentChildren(SchedulerItemDirective);
     private readonly dayHeader = contentChild(SchedulerDayHeaderDirective);
     private readonly timeGrid = viewChild(SchedulerTimeGridComponent);
-    protected readonly toolbar = contentChild(SchedulerToolbarComponent);
+    protected readonly toolbar = contentChild(SchedulerToolbarComponent, { descendants: false });
 
     protected readonly isTimeGrid = computed(() => TIME_GRID_VIEWS.includes(this.view()));
     protected readonly announcement = this.store.title;
@@ -203,6 +203,7 @@ export class SchedulerComponent<T = unknown> {
     /** False for a view that is not offered. */
     private run(shortcut: SchedulerShortcut, target: HTMLElement): boolean {
         const fromView = target.closest('[data-slot="scheduler-view"]') !== null;
+        if (fromView && this.scrolls(shortcut)) return false;
         if (shortcut === 'today') this.store.goToday();
         else if (shortcut === 'previousPeriod') this.store.step(-1);
         else if (shortcut === 'nextPeriod') this.store.step(1);
@@ -210,6 +211,12 @@ export class SchedulerComponent<T = unknown> {
         else return false;
         if (fromView) this.keepFocus();
         return true;
+    }
+
+    /** The agenda and the year are long pages: inside them the Page keys scroll, as anywhere. */
+    private scrolls(shortcut: SchedulerShortcut): boolean {
+        const paging = shortcut === 'previousPeriod' || shortcut === 'nextPeriod';
+        return paging && (this.view() === 'agenda' || this.view() === 'year');
     }
 
     /** The view opens around the day the keyboard is on. */
@@ -231,7 +238,9 @@ export class SchedulerComponent<T = unknown> {
 
     protected swipeStart(event: TouchEvent): void {
         const [finger] = event.touches;
-        this.touch = event.touches.length === 1 ? { x: finger.clientX, y: finger.clientY, at: event.timeStamp } : undefined;
+        // The list behind "+N more" sits inside the month, but dragging over it is not a swipe of it.
+        const own = event.touches.length === 1 && !(event.target as Element).closest('[data-slot="scheduler-more"]');
+        this.touch = own ? { x: finger.clientX, y: finger.clientY, at: event.timeStamp } : undefined;
     }
 
     protected swipeEnd(event: TouchEvent): void {
@@ -250,16 +259,27 @@ export class SchedulerComponent<T = unknown> {
     }
 
     private watchWidth(destroy: DestroyRef): void {
+        let measured = false;
         const measure = (): void => {
+            // Zero while hidden (an inactive tab, a closed accordion): not a width to lay out for.
             const width = this.element.clientWidth;
-            if (width > 0) this.store.narrow.set(width < NARROW);
+            if (width === 0) return;
+            this.store.narrow.set(width < NARROW);
+            // A wide layout has no sheet; left open it would swallow the keys and come back later.
+            if (width >= NARROW) this.store.panelOpen.set(false);
+            if (!measured) this.giveWayToNarrow();
+            measured = true;
         };
         measure();
-        // Only the default view gives way, and only once: a later rotation must not undo a choice.
-        if (this.store.narrow() && this.view() === 'week') this.view.set(this.mobileView());
         const observer = new ResizeObserver(measure);
         observer.observe(this.element);
         destroy.onDestroy(() => observer.disconnect());
+    }
+
+    /** Only the default view gives way, and only once: a later rotation must not undo a choice. */
+    private giveWayToNarrow(): void {
+        const view = this.mobileView();
+        if (this.store.narrow() && this.view() === 'week' && this.views().includes(view)) this.view.set(view);
     }
 
     today(): void {

@@ -15,10 +15,17 @@ export function hasModifier(event: KeyboardEvent): boolean {
     return event.ctrlKey || event.metaKey || event.altKey;
 }
 
-/** The Latin letter of a key. A layout that types another alphabet (Hebrew, Russian) is read by the key's position. */
+/**
+ * The Latin letter of a key. A layout that types another alphabet (Hebrew,
+ * Russian) is read by the key's position; punctuation is not, since Latin
+ * layouts put it where QWERTY has letters.
+ */
 function letterOf(event: KeyboardEvent): string {
-    if (/^[a-z]$/i.test(event.key)) return event.key.toLowerCase();
-    return event.key.length === 1 && event.code.startsWith('Key') ? event.code.slice(3).toLowerCase() : '';
+    const { key, code } = event;
+    if (/^[a-z]$/i.test(key)) return key.toLowerCase();
+    // Hebrew has no letter on the W key, only an apostrophe.
+    const otherAlphabet = /^\p{L}$/u.test(key) || (key === "'" && code === 'KeyW');
+    return otherAlphabet && code.startsWith('Key') ? code.slice(3).toLowerCase() : '';
 }
 
 /** What a key pressed somewhere in the scheduler asks for. */

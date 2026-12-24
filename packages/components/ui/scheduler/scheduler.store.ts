@@ -123,7 +123,7 @@ export class SchedulerStore<T = unknown> {
     readonly viewOptions = computed<ViewOptions>(() => ({
         weekStartsOn: this.source.weekStartsOn() ?? weekStartFor(this.localeCode()),
         workingDays: this.source.workingDays() ?? workingDaysFor(this.localeCode()),
-        dayCount: clampDayCount(this.narrow() ? this.source.mobileDayCount() : this.source.dayCount()),
+        dayCount: clampDayCount(this.narrow() ? Math.min(this.source.dayCount(), this.source.mobileDayCount()) : this.source.dayCount()),
         agendaDays: this.source.agendaDays(),
     }));
 
