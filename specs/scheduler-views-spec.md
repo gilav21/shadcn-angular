@@ -383,7 +383,7 @@ panel), `ui-tooltip` — barrel imports only.
 | 3 | Time-grid views (day/week/work-week/N-day): layout, all-day row, now line, zones, secondary gutter, event block | UC-1, UC-4…UC-8, UC-15 | PR 1: merged (#500) | — | — | — |
 | 4 | Write failing tests T-9…T-13; implement month (+N more popover), year, agenda | UC-10…UC-12 | PR 2: merged (#502) | — | — | — |
 | 5 | Side panel: mini-month + calendars list | UC-13, UC-14 | PR 2: merged (#502) | — | — | — |
-| 6 | Write failing T-15, T-17…T-20; keyboard, grid a11y, RTL, responsive/mobile, swipe, custom templates | UC-16…UC-21 | PR 3: built, not yet reviewed | — | — | — |
+| 6 | Write failing T-15, T-17…T-20; keyboard, grid a11y, RTL, responsive/mobile, swipe, custom templates | UC-16…UC-21 | PR 3: reviewed, open (#503) | — | — | — |
 | 7 | Perf test T-22 and fixes | UC-23 | ⬜ Not started | — | — | — |
 | 7a | (revision 2) Write failing T-25, T-26; generic `ui-scheduler<T>` with adapter and item types (do this **inside tasks 2–3** if they are not started yet; the store must be generic from its first line) | UC-24, UC-25 | PR 1: merged (#500) | — | — | — |
 | 7b | (revision 2) Write failing T-27…T-29, T-32; violation markings, conflicts panel, markings rendering | UC-26…UC-28 | ⬜ Not started | — | — | — |
@@ -512,3 +512,4 @@ Choices made where the text above leaves room or differs:
   synthetic touch events, and the 44px sizes were measured in the emulated phone.
 
 - **PR 3 review, round 1.** Fixed: the phone default ignored `views`; it was skipped for a scheduler first drawn hidden; an open phone panel survived widening and swallowed the keys; Page keys no longer scrolled the agenda and year views (they scroll there again, so UC-16's period change applies to the grids and the toolbar); a narrow `days` view could show more columns than `dayCount` (`mobileDayCount` is now a maximum); punctuation switched views on AZERTY and Dvorak; mini-month days were ovals on a touch tablet; a toolbar wrapped in another element removed the built-in one; a swipe in the "+N more" list changed the month.
+- Also under 44px: the mini month days beside the calendar on a touch tablet (round, about 31px; seven do not fit the 15rem panel).
