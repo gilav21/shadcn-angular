@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, linkedSignal, signal } from '@angular/core';
 import type { ModelSignal, Signal, TemplateRef } from '@angular/core';
 import { SCHEDULER_EVENT_ADAPTER, assertTimeZone, overlapRules, parseRRule, resolveItemType, toOccurrences, weekStartFor, workingDaysFor } from '../../lib/scheduler';
-import type { MarkingOccurrence, Occurrence, OverlapConfig, SchedulerAdapter, SchedulerItemType, SchedulerMarking, SchedulerRule, SchedulerViolation, Weekday } from '../../lib/scheduler';
+import type { MarkingOccurrence, Occurrence, RulesOptions, OverlapConfig, SchedulerAdapter, SchedulerItemType, SchedulerMarking, SchedulerRule, SchedulerViolation, Weekday } from '../../lib/scheduler';
 import { blockingMarking, drawnMarkings, findConflicts } from './scheduler.conflicts';
 import type { ShownConflict } from './scheduler.conflicts';
 import { UI_LOCALE_ID } from '../../lib/i18n';
@@ -43,6 +43,8 @@ export interface SchedulerSource<T> {
     readonly markings: Signal<readonly SchedulerMarking[]>;
     readonly showSkipped: Signal<boolean>;
     readonly loadedRange: Signal<SchedulerRange | undefined>;
+    readonly ruleKeys: Signal<RulesOptions<T>['keys']>;
+    readonly ruleKeyData: Signal<RulesOptions<T>['keyData']>;
     readonly filter: Signal<SchedulerFilter>;
     readonly colorBy: Signal<string | undefined>;
     readonly sideList: Signal<string>;
@@ -256,6 +258,8 @@ export class SchedulerStore<T = unknown> {
             weekStartsOn: this.viewOptions().weekStartsOn,
             locale: this.localeCode(),
             loaded: this.source.loadedRange(),
+            keys: this.source.ruleKeys(),
+            keyData: this.source.ruleKeyData(),
             shows: Object.keys(this.source.filter()).length > 0 ? item => this.passesFilter(item, adapter) : undefined,
         });
     });

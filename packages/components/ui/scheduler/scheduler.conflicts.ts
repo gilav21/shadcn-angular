@@ -1,5 +1,5 @@
 import { evaluateRules, evaluationRange, expandMarkings, intersects, ruleRange, toOccurrences } from '../../lib/scheduler';
-import type { MarkingOccurrence, Occurrence, SchedulerAdapter, SchedulerItemType, SchedulerMarking, SchedulerRule, SchedulerSeverity, SchedulerViolation, Weekday } from '../../lib/scheduler';
+import type { MarkingOccurrence, Occurrence, RulesOptions, SchedulerAdapter, SchedulerItemType, SchedulerMarking, SchedulerRule, SchedulerSeverity, SchedulerViolation, Weekday } from '../../lib/scheduler';
 import type { SchedulerRange } from './scheduler.types';
 
 const RANK: Readonly<Record<SchedulerSeverity, number>> = { error: 0, warning: 1, info: 2 };
@@ -32,6 +32,8 @@ export interface ConflictQuery<T> {
     weekStartsOn: Weekday;
     locale: string;
     loaded?: SchedulerRange;
+    keys: RulesOptions<T>['keys'];
+    keyData: RulesOptions<T>['keyData'];
     /** Conflicts none of whose items pass are left out: the calendar is not showing them. */
     shows?: (item: T) => boolean;
 }
@@ -51,7 +53,7 @@ function isAbout<T>(violation: SchedulerViolation, items: ReadonlyMap<string, T>
 export function findConflicts<T>(query: ConflictQuery<T>): ShownConflict[] {
     const { items, adapter, rules, markings, zone, range } = query;
     if (rules.length === 0) return [];
-    const options = { adapter, zone, range, weekStartsOn: query.weekStartsOn, locale: query.locale, markings, itemTypes: query.itemTypes };
+    const options = { adapter, zone, range, weekStartsOn: query.weekStartsOn, locale: query.locale, markings, itemTypes: query.itemTypes, keys: query.keys, keyData: query.keyData };
     const read = evaluationRange(rules, options);
     const place = (from: number, to: number): Occurrence<T>[] => toOccurrences(items, adapter, { start: from, end: to }, zone, markings).occurrences;
     let occurrences = place(read.start, read.end);

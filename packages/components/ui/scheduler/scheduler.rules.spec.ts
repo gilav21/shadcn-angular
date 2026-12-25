@@ -5,7 +5,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { shiftAdapter } from '../../lib/scheduler/__fixtures__/adapters';
 import { ROSTER_SHIFTS, ROSTER_VACATION, ROSTER_ZONE, berlin } from '../../lib/scheduler/__fixtures__/hospital-roster';
 import type { Shift } from '../../lib/scheduler/__fixtures__/hospital-roster';
-import { SCHEDULER_EVENT_ADAPTER, maxMinutesPerPeriod } from '../../lib/scheduler';
+import { SCHEDULER_EVENT_ADAPTER, coverage, maxMinutesPerPeriod } from '../../lib/scheduler';
 import type { OverlapConfig, SchedulerMarking, SchedulerRule, SchedulerViolation } from '../../lib/scheduler';
 import { SchedulerComponent } from './scheduler.component';
 import type { SchedulerBlock, SchedulerRange, SchedulerSlotClick, SchedulerView } from './scheduler.types';
@@ -18,7 +18,7 @@ const HOURS = maxMinutesPerPeriod<Shift>({ dimension: 'worker', period: 'week', 
         <div style="width: 1200px">
             <ui-scheduler [items]="$any(items())" [adapter]="$any(adapter())" [(view)]="view" [(date)]="date" [timeZone]="zone" locale="en-GB" [sidePanel]="true"
                           [rules]="rules()" [overlap]="overlap()" [blocks]="blocks()" [markings]="markings()" [showSkipped]="showSkipped()"
-                          [loadedRange]="loadedRange()" style="height: 700px" (slotClick)="slots.push($event)" (violationsChange)="violations = $event" />
+                          [loadedRange]="loadedRange()" [ruleKeys]="ruleKeys()" style="height: 700px" (slotClick)="slots.push($event)" (violationsChange)="violations = $event" />
         </div>
     `,
 })
@@ -34,6 +34,7 @@ class Host {
     readonly markings = signal<readonly SchedulerMarking[]>([]);
     readonly showSkipped = signal(false);
     readonly loadedRange = signal<SchedulerRange | undefined>(undefined);
+    readonly ruleKeys = signal<((dimension: string) => readonly string[]) | undefined>(undefined);
     readonly slots: SchedulerSlotClick[] = [];
     violations: readonly SchedulerViolation[] = [];
 }
@@ -108,6 +109,14 @@ describe('SchedulerComponent rules and conflicts', () => {
         one(root, '[data-slot="scheduler-side-panel"] [data-slot="scheduler-conflict"]').click();
         await settle(fixture);
         expect((document.activeElement as HTMLElement).dataset['eventId']).toMatch(/^w12-18-split/);
+    });
+
+    it('reports a key with no items at all, when the keys are given', async () => {
+        const { fixture, host } = await render({ items: [], rules: [coverage<Shift>({ dimension: 'ward', min: 1 })] });
+        expect(host.violations).toEqual([]);
+        host.ruleKeys.set(() => ['ward-z']);
+        await settle(fixture);
+        expect([...new Set(host.violations.map(each => each.key))]).toEqual(['ward-z']);
     });
 
     it('says when a conflict was measured on less than the loaded items', async () => {

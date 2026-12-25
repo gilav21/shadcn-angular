@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, a
 import { cn } from '../../lib/utils';
 import { createLocaleBindings, provideComponentLocale } from '../../lib/i18n';
 import type { LocaleInput } from '../../lib/i18n';
-import type { OverlapConfig, SchedulerAdapter, SchedulerItemType, SchedulerMarking, SchedulerRule, SchedulerViolation, Weekday, Occurrence } from '../../lib/scheduler';
+import type { OverlapConfig, SchedulerAdapter, SchedulerItemType, SchedulerMarking, SchedulerRule, SchedulerViolation, Weekday, Occurrence, RulesOptions } from '../../lib/scheduler';
 import { SCHEDULER_LOCALES } from './scheduler.locales';
 import type { SchedulerLocale } from './scheduler.locales';
 import { shortcutOf } from './scheduler.keyboard';
@@ -118,6 +118,10 @@ export class SchedulerComponent<T = unknown> {
     readonly showSkipped = input(false, { transform: booleanAttribute });
     /** The dates your `items` cover. Conflicts whose rule reads further are labelled as partial. */
     readonly loadedRange = input<SchedulerRange>();
+    /** Every key of a dimension, so rules can judge those with no items (an uncovered ward). */
+    readonly ruleKeys = input<RulesOptions<T>['keys']>();
+    /** The record of a key, read by `{ fromKey }` bounds (a worker's contract hours). */
+    readonly ruleKeyData = input<RulesOptions<T>['keyData']>();
     /** Per dimension, the only keys to show: `{ worker: ['w-3'] }`. */
     readonly filter = input<SchedulerFilter>({});
     /** A dimension whose keys give items their colour, in place of the item type. */
@@ -230,6 +234,8 @@ export class SchedulerComponent<T = unknown> {
             markings: this.markings,
             showSkipped: this.showSkipped,
             loadedRange: this.loadedRange,
+            ruleKeys: this.ruleKeys,
+            ruleKeyData: this.ruleKeyData,
             filter: this.filter,
             colorBy: this.colorBy,
             sideList: this.sideList,

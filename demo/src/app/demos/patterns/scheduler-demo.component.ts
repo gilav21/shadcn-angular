@@ -167,7 +167,7 @@ export class SchedulerDemoComponent {
 
   protected readonly rotaRules = [maxMinutesPerPeriod<Shift>({ id: 'weekly-hours', label: 'Weekly hours', dimension: 'worker', period: 'week', max: 45 * 60 })];
 
-  protected readonly closed = [{ start: thisWeek(3, '12:00'), end: thisWeek(3, '14:00'), label: 'Fire drill' }];
+  protected readonly closed = [{ start: thisWeek(3, '16:00'), end: thisWeek(3, '18:00'), label: 'Fire drill' }];
 
   protected readonly snippets = {
     rules: `const rules = [maxMinutesPerPeriod<Shift>({ dimension: 'worker', period: 'week', max: 45 * 60 })];
