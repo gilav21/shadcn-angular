@@ -269,9 +269,11 @@ export class SchedulerTimeGridComponent {
 
     /** The start of the slot holding `minute`; in a break, of the one before it. */
     private slotStart(minute: number): number {
-        const slots = this.slots();
-        const found = slots.filter(each => each.start <= minute).at(-1) ?? slots[0];
-        return found?.start ?? this.store.hours().min;
+        let found = this.slots()[0]?.start ?? this.store.hours().min;
+        for (const slot of this.slots()) {
+            if (slot.start <= minute) found = slot.start;
+        }
+        return found;
     }
 
     private activateSlotAt(day: number, minute: number): void {
