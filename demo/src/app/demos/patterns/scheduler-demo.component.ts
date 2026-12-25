@@ -109,10 +109,10 @@ const shift = (id: string, nurse: string, ward: string, kind: Shift['kind'], fro
 
       <h3 class="mt-4 font-semibold">{{ t().customHeading }}</h3>
       <p class="text-muted-foreground text-sm">{{ t().customDescription }}</p>
-      <ui-scheduler [items]="events" view="workWeek" scrollTime="08:00">
+      <ui-scheduler [items]="events" view="workWeek" [views]="['workWeek', 'month', 'agenda']" scrollTime="08:00">
         <ui-scheduler-toolbar>
           <ui-scheduler-nav />
-          <ui-scheduler-view-switcher [views]="['workWeek', 'month', 'agenda']" />
+          <ui-scheduler-view-switcher />
         </ui-scheduler-toolbar>
         <ng-template uiSchedulerDayHeader let-day>
           <span class="text-muted-foreground text-xs uppercase">{{ day.weekday }}</span>
@@ -194,10 +194,12 @@ export class SchedulerDemoComponent {
   protected readonly eventAdapter = SCHEDULER_EVENT_ADAPTER;
 
   protected readonly snippets = {
-    custom: `<ui-scheduler [items]="events" view="workWeek">
+    custom: `<!-- import { SCHEDULER_EVENT_ADAPTER } from '@/lib/scheduler';
+     eventAdapter = SCHEDULER_EVENT_ADAPTER; -->
+<ui-scheduler [items]="events" view="workWeek" [views]="['workWeek', 'month', 'agenda']">
   <ui-scheduler-toolbar>
     <ui-scheduler-nav />
-    <ui-scheduler-view-switcher [views]="['workWeek', 'month', 'agenda']" />
+    <ui-scheduler-view-switcher />
   </ui-scheduler-toolbar>
   <ng-template uiSchedulerDayHeader let-day>{{ day.weekday }} {{ day.dayOfMonth }}</ng-template>
   <ng-template [uiSchedulerEvent]="eventAdapter" let-occurrence>★ {{ occurrence.item.title }}</ng-template>

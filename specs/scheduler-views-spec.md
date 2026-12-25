@@ -541,3 +541,4 @@ Choices made where the text above leaves room or differs:
 - **T-24:** `e2e/harness/scheduler/` switches views, navigates, opens "+N more" and switches a calendar off.
 - **Demo:** a fourth example with a projected toolbar, day header and event template.
 - **§2.4 mutation checks:** all six re-run. "View shortcuts fire outside the scheduler" survived, because the test only typed in a field, which ignores shortcuts anyway; it now also presses a key on the page itself.
+- **Review fixes:** the demo limits `views` on the scheduler, not on the switcher; its snippet defines `eventAdapter`; stories for the remaining options. Looking at them showed that period names (UC-30) were clipped out of the gutter since PR 4; they now sit above the time, and the test checks where they are drawn.

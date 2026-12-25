@@ -1,6 +1,6 @@
 import { Meta, StoryObj, moduleMetadata } from '@storybook/angular';
 import { shiftAdapter, lectureAdapter } from '../../lib/scheduler/__fixtures__/adapters';
-import { ROSTER_SHIFTS, ROSTER_VACATION, ROSTER_ZONE } from '../../lib/scheduler/__fixtures__/hospital-roster';
+import { ROSTER_SHIFTS, ROSTER_VACATION, ROSTER_ZONE, berlin } from '../../lib/scheduler/__fixtures__/hospital-roster';
 import { rosterRules, timetableRules } from '../../lib/scheduler/__fixtures__/preset-report';
 import { TIMETABLE_LECTURES, TIMETABLE_MARKINGS, TIMETABLE_ZONE } from '../../lib/scheduler/__fixtures__/university-timetable';
 import type { SchedulerEvent } from '../../lib/scheduler';
@@ -9,6 +9,9 @@ import { SchedulerComponent } from './scheduler.component';
 import type { SchedulerCalendar } from './scheduler.types';
 import { SchedulerDayHeaderDirective } from './sub/scheduler-day-header.directive';
 import { SchedulerEventDirective } from './sub/scheduler-event.directive';
+import { SchedulerNavComponent } from './sub/scheduler-nav.component';
+import { SchedulerToolbarComponent } from './sub/scheduler-toolbar.component';
+import { SchedulerViewSwitcherComponent } from './sub/scheduler-view-switcher.component';
 
 const CALENDARS: SchedulerCalendar[] = [
     { id: 'team', name: 'Team', color: 'var(--chart-1)' },
@@ -28,7 +31,7 @@ const meta: Meta<SchedulerComponent> = {
     title: 'UI/Scheduler',
     component: SchedulerComponent,
     tags: ['autodocs'],
-    decorators: [moduleMetadata({ imports: [SchedulerDayHeaderDirective, SchedulerEventDirective] })],
+    decorators: [moduleMetadata({ imports: [SchedulerDayHeaderDirective, SchedulerEventDirective, SchedulerNavComponent, SchedulerToolbarComponent, SchedulerViewSwitcherComponent] })],
     parameters: {
         layout: 'fullscreen',
         docs: {
@@ -163,5 +166,79 @@ export const TimetableWithViolations: Story = {
         },
         template: `<ui-scheduler sidePanel showSkipped [items]="items" [adapter]="adapter" [rules]="rules" [markings]="markings"
             view="month" date="2026-04-06" [timeZone]="zone" sideList="room" />`,
+    }),
+};
+
+/** A toolbar of your own: it chooses what it holds; `views` on the scheduler limits what can be opened. */
+export const CustomToolbar: Story = {
+    render: () => ({
+        props: { items: EVENTS },
+        template: `
+        <ui-scheduler [items]="items" date="2027-03-10" timeZone="Europe/Berlin" view="workWeek" [views]="['workWeek', 'month', 'agenda']">
+            <ui-scheduler-toolbar>
+                <ui-scheduler-nav />
+                <ui-scheduler-view-switcher />
+            </ui-scheduler-toolbar>
+        </ui-scheduler>`,
+    }),
+};
+
+/** Days picked one by one, side by side. */
+export const SeparateDays: Story = {
+    render: () => ({
+        props: { items: EVENTS, picked: ['2027-03-08', '2027-03-10', '2027-03-12'] },
+        template: `<ui-scheduler sidePanel [items]="items" view="day" date="2027-03-10" [selectedDays]="picked" timeZone="Europe/Berlin" scrollTime="08:00" />`,
+    }),
+};
+
+/** `overlap` marks a worker booked twice; `blocks` closes a period to booking. */
+export const OverlapAndBlocks: Story = {
+    render: () => ({
+        props: {
+            items: ROSTER_SHIFTS,
+            adapter: shiftAdapter,
+            overlap: { worker: 'block' },
+            blocks: [{ start: berlin(18, 12), end: berlin(18, 15), label: 'Fire drill' }],
+            zone: ROSTER_ZONE,
+        },
+        template: `<ui-scheduler [items]="items" [adapter]="adapter" [overlap]="overlap" [blocks]="blocks"
+            view="day" date="2026-03-18" [timeZone]="zone" scrollTime="08:00" />`,
+    }),
+};
+
+/** One ward only, coloured by worker, with the loaded dates said so partial figures are labelled. */
+export const FilteredAndColored: Story = {
+    render: () => ({
+        props: {
+            items: ROSTER_SHIFTS,
+            adapter: shiftAdapter,
+            rules: rosterRules(),
+            filter: { ward: ['ward-a'] },
+            loaded: { start: new Date(berlin(16, 0)), end: new Date(berlin(28, 0)) },
+            zone: ROSTER_ZONE,
+        },
+        template: `<ui-scheduler [items]="items" [adapter]="adapter" [rules]="rules" [filter]="filter" colorBy="worker"
+            [loadedRange]="loaded" date="2026-03-18" [timeZone]="zone" />`,
+    }),
+};
+
+/** Lesson periods in place of equal slots, with classes of your own on items and slots. */
+export const TimeSlotsAndClasses: Story = {
+    render: () => ({
+        props: {
+            items: TIMETABLE_LECTURES,
+            adapter: lectureAdapter,
+            periods: [
+                { label: '1st', start: '09:00', end: '10:30' },
+                { label: '2nd', start: '10:45', end: '12:15' },
+                { label: '3rd', start: '13:00', end: '14:30' },
+                { label: '4th', start: '14:45', end: '16:15' },
+            ],
+            itemClass: (occurrence: { item: { teacherIds: string[] } }) => (occurrence.item.teacherIds.length > 1 ? 'italic' : ''),
+            slotClass: (slot: { start: Date }) => (slot.start.getUTCDay() === 5 ? 'bg-muted' : ''),
+            zone: TIMETABLE_ZONE,
+        },
+        template: `<ui-scheduler [items]="items" [adapter]="adapter" [timeSlots]="periods" [itemClass]="itemClass" [slotClass]="slotClass"
+            view="workWeek" date="2026-03-03" [timeZone]="zone" />`,
     }),
 };
