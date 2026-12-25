@@ -7,6 +7,7 @@ import { SCHEDULER_LOCALES } from './scheduler.locales';
 import type { SchedulerLocale } from './scheduler.locales';
 import { shortcutOf } from './scheduler.keyboard';
 import type { SchedulerShortcut } from './scheduler.keyboard';
+import type { ShownConflict } from './scheduler.conflicts';
 import { SchedulerStore } from './scheduler.store';
 import type { SchedulerSource } from './scheduler.store';
 import type { SchedulerBlock, SchedulerCalendar, SchedulerEventClick, SchedulerFilter, SchedulerSlot, SchedulerTimeSlot, SchedulerHours, SchedulerRange, SchedulerSlotClick, SchedulerView } from './scheduler.types';
@@ -191,7 +192,7 @@ export class SchedulerComponent<T = unknown> {
 
         effect(() => {
             const sought = this.store.sought();
-            if (sought) untracked(() => this.focusItem(sought.violation.occurrenceKeys));
+            if (sought) untracked(() => this.focusItem(sought));
         });
 
         effect(() => {
@@ -253,12 +254,17 @@ export class SchedulerComponent<T = unknown> {
     }
 
     /** The first of `keys` the view shows, brought into sight. */
-    private focusItem(keys: readonly string[]): void {
+    private focusItem(conflict: ShownConflict): void {
         afterNextRender(() => {
+            const keys = conflict.violation.occurrenceKeys;
             const blocks = [...this.element.querySelectorAll<HTMLElement>('[data-slot="scheduler-view"] [data-occurrence]')];
             const target = blocks.find(each => keys.includes(each.dataset['occurrence'] ?? ''));
-            target?.scrollIntoView({ block: 'center', inline: 'nearest' });
-            target?.focus({ preventScroll: true });
+            if (!target) {
+                this.store.revealConflict(conflict);
+                return;
+            }
+            target.scrollIntoView({ block: 'center', inline: 'nearest' });
+            target.focus({ preventScroll: true });
         }, { injector: this.injector });
     }
 

@@ -159,11 +159,14 @@ describe('SchedulerComponent rules and conflicts', () => {
             blocks: [
                 { start: berlin(18, 12), end: berlin(18, 13), label: 'Lunch' },
                 { start: berlin(19, 0), end: berlin(20, 0), label: 'Closed' },
+                // The 23-hour day of the spring change, closed from midnight to midnight.
+                { start: '2026-03-29', end: '2026-03-30', label: 'Spring' },
                 { start: 'soon', end: 'later', label: 'Broken' },
             ],
         });
         const day = (date: string): HTMLElement => one(root, `[data-slot="scheduler-month-cell"][data-date="${date}"]`);
         day('2026-03-19').click();
+        day('2026-03-29').click();
         await settle(fixture);
         expect(host.slots).toEqual([]);
         day('2026-03-18').click();
@@ -213,6 +216,18 @@ describe('SchedulerComponent rules and conflicts', () => {
         await settle(fixture);
         expect([host.view(), host.date()]).toEqual(['day', '2026-03-17']);
         expect((document.activeElement as HTMLElement).dataset['eventId']).toBe('tue');
+    });
+
+    it('opens the day of a picked conflict whose items the month folds away', async () => {
+        const at = (id: string, workerId: string, hour: number): Shift => ({ id, workerId, wardId: 'ward-a', startsAt: berlin(18, hour), endsAt: berlin(18, hour + 2), role: 'nurse', breakMin: 0 });
+        const early = Array.from({ length: 12 }, (...[, index]) => at(`early-${index}`, `e${index}`, 6));
+        const { fixture, host, root } = await render({ items: [...early, at('first', 'w1', 20), at('second', 'w1', 21)], overlap: { worker: 'block' }, view: 'month' });
+        expect(block(root, 'first')).toBeNull();
+        one(root, '[data-slot="scheduler-side-panel"] [data-slot="scheduler-conflict"]').click();
+        await settle(fixture);
+        await settle(fixture);
+        expect([host.view(), host.date()]).toEqual(['day', '2026-03-18']);
+        expect((document.activeElement as HTMLElement).dataset['eventId']).toBe('first');
     });
 
     it('keeps a focus ring on a flagged item', async () => {

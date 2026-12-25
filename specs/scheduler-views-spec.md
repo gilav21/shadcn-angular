@@ -531,3 +531,4 @@ Choices made where the text above leaves room or differs:
 
 
 - **PR 4 review, round 1.** Fixed: a short block refused the whole day (a whole day is refused only when blocks cover it); flagged items had no focus ring; picking a conflict did nothing in the year view or on a non-working day, and left the screen when its items were on it; switched-off keys came back when items changed; an unreadable block or a rule with a throwing `lookaround` blanked the calendar; with several keys filtered, one key's block applied to all; marking and month slot colour classes were overridden; `violationsChange` missed changes of items or severity; side-list colours did not reach the items.
+- **PR 4 review, round 2** (the fix commits). Fixed: a day blocked from midnight to midnight could be picked on the spring-change day; picking a conflict did nothing when its items were folded under "+N more" or outside the grid's hours (its day now opens).

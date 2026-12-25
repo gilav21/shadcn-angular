@@ -315,6 +315,16 @@ export class SchedulerStore<T = unknown> {
         this.sought.set({ ...conflict });
     }
 
+    /**
+     * For a picked conflict on screen with none of its blocks rendered: folded
+     * under "+N more", or outside the grid's hours. Its day alone shows more.
+     */
+    revealConflict(conflict: ShownConflict): void {
+        if (this.view() === 'day' || !this.offersDayView() || !this.isOnScreen(conflict.violation.occurrenceKeys)) return;
+        this.openDay(dayOfWall(wallOf(conflict.at, this.zone())));
+        this.sought.set({ ...conflict });
+    }
+
     private isOnScreen(keys: readonly string[]): boolean {
         if (this.view() === 'year') return false;
         const days = this.days();
@@ -477,8 +487,8 @@ export class SchedulerStore<T = unknown> {
     activateSlot(start: number, end: number, allDay: boolean): void {
         const zone = this.zone();
         const from = instantOfWall(start, zone);
-        // A slot the spring change skips would end where it starts.
-        const to = Math.max(instantOfWall(end, zone), from + (end - start));
+        // A timed slot the spring change skips would end where it starts; a day is as long as its clocks say.
+        const to = allDay ? instantOfWall(end, zone) : Math.max(instantOfWall(end, zone), from + (end - start));
         const blocked = blockingMarking({ start: from, end: to }, this.periodMarkings(), allDay);
         if (blocked) {
             this.notice.set(this.t().blocked.replace('{label}', blocked.marking.label ?? blocked.marking.id));
