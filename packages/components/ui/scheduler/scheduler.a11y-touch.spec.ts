@@ -116,6 +116,9 @@ describe('SchedulerComponent keyboard, phone and touch', () => {
         outside.focus();
         await press(fixture, 'm');
         await press(fixture, 'PageDown');
+        // Nor from the rest of the page, where no field of its own would swallow the key.
+        outside.blur();
+        await press(fixture, 'm');
         expect([host.view(), host.date()]).toEqual(['week', '2027-03-10']);
 
         column(root, '2027-03-10').focus();
