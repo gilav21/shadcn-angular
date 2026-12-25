@@ -25,8 +25,9 @@
         <tr data-slot="scheduler-all-day" [style.--scheduler-lanes]="lanes()">
             <th data-slot="scheduler-gutter" scope="row">{{ store.t().allDay }}</th>
             @for (column of columns(); track column.day; let index = $index) {
-                <td data-slot="scheduler-all-day-cell" role="gridcell" tabindex="0" [attr.aria-label]="column.name + ', ' + store.t().allDay"
-                     [attr.data-date]="column.header.iso"
+                <td data-slot="scheduler-all-day-cell" data-cell role="gridcell" [attr.aria-label]="column.name + ', ' + store.t().allDay"
+                     [attr.data-date]="column.header.iso" [attr.tabindex]="active().day === column.day && active().minute === null ? 0 : -1"
+                     (focus)="enter(column.day, true)" (keydown)="onKey($event, column.day)"
                      (click)="activateAllDay(column.day)" (keydown.enter)="activateAllDay(column.day)">
                     @for (bar of banners(); track bar.occurrence.key) {
                         @if (bar.first === index) {
@@ -53,8 +54,13 @@
             }
         </td>
         @for (column of columns(); track column.day) {
-            <td data-slot="scheduler-column" role="gridcell" tabindex="0" [attr.aria-label]="column.name" [attr.data-date]="column.header.iso"
+            <td data-slot="scheduler-column" data-cell role="gridcell" [attr.aria-label]="column.name" [attr.data-date]="column.header.iso"
+                 [attr.tabindex]="active().day === column.day && active().minute !== null ? 0 : -1"
+                 (focus)="enter(column.day, false)" (keydown)="onKey($event, column.day)"
                  (click)="activateAt($event, column.day)" (keydown.enter)="activateDay(column.day)">
+                @if (active().day === column.day && cursorBox(); as box) {
+                    <div data-slot="scheduler-cursor" aria-hidden="true" [style.top.%]="box.top" [style.height.%]="box.height"></div>
+                }
                 @if (column.working) {
                     <div data-slot="scheduler-off-hours" [style.top.%]="0" [style.height.%]="working().start"></div>
                     <div data-slot="scheduler-off-hours" [style.top.%]="working().end" [style.height.%]="100 - working().end"></div>

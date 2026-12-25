@@ -1,17 +1,20 @@
-import { ChangeDetectionStrategy, Component, booleanAttribute, computed, contentChild, contentChildren, effect, inject, input, model, output, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, booleanAttribute, computed, contentChild, contentChildren, effect, inject, input, model, output, untracked, viewChild } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { createLocaleBindings, provideComponentLocale } from '../../lib/i18n';
 import type { LocaleInput } from '../../lib/i18n';
 import type { SchedulerAdapter, SchedulerItemType, Weekday } from '../../lib/scheduler';
 import { SCHEDULER_LOCALES } from './scheduler.locales';
 import type { SchedulerLocale } from './scheduler.locales';
+import { shortcutOf } from './scheduler.keyboard';
+import type { SchedulerShortcut } from './scheduler.keyboard';
 import { SchedulerStore } from './scheduler.store';
 import type { SchedulerSource } from './scheduler.store';
 import type { SchedulerCalendar, SchedulerEventClick, SchedulerHours, SchedulerRange, SchedulerSlotClick, SchedulerView } from './scheduler.types';
-import { instantOfWall, toDayStamp } from './scheduler.utils';
+import { instantOfWall, isoDay, toDayStamp } from './scheduler.utils';
 import { SchedulerDayHeaderDirective } from './sub/scheduler-day-header.directive';
 import { SchedulerEventDirective } from './sub/scheduler-event.directive';
 import { SchedulerItemDirective } from './sub/scheduler-item.directive';
+import { SheetComponent, SheetContentComponent } from '../sheet';
 import { SchedulerAgendaComponent } from './sub/scheduler-agenda.component';
 import { SchedulerMonthComponent } from './sub/scheduler-month.component';
 import { SchedulerSidePanelComponent } from './sub/scheduler-side-panel.component';
@@ -21,6 +24,13 @@ import { SchedulerToolbarComponent } from './sub/scheduler-toolbar.component';
 
 const TIME_GRID_VIEWS: readonly SchedulerView[] = ['day', 'week', 'workWeek', 'days'];
 const ALL_VIEWS: readonly SchedulerView[] = [...TIME_GRID_VIEWS, 'month', 'year', 'agenda'];
+
+/** Below this width the scheduler lays out for a phone. */
+const NARROW = 640;
+
+/** A swipe is a quick, mostly sideways drag of at least this many px; anything else is a scroll or a tap. */
+const SWIPE = 60;
+const SWIPE_MS = 800;
 
 /**
  * A calendar over your own objects: bind `items`, and an `adapter` when they
@@ -33,7 +43,7 @@ const ALL_VIEWS: readonly SchedulerView[] = [...TIME_GRID_VIEWS, 'month', 'year'
 @Component({
     selector: 'ui-scheduler',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [SchedulerToolbarComponent, SchedulerTimeGridComponent, SchedulerMonthComponent, SchedulerYearComponent, SchedulerAgendaComponent, SchedulerSidePanelComponent],
+    imports: [SheetComponent, SheetContentComponent, SchedulerToolbarComponent, SchedulerTimeGridComponent, SchedulerMonthComponent, SchedulerYearComponent, SchedulerAgendaComponent, SchedulerSidePanelComponent],
     providers: [SchedulerStore, provideComponentLocale(() => SchedulerComponent)],
     templateUrl: './scheduler.component.html',
     styleUrl: './scheduler.component.css',
@@ -41,10 +51,14 @@ const ALL_VIEWS: readonly SchedulerView[] = [...TIME_GRID_VIEWS, 'month', 'year'
         '[class]': 'classes()',
         '[attr.dir]': 'dir()',
         'data-slot': 'scheduler',
+        '(keydown)': 'onKey($event)',
     },
 })
 export class SchedulerComponent<T = unknown> {
-    private readonly store = inject<SchedulerStore<T>>(SchedulerStore);
+    protected readonly store = inject<SchedulerStore<T>>(SchedulerStore);
+    private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    private readonly injector = inject(Injector);
+    private touch?: { x: number; y: number; at: number };
 
     readonly items = input<readonly T[]>([]);
     /** Where the scheduler finds start, end and the rest in your items. Default: the `SchedulerEvent` shape. */
@@ -59,6 +73,10 @@ export class SchedulerComponent<T = unknown> {
      * there are at least two.
      */
     readonly selectedDays = model<readonly string[]>([]);
+    /** The view a narrow scheduler opens in, in place of the default week, where `views` offers it. */
+    readonly mobileView = input<SchedulerView>('days');
+    /** The most columns the `days` view shows while narrow. */
+    readonly mobileDayCount = input(3);
     /** The views the switcher offers. */
     readonly views = input<readonly SchedulerView[]>(ALL_VIEWS);
     /** Calendars the items belong to: their colours, and the list of the side panel. */
@@ -104,6 +122,7 @@ export class SchedulerComponent<T = unknown> {
     private readonly itemTemplates = contentChildren(SchedulerItemDirective);
     private readonly dayHeader = contentChild(SchedulerDayHeaderDirective);
     private readonly timeGrid = viewChild(SchedulerTimeGridComponent);
+    protected readonly toolbar = contentChild(SchedulerToolbarComponent, { descendants: false });
 
     protected readonly isTimeGrid = computed(() => TIME_GRID_VIEWS.includes(this.view()));
     protected readonly announcement = this.store.title;
@@ -114,7 +133,33 @@ export class SchedulerComponent<T = unknown> {
     );
 
     constructor() {
-        const source: SchedulerSource<T> = {
+        this.store.connect(this.source());
+        const destroy = inject(DestroyRef);
+        afterNextRender(() => this.watchWidth(destroy));
+
+        let shown: number | undefined;
+        effect(() => {
+            const day = this.store.day();
+            untracked(() => {
+                if (shown !== undefined && day !== shown) {
+                    this.store.leavePick(day);
+                    // A day picked in the phone's side panel is why it was opened.
+                    this.store.panelOpen.set(false);
+                }
+                shown = day;
+            });
+        });
+
+        effect(() => {
+            const { start, end } = this.store.period();
+            const zone = this.store.zone();
+            untracked(() => this.rangeChange.emit({ start: new Date(instantOfWall(start, zone)), end: new Date(instantOfWall(end, zone)) }));
+        });
+    }
+
+    /** The inputs and outputs as the store reads them. */
+    private source(): SchedulerSource<T> {
+        return {
             items: this.items,
             adapter: this.adapter,
             itemTypes: this.itemTypes,
@@ -125,6 +170,8 @@ export class SchedulerComponent<T = unknown> {
             calendars: this.calendars,
             showWeekNumbers: this.showWeekNumbers,
             dayCount: this.dayCount,
+            mobileDayCount: this.mobileDayCount,
+            sidePanel: this.sidePanel,
             agendaDays: this.agendaDays,
             timeZone: this.timeZone,
             secondaryTimeZone: this.secondaryTimeZone,
@@ -145,22 +192,94 @@ export class SchedulerComponent<T = unknown> {
             slotClick: click => this.slotClick.emit(click),
             calendarsChange: calendars => this.calendarsChange.emit(calendars),
         };
-        this.store.connect(source);
+    }
 
-        let shown: number | undefined;
-        effect(() => {
-            const day = this.store.day();
-            untracked(() => {
-                if (shown !== undefined && day !== shown) this.store.leavePick(day);
-                shown = day;
-            });
-        });
+    protected onKey(event: KeyboardEvent): void {
+        const shortcut = this.store.panelOpen() ? undefined : shortcutOf(event);
+        if (!shortcut || !this.run(shortcut, event.target as HTMLElement)) return;
+        event.preventDefault();
+    }
 
-        effect(() => {
-            const { start, end } = this.store.period();
-            const zone = this.store.zone();
-            untracked(() => this.rangeChange.emit({ start: new Date(instantOfWall(start, zone)), end: new Date(instantOfWall(end, zone)) }));
-        });
+    /** False for a view that is not offered. */
+    private run(shortcut: SchedulerShortcut, target: HTMLElement): boolean {
+        const fromView = target.closest('[data-slot="scheduler-view"]') !== null;
+        if (fromView && this.scrolls(shortcut)) return false;
+        if (shortcut === 'today') this.store.goToday();
+        else if (shortcut === 'previousPeriod') this.store.step(-1);
+        else if (shortcut === 'nextPeriod') this.store.step(1);
+        else if (this.views().includes(shortcut)) this.showView(shortcut, target);
+        else return false;
+        if (fromView) this.keepFocus();
+        return true;
+    }
+
+    /** The agenda and the year are long pages: inside them the Page keys scroll, as anywhere. */
+    private scrolls(shortcut: SchedulerShortcut): boolean {
+        const paging = shortcut === 'previousPeriod' || shortcut === 'nextPeriod';
+        return paging && (this.view() === 'agenda' || this.view() === 'year');
+    }
+
+    /** The view opens around the day the keyboard is on. */
+    private showView(view: SchedulerView, target: HTMLElement): void {
+        const date = target.closest<HTMLElement>('[data-cell]')?.dataset['date'];
+        if (date && date !== isoDay(this.store.day())) this.store.goToDay(toDayStamp(date, this.store.zone()));
+        this.store.setView(view);
+    }
+
+    /** A new period or view replaces the cell that had focus: move to the new one, so the keys keep working. */
+    private keepFocus(): void {
+        afterNextRender(() => {
+            const view = this.element.querySelector<HTMLElement>('[data-slot="scheduler-view"]');
+            const stop = '[data-cell][tabindex="0"]';
+            const next = view?.querySelector<HTMLElement>(`${stop}[data-date="${isoDay(this.store.day())}"]`) ?? view?.querySelector<HTMLElement>(stop);
+            (next ?? view)?.focus();
+        }, { injector: this.injector });
+    }
+
+    protected swipeStart(event: TouchEvent): void {
+        const [finger] = event.touches;
+        // The list behind "+N more" sits inside the month, but dragging over it is not a swipe of it.
+        const own = event.touches.length === 1 && !(event.target as Element).closest('[data-slot="scheduler-more"]');
+        this.touch = own ? { x: finger.clientX, y: finger.clientY, at: event.timeStamp } : undefined;
+    }
+
+    protected swipeEnd(event: TouchEvent): void {
+        const start = this.touch;
+        this.touch = undefined;
+        if (!start || event.timeStamp - start.at > SWIPE_MS) return;
+        const [finger] = event.changedTouches;
+        const dx = finger.clientX - start.x;
+        if (Math.abs(dx) < SWIPE || Math.abs(dx) < 2 * Math.abs(finger.clientY - start.y)) return;
+        // The next period comes in from the end side.
+        this.store.step((dx < 0) === this.store.rtl() ? -1 : 1);
+    }
+
+    protected swipeCancel(): void {
+        this.touch = undefined;
+    }
+
+    private watchWidth(destroy: DestroyRef): void {
+        let measured = false;
+        const measure = (): void => {
+            // Zero while hidden (an inactive tab, a closed accordion): not a width to lay out for.
+            const width = this.element.clientWidth;
+            if (width === 0) return;
+            this.store.narrow.set(width < NARROW);
+            // A wide layout has no sheet; left open it would swallow the keys and come back later.
+            if (width >= NARROW) this.store.panelOpen.set(false);
+            if (!measured) this.giveWayToNarrow();
+            measured = true;
+        };
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(this.element);
+        destroy.onDestroy(() => observer.disconnect());
+    }
+
+    /** Only the default view gives way, and only once: a later rotation must not undo a choice. */
+    private giveWayToNarrow(): void {
+        const view = this.mobileView();
+        if (this.store.narrow() && this.view() === 'week' && this.views().includes(view)) this.view.set(view);
     }
 
     today(): void {

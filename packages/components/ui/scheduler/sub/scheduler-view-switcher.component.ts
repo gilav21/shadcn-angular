@@ -12,16 +12,18 @@ import type { SchedulerView } from '../scheduler.types';
     imports: [ButtonComponent, SelectComponent, SelectTriggerComponent, SelectValueComponent, SelectContentComponent, SelectItemComponent],
     template: `
         <div [class]="classes()" data-slot="scheduler-view-switcher" role="group" [attr.aria-label]="store.t().view">
-            <div class="hidden flex-wrap gap-1 sm:flex">
+            @if (!store.narrow()) {
+            <div class="flex flex-wrap gap-1">
                 @for (option of options(); track option.view) {
-                    <ui-button size="sm" [variant]="option.view === store.view() ? 'secondary' : 'ghost'"
+                    <ui-button size="sm" class="pointer-coarse:h-11" [variant]="option.view === store.view() ? 'secondary' : 'ghost'"
                                [aria-pressed]="option.view === store.view()" [attr.data-view]="option.view" (clicked)="store.setView(option.view)">
                         {{ option.label }}
                     </ui-button>
                 }
             </div>
-            <ui-select class="sm:hidden" [value]="store.view()" [ariaLabel]="store.t().view" (valueChange)="pick($event)">
-                <ui-select-trigger class="w-36">
+            } @else {
+            <ui-select [value]="store.view()" [ariaLabel]="store.t().view" (valueChange)="pick($event)">
+                <ui-select-trigger class="w-36 pointer-coarse:h-11">
                     <ui-select-value />
                 </ui-select-trigger>
                 <ui-select-content>
@@ -30,6 +32,7 @@ import type { SchedulerView } from '../scheduler.types';
                     }
                 </ui-select-content>
             </ui-select>
+            }
         </div>
     `,
     host: { class: 'contents' },
@@ -44,10 +47,12 @@ export class SchedulerViewSwitcherComponent {
     protected readonly options = computed(() => {
         const t = this.store.t();
         const count = this.store.viewOptions().dayCount;
-        return (this.views() ?? this.store.inputs.views()).map(view => ({
-            view,
-            label: view === 'days' ? t.days.replace('{count}', String(count)) : t[view],
-        }));
+        // "1 days" is a day.
+        const label = (view: SchedulerView): string => {
+            if (view !== 'days') return t[view];
+            return count > 1 ? t.days.replace('{count}', String(count)) : t.day;
+        };
+        return (this.views() ?? this.store.inputs.views()).map(view => ({ view, label: label(view) }));
     });
 
     protected pick(value: unknown): void {

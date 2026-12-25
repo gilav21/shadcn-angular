@@ -1,14 +1,14 @@
 <aside data-slot="scheduler-side-panel" [class]="classes()">
     <div data-slot="scheduler-mini-nav">
         <span data-slot="scheduler-mini-title">{{ title() }}</span>
-        <ui-button data-slot="scheduler-mini-previous" variant="ghost" size="icon-sm" [ariaLabel]="store.t().previous" (clicked)="browse(-1)">
+        <ui-button data-slot="scheduler-mini-previous" variant="ghost" size="icon-sm" class="pointer-coarse:size-11" [ariaLabel]="store.t().previous" (clicked)="browse(-1)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-4 rtl:rotate-180" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
         </ui-button>
-        <ui-button data-slot="scheduler-mini-next" variant="ghost" size="icon-sm" [ariaLabel]="store.t().next" (clicked)="browse(1)">
+        <ui-button data-slot="scheduler-mini-next" variant="ghost" size="icon-sm" class="pointer-coarse:size-11" [ariaLabel]="store.t().next" (clicked)="browse(1)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-4 rtl:rotate-180" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
         </ui-button>
     </div>
-    <ui-scheduler-mini-month [month]="month()" [busy]="busy()" [marked]="marked()" (pick)="store.goToDay($event)" (toggleDay)="store.toggleDay($event)" />
+    <ui-scheduler-mini-month [month]="month()" [busy]="busy()" [marked]="marked()" (pick)="store.goToDay($event)" (toggleDay)="store.toggleDay($event)" (leave)="moveTo($event)" />
     @if (store.calendars().length > 0) {
         <fieldset data-slot="scheduler-calendars">
             <legend data-slot="scheduler-calendars-title">{{ store.t().calendars }}</legend>

@@ -17,11 +17,5 @@
 }
 
 ui-scheduler-side-panel {
-    display: none;
-}
-
-@container scheduler (min-width: 640px) {
-    ui-scheduler-side-panel {
-        display: flex;
-    }
+    display: flex;
 }
