@@ -80,13 +80,18 @@ describe('SchedulerComponent rules and conflicts', () => {
         expect(flagged(root)).toEqual([]);
         expect(one(root, '[data-slot="scheduler-conflicts-button"]')).toBeNull();
 
+        // A level that only notifies leaves nothing behind.
+        host.overlap.set({ worker: 'notify' });
+        await settle(fixture);
+        expect(flagged(root)).toEqual([]);
+
         host.overlap.set({ worker: 'block' });
         await settle(fixture);
 
         expect(flagged(root)).toEqual(['w12-18-split-b', 'w12-18-split-c']);
         const marked = block(root, 'w12-18-split-c');
         expect(marked.dataset['severity']).toBe('error');
-        expect(marked.getAttribute('aria-label')).toContain('2');
+        expect(marked.getAttribute('aria-label')).toContain('double-booked');
         expect(marked.querySelector('[data-slot="scheduler-event-flag"]')).not.toBeNull();
         expect(getComputedStyle(marked).boxShadow).not.toBe(getComputedStyle(block(root, 'w01-18-night')).boxShadow);
         expect(host.violations.map(each => each.key)).toEqual(['w12']);
@@ -120,7 +125,7 @@ describe('SchedulerComponent rules and conflicts', () => {
     });
 
     it('says when a conflict was measured on less than the loaded items', async () => {
-        const loadedRange = { start: new Date(berlin(18, 0)), end: new Date(berlin(20, 0)) };
+        const loadedRange = { start: new Date(berlin(1, 0)), end: new Date(berlin(20, 0)) };
         const { root } = await render({ rules: [HOURS], loadedRange });
         expect(entries(root)[0] ?? '').toContain('loaded');
     });
@@ -129,7 +134,7 @@ describe('SchedulerComponent rules and conflicts', () => {
         const { fixture, host, root } = await render({
             items: [],
             blocks: [{ start: berlin(18, 12), end: berlin(18, 13), label: 'Lunch' }],
-            markings: [{ id: 'exams', effect: 'shade', label: 'Exams', start: berlin(19, 0), end: berlin(20, 0) }, { ...ROSTER_VACATION }],
+            markings: [{ id: 'exams', effect: 'shade', label: 'Exams', start: berlin(19, 0), end: berlin(20, 0) }, { ...ROSTER_VACATION, start: berlin(18, 0), end: berlin(19, 0) }],
         });
         const day = column(root, '2026-03-18').getBoundingClientRect();
         const lunch = one(column(root, '2026-03-18'), '[data-slot="scheduler-marking"][data-effect="block"]').getBoundingClientRect();
