@@ -76,6 +76,7 @@ export class SchedulerMonthComponent {
                     outside: new Date(day).getUTCMonth() !== month,
                     today: day === this.store.today(),
                     markings: markings.filter(each => each.start < day + DAY && each.end > day),
+                    className: this.store.slotClass(day, day + DAY, true),
                     bars: bars.filter(bar => bar.startDay === column),
                     more: hidden[column].length > 0 ? this.store.t().more.replace('{count}', plain.format(hidden[column].length)) : '',
                     moreShort: '+' + plain.format(hidden[column].length),

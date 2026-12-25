@@ -19,7 +19,7 @@
                     </th>
                 }
                 @for (day of week.days; track day.day) {
-                    <td data-slot="scheduler-month-cell" data-cell [attr.tabindex]="cursor() === day.day ? 0 : -1" [attr.data-date]="day.iso" [attr.aria-label]="day.name"
+                    <td data-slot="scheduler-month-cell" [class]="day.className" data-cell [attr.tabindex]="cursor() === day.day ? 0 : -1" [attr.data-date]="day.iso" [attr.aria-label]="day.name"
                         [attr.data-outside]="day.outside ? '' : null" [attr.data-today]="day.today ? '' : null"
                         (focus)="cursor.set(day.day)" (keydown)="onKey($event, day.day)"
                         (click)="activate($event, day.day)" (keydown.enter)="activate($event, day.day)">

@@ -32,12 +32,22 @@ export interface ConflictQuery<T> {
     weekStartsOn: Weekday;
     locale: string;
     loaded?: SchedulerRange;
+    /** Conflicts none of whose items pass are left out: the calendar is not showing them. */
+    shows?: (item: T) => boolean;
 }
 
 /**
  * What the rules find in the period, worst first. Only violations a level marks
  * are shown: one that notifies or only carries a penalty leaves nothing behind.
  */
+function isAbout<T>(violation: SchedulerViolation, items: ReadonlyMap<string, T>, shows: ((item: T) => boolean) | undefined): boolean {
+    if (!shows || violation.occurrenceKeys.length === 0) return true;
+    return violation.occurrenceKeys.some(key => {
+        const item = items.get(key);
+        return item !== undefined && shows(item);
+    });
+}
+
 export function findConflicts<T>(query: ConflictQuery<T>): ShownConflict[] {
     const { items, adapter, rules, markings, zone, range } = query;
     if (rules.length === 0) return [];
@@ -61,13 +71,14 @@ export function findConflicts<T>(query: ConflictQuery<T>): ShownConflict[] {
     }
 
     const starts = new Map(occurrences.map(each => [each.key, each.start]));
+    const byKey = new Map(occurrences.map(each => [each.key, each.item]));
     const readRanges = new Map(rules.map(rule => [rule.id, ruleRange(rule, options)]));
     const isPartial = (ruleId: string): boolean => {
         const needed = readRanges.get(ruleId);
         return !!query.loaded && !!needed && (needed.start < query.loaded.start.getTime() || needed.end > query.loaded.end.getTime());
     };
     return evaluateRules(occurrences, judged, options).violations
-        .filter(violation => violation.actions.includes('mark'))
+        .filter(violation => violation.actions.includes('mark') && isAbout(violation, byKey, query.shows))
         .sort((a, b) => bySeverity(a, b) || a.ruleId.localeCompare(b.ruleId))
         .map(violation => ({
             violation,

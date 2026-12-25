@@ -2,14 +2,14 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, a
 import { cn } from '../../lib/utils';
 import { createLocaleBindings, provideComponentLocale } from '../../lib/i18n';
 import type { LocaleInput } from '../../lib/i18n';
-import type { OverlapConfig, SchedulerAdapter, SchedulerItemType, SchedulerMarking, SchedulerRule, SchedulerViolation, Weekday } from '../../lib/scheduler';
+import type { OverlapConfig, SchedulerAdapter, SchedulerItemType, SchedulerMarking, SchedulerRule, SchedulerViolation, Weekday, Occurrence } from '../../lib/scheduler';
 import { SCHEDULER_LOCALES } from './scheduler.locales';
 import type { SchedulerLocale } from './scheduler.locales';
 import { shortcutOf } from './scheduler.keyboard';
 import type { SchedulerShortcut } from './scheduler.keyboard';
 import { SchedulerStore } from './scheduler.store';
 import type { SchedulerSource } from './scheduler.store';
-import type { SchedulerBlock, SchedulerCalendar, SchedulerEventClick, SchedulerHours, SchedulerRange, SchedulerSlotClick, SchedulerView } from './scheduler.types';
+import type { SchedulerBlock, SchedulerCalendar, SchedulerEventClick, SchedulerFilter, SchedulerSlot, SchedulerTimeSlot, SchedulerHours, SchedulerRange, SchedulerSlotClick, SchedulerView } from './scheduler.types';
 import { instantOfWall, isoDay, toDayStamp } from './scheduler.utils';
 import { SchedulerDayHeaderDirective } from './sub/scheduler-day-header.directive';
 import { SchedulerEventDirective } from './sub/scheduler-event.directive';
@@ -118,6 +118,18 @@ export class SchedulerComponent<T = unknown> {
     readonly showSkipped = input(false, { transform: booleanAttribute });
     /** The dates your `items` cover. Conflicts whose rule reads further are labelled as partial. */
     readonly loadedRange = input<SchedulerRange>();
+    /** Per dimension, the only keys to show: `{ worker: ['w-3'] }`. */
+    readonly filter = input<SchedulerFilter>({});
+    /** A dimension whose keys give items their colour, in place of the item type. */
+    readonly colorBy = input<string>();
+    /** The dimension the side panel lists and switches on and off; `calendars` names and colours its keys. */
+    readonly sideList = input('calendar');
+    /** Named periods that replace the equal slots of the time grid. */
+    readonly timeSlots = input<readonly SchedulerTimeSlot[]>([]);
+    /** Classes for an item, by whatever your own data says of it. */
+    readonly itemClass = input<(occurrence: Occurrence<T>, violations: readonly SchedulerViolation[]) => string>();
+    /** Classes for a slot of the time grid, its all-day cells and the days of the month. */
+    readonly slotClass = input<(slot: SchedulerSlot) => string>();
     readonly class = input('');
 
     /** The visible period, `end` exclusive; emitted on first render and on every change of it. */
@@ -218,6 +230,12 @@ export class SchedulerComponent<T = unknown> {
             markings: this.markings,
             showSkipped: this.showSkipped,
             loadedRange: this.loadedRange,
+            filter: this.filter,
+            colorBy: this.colorBy,
+            sideList: this.sideList,
+            timeSlots: this.timeSlots,
+            itemClass: this.itemClass,
+            slotClass: this.slotClass,
             t: this.i18n.t,
             eventTemplate: computed(() => this.eventTemplate()?.template),
             itemTemplates: computed(() => new Map(this.itemTemplates().map(each => [each.uiSchedulerItem(), each.template]))),

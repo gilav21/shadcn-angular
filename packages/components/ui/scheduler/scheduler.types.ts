@@ -40,6 +40,23 @@ export interface SchedulerBlock {
     keys?: readonly string[];
 }
 
+/** A named period of the time grid (a lesson, a sitting), as wall-clock `HH:mm`. */
+export interface SchedulerTimeSlot {
+    label: string;
+    start: string;
+    end: string;
+}
+
+/** Per dimension, the only keys to show: `{ worker: ['w-3'] }`. */
+export type SchedulerFilter = Readonly<Record<string, readonly string[]>>;
+
+/** A slot of the grid, as handed to `slotClass`. */
+export interface SchedulerSlot {
+    start: Date;
+    end: Date;
+    allDay: boolean;
+}
+
 /** Working hours as wall-clock `HH:mm`. */
 export interface SchedulerHours {
     start: string;

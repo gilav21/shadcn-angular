@@ -7,7 +7,7 @@ import type { ShownConflict } from './scheduler.conflicts';
 import { UI_LOCALE_ID } from '../../lib/i18n';
 import type { LocaleInput } from '../../lib/i18n';
 import type { SchedulerLocale } from './scheduler.locales';
-import type { SchedulerBlock, SchedulerCalendar, SchedulerDay, SchedulerEventClick, SchedulerHours, SchedulerRange, SchedulerSlotClick, SchedulerView } from './scheduler.types';
+import type { SchedulerBlock, SchedulerCalendar, SchedulerDay, SchedulerFilter, SchedulerSlot, SchedulerTimeSlot, SchedulerEventClick, SchedulerHours, SchedulerRange, SchedulerSlotClick, SchedulerView } from './scheduler.types';
 import { DAY, clampDayCount, clockMinutes, dayOfWall, instantOfWall, isoDay, stepDay, toDayStamp, toWall, viewRange, visibleDays, wallOf } from './scheduler.utils';
 import type { DayRange, HourBounds, ViewOptions } from './scheduler.utils';
 
@@ -43,6 +43,12 @@ export interface SchedulerSource<T> {
     readonly markings: Signal<readonly SchedulerMarking[]>;
     readonly showSkipped: Signal<boolean>;
     readonly loadedRange: Signal<SchedulerRange | undefined>;
+    readonly filter: Signal<SchedulerFilter>;
+    readonly colorBy: Signal<string | undefined>;
+    readonly sideList: Signal<string>;
+    readonly timeSlots: Signal<readonly SchedulerTimeSlot[]>;
+    readonly itemClass: Signal<((occurrence: Occurrence<T>, violations: readonly SchedulerViolation[]) => string) | undefined>;
+    readonly slotClass: Signal<((slot: SchedulerSlot) => string) | undefined>;
     readonly t: Signal<SchedulerLocale>;
     readonly eventTemplate: Signal<TemplateRef<unknown> | undefined>;
     readonly itemTemplates: Signal<ReadonlyMap<string, TemplateRef<unknown>>>;
@@ -170,9 +176,19 @@ export class SchedulerStore<T = unknown> {
         equal: (a, b) => a.start === b.start && a.end === b.end,
     });
 
+    /** The named periods as minutes of the day, earliest first; empty for a grid of equal slots. */
+    readonly periods = computed(() => this.source.timeSlots()
+        .map(each => ({ label: each.label, start: clockMinutes(each.start, -1), end: clockMinutes(each.end, -1) }))
+        .filter(each => each.start >= 0 && each.end > each.start)
+        .sort((a, b) => a.start - b.start));
+
+    /** `minTime` to `maxTime`; with named periods, left at their defaults, the periods' own span. */
     readonly hours = computed<HourBounds>(() => {
-        const min = clockMinutes(this.source.minTime(), 0);
-        const max = clockMinutes(this.source.maxTime(), 1440);
+        const periods = this.periods();
+        const [from, to] = [this.source.minTime(), this.source.maxTime()];
+        const untouched = from === '00:00' && to === '24:00' && periods.length > 0;
+        const min = untouched ? periods[0].start : clockMinutes(from, 0);
+        const max = untouched ? Math.max(...periods.map(each => each.end)) : clockMinutes(to, 1440);
         return max > min ? { min, max } : { min: 0, max: 1440 };
     });
 
@@ -186,8 +202,17 @@ export class SchedulerStore<T = unknown> {
             : format.formatRange(start, end - DAY);
     });
 
-    /** The calendar list as it was last toggled; the input wins again when it changes. */
-    readonly calendars = linkedSignal(() => this.source.calendars());
+    /** The keys of the listed dimension, for a list nobody named. */
+    private readonly listedKeys = computed<SchedulerCalendar[]>(() => {
+        const dimension = this.source.sideList();
+        if (dimension === 'calendar') return [];
+        const adapter = this.adapter();
+        const keys = new Set(this.source.items().flatMap(item => adapter.dimensionKeys(item, dimension)));
+        return [...keys].sort((a, b) => a.localeCompare(b)).map(id => ({ id, name: id }));
+    });
+
+    /** The side list as it was last toggled; the input wins again when it changes. */
+    readonly calendars = linkedSignal(() => (this.source.calendars().length > 0 ? this.source.calendars() : this.listedKeys()));
 
     private readonly calendarById = computed(() => new Map(this.calendars().map(each => [each.id, each])));
 
@@ -231,6 +256,7 @@ export class SchedulerStore<T = unknown> {
             weekStartsOn: this.viewOptions().weekStartsOn,
             locale: this.localeCode(),
             loaded: this.source.loadedRange(),
+            shows: Object.keys(this.source.filter()).length > 0 ? item => this.passesFilter(item, adapter) : undefined,
         });
     });
 
@@ -250,7 +276,7 @@ export class SchedulerStore<T = unknown> {
     private readonly periodMarkings = computed<MarkingOccurrence[]>(() => {
         const zone = this.zone();
         const { start, end } = this.period();
-        return drawnMarkings(this.markings(), { start: instantOfWall(start, zone), end: instantOfWall(end, zone) }, zone);
+        return drawnMarkings(this.markings(), { start: instantOfWall(start, zone), end: instantOfWall(end, zone) }, zone, this.source.filter());
     });
 
     /** The same on the display clock, for the views to draw. */
@@ -285,8 +311,12 @@ export class SchedulerStore<T = unknown> {
 
     /** An item of switched-off calendars only is hidden; one without a calendar always shows. */
     private isShown(item: T, adapter: SchedulerAdapter<T>): boolean {
-        const keys = adapter.dimensionKeys(item, 'calendar');
-        return keys.length === 0 || keys.some(key => this.calendarById().get(key)?.visible !== false);
+        const keys = adapter.dimensionKeys(item, this.source.sideList());
+        return this.passesFilter(item, adapter) && (keys.length === 0 || keys.some(key => this.calendarById().get(key)?.visible !== false));
+    }
+
+    private passesFilter(item: T, adapter: SchedulerAdapter<T>): boolean {
+        return Object.entries(this.source.filter()).every(([dimension, only]) => adapter.dimensionKeys(item, dimension).some(key => only.includes(key)));
     }
 
     private expand({ start, end }: DayRange): DrawnOccurrence<T>[] {
@@ -311,6 +341,19 @@ export class SchedulerStore<T = unknown> {
         const found = this.originals().get(key);
         if (!found) throw new Error(`Scheduler: no drawn occurrence ${key}`);
         return found;
+    }
+
+    itemClass(key: string): string {
+        const classOf = this.source.itemClass();
+        return classOf ? classOf(this.original(key), this.violationsOf(key)) : '';
+    }
+
+    /** The developer's class for a slot given in wall time. */
+    slotClass(start: number, end: number, allDay: boolean): string {
+        const classOf = this.source.slotClass();
+        if (!classOf) return '';
+        const zone = this.zone();
+        return classOf({ start: new Date(instantOfWall(start, zone)), end: new Date(instantOfWall(end, zone)), allDay });
     }
 
     isSkipped(key: string): boolean {
@@ -338,10 +381,27 @@ export class SchedulerStore<T = unknown> {
         return this.formatter({ weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).format(day);
     }
 
-    /** `item.color`, else its type's colour, else its calendar's. */
+    /** A colour for each key of the `colorBy` dimension: the one the side list names, else the next of the palette. */
+    private readonly keyColors = computed(() => {
+        const dimension = this.source.colorBy();
+        if (!dimension) return undefined;
+        const adapter = this.adapter();
+        const keys = [...new Set(this.source.items().flatMap(item => adapter.dimensionKeys(item, dimension)))].sort((a, b) => a.localeCompare(b));
+        return new Map(keys.map((key, index) => [key, this.calendarById().get(key)?.color ?? `var(--chart-${(index % 5) + 1})`]));
+    });
+
+    private keyColor(item: T): string | undefined {
+        const dimension = this.source.colorBy();
+        const [key] = dimension ? this.adapter().dimensionKeys(item, dimension) : [];
+        return key ? this.keyColors()?.get(key) : undefined;
+    }
+
+    /** `item.color`, else its `colorBy` key's, else its type's, else its calendar's. */
     color(item: T): string {
         const own = this.adapter().get(item, 'color');
         if (typeof own === 'string' && own) return own;
+        const keyed = this.keyColor(item);
+        if (keyed) return keyed;
         const type = resolveItemType(item, this.adapter(), this.source.itemTypes())?.color;
         const calendar = this.adapter().dimensionKeys(item, 'calendar').map(key => this.calendarById().get(key)?.color).find(Boolean);
         return type ?? calendar ?? 'var(--chart-1)';

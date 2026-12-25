@@ -25,7 +25,7 @@ export class SchedulerEventBlockComponent {
     readonly endsAfter = input(false);
     readonly class = input('');
 
-    protected readonly classes = computed(() => cn('flex size-full flex-col items-stretch justify-start cursor-pointer overflow-hidden rounded-md text-start outline-none', this.class()));
+    protected readonly classes = computed(() => cn('flex size-full flex-col items-stretch justify-start cursor-pointer overflow-hidden rounded-md text-start outline-none', this.store.itemClass(this.wall().key), this.class()));
 
     protected readonly template = computed(() => this.store.template(this.wall().item));
     protected readonly context = computed(() => ({ $implicit: this.store.original(this.wall().key) }));

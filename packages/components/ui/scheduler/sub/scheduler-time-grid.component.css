@@ -199,6 +199,28 @@
     overflow: hidden;
 }
 
+[data-slot="scheduler-slot"] {
+    position: absolute;
+    inset-inline: 0;
+    pointer-events: none;
+}
+
+[data-slot="scheduler-break"] {
+    position: absolute;
+    inset-inline: 0;
+    background: var(--muted);
+    pointer-events: none;
+}
+
+/* A period's label sits under its first line, not astride it. */
+[data-slot="scheduler-hour-label"]:has([data-slot="scheduler-period-name"]) {
+    transform: none;
+}
+
+[data-slot="scheduler-period-name"] {
+    font-weight: 600;
+}
+
 [data-slot="scheduler-line"] {
     position: absolute;
     inset-inline: 0;

@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest';
+import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import type { ComponentFixture } from '@angular/core/testing';
+import { shiftAdapter } from '../../lib/scheduler/__fixtures__/adapters';
+import { ROSTER_SHIFTS, ROSTER_ZONE } from '../../lib/scheduler/__fixtures__/hospital-roster';
+import type { Shift } from '../../lib/scheduler/__fixtures__/hospital-roster';
+import { SchedulerComponent } from './scheduler.component';
+import type { SchedulerCalendar, SchedulerFilter, SchedulerSlotClick, SchedulerTimeSlot, SchedulerView } from './scheduler.types';
+
+const PERIODS: SchedulerTimeSlot[] = [
+    { label: 'P1', start: '08:00', end: '08:45' },
+    { label: 'P2', start: '09:00', end: '09:45' },
+    { label: 'P3', start: '10:30', end: '12:00' },
+];
+
+const WARDS: SchedulerCalendar[] = [
+    { id: 'ward-a', name: 'Ward A', color: 'rgb(200, 0, 0)' },
+    { id: 'ward-b', name: 'Ward B', color: 'rgb(0, 128, 0)' },
+];
+
+@Component({
+    imports: [SchedulerComponent],
+    template: `
+        <div style="width: 1200px">
+            <ui-scheduler [items]="items" [adapter]="adapter" [(view)]="view" [(date)]="date" [timeZone]="zone" locale="en-GB" [sidePanel]="true"
+                          [filter]="filter()" [colorBy]="colorBy()" [sideList]="sideList()" [calendars]="calendars()" [timeSlots]="timeSlots()"
+                          [itemClass]="itemClass" [slotClass]="slotClass" style="height: 700px" (slotClick)="slots.push($event)" />
+        </div>
+    `,
+})
+class Host {
+    readonly items = ROSTER_SHIFTS;
+    readonly adapter = shiftAdapter;
+    readonly zone = ROSTER_ZONE;
+    readonly view = signal<SchedulerView>('day');
+    readonly date = signal<Date | string>('2026-03-18');
+    readonly filter = signal<SchedulerFilter>({});
+    readonly colorBy = signal<string | undefined>(undefined);
+    readonly sideList = signal('calendar');
+    readonly calendars = signal<readonly SchedulerCalendar[]>([]);
+    readonly timeSlots = signal<readonly SchedulerTimeSlot[]>([]);
+    readonly slots: SchedulerSlotClick[] = [];
+    readonly itemClass = (occurrence: { item: Shift }): string => (occurrence.item.role === 'doctor' ? 'doctor-shift' : '');
+    readonly slotClass = (slot: { start: Date }): string => (slot.start.toISOString() === '2026-03-18T11:00:00.000Z' ? 'lunch-slot' : '');
+}
+
+const settle = async (fixture: ComponentFixture<unknown>): Promise<void> => {
+    await fixture.whenStable();
+    await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve)));
+    await fixture.whenStable();
+};
+
+async function render(arrange: (host: Host) => void = () => undefined): Promise<{ fixture: ComponentFixture<Host>; host: Host; root: HTMLElement }> {
+    const fixture = TestBed.createComponent(Host);
+    arrange(fixture.componentInstance);
+    await settle(fixture);
+    return { fixture, host: fixture.componentInstance, root: fixture.nativeElement as HTMLElement };
+}
+
+const all = (root: ParentNode, selector: string): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(selector)];
+const one = (root: ParentNode, selector: string): HTMLElement => root.querySelector<HTMLElement>(selector)!;
+const shown = (root: ParentNode): string[] => all(root, '[data-slot="scheduler-view"] [data-event-id]').map(each => each.dataset['eventId']!);
+const block = (root: ParentNode, id: string): HTMLElement => one(root, `[data-slot="scheduler-view"] [data-event-id="${id}"]`);
+
+describe('SchedulerComponent filters, colours, classes and time slots', () => {
+    it('shows only the keys asked for', async () => {
+        const { fixture, host, root } = await render();
+        const everyone = shown(root).length;
+        host.filter.set({ worker: ['w12'] });
+        await settle(fixture);
+        expect(everyone).toBeGreaterThan(2);
+        expect(shown(root).sort((a, b) => a.localeCompare(b))).toEqual(['w12-18-split-b', 'w12-18-split-c']);
+    });
+
+    it('colours by a dimension and switches its keys on and off in the side list', async () => {
+        const { fixture, root } = await render(host => {
+            host.colorBy.set('ward');
+            host.sideList.set('ward');
+            host.calendars.set(WARDS);
+        });
+        const stripe = (id: string): string => getComputedStyle(block(root, id)).borderInlineStartColor;
+        expect(stripe('w02-18-early')).toBe('rgb(200, 0, 0)');
+        expect(stripe('w05-18-early')).toBe('rgb(0, 128, 0)');
+
+        one(root, '[data-calendar-id="ward-a"] input').click();
+        await settle(fixture);
+        expect(shown(root)).not.toContain('w02-18-early');
+        expect(shown(root)).toContain('w05-18-early');
+    });
+
+    it('lists the keys of the dimension when no names are given for them', async () => {
+        const { root } = await render(host => host.sideList.set('ward'));
+        expect(all(root, '[data-calendar-id]').map(each => each.dataset['calendarId'])).toEqual(['ward-a', 'ward-b', 'ward-c']);
+    });
+
+    it('adds the classes of the item and slot functions', async () => {
+        const { root } = await render();
+        expect(block(root, 'w12-18-split-c').classList).toContain('doctor-shift');
+        expect(block(root, 'w02-18-early').classList).not.toContain('doctor-shift');
+        const lunch = one(root, '.lunch-slot').getBoundingClientRect();
+        const column = one(root, '[data-slot="scheduler-column"]').getBoundingClientRect();
+        // 12:00 Berlin, half an hour long.
+        expect((lunch.top - column.top) / column.height).toBeCloseTo(0.5, 2);
+        expect(lunch.height / column.height).toBeCloseTo(0.5 / 24, 2);
+    });
+
+    it('replaces the hour rows with named periods, gaps between them', async () => {
+        const { fixture, host, root } = await render(each => each.timeSlots.set(PERIODS));
+        const labels = all(root, '[data-slot="scheduler-hour-label"]').map(each => each.textContent!.replace(/\s+/g, ' ').trim());
+        expect(labels).toEqual(['P108:00', 'P209:00', 'P310:30']);
+        const column = one(root, '[data-slot="scheduler-column"]');
+        const box = column.getBoundingClientRect();
+        const click = async (hour: number): Promise<void> => {
+            column.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: box.left + 2, clientY: box.top + (box.height * (hour - 8)) / 4 }));
+            await settle(fixture);
+        };
+        // Four hours from 08:00 to 12:00; 10:00 is in the break before P3.
+        await click(10);
+        expect(host.slots).toEqual([]);
+        await click(11);
+        expect(host.slots.map(each => [each.start.toISOString(), each.end.toISOString()])).toEqual([['2026-03-18T09:30:00.000Z', '2026-03-18T11:00:00.000Z']]);
+        expect(all(column, '[data-slot="scheduler-break"]')).toHaveLength(2);
+    });
+});
