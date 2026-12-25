@@ -8,7 +8,7 @@ import type { Shift } from '../../lib/scheduler/__fixtures__/hospital-roster';
 import { SCHEDULER_EVENT_ADAPTER, coverage, maxMinutesPerPeriod } from '../../lib/scheduler';
 import type { OverlapConfig, SchedulerMarking, SchedulerRule, SchedulerViolation } from '../../lib/scheduler';
 import { SchedulerComponent } from './scheduler.component';
-import type { SchedulerBlock, SchedulerRange, SchedulerSlotClick, SchedulerView } from './scheduler.types';
+import type { SchedulerBlock, SchedulerFilter, SchedulerRange, SchedulerSlotClick, SchedulerView } from './scheduler.types';
 
 const HOURS = maxMinutesPerPeriod<Shift>({ dimension: 'worker', period: 'week', max: 45 * 60 });
 
@@ -18,7 +18,7 @@ const HOURS = maxMinutesPerPeriod<Shift>({ dimension: 'worker', period: 'week', 
         <div style="width: 1200px">
             <ui-scheduler [items]="$any(items())" [adapter]="$any(adapter())" [(view)]="view" [(date)]="date" [timeZone]="zone" locale="en-GB" [sidePanel]="true"
                           [rules]="rules()" [overlap]="overlap()" [blocks]="blocks()" [markings]="markings()" [showSkipped]="showSkipped()"
-                          [loadedRange]="loadedRange()" [ruleKeys]="ruleKeys()" style="height: 700px" (slotClick)="slots.push($event)" (violationsChange)="violations = $event" />
+                          [loadedRange]="loadedRange()" [ruleKeys]="ruleKeys()" [filter]="filter()" style="height: 700px" (slotClick)="slots.push($event)" (violationsChange)="violations = $event" />
         </div>
     `,
 })
@@ -35,6 +35,7 @@ class Host {
     readonly showSkipped = signal(false);
     readonly loadedRange = signal<SchedulerRange | undefined>(undefined);
     readonly ruleKeys = signal<((dimension: string) => readonly string[]) | undefined>(undefined);
+    readonly filter = signal<SchedulerFilter>({});
     readonly slots: SchedulerSlotClick[] = [];
     violations: readonly SchedulerViolation[] = [];
 }
@@ -149,6 +150,93 @@ describe('SchedulerComponent rules and conflicts', () => {
         expect(one(root, '[data-slot="scheduler-slot-announcer"]').textContent).toContain('Lunch');
         await clickAt(fixture, root, '2026-03-18', 13);
         expect(host.slots).toHaveLength(1);
+    });
+
+    it('lets a day be picked unless blocks cover the whole of it, and survives a block it cannot read', async () => {
+        const { fixture, host, root } = await render({
+            items: [],
+            view: 'month',
+            blocks: [
+                { start: berlin(18, 12), end: berlin(18, 13), label: 'Lunch' },
+                { start: berlin(19, 0), end: berlin(20, 0), label: 'Closed' },
+                { start: 'soon', end: 'later', label: 'Broken' },
+            ],
+        });
+        const day = (date: string): HTMLElement => one(root, `[data-slot="scheduler-month-cell"][data-date="${date}"]`);
+        day('2026-03-19').click();
+        await settle(fixture);
+        expect(host.slots).toEqual([]);
+        day('2026-03-18').click();
+        await settle(fixture);
+        expect(host.slots).toHaveLength(1);
+    });
+
+    it('lets a developer colour a marking with a class', async () => {
+        const style = document.createElement('style');
+        style.textContent = '@layer theme, base, components, utilities; @layer utilities { .exam-tint { background: rgb(1, 2, 3); } }';
+        document.head.prepend(style);
+        const { fixture, host, root } = await render({ items: [], markings: [{ id: 'exams', effect: 'shade', className: 'exam-tint', start: berlin(18, 8), end: berlin(18, 10) }] });
+        const colour = (): string => getComputedStyle(one(root, '.exam-tint[data-slot="scheduler-marking"]')).backgroundColor;
+        expect(colour()).toBe('rgb(1, 2, 3)');
+        host.view.set('month');
+        await settle(fixture);
+        expect(colour()).toBe('rgb(1, 2, 3)');
+        style.remove();
+    });
+
+    it('shows where a picked conflict is: stays when its items are on screen, else goes to them', async () => {
+        const at = (id: string, day: number): Shift => ({ id, workerId: 'w01', wardId: 'ward-a', startsAt: berlin(day, 8), endsAt: berlin(day, 20), role: 'nurse', breakMin: 0 });
+        // Tuesday to Friday, 48 h, and the week starts on Monday with nothing on it.
+        const { fixture, host, root } = await render({ items: [at('tue', 17), at('wed', 18), at('thu', 19), at('fri', 20)], rules: [HOURS], view: 'day', date: '2026-03-19' });
+        const pick = async (): Promise<void> => {
+            one(root, '[data-slot="scheduler-side-panel"] [data-slot="scheduler-conflict"]').click();
+            await settle(fixture);
+        };
+        await pick();
+        expect(host.date()).toBe('2026-03-19');
+        expect((document.activeElement as HTMLElement).dataset['eventId']).toBe('thu');
+
+        host.view.set('year');
+        await settle(fixture);
+        one(root, '[data-slot="scheduler-conflicts-button"] button').click();
+        await settle(fixture);
+        one(document, '[data-slot="popover-content"] [data-slot="scheduler-conflict"]').click();
+        await settle(fixture);
+        expect([host.view(), host.date()]).toEqual(['day', '2026-03-17']);
+        expect((document.activeElement as HTMLElement).dataset['eventId']).toBe('tue');
+    });
+
+    it('keeps a focus ring on a flagged item', async () => {
+        const { root } = await render({ overlap: { worker: 'block' } });
+        const flagged = block(root, 'w12-18-split-c');
+        const resting = getComputedStyle(flagged).boxShadow;
+        flagged.focus({ focusVisible: true } as FocusOptions);
+        expect(getComputedStyle(flagged).boxShadow).not.toBe(resting);
+    });
+
+    it('tells the consumer when the items of a violation change, and isolates a rule that cannot say how far it reads', async () => {
+        const { fixture, host } = await render({ overlap: { worker: 'block' } });
+        const before = host.violations;
+        host.items.set(ROSTER_SHIFTS.map(each => (each.id === 'w12-18-split-c' ? { ...each, id: 'replacement' } : each)));
+        await settle(fixture);
+        expect(host.violations).not.toBe(before);
+        expect(host.violations[0].occurrenceKeys).toContain('replacement');
+
+        host.rules.set([{ id: 'broken', lookaround: () => { throw new Error('no reach'); }, check: () => [] }]);
+        await settle(fixture);
+        expect(host.violations.map(each => each.ruleId).sort((a, b) => a.localeCompare(b))).toEqual(['broken', 'overlap:worker']);
+    });
+
+    it('draws a scoped block only when every key asked for has it', async () => {
+        const vacation = { ...ROSTER_VACATION, start: berlin(18, 0), end: berlin(19, 0) };
+        const [key] = vacation.keys!;
+        const { fixture, host, root } = await render({ items: [], markings: [vacation] });
+        host.filter.set({ [vacation.dimension!]: [key, 'somebody-else'] });
+        await settle(fixture);
+        expect(all(root, '[data-slot="scheduler-marking"]')).toEqual([]);
+        host.filter.set({ [vacation.dimension!]: [key] });
+        await settle(fixture);
+        expect(all(root, '[data-slot="scheduler-marking"]')).toHaveLength(1);
     });
 
     it('leaves out what a skip marking cancels, and ghosts it on request', async () => {

@@ -40,6 +40,11 @@
         outline-offset: -2px;
     }
 
+    /* A flagged item's ring gives way to the focus ring; its icon still marks it. */
+    [data-slot="scheduler-event"][data-severity]:focus-visible {
+        box-shadow: 0 0 0 2px var(--ring);
+    }
+
     [data-slot="scheduler-event-flag"] {
         position: absolute;
         inset-inline-end: 1px;

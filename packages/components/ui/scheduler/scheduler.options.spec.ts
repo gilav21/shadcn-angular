@@ -23,14 +23,14 @@ const WARDS: SchedulerCalendar[] = [
     imports: [SchedulerComponent],
     template: `
         <div style="width: 1200px">
-            <ui-scheduler [items]="items" [adapter]="adapter" [(view)]="view" [(date)]="date" [timeZone]="zone" locale="en-GB" [sidePanel]="true"
+            <ui-scheduler [items]="items()" [adapter]="adapter" [(view)]="view" [(date)]="date" [timeZone]="zone" locale="en-GB" [sidePanel]="true"
                           [filter]="filter()" [colorBy]="colorBy()" [sideList]="sideList()" [calendars]="calendars()" [timeSlots]="timeSlots()"
                           [itemClass]="itemClass" [slotClass]="slotClass" style="height: 700px" (slotClick)="slots.push($event)" />
         </div>
     `,
 })
 class Host {
-    readonly items = ROSTER_SHIFTS;
+    readonly items = signal(ROSTER_SHIFTS);
     readonly adapter = shiftAdapter;
     readonly zone = ROSTER_ZONE;
     readonly view = signal<SchedulerView>('day');
@@ -89,9 +89,22 @@ describe('SchedulerComponent filters, colours, classes and time slots', () => {
         expect(shown(root)).toContain('w05-18-early');
     });
 
-    it('lists the keys of the dimension when no names are given for them', async () => {
-        const { root } = await render(host => host.sideList.set('ward'));
+    it('lists the keys of the dimension when no names are given, and remembers which are off as items change', async () => {
+        const { fixture, host, root } = await render(each => each.sideList.set('ward'));
         expect(all(root, '[data-calendar-id]').map(each => each.dataset['calendarId'])).toEqual(['ward-a', 'ward-b', 'ward-c']);
+        one(root, '[data-calendar-id="ward-a"] input').click();
+        await settle(fixture);
+        host.items.set([...ROSTER_SHIFTS]);
+        await settle(fixture);
+        expect(shown(root)).not.toContain('w02-18-early');
+    });
+
+    it('colours items with the swatches of the listed dimension', async () => {
+        const { root } = await render(host => {
+            host.sideList.set('ward');
+            host.calendars.set(WARDS);
+        });
+        expect(getComputedStyle(block(root, 'w02-18-early')).borderInlineStartColor).toBe('rgb(200, 0, 0)');
     });
 
     it('adds the classes of the item and slot functions', async () => {
@@ -108,7 +121,7 @@ describe('SchedulerComponent filters, colours, classes and time slots', () => {
     it('replaces the hour rows with named periods, gaps between them', async () => {
         const { fixture, host, root } = await render(each => each.timeSlots.set(PERIODS));
         const labels = all(root, '[data-slot="scheduler-hour-label"]').map(each => each.textContent!.replace(/\s+/g, ' ').trim());
-        expect(labels).toEqual(['P108:00', 'P209:00', 'P310:30']);
+        expect(labels).toEqual(['P18:00', 'P29:00', 'P310:30']);
         const column = one(root, '[data-slot="scheduler-column"]');
         const box = column.getBoundingClientRect();
         const click = async (hour: number): Promise<void> => {

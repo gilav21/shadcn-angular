@@ -2,7 +2,7 @@ import { Injectable, computed, inject, linkedSignal, signal } from '@angular/cor
 import type { ModelSignal, Signal, TemplateRef } from '@angular/core';
 import { SCHEDULER_EVENT_ADAPTER, assertTimeZone, overlapRules, parseRRule, resolveItemType, toOccurrences, weekStartFor, workingDaysFor } from '../../lib/scheduler';
 import type { MarkingOccurrence, Occurrence, RulesOptions, OverlapConfig, SchedulerAdapter, SchedulerItemType, SchedulerMarking, SchedulerRule, SchedulerViolation, Weekday } from '../../lib/scheduler';
-import { blockingMarking, drawnMarkings, findConflicts } from './scheduler.conflicts';
+import { blockingMarking, drawnMarkings, findConflicts, markingProblem } from './scheduler.conflicts';
 import type { ShownConflict } from './scheduler.conflicts';
 import { UI_LOCALE_ID } from '../../lib/i18n';
 import type { LocaleInput } from '../../lib/i18n';
@@ -213,8 +213,14 @@ export class SchedulerStore<T = unknown> {
         return [...keys].sort((a, b) => a.localeCompare(b)).map(id => ({ id, name: id }));
     });
 
+    /** Keys of an unnamed list that were switched off: the list is rebuilt whenever the items change. */
+    private readonly switchedOff = new Set<string>();
+
     /** The side list as it was last toggled; the input wins again when it changes. */
-    readonly calendars = linkedSignal(() => (this.source.calendars().length > 0 ? this.source.calendars() : this.listedKeys()));
+    readonly calendars = linkedSignal<readonly SchedulerCalendar[]>(() => {
+        const named = this.source.calendars();
+        return named.length > 0 ? named : this.listedKeys().map(each => ({ ...each, visible: !this.switchedOff.has(each.id) }));
+    });
 
     private readonly calendarById = computed(() => new Map(this.calendars().map(each => [each.id, each])));
 
@@ -235,10 +241,17 @@ export class SchedulerStore<T = unknown> {
     });
 
     /** The markings with the `blocks` shorthand among them. */
-    private readonly markings = computed<readonly SchedulerMarking[]>(() => [
-        ...this.source.markings(),
-        ...this.source.blocks().map((block, index): SchedulerMarking => ({ ...block, id: `block-${index}`, effect: 'block' })),
-    ]);
+    private readonly markings = computed<readonly SchedulerMarking[]>(() => {
+        const zone = this.zone();
+        const { start, end } = this.period();
+        const range = { start: instantOfWall(start, zone), end: instantOfWall(end, zone) };
+        const blocks = this.source.blocks().map((block, index): SchedulerMarking => ({ ...block, id: `block-${index}`, effect: 'block' }));
+        return [...this.source.markings(), ...blocks].filter(marking => {
+            const problem = markingProblem(marking, range, zone);
+            if (problem) this.report(`marking:${marking.id}`, `Scheduler: marking "${marking.id}" cannot be read and is left out — ${problem}`);
+            return !problem;
+        });
+    });
 
     /** Hidden calendars still take part: switching one off does not undo a double booking. */
     readonly conflicts = computed<ShownConflict[]>(() => {
@@ -289,18 +302,30 @@ export class SchedulerStore<T = unknown> {
         return this.periodMarkings().map(({ marking, start, end }) => ({ marking, start: wallOf(start, zone), end: wallOf(end, zone) }));
     });
 
+    /** Stays when an item of the conflict is on screen; else goes to it, in the day view if this one cannot show it. */
     showConflict(conflict: ShownConflict): void {
         this.conflictsOpen.set(false);
         this.panelOpen.set(false);
-        const day = dayOfWall(wallOf(conflict.at, this.zone()));
-        if (!this.days().includes(day) || this.view() === 'year') this.goToDay(day);
+        if (!this.isOnScreen(conflict.violation.occurrenceKeys)) {
+            const day = dayOfWall(wallOf(conflict.at, this.zone()));
+            if (this.view() !== 'year' && !this.days().includes(day)) this.goToDay(day);
+            // A year has no items to go to, and a work week skips its weekend.
+            if (this.view() === 'year' || !this.days().includes(day)) this.openDay(day);
+        }
         this.sought.set({ ...conflict });
+    }
+
+    private isOnScreen(keys: readonly string[]): boolean {
+        if (this.view() === 'year') return false;
+        const days = this.days();
+        return this.drawn().some(({ occurrence, wall }) => keys.includes(occurrence.key) && days.some(day => wall.start < day + DAY && wall.end > day));
     }
 
     /** The day stamps of `range` that hold at least one visible item. */
     busyDays(range: DayRange): Set<number> {
         const busy = new Set<number>();
-        for (const { wall } of this.expand(range)) {
+        for (const { wall, skipped } of this.expand(range)) {
+            if (skipped) continue;
             const last = Math.min(range.end, Math.max(wall.end, wall.start + 1));
             for (let day = Math.max(range.start, dayOfWall(wall.start)); day < last; day += DAY) busy.add(day);
         }
@@ -309,6 +334,8 @@ export class SchedulerStore<T = unknown> {
 
     toggleCalendar(id: string, visible: boolean): void {
         const next = this.calendars().map(each => (each.id === id ? { ...each, visible } : each));
+        if (visible) this.switchedOff.delete(id);
+        else this.switchedOff.add(id);
         this.calendars.set(next);
         this.source.calendarsChange(next);
     }
@@ -360,8 +387,10 @@ export class SchedulerStore<T = unknown> {
         return classOf({ start: new Date(instantOfWall(start, zone)), end: new Date(instantOfWall(end, zone)), allDay });
     }
 
+    private readonly skippedKeys = computed(() => new Set(this.drawn().filter(each => each.skipped).map(each => each.occurrence.key)));
+
     isSkipped(key: string): boolean {
-        return this.drawn().some(each => each.skipped && each.occurrence.key === key);
+        return this.skippedKeys().has(key);
     }
 
     /** A formatter for wall times and day stamps, which are both encoded as UTC. */
@@ -407,7 +436,7 @@ export class SchedulerStore<T = unknown> {
         const keyed = this.keyColor(item);
         if (keyed) return keyed;
         const type = resolveItemType(item, this.adapter(), this.source.itemTypes())?.color;
-        const calendar = this.adapter().dimensionKeys(item, 'calendar').map(key => this.calendarById().get(key)?.color).find(Boolean);
+        const calendar = this.adapter().dimensionKeys(item, this.source.sideList()).map(key => this.calendarById().get(key)?.color).find(Boolean);
         return type ?? calendar ?? 'var(--chart-1)';
     }
 
@@ -448,7 +477,7 @@ export class SchedulerStore<T = unknown> {
         const from = instantOfWall(start, zone);
         // A slot the spring change skips would end where it starts.
         const to = Math.max(instantOfWall(end, zone), from + (end - start));
-        const blocked = blockingMarking({ start: from, end: to }, this.periodMarkings());
+        const blocked = blockingMarking({ start: from, end: to }, this.periodMarkings(), allDay);
         if (blocked) {
             this.notice.set(this.t().blocked.replace('{label}', blocked.marking.label ?? blocked.marking.id));
             return;

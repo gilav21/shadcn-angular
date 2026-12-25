@@ -183,7 +183,7 @@ export class SchedulerComponent<T = unknown> {
         let reported = '';
         effect(() => {
             const violations = this.store.conflicts().map(each => each.violation);
-            const found = violations.map(each => `${each.instanceId}:${each.value}`).join();
+            const found = violations.map(each => `${each.instanceId}:${each.value}:${each.severity}:${each.occurrenceKeys.join()}`).join(';');
             if (found === reported) return;
             reported = found;
             untracked(() => this.violationsChange.emit(violations));

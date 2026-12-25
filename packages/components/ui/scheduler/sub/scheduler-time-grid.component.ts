@@ -100,7 +100,7 @@ export class SchedulerTimeGridComponent {
             return periods.filter(each => each.end > min && each.start < max).map(each => ({
                 top: this.percent(Math.max(min, each.start)),
                 name: each.label,
-                text: `${String(Math.floor(each.start / 60)).padStart(2, '0')}:${String(each.start % 60).padStart(2, '0')}`,
+                text: this.store.time(each.start * MINUTE),
                 secondary: '',
             }));
         }
