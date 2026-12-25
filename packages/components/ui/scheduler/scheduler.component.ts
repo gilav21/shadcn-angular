@@ -2,14 +2,14 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, a
 import { cn } from '../../lib/utils';
 import { createLocaleBindings, provideComponentLocale } from '../../lib/i18n';
 import type { LocaleInput } from '../../lib/i18n';
-import type { SchedulerAdapter, SchedulerItemType, Weekday } from '../../lib/scheduler';
+import type { OverlapConfig, SchedulerAdapter, SchedulerItemType, SchedulerMarking, SchedulerRule, SchedulerViolation, Weekday } from '../../lib/scheduler';
 import { SCHEDULER_LOCALES } from './scheduler.locales';
 import type { SchedulerLocale } from './scheduler.locales';
 import { shortcutOf } from './scheduler.keyboard';
 import type { SchedulerShortcut } from './scheduler.keyboard';
 import { SchedulerStore } from './scheduler.store';
 import type { SchedulerSource } from './scheduler.store';
-import type { SchedulerCalendar, SchedulerEventClick, SchedulerHours, SchedulerRange, SchedulerSlotClick, SchedulerView } from './scheduler.types';
+import type { SchedulerBlock, SchedulerCalendar, SchedulerEventClick, SchedulerHours, SchedulerRange, SchedulerSlotClick, SchedulerView } from './scheduler.types';
 import { instantOfWall, isoDay, toDayStamp } from './scheduler.utils';
 import { SchedulerDayHeaderDirective } from './sub/scheduler-day-header.directive';
 import { SchedulerEventDirective } from './sub/scheduler-event.directive';
@@ -106,12 +106,26 @@ export class SchedulerComponent<T = unknown> {
     /** `HH:mm` at the top of the grid when it opens. Default: the start of the working hours. */
     readonly scrollTime = input<string>();
     readonly locale = input<LocaleInput<SchedulerLocale>>();
+    /** What must hold; items that break a marking level are flagged. With none, the calendar is a plain one. */
+    readonly rules = input<readonly SchedulerRule<T>[]>([]);
+    /** Shorthand for double-booking rules: `{ worker: 'block', room: { markAt: 3 } }`. */
+    readonly overlap = input<OverlapConfig>();
+    /** Periods nothing can be booked in: drawn hatched, and their slots cannot be activated. */
+    readonly blocks = input<readonly SchedulerBlock[]>([]);
+    /** Shaded, blocked and skipping periods; blocks and shades scoped to keys show only where those are asked for. */
+    readonly markings = input<readonly SchedulerMarking[]>([]);
+    /** Draws the occurrences a `skip` marking cancels as ghosts. */
+    readonly showSkipped = input(false, { transform: booleanAttribute });
+    /** The dates your `items` cover. Conflicts whose rule reads further are labelled as partial. */
+    readonly loadedRange = input<SchedulerRange>();
     readonly class = input('');
 
     /** The visible period, `end` exclusive; emitted on first render and on every change of it. */
     readonly rangeChange = output<SchedulerRange>();
     readonly eventClick = output<SchedulerEventClick<T>>();
     readonly slotClick = output<SchedulerSlotClick>();
+    /** What the rules find in the visible period, on first render and when it changes. */
+    readonly violationsChange = output<readonly SchedulerViolation[]>();
     /** A calendar was switched on or off in the side panel. */
     readonly calendarsChange = output<SchedulerCalendar[]>();
 
@@ -150,6 +164,20 @@ export class SchedulerComponent<T = unknown> {
             });
         });
 
+        let reported = '';
+        effect(() => {
+            const violations = this.store.conflicts().map(each => each.violation);
+            const found = violations.map(each => `${each.instanceId}:${each.value}`).join();
+            if (found === reported) return;
+            reported = found;
+            untracked(() => this.violationsChange.emit(violations));
+        });
+
+        effect(() => {
+            const sought = this.store.sought();
+            if (sought) untracked(() => this.focusItem(sought.violation.occurrenceKeys));
+        });
+
         effect(() => {
             const { start, end } = this.store.period();
             const zone = this.store.zone();
@@ -184,6 +212,12 @@ export class SchedulerComponent<T = unknown> {
             maxTime: this.maxTime,
             scrollTime: this.scrollTime,
             locale: this.locale,
+            rules: this.rules,
+            overlap: this.overlap,
+            blocks: this.blocks,
+            markings: this.markings,
+            showSkipped: this.showSkipped,
+            loadedRange: this.loadedRange,
             t: this.i18n.t,
             eventTemplate: computed(() => this.eventTemplate()?.template),
             itemTemplates: computed(() => new Map(this.itemTemplates().map(each => [each.uiSchedulerItem(), each.template]))),
@@ -192,6 +226,16 @@ export class SchedulerComponent<T = unknown> {
             slotClick: click => this.slotClick.emit(click),
             calendarsChange: calendars => this.calendarsChange.emit(calendars),
         };
+    }
+
+    /** The first of `keys` the view shows, brought into sight. */
+    private focusItem(keys: readonly string[]): void {
+        afterNextRender(() => {
+            const blocks = [...this.element.querySelectorAll<HTMLElement>('[data-slot="scheduler-view"] [data-occurrence]')];
+            const target = blocks.find(each => keys.includes(each.dataset['occurrence'] ?? ''));
+            target?.scrollIntoView({ block: 'center', inline: 'nearest' });
+            target?.focus({ preventScroll: true });
+        }, { injector: this.injector });
     }
 
     protected onKey(event: KeyboardEvent): void {

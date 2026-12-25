@@ -67,6 +67,11 @@
                 } @else {
                     <div data-slot="scheduler-off-hours" [style.top.%]="0" [style.height.%]="100"></div>
                 }
+                @for (band of column.markings; track band.id) {
+                    <div data-slot="scheduler-marking" [class]="band.className" [attr.data-effect]="band.effect" [style.top.%]="band.top" [style.height.%]="band.height">
+                        <span data-slot="scheduler-marking-label" dir="auto">{{ band.label }}</span>
+                    </div>
+                }
                 @for (line of lines(); track line.top) {
                     <div data-slot="scheduler-line" [attr.data-hour]="line.hour ? '' : null" [style.top.%]="line.top"></div>
                 }

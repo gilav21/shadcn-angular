@@ -55,6 +55,7 @@ export class SchedulerMonthComponent {
 
     protected readonly weeks = computed(() => {
         const wall = this.store.wall();
+        const markings = this.store.wallMarkings();
         const days = this.days();
         const month = new Date(this.store.day()).getUTCMonth();
         const number = this.store.formatter({ day: 'numeric' });
@@ -74,6 +75,7 @@ export class SchedulerMonthComponent {
                     name: this.store.dayName(day),
                     outside: new Date(day).getUTCMonth() !== month,
                     today: day === this.store.today(),
+                    markings: markings.filter(each => each.start < day + DAY && each.end > day),
                     bars: bars.filter(bar => bar.startDay === column),
                     more: hidden[column].length > 0 ? this.store.t().more.replace('{count}', plain.format(hidden[column].length)) : '',
                     moreShort: '+' + plain.format(hidden[column].length),

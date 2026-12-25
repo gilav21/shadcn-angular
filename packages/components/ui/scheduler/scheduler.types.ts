@@ -1,4 +1,4 @@
-import type { Occurrence } from '../../lib/scheduler';
+import type { Occurrence, TimeValue } from '../../lib/scheduler';
 
 /** What the scheduler shows. */
 export type SchedulerView = 'day' | 'week' | 'workWeek' | 'days' | 'month' | 'year' | 'agenda';
@@ -29,6 +29,15 @@ export interface SchedulerSlotClick {
     start: Date;
     end: Date;
     allDay: boolean;
+}
+
+/** A period nothing can be booked in; with `dimension` and `keys`, only for those (one worker's vacation). */
+export interface SchedulerBlock {
+    start: TimeValue;
+    end: TimeValue;
+    label?: string;
+    dimension?: string;
+    keys?: readonly string[];
 }
 
 /** Working hours as wall-clock `HH:mm`. */

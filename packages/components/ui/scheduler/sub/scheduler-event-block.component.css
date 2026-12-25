@@ -22,6 +22,53 @@
         box-shadow: 0 0 0 2px var(--ring);
     }
 
+    [data-slot="scheduler-event"][data-severity] {
+        position: relative;
+        padding-inline-end: 1rem;
+    }
+
+    [data-slot="scheduler-event"][data-severity="error"] {
+        box-shadow: inset 0 0 0 2px var(--destructive);
+    }
+
+    [data-slot="scheduler-event"][data-severity="warning"] {
+        box-shadow: inset 0 0 0 2px var(--scheduler-warning, #d97706);
+    }
+
+    [data-slot="scheduler-event"][data-severity="info"] {
+        outline: 2px dotted var(--muted-foreground);
+        outline-offset: -2px;
+    }
+
+    [data-slot="scheduler-event-flag"] {
+        position: absolute;
+        inset-inline-end: 1px;
+        top: 1px;
+        display: flex;
+    }
+
+    [data-slot="scheduler-event-flag"] svg {
+        width: 0.875rem;
+        height: 0.875rem;
+    }
+
+    [data-severity="error"] [data-slot="scheduler-event-flag"] {
+        color: var(--destructive);
+    }
+
+    [data-severity="warning"] [data-slot="scheduler-event-flag"] {
+        color: var(--scheduler-warning, #d97706);
+    }
+
+    [data-slot="scheduler-event"][data-skipped] {
+        opacity: 0.6;
+        border-inline-start-style: dashed;
+    }
+
+    [data-skipped] [data-slot="scheduler-event-title"] {
+        text-decoration: line-through;
+    }
+
     [data-starts-before] {
         border-start-start-radius: 0;
         border-start-end-radius: 0;

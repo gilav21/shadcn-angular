@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { UI_LOCALE_ID } from '../../../../../packages/components/lib/i18n';
-import { defineSchedulerAdapter } from '../../../../../packages/components/lib/scheduler';
+import { defineSchedulerAdapter, maxMinutesPerPeriod } from '../../../../../packages/components/lib/scheduler';
 import type { SchedulerEvent, SchedulerItemType } from '../../../../../packages/components/lib/scheduler';
 import {
   CodeBlockComponent,
@@ -85,6 +85,22 @@ const shift = (id: string, nurse: string, ward: string, kind: Shift['kind'], fro
         </ng-template>
       </ui-scheduler>
       <ui-code-block [code]="snippets.ownData" language="typescript" />
+
+      <h3 class="mt-4 font-semibold">{{ t().rulesHeading }}</h3>
+      <p class="text-muted-foreground text-sm">{{ t().rulesDescription }}</p>
+      <ui-scheduler
+        sidePanel
+        [items]="rota"
+        [adapter]="shiftAdapter"
+        [itemTypes]="shiftTypes"
+        [rules]="rotaRules"
+        [overlap]="{ worker: 'block' }"
+        [blocks]="closed"
+        scrollTime="06:00"
+        (eventClick)="last.set($event.occurrence.item.nurse)"
+        (slotClick)="slot($event)"
+      />
+      <ui-code-block [code]="snippets.rules" language="typescript" />
     </section>
   `,
 })
@@ -124,6 +140,7 @@ export class SchedulerDemoComponent {
     start: 'from',
     end: 'to',
     type: 'kind',
+    dimensions: { worker: 'nurse' },
     title: item => `${item.nurse} · ${item.ward}`,
     patch: (item, changes) => ({ ...item, ...changes.values }),
   });
@@ -141,7 +158,22 @@ export class SchedulerDemoComponent {
     shift(`call-${day}`, 'Yael Peretz', 'ICU', 'oncall', [day, '09:00'], [day, '12:00']),
   ]);
 
+  /** A week's rota with two mistakes: Dana is booked twice on Wednesday, and works more than 45 hours. */
+  protected readonly rota: Shift[] = [
+    ...[0, 1, 2, 3, 4, 5].map(day => shift(`dana-${day}`, 'Dana Levi', 'Ward A', 'day', [day, '07:00'], [day, '15:00'])),
+    ...[0, 1, 2, 3, 4].map(day => shift(`amir-${day}`, 'Amir Katz', 'ICU', 'night', [day, '21:00'], [day + 1, '05:00'])),
+    shift('dana-extra', 'Dana Levi', 'ICU', 'oncall', [2, '13:00'], [2, '18:00']),
+  ];
+
+  protected readonly rotaRules = [maxMinutesPerPeriod<Shift>({ id: 'weekly-hours', label: 'Weekly hours', dimension: 'worker', period: 'week', max: 45 * 60 })];
+
+  protected readonly closed = [{ start: thisWeek(3, '12:00'), end: thisWeek(3, '14:00'), label: 'Fire drill' }];
+
   protected readonly snippets = {
+    rules: `const rules = [maxMinutesPerPeriod<Shift>({ dimension: 'worker', period: 'week', max: 45 * 60 })];
+
+// <ui-scheduler [items]="shifts" [adapter]="shiftAdapter" [rules]="rules"
+//   [overlap]="{ worker: 'block' }" [blocks]="closed" (violationsChange)="report($event)" />`,
     basic: `<ui-scheduler
   [items]="events"
   [(view)]="view"

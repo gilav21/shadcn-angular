@@ -1,13 +1,15 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { cn } from '../../../lib/utils';
 import { ButtonComponent } from '../../button';
+import { PopoverComponent, PopoverContentComponent, PopoverTriggerComponent } from '../../popover';
+import { SchedulerConflictsComponent } from './scheduler-conflicts.component';
 import { SchedulerStore } from '../scheduler.store';
 
 /** Today, Previous, Next and the period's title. */
 @Component({
     selector: 'ui-scheduler-nav',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [ButtonComponent],
+    imports: [ButtonComponent, PopoverComponent, PopoverContentComponent, PopoverTriggerComponent, SchedulerConflictsComponent],
     template: `
         <div [class]="classes()" data-slot="scheduler-nav">
             @if (store.inputs.sidePanel() && store.narrow()) {
@@ -23,6 +25,19 @@ import { SchedulerStore } from '../scheduler.store';
                 <svg class="size-4 rtl:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
             </ui-button>
             <span data-slot="scheduler-title" class="min-w-0 truncate text-sm font-semibold sm:text-base">{{ store.title() }}</span>
+            @if (store.conflicts().length > 0) {
+                <ui-popover [open]="store.conflictsOpen()" (openChange)="store.conflictsOpen.set($event)">
+                    <ui-popover-trigger>
+                        <ui-button data-slot="scheduler-conflicts-button" variant="outline" size="sm" class="pointer-coarse:h-11 text-destructive" [ariaLabel]="store.t().conflictCount.replace('{count}', '' + store.conflicts().length)">
+                            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3 2 21h20L12 3ZM12 10v5M12 18h.01" /></svg>
+                            {{ store.conflicts().length }}
+                        </ui-button>
+                    </ui-popover-trigger>
+                    <ui-popover-content strategy="fixed" align="start" class="max-h-80 w-72 max-w-[calc(100vw-2rem)] overflow-auto">
+                        <ui-scheduler-conflicts />
+                    </ui-popover-content>
+                </ui-popover>
+            }
         </div>
     `,
     host: { class: 'contents' },

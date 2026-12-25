@@ -1,0 +1,95 @@
+import { evaluateRules, evaluationRange, expandMarkings, intersects, ruleRange, toOccurrences } from '../../lib/scheduler';
+import type { MarkingOccurrence, Occurrence, SchedulerAdapter, SchedulerItemType, SchedulerMarking, SchedulerRule, SchedulerSeverity, SchedulerViolation, Weekday } from '../../lib/scheduler';
+import type { SchedulerRange } from './scheduler.types';
+
+const RANK: Readonly<Record<SchedulerSeverity, number>> = { error: 0, warning: 1, info: 2 };
+
+/** The worst severity first. */
+export const bySeverity = (a: SchedulerViolation, b: SchedulerViolation): number => RANK[a.severity] - RANK[b.severity];
+
+/** The worst of `violations`, or nothing when there are none. */
+export function worstOf(violations: readonly SchedulerViolation[]): SchedulerSeverity | undefined {
+    return [...violations].sort(bySeverity)[0]?.severity;
+}
+
+/** A conflict as the calendar shows it. */
+export interface ShownConflict {
+    violation: SchedulerViolation;
+    /** Its rule read dates outside the loaded ones, so the value may be short of the truth. */
+    partial: boolean;
+    /** The instant to go to: where it happens, else where its first item starts. */
+    at: number;
+}
+
+export interface ConflictQuery<T> {
+    items: readonly T[];
+    adapter: SchedulerAdapter<T>;
+    rules: readonly SchedulerRule<T>[];
+    markings: readonly SchedulerMarking[];
+    itemTypes: readonly SchedulerItemType<T>[];
+    zone: string;
+    range: { start: number; end: number };
+    weekStartsOn: Weekday;
+    locale: string;
+    loaded?: SchedulerRange;
+}
+
+/**
+ * What the rules find in the period, worst first. Only violations a level marks
+ * are shown: one that notifies or only carries a penalty leaves nothing behind.
+ */
+export function findConflicts<T>(query: ConflictQuery<T>): ShownConflict[] {
+    const { items, adapter, rules, markings, zone, range } = query;
+    if (rules.length === 0) return [];
+    const options = { adapter, zone, range, weekStartsOn: query.weekStartsOn, locale: query.locale, markings, itemTypes: query.itemTypes };
+    const read = evaluationRange(rules, options);
+    const place = (from: number, to: number): Occurrence<T>[] => toOccurrences(items, adapter, { start: from, end: to }, zone, markings).occurrences;
+    let occurrences = place(read.start, read.end);
+    // A conflict can begin before the period: its level is only right with everything that overlaps what is shown.
+    const reach = occurrences
+        .filter(each => each.start < range.end && each.end > range.start)
+        .reduce((span, each) => ({ start: Math.min(span.start, each.start), end: Math.max(span.end, each.end) }), read);
+    let judged = rules;
+    if (reach.start < read.start || reach.end > read.end) {
+        occurrences = place(reach.start, reach.end);
+        // The engine trims the items to each rule's own range, so the rules have to read as far.
+        judged = rules.map(rule => {
+            const own = evaluationRange([rule], options);
+            const lookaround = (): { start: number; end: number } => ({ start: Math.min(own.start, reach.start), end: Math.max(own.end, reach.end) });
+            return { ...rule, lookaround };
+        });
+    }
+
+    const starts = new Map(occurrences.map(each => [each.key, each.start]));
+    const readRanges = new Map(rules.map(rule => [rule.id, ruleRange(rule, options)]));
+    const isPartial = (ruleId: string): boolean => {
+        const needed = readRanges.get(ruleId);
+        return !!query.loaded && !!needed && (needed.start < query.loaded.start.getTime() || needed.end > query.loaded.end.getTime());
+    };
+    return evaluateRules(occurrences, judged, options).violations
+        .filter(violation => violation.actions.includes('mark'))
+        .sort((a, b) => bySeverity(a, b) || a.ruleId.localeCompare(b.ruleId))
+        .map(violation => ({
+            violation,
+            partial: isPartial(violation.ruleId),
+            at: violation.range?.start ?? starts.get(violation.occurrenceKeys[0]) ?? range.start,
+        }));
+}
+
+/** Whether a marking belongs on a calendar showing `filter`: one scoped to keys only where they are asked for. */
+export function isDrawn(marking: SchedulerMarking, filter: Readonly<Record<string, readonly string[]>>): boolean {
+    if (marking.types) return false;
+    const { dimension, keys } = marking;
+    if (dimension === undefined || keys === undefined) return true;
+    return filter[dimension]?.some(key => keys.includes(key)) ?? false;
+}
+
+/** The markings of `range` that the calendar as a whole shows. */
+export function drawnMarkings(markings: readonly SchedulerMarking[], range: { start: number; end: number }, zone: string, filter: Readonly<Record<string, readonly string[]>> = {}): MarkingOccurrence[] {
+    return expandMarkings(markings.filter(marking => marking.effect !== 'skip' && isDrawn(marking, filter)), range, zone);
+}
+
+/** The blocked period a slot touches, if any. */
+export function blockingMarking(slot: { start: number; end: number }, markings: readonly MarkingOccurrence[]): MarkingOccurrence | undefined {
+    return markings.find(each => each.marking.effect === 'block' && intersects(slot, each));
+}

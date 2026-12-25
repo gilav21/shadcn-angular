@@ -3,7 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { cn } from '../../../lib/utils';
 import { focusAfterRender, hasModifier, sideStep } from '../scheduler.keyboard';
 import { SchedulerStore } from '../scheduler.store';
-import { DAY, bannerBars, clockMinutes, dayColumn, instantOfWall, isoDay, wallOf } from '../scheduler.utils';
+import { DAY, bannerBars, clockMinutes, dayColumn, markingBands, instantOfWall, isoDay, wallOf } from '../scheduler.utils';
 import { SchedulerEventBlockComponent } from './scheduler-event-block.component';
 
 const MINUTE = 60_000;
@@ -29,8 +29,10 @@ export class SchedulerTimeGridComponent {
     protected readonly columns = computed(() => {
         const wall = this.store.wall();
         const hours = this.store.hours();
+        const markings = this.store.wallMarkings();
         return this.store.days().map(day => ({
             ...dayColumn(wall, day, hours),
+            markings: markingBands(markings, day, hours),
             header: this.store.dayHeader(day),
             name: this.store.dayName(day),
             working: this.store.viewOptions().workingDays.includes(new Date(day).getUTCDay()),
