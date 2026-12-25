@@ -318,7 +318,9 @@ export class SchedulerStore<T = unknown> {
     private isOnScreen(keys: readonly string[]): boolean {
         if (this.view() === 'year') return false;
         const days = this.days();
-        return this.drawn().some(({ occurrence, wall }) => keys.includes(occurrence.key) && days.some(day => wall.start < day + DAY && wall.end > day));
+        // A month and a list show their whole period; `days` holds only their anchor day.
+        const spans = this.view() === 'month' || this.view() === 'agenda' ? [this.period()] : days.map(day => ({ start: day, end: day + DAY }));
+        return this.drawn().some(({ occurrence, wall }) => keys.includes(occurrence.key) && spans.some(span => wall.start < span.end && wall.end > span.start));
     }
 
     /** The day stamps of `range` that hold at least one visible item. */

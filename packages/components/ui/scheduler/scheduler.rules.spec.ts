@@ -196,6 +196,15 @@ describe('SchedulerComponent rules and conflicts', () => {
         expect(host.date()).toBe('2026-03-19');
         expect((document.activeElement as HTMLElement).dataset['eventId']).toBe('thu');
 
+        // A month or a list shows many days: what is on it stays put.
+        for (const view of ['month', 'agenda'] as const) {
+            host.view.set(view);
+            host.date.set('2026-03-16');
+            await settle(fixture);
+            await pick();
+            expect(host.date()).toBe('2026-03-16');
+        }
+
         host.view.set('year');
         await settle(fixture);
         one(root, '[data-slot="scheduler-conflicts-button"] button').click();
