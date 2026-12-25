@@ -7,6 +7,8 @@ export interface SchedulerDemoLocale extends LocaleMeta {
   basicDescription: string;
   ownDataHeading: string;
   ownDataDescription: string;
+  rulesHeading: string;
+  rulesDescription: string;
   secondZone: string;
   lastAction: string;
   nothingYet: string;
@@ -21,6 +23,8 @@ export const SCHEDULER_DEMO_LOCALES: Record<string, SchedulerDemoLocale> = {
     basicDescription: 'Plain events: recurring meetings, an offsite over the weekend, a call from another zone and three meetings at once.',
     ownDataHeading: 'Your own data',
     ownDataDescription: 'Hospital shifts through an adapter, with one look per item type. No mapping into a scheduler shape.',
+    rulesHeading: "A rota with rules",
+    rulesDescription: "One nurse is booked twice and works too many hours; the fire drill is blocked. With no rules the same calendar marks nothing.",
     secondZone: 'Show New York hours',
     lastAction: 'Last action',
     nothingYet: 'Click an event or an empty slot.',
@@ -34,6 +38,8 @@ export const SCHEDULER_DEMO_LOCALES: Record<string, SchedulerDemoLocale> = {
     basicDescription: 'אירועים פשוטים: פגישות חוזרות, יום גיבוש על פני סוף השבוע, שיחה מאזור זמן אחר ושלוש פגישות במקביל.',
     ownDataHeading: 'הנתונים שלכם',
     ownDataDescription: 'משמרות בבית חולים דרך מתאם, עם מראה לכל סוג פריט. בלי המרה למבנה של הרכיב.',
+    rulesHeading: "סידור עבודה עם כללים",
+    rulesDescription: "אחות אחת משובצת פעמיים ועובדת יותר מדי שעות; תרגיל הכיבוי חסום. בלי כללים אותו לוח לא מסמן דבר.",
     secondZone: 'הצגת שעות ניו יורק',
     lastAction: 'הפעולה האחרונה',
     nothingYet: 'לחצו על אירוע או על משבצת ריקה.',

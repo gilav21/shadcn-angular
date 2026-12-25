@@ -268,3 +268,36 @@ export function bannerBars<T>(wall: readonly Occurrence<T>[], days: readonly num
         };
     });
 }
+
+/** A marking as a band of one day column. */
+export interface MarkingBand {
+    id: string;
+    effect: string;
+    label: string;
+    className: string;
+    top: number;
+    height: number;
+}
+
+/** The parts of `markings` (on the display clock) inside the visible hours of `day`, as percentages of them. */
+export function markingBands(
+    markings: readonly { marking: { id: string; effect: string; label?: string; className?: string }; start: number; end: number }[],
+    day: number,
+    { min, max }: HourBounds,
+): MarkingBand[] {
+    const from = day + min * 60_000;
+    const length = (max - min) * 60_000;
+    return markings.flatMap(({ marking, start, end }) => {
+        const top = Math.max(start, from);
+        const bottom = Math.min(end, from + length);
+        if (bottom <= top) return [];
+        return [{
+            id: `${marking.id}:${start}`,
+            effect: marking.effect,
+            label: marking.label ?? '',
+            className: marking.className ?? '',
+            top: ((top - from) / length) * 100,
+            height: ((bottom - top) / length) * 100,
+        }];
+    });
+}

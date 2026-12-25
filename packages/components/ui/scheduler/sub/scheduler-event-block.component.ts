@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, booleanAttribute, computed, inject,
 import { NgTemplateOutlet } from '@angular/common';
 import { cn } from '../../../lib/utils';
 import type { Occurrence } from '../../../lib/scheduler';
+import { worstOf } from '../scheduler.conflicts';
 import { SchedulerStore } from '../scheduler.store';
 
 /** One event as a button: in a day column (`timed`) or as a bar of the all-day row. */
@@ -24,7 +25,7 @@ export class SchedulerEventBlockComponent {
     readonly endsAfter = input(false);
     readonly class = input('');
 
-    protected readonly classes = computed(() => cn('flex size-full flex-col items-stretch justify-start cursor-pointer overflow-hidden rounded-md text-start outline-none', this.class()));
+    protected readonly classes = computed(() => cn('flex size-full flex-col items-stretch justify-start cursor-pointer overflow-hidden rounded-md text-start outline-none', this.store.itemClass(this.wall().key), this.class()));
 
     protected readonly template = computed(() => this.store.template(this.wall().item));
     protected readonly context = computed(() => ({ $implicit: this.store.original(this.wall().key) }));
@@ -32,14 +33,23 @@ export class SchedulerEventBlockComponent {
     protected readonly title = computed(() => this.store.adapter().title(this.wall().item));
     protected readonly location = computed(() => this.store.location(this.wall().item));
     protected readonly time = computed(() => (this.wall().allDay ? '' : this.store.time(this.wall().start)));
+    private readonly violations = computed(() => this.store.violationsOf(this.wall().key));
+    protected readonly severity = computed(() => worstOf(this.violations()));
+    protected readonly skipped = computed(() => this.store.isSkipped(this.wall().key));
     protected readonly label = computed(() => {
-        const continues = this.startsBefore() || this.endsAfter() ? `, ${this.store.t().continues}` : '';
-        return this.store.describe(this.wall()) + continues;
+        const t = this.store.t();
+        const continues = this.startsBefore() || this.endsAfter() ? `, ${t.continues}` : '';
+        const said = this.store.describe(this.wall()) + continues;
+        const names = { error: t.severityError, warning: t.severityWarning, info: t.severityInfo };
+        const problems = this.violations().map(each => `. ${names[each.severity]}: ${each.message}`).join('');
+        return (this.skipped() ? t.cancelled.replace('{title}', said) : said) + problems;
     });
 
     protected activate(event: MouseEvent): void {
         // The column behind the block would read the same click as a slot.
         event.stopPropagation();
-        this.store.activate(this.wall().key, event);
+        // Tapping the mark asks what is wrong, not for the item.
+        if ((event.target as Element).closest('[data-slot="scheduler-event-flag"]')) this.store.conflictsOpen.set(true);
+        else this.store.activate(this.wall().key, event);
     }
 }

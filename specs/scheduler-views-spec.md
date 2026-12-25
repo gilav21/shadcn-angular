@@ -384,12 +384,12 @@ panel), `ui-tooltip` — barrel imports only.
 | 4 | Write failing tests T-9…T-13; implement month (+N more popover), year, agenda | UC-10…UC-12 | PR 2: merged (#502) | — | — | — |
 | 5 | Side panel: mini-month + calendars list | UC-13, UC-14 | PR 2: merged (#502) | — | — | — |
 | 6 | Write failing T-15, T-17…T-20; keyboard, grid a11y, RTL, responsive/mobile, swipe, custom templates | UC-16…UC-21 | PR 3: reviewed, open (#503) | — | — | — |
-| 7 | Perf test T-22 and fixes | UC-23 | ⬜ Not started | — | — | — |
+| 7 | Perf test T-22 and fixes | UC-23 | PR 4: built, in review | — | — | — |
 | 7a | (revision 2) Write failing T-25, T-26; generic `ui-scheduler<T>` with adapter and item types (do this **inside tasks 2–3** if they are not started yet; the store must be generic from its first line) | UC-24, UC-25 | PR 1: merged (#500) | — | — | — |
-| 7b | (revision 2) Write failing T-27…T-29, T-32; violation markings, conflicts panel, markings rendering | UC-26…UC-28 | ⬜ Not started | — | — | — |
-| 7c | (revision 2) Write failing T-30, T-31; itemClass/slotClass, named time slots, dimension filter/colour/side list | UC-29…UC-31 | ⬜ Not started | — | — | — |
-| 7d | Write failing T-33; default-off behaviour, `[doubleBooking]` and `[blocks]` inputs (⚠️ rev 3: the input is `[overlap]` with thresholds; T-33 reads `[overlap]`) | UC-32 | ⬜ Not started | — | — | — |
-| 7e | (rev 5) Write failing T-34; violation explanation, grouping, partial note | UC-33 | ⬜ Not started | — | — | — |
+| 7b | (revision 2) Write failing T-27…T-29, T-32; violation markings, conflicts panel, markings rendering | UC-26…UC-28 | PR 4: built, in review | — | — | — |
+| 7c | (revision 2) Write failing T-30, T-31; itemClass/slotClass, named time slots, dimension filter/colour/side list | UC-29…UC-31 | PR 4: built, in review | — | — | — |
+| 7d | Write failing T-33; default-off behaviour, `[doubleBooking]` and `[blocks]` inputs (⚠️ rev 3: the input is `[overlap]` with thresholds; T-33 reads `[overlap]`) | UC-32 | PR 4: built, in review | — | — | — |
+| 7e | (rev 5) Write failing T-34; violation explanation, grouping, partial note | UC-33 | PR 4: built, in review | — | — | — |
 | 8 | Storybook (T-23, plus roster and timetable fixtures with violations), demo page with copy-paste examples, e2e scaffold + extend (T-24), `sync-registry --fix` (verify lib/scheduler in `libFiles`), `docs:regen`, mutation check §2.4 | all | ⬜ Not started | — | — | — |
 
 ## Definition of Done (per task)
@@ -513,3 +513,22 @@ Choices made where the text above leaves room or differs:
 
 - **PR 3 review, round 1.** Fixed: the phone default ignored `views`; it was skipped for a scheduler first drawn hidden; an open phone panel survived widening and swallowed the keys; Page keys no longer scrolled the agenda and year views (they scroll there again, so UC-16's period change applies to the grids and the toolbar); a narrow `days` view could show more columns than `dayCount` (`mobileDayCount` is now a maximum); punctuation switched views on AZERTY and Dvorak; mini-month days were ovals on a touch tablet; a toolbar wrapped in another element removed the built-in one; a swipe in the "+N more" list changed the month.
 - Also under 44px: the mini month days beside the calendar on a touch tablet (round, about 31px; seven do not fit the 15rem panel).
+
+### 2026-12-25 — PR 4: rules, conflicts, markings, filters, time slots, speed (branch `feat/scheduler-conflicts`)
+
+Tests first (`scheduler.rules.spec.ts`, `scheduler.options.spec.ts`, `scheduler.workload.spec.ts`).
+
+Choices made where the text above leaves room or differs:
+
+- **Inputs added:** `rules`, `overlap`, `blocks`, `markings`, `showSkipped`, `loadedRange`, `filter`, `colorBy`, `sideList`, `timeSlots`, `itemClass`, `slotClass`; output `violationsChange`.
+- **Partial values (UC-33):** the scheduler cannot know what was loaded, so it takes `loadedRange`; a conflict whose rule reads further says so. No `partial` field was added to the library.
+- **The edge of the view:** rules read as far as everything that overlaps a visible item, which covers the `concurrency` lookaround gap without changing the library.
+- **`notify` and `ruleNotice`** are about a change creating a violation. The views change nothing, so they come with editing.
+- **The mark on an item** is an icon and a ring. Tapping the icon opens the conflicts list; the accessible name and the title carry the messages.
+- **Markings and blocks scoped to keys** show, and refuse slots, only while `filter` asks for those keys.
+- `ruleKeys` and `ruleKeyData` hand the rules the key universe and key records, for coverage rules and `fromKey` bounds.
+- **Speed (best of three, this PC):** week of 500: 121 ms first render (budget 120), 28 ms to the next week; month of 2,000: 73 ms, with 6 rules 72 ms.
+
+
+- **PR 4 review, round 1.** Fixed: a short block refused the whole day (a whole day is refused only when blocks cover it); flagged items had no focus ring; picking a conflict did nothing in the year view or on a non-working day, and left the screen when its items were on it; switched-off keys came back when items changed; an unreadable block or a rule with a throwing `lookaround` blanked the calendar; with several keys filtered, one key's block applied to all; marking and month slot colour classes were overridden; `violationsChange` missed changes of items or severity; side-list colours did not reach the items.
+- **PR 4 review, round 2** (the fix commits). Fixed: a day blocked from midnight to midnight could be picked on the spring-change day; picking a conflict did nothing when its items were folded under "+N more" or outside the grid's hours (its day now opens).

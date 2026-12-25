@@ -5,13 +5,14 @@ import { CheckboxComponent } from '../../checkbox';
 import { focusAfterRender } from '../scheduler.keyboard';
 import { SchedulerStore } from '../scheduler.store';
 import { DAY, addMonthsTo, isoDay } from '../scheduler.utils';
+import { SchedulerConflictsComponent } from './scheduler-conflicts.component';
 import { SchedulerMiniMonthComponent } from './scheduler-mini-month.component';
 
 /** A mini month to move by, and the calendars to show or hide. */
 @Component({
     selector: 'ui-scheduler-side-panel',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [ButtonComponent, CheckboxComponent, SchedulerMiniMonthComponent],
+    imports: [ButtonComponent, CheckboxComponent, SchedulerConflictsComponent, SchedulerMiniMonthComponent],
     templateUrl: './scheduler-side-panel.component.html',
     styleUrl: './scheduler-side-panel.component.css',
 })

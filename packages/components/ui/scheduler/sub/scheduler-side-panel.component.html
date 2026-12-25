@@ -20,4 +20,7 @@
             }
         </fieldset>
     }
+    @if (store.conflicts().length > 0) {
+        <ui-scheduler-conflicts />
+    }
 </aside>

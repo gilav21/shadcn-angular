@@ -123,8 +123,10 @@
     outline-offset: -2px;
 }
 
+@layer components {
 [data-outside] {
     background: color-mix(in srgb, var(--muted) 50%, transparent);
+}
 }
 
 [data-outside] [data-slot="scheduler-day-link"] {
@@ -187,4 +189,29 @@
     [data-slot="scheduler-more-short"] {
         display: inline;
     }
+}
+
+@layer components {
+[data-slot="scheduler-month-cell"]:has([data-effect="shade"]) {
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+[data-slot="scheduler-month-cell"]:has([data-effect="block"]) {
+    background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--muted-foreground) 28%, transparent) 0 2px, transparent 2px 8px);
+}
+
+}
+
+/* The label shares the day number's line, at the other end of it. */
+[data-slot="scheduler-marking"] {
+    position: absolute;
+    top: 0.25rem;
+    inset-inline-end: 0.25rem;
+    max-width: calc(100% - 2.25rem);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 0.6875rem;
+    color: var(--muted-foreground);
+    pointer-events: none;
 }

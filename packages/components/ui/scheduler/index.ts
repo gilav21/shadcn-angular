@@ -1,6 +1,7 @@
 export * from './scheduler.component';
 export * from './scheduler.locales';
 export * from './scheduler.types';
+export * from './sub/scheduler-conflicts.component';
 export * from './sub/scheduler-day-header.directive';
 export * from './sub/scheduler-event.directive';
 export * from './sub/scheduler-item.directive';

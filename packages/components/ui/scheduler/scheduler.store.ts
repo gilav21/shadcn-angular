@@ -1,12 +1,14 @@
 import { Injectable, computed, inject, linkedSignal, signal } from '@angular/core';
 import type { ModelSignal, Signal, TemplateRef } from '@angular/core';
-import { SCHEDULER_EVENT_ADAPTER, assertTimeZone, parseRRule, resolveItemType, toOccurrences, weekStartFor, workingDaysFor } from '../../lib/scheduler';
-import type { Occurrence, SchedulerAdapter, SchedulerItemType, Weekday } from '../../lib/scheduler';
+import { SCHEDULER_EVENT_ADAPTER, assertTimeZone, overlapRules, parseRRule, resolveItemType, toOccurrences, weekStartFor, workingDaysFor } from '../../lib/scheduler';
+import type { MarkingOccurrence, Occurrence, RulesOptions, OverlapConfig, SchedulerAdapter, SchedulerItemType, SchedulerMarking, SchedulerRule, SchedulerViolation, Weekday } from '../../lib/scheduler';
+import { blockingMarking, drawnMarkings, findConflicts, markingProblem } from './scheduler.conflicts';
+import type { ShownConflict } from './scheduler.conflicts';
 import { UI_LOCALE_ID } from '../../lib/i18n';
 import type { LocaleInput } from '../../lib/i18n';
 import type { SchedulerLocale } from './scheduler.locales';
-import type { SchedulerCalendar, SchedulerDay, SchedulerEventClick, SchedulerHours, SchedulerSlotClick, SchedulerView } from './scheduler.types';
-import { DAY, clampDayCount, clockMinutes, dayOfWall, instantOfWall, isoDay, stepDay, toDayStamp, toWall, viewRange, visibleDays } from './scheduler.utils';
+import type { SchedulerBlock, SchedulerCalendar, SchedulerDay, SchedulerFilter, SchedulerSlot, SchedulerTimeSlot, SchedulerEventClick, SchedulerHours, SchedulerRange, SchedulerSlotClick, SchedulerView } from './scheduler.types';
+import { DAY, clampDayCount, clockMinutes, dayOfWall, instantOfWall, isoDay, stepDay, toDayStamp, toWall, viewRange, visibleDays, wallOf } from './scheduler.utils';
 import type { DayRange, HourBounds, ViewOptions } from './scheduler.utils';
 
 /** What the shell hands the store: its inputs, as signals. */
@@ -35,6 +37,20 @@ export interface SchedulerSource<T> {
     readonly maxTime: Signal<string>;
     readonly scrollTime: Signal<string | undefined>;
     readonly locale: Signal<LocaleInput<SchedulerLocale> | undefined>;
+    readonly rules: Signal<readonly SchedulerRule<T>[]>;
+    readonly overlap: Signal<OverlapConfig | undefined>;
+    readonly blocks: Signal<readonly SchedulerBlock[]>;
+    readonly markings: Signal<readonly SchedulerMarking[]>;
+    readonly showSkipped: Signal<boolean>;
+    readonly loadedRange: Signal<SchedulerRange | undefined>;
+    readonly ruleKeys: Signal<RulesOptions<T>['keys']>;
+    readonly ruleKeyData: Signal<RulesOptions<T>['keyData']>;
+    readonly filter: Signal<SchedulerFilter>;
+    readonly colorBy: Signal<string | undefined>;
+    readonly sideList: Signal<string>;
+    readonly timeSlots: Signal<readonly SchedulerTimeSlot[]>;
+    readonly itemClass: Signal<((occurrence: Occurrence<T>, violations: readonly SchedulerViolation[]) => string) | undefined>;
+    readonly slotClass: Signal<((slot: SchedulerSlot) => string) | undefined>;
     readonly t: Signal<SchedulerLocale>;
     readonly eventTemplate: Signal<TemplateRef<unknown> | undefined>;
     readonly itemTemplates: Signal<ReadonlyMap<string, TemplateRef<unknown>>>;
@@ -48,6 +64,8 @@ export interface SchedulerSource<T> {
 export interface DrawnOccurrence<T> {
     occurrence: Occurrence<T>;
     wall: Occurrence<T>;
+    /** Cancelled by a `skip` marking, and drawn as a ghost. */
+    skipped: boolean;
 }
 
 /** More columns than this are unreadable. */
@@ -97,6 +115,12 @@ export class SchedulerStore<T = unknown> {
 
     /** The side panel of a narrow scheduler, which opens over the calendar. */
     readonly panelOpen = signal(false);
+
+    /** The list of conflicts the toolbar opens. */
+    readonly conflictsOpen = signal(false);
+
+    /** A conflict asked for: the shell moves the focus to its item once the view shows it. */
+    readonly sought = signal<ShownConflict | undefined>(undefined);
 
     /** Said aloud as the keyboard moves through the hours of a day, which no focus change announces. */
     readonly notice = signal('');
@@ -154,9 +178,19 @@ export class SchedulerStore<T = unknown> {
         equal: (a, b) => a.start === b.start && a.end === b.end,
     });
 
+    /** The named periods as minutes of the day, earliest first; empty for a grid of equal slots. */
+    readonly periods = computed(() => this.source.timeSlots()
+        .map(each => ({ label: each.label, start: clockMinutes(each.start, -1), end: clockMinutes(each.end, -1) }))
+        .filter(each => each.start >= 0 && each.end > each.start)
+        .sort((a, b) => a.start - b.start));
+
+    /** `minTime` to `maxTime`; with named periods, left at their defaults, the periods' own span. */
     readonly hours = computed<HourBounds>(() => {
-        const min = clockMinutes(this.source.minTime(), 0);
-        const max = clockMinutes(this.source.maxTime(), 1440);
+        const periods = this.periods();
+        const [from, to] = [this.source.minTime(), this.source.maxTime()];
+        const untouched = from === '00:00' && to === '24:00' && periods.length > 0;
+        const min = untouched ? periods[0].start : clockMinutes(from, 0);
+        const max = untouched ? Math.max(...periods.map(each => each.end)) : clockMinutes(to, 1440);
         return max > min ? { min, max } : { min: 0, max: 1440 };
     });
 
@@ -170,8 +204,23 @@ export class SchedulerStore<T = unknown> {
             : format.formatRange(start, end - DAY);
     });
 
-    /** The calendar list as it was last toggled; the input wins again when it changes. */
-    readonly calendars = linkedSignal(() => this.source.calendars());
+    /** The keys of the listed dimension, for a list nobody named. */
+    private readonly listedKeys = computed<SchedulerCalendar[]>(() => {
+        const dimension = this.source.sideList();
+        if (dimension === 'calendar') return [];
+        const adapter = this.adapter();
+        const keys = new Set(this.source.items().flatMap(item => adapter.dimensionKeys(item, dimension)));
+        return [...keys].sort((a, b) => a.localeCompare(b)).map(id => ({ id, name: id }));
+    });
+
+    /** Keys of an unnamed list that were switched off: the list is rebuilt whenever the items change. */
+    private readonly switchedOff = new Set<string>();
+
+    /** The side list as it was last toggled; the input wins again when it changes. */
+    readonly calendars = linkedSignal<readonly SchedulerCalendar[]>(() => {
+        const named = this.source.calendars();
+        return named.length > 0 ? named : this.listedKeys().map(each => ({ ...each, visible: !this.switchedOff.has(each.id) }));
+    });
 
     private readonly calendarById = computed(() => new Map(this.calendars().map(each => [each.id, each])));
 
@@ -180,10 +229,115 @@ export class SchedulerStore<T = unknown> {
 
     readonly wall = computed(() => this.drawn().map(each => each.wall));
 
+    private readonly rules = computed<readonly SchedulerRule<T>[]>(() => {
+        const overlap = this.source.overlap();
+        if (!overlap) return this.source.rules();
+        try {
+            return [...this.source.rules(), ...overlapRules<T>(overlap)];
+        } catch (error) {
+            this.report(`overlap:${String(error)}`, `Scheduler: unusable overlap setting — ${String(error)}`);
+            return this.source.rules();
+        }
+    });
+
+    /** The markings with the `blocks` shorthand among them. */
+    private readonly markings = computed<readonly SchedulerMarking[]>(() => {
+        const zone = this.zone();
+        const { start, end } = this.period();
+        const range = { start: instantOfWall(start, zone), end: instantOfWall(end, zone) };
+        const blocks = this.source.blocks().map((block, index): SchedulerMarking => ({ ...block, id: `block-${index}`, effect: 'block' }));
+        return [...this.source.markings(), ...blocks].filter(marking => {
+            const problem = markingProblem(marking, range, zone);
+            if (problem) this.report(`marking:${marking.id}`, `Scheduler: marking "${marking.id}" cannot be read and is left out — ${problem}`);
+            return !problem;
+        });
+    });
+
+    /** Hidden calendars still take part: switching one off does not undo a double booking. */
+    readonly conflicts = computed<ShownConflict[]>(() => {
+        const rules = this.rules();
+        if (rules.length === 0) return [];
+        const zone = this.zone();
+        const adapter = this.readable();
+        const { start, end } = this.period();
+        return findConflicts({
+            items: this.source.items().filter(item => this.isReadable(item, adapter)),
+            adapter,
+            rules,
+            markings: this.markings(),
+            itemTypes: this.source.itemTypes(),
+            zone,
+            range: { start: instantOfWall(start, zone), end: instantOfWall(end, zone) },
+            weekStartsOn: this.viewOptions().weekStartsOn,
+            locale: this.localeCode(),
+            loaded: this.source.loadedRange(),
+            keys: this.source.ruleKeys(),
+            keyData: this.source.ruleKeyData(),
+            shows: Object.keys(this.source.filter()).length > 0 ? item => this.passesFilter(item, adapter) : undefined,
+        });
+    });
+
+    private readonly conflictsByItem = computed(() => {
+        const byItem = new Map<string, SchedulerViolation[]>();
+        for (const { violation } of this.conflicts()) {
+            for (const key of violation.occurrenceKeys) byItem.set(key, [...(byItem.get(key) ?? []), violation]);
+        }
+        return byItem;
+    });
+
+    violationsOf(key: string): readonly SchedulerViolation[] {
+        return this.conflictsByItem().get(key) ?? [];
+    }
+
+    /** The shaded and blocked periods of the visible period, on real time. */
+    private readonly periodMarkings = computed<MarkingOccurrence[]>(() => {
+        const zone = this.zone();
+        const { start, end } = this.period();
+        return drawnMarkings(this.markings(), { start: instantOfWall(start, zone), end: instantOfWall(end, zone) }, zone, this.source.filter());
+    });
+
+    /** The same on the display clock, for the views to draw. */
+    readonly wallMarkings = computed(() => {
+        const zone = this.zone();
+        return this.periodMarkings().map(({ marking, start, end }) => ({ marking, start: wallOf(start, zone), end: wallOf(end, zone) }));
+    });
+
+    /** Stays when an item of the conflict is on screen; else goes to it, in the day view if this one cannot show it. */
+    showConflict(conflict: ShownConflict): void {
+        this.conflictsOpen.set(false);
+        this.panelOpen.set(false);
+        if (!this.isOnScreen(conflict.violation.occurrenceKeys)) {
+            const day = dayOfWall(wallOf(conflict.at, this.zone()));
+            if (this.view() !== 'year' && !this.days().includes(day)) this.goToDay(day);
+            // A year has no items to go to, and a work week skips its weekend.
+            if (this.view() === 'year' || !this.days().includes(day)) this.openDay(day);
+        }
+        this.sought.set({ ...conflict });
+    }
+
+    /**
+     * For a picked conflict on screen with none of its blocks rendered: folded
+     * under "+N more", or outside the grid's hours. Its day alone shows more.
+     */
+    revealConflict(conflict: ShownConflict): void {
+        if (this.view() === 'day' || !this.offersDayView() || !this.isOnScreen(conflict.violation.occurrenceKeys)) return;
+        this.openDay(dayOfWall(wallOf(conflict.at, this.zone())));
+        this.sought.set({ ...conflict });
+    }
+
+    private isOnScreen(keys: readonly string[]): boolean {
+        if (this.view() === 'year') return false;
+        const days = this.days();
+        // A month and a list show their whole period; `days` holds only their anchor day.
+        const spans = this.view() === 'month' || this.view() === 'agenda' ? [this.period()] : days.map(day => ({ start: day, end: day + DAY }));
+        return this.drawn().some(({ occurrence, wall }) => keys.includes(occurrence.key) && spans.some(span => wall.start < span.end && wall.end > span.start));
+    }
+
     /** The day stamps of `range` that hold at least one visible item. */
     busyDays(range: DayRange): Set<number> {
         const busy = new Set<number>();
-        for (const { wall } of this.expand(range)) {
+        for (const { wall, skipped } of this.expand(range)) {
+            if (skipped) continue;
             const last = Math.min(range.end, Math.max(wall.end, wall.start + 1));
             for (let day = Math.max(range.start, dayOfWall(wall.start)); day < last; day += DAY) busy.add(day);
         }
@@ -192,14 +346,20 @@ export class SchedulerStore<T = unknown> {
 
     toggleCalendar(id: string, visible: boolean): void {
         const next = this.calendars().map(each => (each.id === id ? { ...each, visible } : each));
+        if (visible) this.switchedOff.delete(id);
+        else this.switchedOff.add(id);
         this.calendars.set(next);
         this.source.calendarsChange(next);
     }
 
     /** An item of switched-off calendars only is hidden; one without a calendar always shows. */
     private isShown(item: T, adapter: SchedulerAdapter<T>): boolean {
-        const keys = adapter.dimensionKeys(item, 'calendar');
-        return keys.length === 0 || keys.some(key => this.calendarById().get(key)?.visible !== false);
+        const keys = adapter.dimensionKeys(item, this.source.sideList());
+        return this.passesFilter(item, adapter) && (keys.length === 0 || keys.some(key => this.calendarById().get(key)?.visible !== false));
+    }
+
+    private passesFilter(item: T, adapter: SchedulerAdapter<T>): boolean {
+        return Object.entries(this.source.filter()).every(([dimension, only]) => adapter.dimensionKeys(item, dimension).some(key => only.includes(key)));
     }
 
     private expand({ start, end }: DayRange): DrawnOccurrence<T>[] {
@@ -209,9 +369,12 @@ export class SchedulerStore<T = unknown> {
         // Two days of margin: an all-day item of a far zone is pinned to its date, which can lie outside the instants of the period.
         const range = { start: instantOfWall(start - 2 * DAY, zone), end: instantOfWall(end + 2 * DAY, zone) };
         // Hidden calendars are dropped after expansion: without its override, a series shows the occurrence that was moved away.
-        return toOccurrences(items, adapter, range, zone).occurrences
+        const placed = toOccurrences(items, adapter, range, zone, this.markings());
+        const ghosts = this.source.showSkipped() ? placed.skippedOccurrences : [];
+        const skipped = new Set(ghosts.map(each => each.key));
+        return [...placed.occurrences, ...ghosts]
             .filter(occurrence => this.isShown(occurrence.item, adapter))
-            .map(occurrence => ({ occurrence, wall: toWall(occurrence, zone, adapter.timeZone(occurrence.item) ?? zone) }));
+            .map(occurrence => ({ occurrence, wall: toWall(occurrence, zone, adapter.timeZone(occurrence.item) ?? zone), skipped: skipped.has(occurrence.key) }));
     }
 
     private readonly originals = computed(() => new Map(this.drawn().map(each => [each.occurrence.key, each.occurrence])));
@@ -221,6 +384,25 @@ export class SchedulerStore<T = unknown> {
         const found = this.originals().get(key);
         if (!found) throw new Error(`Scheduler: no drawn occurrence ${key}`);
         return found;
+    }
+
+    itemClass(key: string): string {
+        const classOf = this.source.itemClass();
+        return classOf ? classOf(this.original(key), this.violationsOf(key)) : '';
+    }
+
+    /** The developer's class for a slot given in wall time. */
+    slotClass(start: number, end: number, allDay: boolean): string {
+        const classOf = this.source.slotClass();
+        if (!classOf) return '';
+        const zone = this.zone();
+        return classOf({ start: new Date(instantOfWall(start, zone)), end: new Date(instantOfWall(end, zone)), allDay });
+    }
+
+    private readonly skippedKeys = computed(() => new Set(this.drawn().filter(each => each.skipped).map(each => each.occurrence.key)));
+
+    isSkipped(key: string): boolean {
+        return this.skippedKeys().has(key);
     }
 
     /** A formatter for wall times and day stamps, which are both encoded as UTC. */
@@ -244,12 +426,29 @@ export class SchedulerStore<T = unknown> {
         return this.formatter({ weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).format(day);
     }
 
-    /** `item.color`, else its type's colour, else its calendar's. */
+    /** A colour for each key of the `colorBy` dimension: the one the side list names, else the next of the palette. */
+    private readonly keyColors = computed(() => {
+        const dimension = this.source.colorBy();
+        if (!dimension) return undefined;
+        const adapter = this.adapter();
+        const keys = [...new Set(this.source.items().flatMap(item => adapter.dimensionKeys(item, dimension)))].sort((a, b) => a.localeCompare(b));
+        return new Map(keys.map((key, index) => [key, this.calendarById().get(key)?.color ?? `var(--chart-${(index % 5) + 1})`]));
+    });
+
+    private keyColor(item: T): string | undefined {
+        const dimension = this.source.colorBy();
+        const [key] = dimension ? this.adapter().dimensionKeys(item, dimension) : [];
+        return key ? this.keyColors()?.get(key) : undefined;
+    }
+
+    /** `item.color`, else its `colorBy` key's, else its type's, else its calendar's. */
     color(item: T): string {
         const own = this.adapter().get(item, 'color');
         if (typeof own === 'string' && own) return own;
+        const keyed = this.keyColor(item);
+        if (keyed) return keyed;
         const type = resolveItemType(item, this.adapter(), this.source.itemTypes())?.color;
-        const calendar = this.adapter().dimensionKeys(item, 'calendar').map(key => this.calendarById().get(key)?.color).find(Boolean);
+        const calendar = this.adapter().dimensionKeys(item, this.source.sideList()).map(key => this.calendarById().get(key)?.color).find(Boolean);
         return type ?? calendar ?? 'var(--chart-1)';
     }
 
@@ -288,8 +487,13 @@ export class SchedulerStore<T = unknown> {
     activateSlot(start: number, end: number, allDay: boolean): void {
         const zone = this.zone();
         const from = instantOfWall(start, zone);
-        // A slot the spring change skips would end where it starts.
-        const to = Math.max(instantOfWall(end, zone), from + (end - start));
+        // A timed slot the spring change skips would end where it starts; a day is as long as its clocks say.
+        const to = allDay ? instantOfWall(end, zone) : Math.max(instantOfWall(end, zone), from + (end - start));
+        const blocked = blockingMarking({ start: from, end: to }, this.periodMarkings(), allDay);
+        if (blocked) {
+            this.notice.set(this.t().blocked.replace('{label}', blocked.marking.label ?? blocked.marking.id));
+            return;
+        }
         this.source.slotClick({ start: new Date(from), end: new Date(to), allDay });
     }
 

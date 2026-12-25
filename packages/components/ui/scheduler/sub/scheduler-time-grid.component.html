@@ -25,7 +25,7 @@
         <tr data-slot="scheduler-all-day" [style.--scheduler-lanes]="lanes()">
             <th data-slot="scheduler-gutter" scope="row">{{ store.t().allDay }}</th>
             @for (column of columns(); track column.day; let index = $index) {
-                <td data-slot="scheduler-all-day-cell" data-cell role="gridcell" [attr.aria-label]="column.name + ', ' + store.t().allDay"
+                <td data-slot="scheduler-all-day-cell" [class]="column.allDayClass" data-cell role="gridcell" [attr.aria-label]="column.name + ', ' + store.t().allDay"
                      [attr.data-date]="column.header.iso" [attr.tabindex]="active().day === column.day && active().minute === null ? 0 : -1"
                      (focus)="enter(column.day, true)" (keydown)="onKey($event, column.day)"
                      (click)="activateAllDay(column.day)" (keydown.enter)="activateAllDay(column.day)">
@@ -49,6 +49,9 @@
                     @if (label.secondary) {
                         <span data-slot="scheduler-secondary-label">{{ label.secondary }}</span>
                     }
+                    @if (label.name) {
+                        <span data-slot="scheduler-period-name">{{ label.name }}</span>
+                    }
                     <span>{{ label.text }}</span>
                 </span>
             }
@@ -66,6 +69,17 @@
                     <div data-slot="scheduler-off-hours" [style.top.%]="working().end" [style.height.%]="100 - working().end"></div>
                 } @else {
                     <div data-slot="scheduler-off-hours" [style.top.%]="0" [style.height.%]="100"></div>
+                }
+                @for (band of column.markings; track band.id) {
+                    <div data-slot="scheduler-marking" [class]="band.className" [attr.data-effect]="band.effect" [style.top.%]="band.top" [style.height.%]="band.height">
+                        <span data-slot="scheduler-marking-label" dir="auto">{{ band.label }}</span>
+                    </div>
+                }
+                @for (gap of breaks(); track gap.top) {
+                    <div data-slot="scheduler-break" [style.top.%]="gap.top" [style.height.%]="gap.height"></div>
+                }
+                @for (slot of column.styled; track slot.top) {
+                    <div data-slot="scheduler-slot" [class]="slot.className" [style.top.%]="slot.top" [style.height.%]="slot.height"></div>
                 }
                 @for (line of lines(); track line.top) {
                     <div data-slot="scheduler-line" [attr.data-hour]="line.hour ? '' : null" [style.top.%]="line.top"></div>
