@@ -1,10 +1,15 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { UI_LOCALE_ID } from '../../../../../packages/components/lib/i18n';
-import { defineSchedulerAdapter, maxMinutesPerPeriod } from '../../../../../packages/components/lib/scheduler';
+import { SCHEDULER_EVENT_ADAPTER, defineSchedulerAdapter, maxMinutesPerPeriod } from '../../../../../packages/components/lib/scheduler';
 import type { SchedulerEvent, SchedulerItemType } from '../../../../../packages/components/lib/scheduler';
 import {
   CodeBlockComponent,
   SchedulerComponent,
+  SchedulerDayHeaderDirective,
+  SchedulerEventDirective,
+  SchedulerNavComponent,
+  SchedulerToolbarComponent,
+  SchedulerViewSwitcherComponent,
   SchedulerItemDirective,
   SwitchComponent,
   type SchedulerCalendar,
@@ -43,7 +48,7 @@ const shift = (id: string, nurse: string, ward: string, kind: Shift['kind'], fro
 @Component({
   selector: 'app-scheduler-demo',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SchedulerComponent, SchedulerItemDirective, SwitchComponent, CodeBlockComponent],
+  imports: [SchedulerComponent, SchedulerDayHeaderDirective, SchedulerEventDirective, SchedulerNavComponent, SchedulerToolbarComponent, SchedulerViewSwitcherComponent, SchedulerItemDirective, SwitchComponent, CodeBlockComponent],
   template: `
     <section class="space-y-4">
       <h2 id="scheduler" class="scroll-m-20 text-2xl font-semibold">{{ t().title }}</h2>
@@ -101,6 +106,23 @@ const shift = (id: string, nurse: string, ward: string, kind: Shift['kind'], fro
         (slotClick)="slot($event)"
       />
       <ui-code-block [code]="snippets.rules" language="typescript" />
+
+      <h3 class="mt-4 font-semibold">{{ t().customHeading }}</h3>
+      <p class="text-muted-foreground text-sm">{{ t().customDescription }}</p>
+      <ui-scheduler [items]="events" view="workWeek" [views]="['workWeek', 'month', 'agenda']" scrollTime="08:00">
+        <ui-scheduler-toolbar>
+          <ui-scheduler-nav />
+          <ui-scheduler-view-switcher />
+        </ui-scheduler-toolbar>
+        <ng-template uiSchedulerDayHeader let-day>
+          <span class="text-muted-foreground text-xs uppercase">{{ day.weekday }}</span>
+          <strong class="ms-1">{{ day.dayOfMonth }}</strong>
+        </ng-template>
+        <ng-template [uiSchedulerEvent]="eventAdapter" let-occurrence>
+          <span class="block truncate font-semibold">★ {{ occurrence.item.title }}</span>
+        </ng-template>
+      </ui-scheduler>
+      <ui-code-block [code]="snippets.custom" language="html" />
     </section>
   `,
 })
@@ -169,7 +191,19 @@ export class SchedulerDemoComponent {
 
   protected readonly closed = [{ start: thisWeek(3, '16:00'), end: thisWeek(3, '18:00'), label: 'Fire drill' }];
 
+  protected readonly eventAdapter = SCHEDULER_EVENT_ADAPTER;
+
   protected readonly snippets = {
+    custom: `<!-- import { SCHEDULER_EVENT_ADAPTER } from '@/lib/scheduler';
+     eventAdapter = SCHEDULER_EVENT_ADAPTER; -->
+<ui-scheduler [items]="events" view="workWeek" [views]="['workWeek', 'month', 'agenda']">
+  <ui-scheduler-toolbar>
+    <ui-scheduler-nav />
+    <ui-scheduler-view-switcher />
+  </ui-scheduler-toolbar>
+  <ng-template uiSchedulerDayHeader let-day>{{ day.weekday }} {{ day.dayOfMonth }}</ng-template>
+  <ng-template [uiSchedulerEvent]="eventAdapter" let-occurrence>★ {{ occurrence.item.title }}</ng-template>
+</ui-scheduler>`,
     rules: `const rules = [maxMinutesPerPeriod<Shift>({ dimension: 'worker', period: 'week', max: 45 * 60 })];
 
 // <ui-scheduler [items]="shifts" [adapter]="shiftAdapter" [rules]="rules"

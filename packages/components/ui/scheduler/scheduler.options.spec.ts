@@ -9,9 +9,14 @@ import { SchedulerComponent } from './scheduler.component';
 import type { SchedulerCalendar, SchedulerFilter, SchedulerSlotClick, SchedulerTimeSlot, SchedulerView } from './scheduler.types';
 
 const PERIODS: SchedulerTimeSlot[] = [
-    { label: 'P1', start: '08:00', end: '08:45' },
-    { label: 'P2', start: '09:00', end: '09:45' },
-    { label: 'P3', start: '10:30', end: '12:00' },
+    { label: 'Period 1', start: '08:00', end: '08:45' },
+    { label: 'Period 2', start: '09:00', end: '09:45' },
+    { label: 'Period 3', start: '10:30', end: '12:00' },
+];
+
+const SITTINGS: SchedulerTimeSlot[] = [
+    { label: 'First sitting', start: '12:00', end: '12:30' },
+    { label: 'Second sitting', start: '12:30', end: '13:00' },
 ];
 
 const WARDS: SchedulerCalendar[] = [
@@ -121,7 +126,15 @@ describe('SchedulerComponent filters, colours, classes and time slots', () => {
     it('replaces the hour rows with named periods, gaps between them', async () => {
         const { fixture, host, root } = await render(each => each.timeSlots.set(PERIODS));
         const labels = all(root, '[data-slot="scheduler-hour-label"]').map(each => each.textContent!.replace(/\s+/g, ' ').trim());
-        expect(labels).toEqual(['P18:00', 'P29:00', 'P310:30']);
+        expect(labels).toEqual(['Period 18:00', 'Period 29:00', 'Period 310:30']);
+        // Name and time are both drawn inside the narrow gutter, not pushed off its edge.
+        const gutter = one(root, '[data-slot="scheduler-body"] [data-slot="scheduler-gutter"]').getBoundingClientRect();
+        for (const part of all(root, '[data-slot="scheduler-hour-label"] span')) {
+            const drawn = part.getBoundingClientRect();
+            expect(drawn.width).toBeGreaterThan(0);
+            expect(drawn.left).toBeGreaterThanOrEqual(gutter.left - 0.5);
+            expect(drawn.right).toBeLessThanOrEqual(gutter.right + 0.5);
+        }
         const column = one(root, '[data-slot="scheduler-column"]');
         const box = column.getBoundingClientRect();
         const click = async (hour: number): Promise<void> => {
@@ -134,5 +147,12 @@ describe('SchedulerComponent filters, colours, classes and time slots', () => {
         await click(11);
         expect(host.slots.map(each => [each.start.toISOString(), each.end.toISOString()])).toEqual([['2026-03-18T09:30:00.000Z', '2026-03-18T11:00:00.000Z']]);
         expect(all(column, '[data-slot="scheduler-break"]')).toHaveLength(2);
+
+        // Half-hour sittings back to back: each label ends before the next begins, and a cut name can still be read.
+        host.timeSlots.set(SITTINGS);
+        await settle(fixture);
+        const [first, second] = all(root, '[data-slot="scheduler-hour-label"]').map(each => each.getBoundingClientRect());
+        expect(first.bottom).toBeLessThanOrEqual(second.top + 0.5);
+        expect(all(root, '[data-slot="scheduler-period-name"]').map(each => each.title)).toEqual(['First sitting', 'Second sitting']);
     });
 });

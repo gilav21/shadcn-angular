@@ -10,6 +10,8 @@ export interface SchedulerDemoLocale extends LocaleMeta {
   rulesHeading: string;
   rulesDescription: string;
   secondZone: string;
+  customHeading: string;
+  customDescription: string;
   lastAction: string;
   nothingYet: string;
 }
@@ -26,6 +28,8 @@ export const SCHEDULER_DEMO_LOCALES: Record<string, SchedulerDemoLocale> = {
     rulesHeading: "A rota with rules",
     rulesDescription: "One nurse is booked twice and works too many hours; the fire drill is blocked. With no rules the same calendar marks nothing.",
     secondZone: 'Show New York hours',
+    customHeading: 'Your own toolbar and headers',
+    customDescription: 'Project a toolbar to choose what it holds, limit `views`, and draw events and day headers with your own templates.',
     lastAction: 'Last action',
     nothingYet: 'Click an event or an empty slot.',
   },
@@ -41,6 +45,8 @@ export const SCHEDULER_DEMO_LOCALES: Record<string, SchedulerDemoLocale> = {
     rulesHeading: "סידור עבודה עם כללים",
     rulesDescription: "אחות אחת משובצת פעמיים ועובדת יותר מדי שעות; תרגיל הכיבוי חסום. בלי כללים אותו לוח לא מסמן דבר.",
     secondZone: 'הצגת שעות ניו יורק',
+    customHeading: 'סרגל וכותרות משלכם',
+    customDescription: 'אפשר להטיל סרגל כלים ולבחור מה יש בו, להגביל את התצוגות, ולצייר אירועים וכותרות ימים בתבניות משלכם.',
     lastAction: 'הפעולה האחרונה',
     nothingYet: 'לחצו על אירוע או על משבצת ריקה.',
   },

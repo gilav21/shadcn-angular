@@ -215,12 +215,22 @@
     pointer-events: none;
 }
 
-/* A period's label sits under its first line, not astride it. */
+/*
+ * A period's label sits under its first line, not astride it, and stacks: a
+ * name beside its time does not fit the gutter, which clips what leaves it.
+ */
 [data-slot="scheduler-hour-label"]:has([data-slot="scheduler-period-name"]) {
     transform: none;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0;
+    line-height: 1.1;
 }
 
 [data-slot="scheduler-period-name"] {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-weight: 600;
 }
 
