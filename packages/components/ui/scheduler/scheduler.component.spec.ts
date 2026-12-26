@@ -200,13 +200,16 @@ describe('SchedulerComponent', () => {
 
         const tuesday = column(root, '2027-03-09');
         const box = tuesday.getBoundingClientRect();
+        tuesday.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
         tuesday.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: box.left + 5, clientY: box.top + (box.height * 13.75) / 24 }));
+        // The click moved the keyboard's cursor to its slot.
         tuesday.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
         one(root, '[data-slot="scheduler-all-day-cell"][data-date="2027-03-09"]').click();
 
         expect(host.slots.map(slot => [slot.start.toISOString(), slot.end.toISOString(), slot.allDay])).toEqual([
-            ['2027-03-09T12:30:00.000Z', '2027-03-09T13:00:00.000Z', false],
             ['2027-03-09T08:00:00.000Z', '2027-03-09T08:30:00.000Z', false],
+            ['2027-03-09T12:30:00.000Z', '2027-03-09T13:00:00.000Z', false],
+            ['2027-03-09T12:30:00.000Z', '2027-03-09T13:00:00.000Z', false],
             ['2027-03-08T23:00:00.000Z', '2027-03-09T23:00:00.000Z', true],
         ]);
 
@@ -265,7 +268,7 @@ describe('SchedulerComponent', () => {
 
 @Component({
     imports: [SchedulerComponent],
-    template: `<ui-scheduler date="2027-03-10" timeZone="Europe/Berlin" [locale]="locale()" [dayCount]="10" [view]="view()" [workingDays]="workingDays()" />`,
+    template: `<ui-scheduler date="2027-03-10" timeZone="Europe/Berlin" [locale]="locale()" [dayCount]="10" [view]="view()" [workingDays]="workingDays()" style="width: 1000px" />`,
 })
 class PlainHost {
     readonly locale = signal<string | undefined>(undefined);

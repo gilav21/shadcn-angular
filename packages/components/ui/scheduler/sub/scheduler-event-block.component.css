@@ -5,7 +5,8 @@
 
 @layer components {
     [data-slot="scheduler-event"] {
-        padding: calc(0.125rem * var(--_d)) calc(0.375rem * var(--_d));
+        padding: calc(0.125rem * var(--_d)) var(--scheduler-event-inline-padding, calc(0.375rem * var(--_d)));
+        font-size: var(--scheduler-event-font-size, 0.75rem);
         line-height: 1.25;
         color: var(--foreground);
         background: color-mix(in srgb, var(--scheduler-event-color) 18%, var(--background));
@@ -19,6 +20,58 @@
 
     [data-slot="scheduler-event"]:focus-visible {
         box-shadow: 0 0 0 2px var(--ring);
+    }
+
+    [data-slot="scheduler-event"][data-severity] {
+        position: relative;
+        padding-inline-end: 1rem;
+    }
+
+    [data-slot="scheduler-event"][data-severity="error"] {
+        box-shadow: inset 0 0 0 2px var(--destructive);
+    }
+
+    [data-slot="scheduler-event"][data-severity="warning"] {
+        box-shadow: inset 0 0 0 2px var(--scheduler-warning, #d97706);
+    }
+
+    [data-slot="scheduler-event"][data-severity="info"] {
+        outline: 2px dotted var(--muted-foreground);
+        outline-offset: -2px;
+    }
+
+    /* A flagged item's ring gives way to the focus ring; its icon still marks it. */
+    [data-slot="scheduler-event"][data-severity]:focus-visible {
+        box-shadow: 0 0 0 2px var(--ring);
+    }
+
+    [data-slot="scheduler-event-flag"] {
+        position: absolute;
+        inset-inline-end: 1px;
+        top: 1px;
+        display: flex;
+    }
+
+    [data-slot="scheduler-event-flag"] svg {
+        width: 0.875rem;
+        height: 0.875rem;
+    }
+
+    [data-severity="error"] [data-slot="scheduler-event-flag"] {
+        color: var(--destructive);
+    }
+
+    [data-severity="warning"] [data-slot="scheduler-event-flag"] {
+        color: var(--scheduler-warning, #d97706);
+    }
+
+    [data-slot="scheduler-event"][data-skipped] {
+        opacity: 0.6;
+        border-inline-start-style: dashed;
+    }
+
+    [data-skipped] [data-slot="scheduler-event-title"] {
+        text-decoration: line-through;
     }
 
     [data-starts-before] {
@@ -40,7 +93,7 @@
         display: block;
         font-weight: 500;
         overflow: hidden;
-        text-overflow: ellipsis;
+        text-overflow: var(--scheduler-event-overflow, ellipsis);
         white-space: nowrap;
     }
 
@@ -49,8 +102,13 @@
         white-space: normal;
     }
 
+    /* A view with little room (a phone's month) drops these through the property. */
+    [data-slot="scheduler-event-time"] {
+        display: var(--scheduler-event-extra-display, inline);
+    }
+
     [data-slot="scheduler-recurrence"] {
-        display: inline;
+        display: var(--scheduler-event-extra-display, inline);
         width: 0.75rem;
         height: 0.75rem;
         vertical-align: -0.1em;

@@ -378,19 +378,19 @@ panel), `ui-tooltip` — barrel imports only.
 
 | # | Task | Proves | Status | Completed | Score | Retrospective |
 |---|------|--------|--------|-----------|-------|---------------|
-| 1 | Write failing tests T-1…T-8, T-14, T-16 + fixture | UC-1…UC-9, UC-15, UC-17 | PR 1: built, waiting for the owner to see the demo | — | — | — |
-| 2 | Shell, store, toolbar/nav/switcher, locales, density css | UC-2, UC-3, UC-9, UC-22 | PR 1: built, waiting for the owner to see the demo | — | — | — |
-| 3 | Time-grid views (day/week/work-week/N-day): layout, all-day row, now line, zones, secondary gutter, event block | UC-1, UC-4…UC-8, UC-15 | PR 1: built, waiting for the owner to see the demo | — | — | — |
-| 4 | Write failing tests T-9…T-13; implement month (+N more popover), year, agenda | UC-10…UC-12 | ⬜ Not started | — | — | — |
-| 5 | Side panel: mini-month + calendars list | UC-13, UC-14 | ⬜ Not started | — | — | — |
-| 6 | Write failing T-15, T-17…T-20; keyboard, grid a11y, RTL, responsive/mobile, swipe, custom templates | UC-16…UC-21 | ⬜ Not started | — | — | — |
-| 7 | Perf test T-22 and fixes | UC-23 | ⬜ Not started | — | — | — |
-| 7a | (revision 2) Write failing T-25, T-26; generic `ui-scheduler<T>` with adapter and item types (do this **inside tasks 2–3** if they are not started yet; the store must be generic from its first line) | UC-24, UC-25 | PR 1: built, waiting for the owner to see the demo | — | — | — |
-| 7b | (revision 2) Write failing T-27…T-29, T-32; violation markings, conflicts panel, markings rendering | UC-26…UC-28 | ⬜ Not started | — | — | — |
-| 7c | (revision 2) Write failing T-30, T-31; itemClass/slotClass, named time slots, dimension filter/colour/side list | UC-29…UC-31 | ⬜ Not started | — | — | — |
-| 7d | Write failing T-33; default-off behaviour, `[doubleBooking]` and `[blocks]` inputs (⚠️ rev 3: the input is `[overlap]` with thresholds; T-33 reads `[overlap]`) | UC-32 | ⬜ Not started | — | — | — |
-| 7e | (rev 5) Write failing T-34; violation explanation, grouping, partial note | UC-33 | ⬜ Not started | — | — | — |
-| 8 | Storybook (T-23, plus roster and timetable fixtures with violations), demo page with copy-paste examples, e2e scaffold + extend (T-24), `sync-registry --fix` (verify lib/scheduler in `libFiles`), `docs:regen`, mutation check §2.4 | all | ⬜ Not started | — | — | — |
+| 1 | Write failing tests T-1…T-8, T-14, T-16 + fixture | UC-1…UC-9, UC-15, UC-17 | PR 1: merged (#500) | — | — | — |
+| 2 | Shell, store, toolbar/nav/switcher, locales, density css | UC-2, UC-3, UC-9, UC-22 | PR 1: merged (#500) | — | — | — |
+| 3 | Time-grid views (day/week/work-week/N-day): layout, all-day row, now line, zones, secondary gutter, event block | UC-1, UC-4…UC-8, UC-15 | PR 1: merged (#500) | — | — | — |
+| 4 | Write failing tests T-9…T-13; implement month (+N more popover), year, agenda | UC-10…UC-12 | PR 2: merged (#502) | — | — | — |
+| 5 | Side panel: mini-month + calendars list | UC-13, UC-14 | PR 2: merged (#502) | — | — | — |
+| 6 | Write failing T-15, T-17…T-20; keyboard, grid a11y, RTL, responsive/mobile, swipe, custom templates | UC-16…UC-21 | PR 3: merged (#503) | — | — | — |
+| 7 | Perf test T-22 and fixes | UC-23 | PR 4: merged (#504) | — | — | — |
+| 7a | (revision 2) Write failing T-25, T-26; generic `ui-scheduler<T>` with adapter and item types (do this **inside tasks 2–3** if they are not started yet; the store must be generic from its first line) | UC-24, UC-25 | PR 1: merged (#500) | — | — | — |
+| 7b | (revision 2) Write failing T-27…T-29, T-32; violation markings, conflicts panel, markings rendering | UC-26…UC-28 | PR 4: merged (#504) | — | — | — |
+| 7c | (revision 2) Write failing T-30, T-31; itemClass/slotClass, named time slots, dimension filter/colour/side list | UC-29…UC-31 | PR 4: merged (#504) | — | — | — |
+| 7d | Write failing T-33; default-off behaviour, `[doubleBooking]` and `[blocks]` inputs (⚠️ rev 3: the input is `[overlap]` with thresholds; T-33 reads `[overlap]`) | UC-32 | PR 4: merged (#504) | — | — | — |
+| 7e | (rev 5) Write failing T-34; violation explanation, grouping, partial note | UC-33 | PR 4: merged (#504) | — | — | — |
+| 8 | Storybook (T-23, plus roster and timetable fixtures with violations), demo page with copy-paste examples, e2e scaffold + extend (T-24), `sync-registry --fix` (verify lib/scheduler in `libFiles`), `docs:regen`, mutation check §2.4 | all | PR 5: built, in review | — | — | — |
 
 ## Definition of Done (per task)
 
@@ -472,3 +472,73 @@ PR 4: with an hour row under 60px, the 1.25rem minimum height can cover the top
 of a short event starting 20 minutes later.
 
 - 2026-12-23, owner question on PR 1: `workingDays` defaulted to Monday-Friday for every locale, so a Hebrew calendar's work week dropped Sunday. The default is now the days outside the locale's weekend (`workingDaysFor` in `lib/scheduler/week-start.ts`), which replaces `workingDays = [1,2,3,4,5]` above. The input still overrides it.
+
+### 2026-12-23 — PR 2: month, year, agenda, side panel (branch `feat/scheduler-month`)
+
+Tests for tasks 4 and 5 were written first (`scheduler.period-views.spec.ts`).
+
+- The views list now offers all seven views by default.
+- The mini month tints the visible period only for the day-based views and the
+  agenda; in month and year view the tint would cover everything (narrows UC-14).
+- The side panel is hidden where the scheduler is narrower than 640px; the
+  toolbar button that opens it there (UC-19) is PR 3.
+- A narrow month shows "+N" and titles without times.
+- On the days after its first, an item shows no start time (agenda, "+N more").
+- `ui-virtual-scroll` types its item as unknown, so the agenda casts it: the
+  demo build rejected the template that `typecheck:templates` accepted.
+
+- **Separate days (owner request, after PR 2 was built).** Ctrl/Cmd+click or a long press on a day of the side panel's mini month adds it to the columns shown, starting from the current date; picking it again takes it out, and one left is an ordinary day. New two-way `selectedDays` (ISO dates), used by the `day` view with two or more, at most 14. A plain click or another view drops the pick; Previous/Next move it by whole weeks. Phones have no side panel, so they have no pick.
+
+- **PR 2 review, round 1.** Fixed: a second "+N more" opened empty; month lanes stayed stale when the week count changed; hiding a calendar revived a moved occurrence (calendars are now filtered after expansion); the agenda kept its scroll across periods; `date` set from outside was ignored while days were picked; the day view opened although `views` left it out (now only the date moves); a continued month bar repeated its start time; Ctrl/long press did nothing in the year view; a 12-hour time could turn an RTL title around. Left for PR 3: day buttons under 44px on touch (seven do not fit the 15rem panel or a phone month).
+
+### 2026-12-25 — PR 3: keyboard, phone, touch (branch `feat/scheduler-a11y-touch`)
+
+Tests first (`scheduler.a11y-touch.spec.ts`). Mutation check: 23 breaks, 22 caught at first;
+the phone day count needed a test where it differs from the desktop one.
+
+Choices made where the text above leaves room or differs:
+
+- **One tab stop per grid** (time grid, month, each small month). Arrows move; Enter
+  activates the slot the cursor is on, which a click also moves. Events stay tab stops.
+- **Phone** means the scheduler itself is under 640px, not the window. It opens in
+  three days (`mobileDayCount` defaults to 3, not the 1 of 3.1: one column wastes the
+  width and "1 days" is a day). Only the default `week` view gives way, and only once.
+- The side panel opens as a full-width sheet from a button in `ui-scheduler-nav`, so a
+  custom toolbar that reuses the nav keeps it.
+- Keys are read by letter, or by position on a layout that types another alphabet.
+- **Under 44px on touch, left as they are:** timed blocks (as tall as their duration),
+  and the month view's day number, "+N" and bars (a phone month cell is about 45px wide).
+- A real touch device has not been tried; swipe and long press are tested with
+  synthetic touch events, and the 44px sizes were measured in the emulated phone.
+
+- **PR 3 review, round 1.** Fixed: the phone default ignored `views`; it was skipped for a scheduler first drawn hidden; an open phone panel survived widening and swallowed the keys; Page keys no longer scrolled the agenda and year views (they scroll there again, so UC-16's period change applies to the grids and the toolbar); a narrow `days` view could show more columns than `dayCount` (`mobileDayCount` is now a maximum); punctuation switched views on AZERTY and Dvorak; mini-month days were ovals on a touch tablet; a toolbar wrapped in another element removed the built-in one; a swipe in the "+N more" list changed the month.
+- Also under 44px: the mini month days beside the calendar on a touch tablet (round, about 31px; seven do not fit the 15rem panel).
+
+### 2026-12-25 — PR 4: rules, conflicts, markings, filters, time slots, speed (branch `feat/scheduler-conflicts`)
+
+Tests first (`scheduler.rules.spec.ts`, `scheduler.options.spec.ts`, `scheduler.workload.spec.ts`).
+
+Choices made where the text above leaves room or differs:
+
+- **Inputs added:** `rules`, `overlap`, `blocks`, `markings`, `showSkipped`, `loadedRange`, `filter`, `colorBy`, `sideList`, `timeSlots`, `itemClass`, `slotClass`; output `violationsChange`.
+- **Partial values (UC-33):** the scheduler cannot know what was loaded, so it takes `loadedRange`; a conflict whose rule reads further says so. No `partial` field was added to the library.
+- **The edge of the view:** rules read as far as everything that overlaps a visible item, which covers the `concurrency` lookaround gap without changing the library.
+- **`notify` and `ruleNotice`** are about a change creating a violation. The views change nothing, so they come with editing.
+- **The mark on an item** is an icon and a ring. Tapping the icon opens the conflicts list; the accessible name and the title carry the messages.
+- **Markings and blocks scoped to keys** show, and refuse slots, only while `filter` asks for those keys.
+- `ruleKeys` and `ruleKeyData` hand the rules the key universe and key records, for coverage rules and `fromKey` bounds.
+- **Speed (best of three, this PC):** week of 500: 121 ms first render (budget 120), 28 ms to the next week; month of 2,000: 73 ms, with 6 rules 72 ms.
+
+
+- **PR 4 review, round 1.** Fixed: a short block refused the whole day (a whole day is refused only when blocks cover it); flagged items had no focus ring; picking a conflict did nothing in the year view or on a non-working day, and left the screen when its items were on it; switched-off keys came back when items changed; an unreadable block or a rule with a throwing `lookaround` blanked the calendar; with several keys filtered, one key's block applied to all; marking and month slot colour classes were overridden; `violationsChange` missed changes of items or severity; side-list colours did not reach the items.
+- **PR 4 review, round 2** (the fix commits). Fixed: a day blocked from midnight to midnight could be picked on the spring-change day; picking a conflict did nothing when its items were folded under "+N more" or outside the grid's hours (its day now opens).
+
+### 2026-12-26 — PR 5: installable, stories, e2e (branch `feat/scheduler-release`)
+
+- **Registry:** `scheduler` is installable (`data-display`); `sync-registry` lists all 28 `lib/scheduler` files.
+- **Shipped tests:** the scheduler is not in `portable-tests.json`, so `add --include-tests` ships none. Its specs measure layout in a real browser and read the library's fixtures, which an install does not have.
+- **T-23:** stories for every view, side panel, Hebrew, dark, dense, empty, many overlaps, custom templates, and the roster and timetable with violations.
+- **T-24:** `e2e/harness/scheduler/` switches views, navigates, opens "+N more" and switches a calendar off.
+- **Demo:** a fourth example with a projected toolbar, day header and event template.
+- **§2.4 mutation checks:** all six re-run. "View shortcuts fire outside the scheduler" survived, because the test only typed in a field, which ignores shortcuts anyway; it now also presses a key on the page itself.
+- **Review fixes:** the demo limits `views` on the scheduler, not on the switcher; its snippet defines `eventAdapter`; stories for the remaining options. Looking at them showed that period names (UC-30) were clipped out of the gutter since PR 4; they now sit above the time, and the test checks where they are drawn.

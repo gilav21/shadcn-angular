@@ -1,0 +1,23 @@
+<section data-slot="scheduler-conflicts" [class]="classes()" [attr.aria-label]="store.t().conflicts">
+    <h3 data-slot="scheduler-conflicts-title">{{ store.t().conflicts }}</h3>
+    @for (group of groups(); track group.id) {
+        <div data-slot="scheduler-conflict-group">
+            <h4 data-slot="scheduler-conflict-rule" dir="auto">{{ group.title }}</h4>
+            <ul>
+                @for (conflict of group.conflicts; track conflict.violation.instanceId) {
+                    <li>
+                        <button type="button" data-slot="scheduler-conflict" [attr.data-severity]="conflict.violation.severity" (click)="store.showConflict(conflict)">
+                            <span class="sr-only">{{ severityNames()[conflict.violation.severity] }}: </span>
+                            <span dir="auto">{{ conflict.violation.message }}</span>
+                            @if (conflict.partial) {
+                                <span data-slot="scheduler-conflict-partial">{{ store.t().partial }}</span>
+                            }
+                        </button>
+                    </li>
+                }
+            </ul>
+        </div>
+    } @empty {
+        <p data-slot="scheduler-conflicts-empty">{{ store.t().noConflicts }}</p>
+    }
+</section>

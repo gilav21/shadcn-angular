@@ -155,11 +155,83 @@
     outline-offset: -2px;
 }
 
+/* Only the keyboard has a cursor to show. Clear of the sticky header when scrolled into view. */
+[data-slot="scheduler-cursor"] {
+    display: none;
+    position: absolute;
+    inset-inline: 2px;
+    scroll-margin-block: 6rem 1rem;
+    border: 2px solid var(--ring);
+    border-radius: 0.25rem;
+    pointer-events: none;
+}
+
+[data-slot="scheduler-column"]:focus-visible [data-slot="scheduler-cursor"] {
+    display: block;
+}
+
 [data-slot="scheduler-off-hours"] {
     position: absolute;
     inset-inline: 0;
     background: color-mix(in srgb, var(--muted) 60%, transparent);
     pointer-events: none;
+}
+
+@layer components {
+[data-slot="scheduler-marking"] {
+    position: absolute;
+    inset-inline: 0;
+    overflow: hidden;
+    pointer-events: none;
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+[data-slot="scheduler-marking"][data-effect="block"] {
+    background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--muted-foreground) 28%, transparent) 0 2px, transparent 2px 8px);
+}
+
+}
+
+[data-slot="scheduler-marking-label"] {
+    display: block;
+    padding-inline: 0.25rem;
+    font-size: 0.6875rem;
+    color: var(--muted-foreground);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+}
+
+[data-slot="scheduler-slot"] {
+    position: absolute;
+    inset-inline: 0;
+    pointer-events: none;
+}
+
+[data-slot="scheduler-break"] {
+    position: absolute;
+    inset-inline: 0;
+    background: var(--muted);
+    pointer-events: none;
+}
+
+/*
+ * A period's label sits under its first line, not astride it, and stacks: a
+ * name beside its time does not fit the gutter, which clips what leaves it.
+ */
+[data-slot="scheduler-hour-label"]:has([data-slot="scheduler-period-name"]) {
+    transform: none;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0;
+    line-height: 1.1;
+}
+
+[data-slot="scheduler-period-name"] {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 600;
 }
 
 [data-slot="scheduler-line"] {
@@ -230,5 +302,12 @@
     [data-slot="scheduler-day-number"],
     [data-slot="scheduler-weekday"] {
         font-size: 0.75rem;
+    }
+}
+
+/* A bar of the all-day row is a whole target; a timed block is as tall as its duration. */
+@media (pointer: coarse) {
+    [data-slot="scheduler-all-day"] {
+        --_lane: 2.875rem;
     }
 }

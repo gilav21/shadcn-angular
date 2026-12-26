@@ -17700,6 +17700,614 @@
       ]
     },
     {
+      "name": "scheduler",
+      "description": "Calendar over your own objects: day, week, month, year and agenda views, with time zones, recurrence and conflict rules.",
+      "category": "data-display",
+      "install": "npx @gilav21/shadcn-angular@latest add scheduler",
+      "importStatement": "import { SchedulerComponent } from '@/components/ui/scheduler';",
+      "selector": "ui-scheduler",
+      "dependencies": [
+        "button",
+        "checkbox",
+        "popover",
+        "select",
+        "sheet",
+        "virtual-scroll"
+      ],
+      "npmDependencies": [],
+      "snippet": "<ui-scheduler>Content</ui-scheduler>",
+      "snippetSkipReason": "",
+      "demoRoute": "scheduler",
+      "demoFile": "demo/src/app/demos/patterns/scheduler-demo.component.ts",
+      "api": [
+        {
+          "className": "SchedulerComponent",
+          "file": "packages/components/ui/scheduler/scheduler.component.ts",
+          "kind": "component",
+          "selector": "ui-scheduler",
+          "description": "A calendar over your own objects: bind `items`, and an `adapter` when they are not `SchedulerEvent`s. It displays and navigates; it does not edit, and it loads nothing — fetch in response to `rangeChange`. ```html <ui-scheduler [items]=\"events()\" [(view)]=\"view\" [(date)]=\"date\" (rangeChange)=\"load($event)\" /> ```",
+          "inputs": [
+            {
+              "name": "adapter",
+              "type": "SchedulerAdapter<T>",
+              "description": "Where the scheduler finds start, end and the rest in your items. Default: the `SchedulerEvent` shape."
+            },
+            {
+              "name": "agendaDays",
+              "type": "number",
+              "description": "",
+              "default": "30"
+            },
+            {
+              "name": "blocks",
+              "type": "readonly SchedulerBlock[]",
+              "description": "Periods nothing can be booked in: drawn hatched, and their slots cannot be activated.",
+              "default": "[]"
+            },
+            {
+              "name": "calendars",
+              "type": "readonly SchedulerCalendar[]",
+              "description": "Calendars the items belong to: their colours, and the list of the side panel.",
+              "default": "[]"
+            },
+            {
+              "name": "class",
+              "type": "string",
+              "description": "",
+              "default": "''"
+            },
+            {
+              "name": "colorBy",
+              "type": "string",
+              "description": "A dimension whose keys give items their colour, in place of the item type."
+            },
+            {
+              "name": "date",
+              "type": "Date | string",
+              "description": "The day the view is built around: `YYYY-MM-DD`, or an instant read in the display zone. Navigating sets the former.",
+              "default": "new Date()"
+            },
+            {
+              "name": "dayCount",
+              "type": "number",
+              "description": "Days of the `days` view, 1–7.",
+              "default": "3"
+            },
+            {
+              "name": "filter",
+              "type": "SchedulerFilter",
+              "description": "Per dimension, the only keys to show: `{ worker: ['w-3'] }`.",
+              "default": "{}"
+            },
+            {
+              "name": "hourHeight",
+              "type": "number",
+              "description": "Pixels per hour row. Default: from the density."
+            },
+            {
+              "name": "itemClass",
+              "type": "(occurrence: Occurrence<T>, violations: readonly SchedulerViolation[]) => string",
+              "description": "Classes for an item, by whatever your own data says of it."
+            },
+            {
+              "name": "items",
+              "type": "readonly T[]",
+              "description": "",
+              "default": "[]"
+            },
+            {
+              "name": "itemTypes",
+              "type": "readonly SchedulerItemType<T>[]",
+              "description": "",
+              "default": "[]"
+            },
+            {
+              "name": "loadedRange",
+              "type": "SchedulerRange",
+              "description": "The dates your `items` cover. Conflicts whose rule reads further are labelled as partial."
+            },
+            {
+              "name": "locale",
+              "type": "LocaleInput<SchedulerLocale>",
+              "description": ""
+            },
+            {
+              "name": "markings",
+              "type": "readonly SchedulerMarking[]",
+              "description": "Shaded, blocked and skipping periods; blocks and shades scoped to keys show only where those are asked for.",
+              "default": "[]"
+            },
+            {
+              "name": "maxTime",
+              "type": "string",
+              "description": "",
+              "default": "'24:00'"
+            },
+            {
+              "name": "minTime",
+              "type": "string",
+              "description": "",
+              "default": "'00:00'"
+            },
+            {
+              "name": "mobileDayCount",
+              "type": "number",
+              "description": "The most columns the `days` view shows while narrow.",
+              "default": "3"
+            },
+            {
+              "name": "mobileView",
+              "type": "SchedulerView",
+              "description": "The view a narrow scheduler opens in, in place of the default week, where `views` offers it.",
+              "default": "'days'"
+            },
+            {
+              "name": "overlap",
+              "type": "OverlapConfig",
+              "description": "Shorthand for double-booking rules: `{ worker: 'block', room: { markAt: 3 } }`."
+            },
+            {
+              "name": "ruleKeyData",
+              "type": "RulesOptions<T>['keyData']",
+              "description": "The record of a key, read by `{ fromKey }` bounds (a worker's contract hours)."
+            },
+            {
+              "name": "ruleKeys",
+              "type": "RulesOptions<T>['keys']",
+              "description": "Every key of a dimension, so rules can judge those with no items (an uncovered ward)."
+            },
+            {
+              "name": "rules",
+              "type": "readonly SchedulerRule<T>[]",
+              "description": "What must hold; items that break a marking level are flagged. With none, the calendar is a plain one.",
+              "default": "[]"
+            },
+            {
+              "name": "scrollTime",
+              "type": "string",
+              "description": "`HH:mm` at the top of the grid when it opens. Default: the start of the working hours."
+            },
+            {
+              "name": "secondaryTimeZone",
+              "type": "string",
+              "description": "A second hour gutter in this zone."
+            },
+            {
+              "name": "selectedDays",
+              "type": "readonly string[]",
+              "description": "Separate days shown side by side, as `YYYY-MM-DD`: Ctrl/Cmd+click or a long press in the side panel's mini month. Used by the `day` view when there are at least two.",
+              "default": "[]"
+            },
+            {
+              "name": "showSkipped",
+              "type": "unknown",
+              "description": "Draws the occurrences a `skip` marking cancels as ghosts.",
+              "default": "false, { transform: booleanAttribute }"
+            },
+            {
+              "name": "showWeekNumbers",
+              "type": "unknown",
+              "description": "ISO week numbers in the month view.",
+              "default": "false, { transform: booleanAttribute }"
+            },
+            {
+              "name": "sideList",
+              "type": "string",
+              "description": "The dimension the side panel lists and switches on and off; `calendars` names and colours its keys.",
+              "default": "'calendar'"
+            },
+            {
+              "name": "sidePanel",
+              "type": "unknown",
+              "description": "A mini month and the calendar list beside the views. Hidden where the scheduler is narrow.",
+              "default": "false, { transform: booleanAttribute }"
+            },
+            {
+              "name": "slotClass",
+              "type": "(slot: SchedulerSlot) => string",
+              "description": "Classes for a slot of the time grid, its all-day cells and the days of the month."
+            },
+            {
+              "name": "slotDuration",
+              "type": "number",
+              "description": "Minutes per slot.",
+              "default": "30"
+            },
+            {
+              "name": "timeSlots",
+              "type": "readonly SchedulerTimeSlot[]",
+              "description": "Named periods that replace the equal slots of the time grid.",
+              "default": "[]"
+            },
+            {
+              "name": "timeZone",
+              "type": "string",
+              "description": "IANA zone the calendar is drawn in. Default: the browser's."
+            },
+            {
+              "name": "view",
+              "type": "SchedulerView",
+              "description": "",
+              "default": "'week'"
+            },
+            {
+              "name": "views",
+              "type": "readonly SchedulerView[]",
+              "description": "The views the switcher offers.",
+              "default": "ALL_VIEWS"
+            },
+            {
+              "name": "weekStartsOn",
+              "type": "Weekday",
+              "description": "0 = Sunday. Default: the locale's."
+            },
+            {
+              "name": "workingDays",
+              "type": "readonly number[]",
+              "description": "0 = Sunday. Default: the days outside the locale's weekend."
+            },
+            {
+              "name": "workingHours",
+              "type": "SchedulerHours",
+              "description": "",
+              "default": "{ start: '09:00', end: '17:00' }"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "calendarsChange",
+              "type": "SchedulerCalendar[]",
+              "description": "A calendar was switched on or off in the side panel."
+            },
+            {
+              "name": "dateChange",
+              "type": "Date | string",
+              "description": "The day the view is built around: `YYYY-MM-DD`, or an instant read in the display zone. Navigating sets the former.",
+              "default": "new Date()"
+            },
+            {
+              "name": "eventClick",
+              "type": "SchedulerEventClick<T>",
+              "description": ""
+            },
+            {
+              "name": "rangeChange",
+              "type": "SchedulerRange",
+              "description": "The visible period, `end` exclusive; emitted on first render and on every change of it."
+            },
+            {
+              "name": "selectedDaysChange",
+              "type": "readonly string[]",
+              "description": "Separate days shown side by side, as `YYYY-MM-DD`: Ctrl/Cmd+click or a long press in the side panel's mini month. Used by the `day` view when there are at least two.",
+              "default": "[]"
+            },
+            {
+              "name": "slotClick",
+              "type": "SchedulerSlotClick",
+              "description": ""
+            },
+            {
+              "name": "viewChange",
+              "type": "SchedulerView",
+              "description": "",
+              "default": "'week'"
+            },
+            {
+              "name": "violationsChange",
+              "type": "readonly SchedulerViolation[]",
+              "description": "What the rules find in the visible period, on first render and when it changes."
+            }
+          ],
+          "methods": []
+        },
+        {
+          "className": "SchedulerAgendaComponent",
+          "file": "packages/components/ui/scheduler/sub/scheduler-agenda.component.ts",
+          "kind": "component",
+          "selector": "ui-scheduler-agenda",
+          "description": "The agenda view: the items of the period as a list under their days.",
+          "inputs": [
+            {
+              "name": "class",
+              "type": "string",
+              "description": "",
+              "default": "''"
+            }
+          ],
+          "outputs": [],
+          "methods": []
+        },
+        {
+          "className": "SchedulerConflictsComponent",
+          "file": "packages/components/ui/scheduler/sub/scheduler-conflicts.component.ts",
+          "kind": "component",
+          "selector": "ui-scheduler-conflicts",
+          "description": "What the rules found in the visible period, grouped by rule and level, worst first. Activating one goes to it.",
+          "inputs": [
+            {
+              "name": "class",
+              "type": "string",
+              "description": "",
+              "default": "''"
+            }
+          ],
+          "outputs": [],
+          "methods": []
+        },
+        {
+          "className": "SchedulerDayHeaderDirective",
+          "file": "packages/components/ui/scheduler/sub/scheduler-day-header.directive.ts",
+          "kind": "directive",
+          "selector": "ng-template[uiSchedulerDayHeader]",
+          "description": "A column header of the time grid: `<ng-template uiSchedulerDayHeader let-day>`.",
+          "inputs": [],
+          "outputs": [],
+          "methods": []
+        },
+        {
+          "className": "SchedulerEventBlockComponent",
+          "file": "packages/components/ui/scheduler/sub/scheduler-event-block.component.ts",
+          "kind": "component",
+          "selector": "ui-scheduler-event-block",
+          "description": "One event as a button: in a day column (`timed`) or as a bar of the all-day row.",
+          "inputs": [
+            {
+              "name": "class",
+              "type": "string",
+              "description": "",
+              "default": "''"
+            },
+            {
+              "name": "endsAfter",
+              "type": "boolean",
+              "description": "",
+              "default": "false"
+            },
+            {
+              "name": "showTime",
+              "type": "unknown",
+              "description": "Writes the start time before the title, for timed items shown as a single line.",
+              "default": "false, { transform: booleanAttribute }"
+            },
+            {
+              "name": "startsBefore",
+              "type": "boolean",
+              "description": "",
+              "default": "false"
+            },
+            {
+              "name": "timed",
+              "type": "boolean",
+              "description": "",
+              "default": "false"
+            },
+            {
+              "name": "wall",
+              "type": "Occurrence<unknown>",
+              "description": "The occurrence on the display zone's clock.",
+              "required": true
+            }
+          ],
+          "outputs": [],
+          "methods": []
+        },
+        {
+          "className": "SchedulerEventDirective",
+          "file": "packages/components/ui/scheduler/sub/scheduler-event.directive.ts",
+          "kind": "directive",
+          "selector": "ng-template[uiSchedulerEvent]",
+          "description": "The content of every event block. Bind the adapter to type the context with your own item: `<ng-template [uiSchedulerEvent]=\"adapter\" let-occ>`.",
+          "inputs": [
+            {
+              "name": "uiSchedulerEvent",
+              "type": "SchedulerAdapter<T> | ''",
+              "description": "",
+              "default": "''"
+            }
+          ],
+          "outputs": [],
+          "methods": []
+        },
+        {
+          "className": "SchedulerItemDirective",
+          "file": "packages/components/ui/scheduler/sub/scheduler-item.directive.ts",
+          "kind": "directive",
+          "selector": "ng-template[uiSchedulerItem]",
+          "description": "The content of one item type's blocks: `<ng-template uiSchedulerItem=\"shift\" let-occ>`.",
+          "inputs": [
+            {
+              "name": "uiSchedulerItem",
+              "type": "string",
+              "description": "The item type's id.",
+              "required": true
+            },
+            {
+              "name": "uiSchedulerItemOf",
+              "type": "SchedulerAdapter<T>",
+              "description": "Types the context with your own item."
+            }
+          ],
+          "outputs": [],
+          "methods": []
+        },
+        {
+          "className": "SchedulerMiniMonthComponent",
+          "file": "packages/components/ui/scheduler/sub/scheduler-mini-month.component.ts",
+          "kind": "component",
+          "selector": "ui-scheduler-mini-month",
+          "description": "One small month: busy days carry a dot, `marked` ones are tinted. Used by the year view and the side panel.",
+          "inputs": [
+            {
+              "name": "busy",
+              "type": "ReadonlySet<number>",
+              "description": "",
+              "default": "new Set()"
+            },
+            {
+              "name": "class",
+              "type": "string",
+              "description": "",
+              "default": "''"
+            },
+            {
+              "name": "marked",
+              "type": "ReadonlySet<number>",
+              "description": "",
+              "default": "new Set()"
+            },
+            {
+              "name": "month",
+              "type": "number",
+              "description": "Day stamp of the first of the month.",
+              "required": true
+            }
+          ],
+          "outputs": [
+            {
+              "name": "leave",
+              "type": "number",
+              "description": "The keyboard stepped off this month, to this day: the parent shows its month and focuses it."
+            },
+            {
+              "name": "pick",
+              "type": "number",
+              "description": ""
+            },
+            {
+              "name": "toggleDay",
+              "type": "number",
+              "description": "A day picked with Ctrl/Cmd or a long press: add it to the days shown, or take it out."
+            }
+          ],
+          "methods": []
+        },
+        {
+          "className": "SchedulerMonthComponent",
+          "file": "packages/components/ui/scheduler/sub/scheduler-month.component.ts",
+          "kind": "component",
+          "selector": "ui-scheduler-month",
+          "description": "The month view: week rows with bars over the days they cover, and \"+N more\" for what does not fit.",
+          "inputs": [
+            {
+              "name": "class",
+              "type": "string",
+              "description": "",
+              "default": "''"
+            }
+          ],
+          "outputs": [],
+          "methods": []
+        },
+        {
+          "className": "SchedulerNavComponent",
+          "file": "packages/components/ui/scheduler/sub/scheduler-nav.component.ts",
+          "kind": "component",
+          "selector": "ui-scheduler-nav",
+          "description": "Today, Previous, Next and the period's title.",
+          "inputs": [
+            {
+              "name": "class",
+              "type": "string",
+              "description": "",
+              "default": "''"
+            }
+          ],
+          "outputs": [],
+          "methods": []
+        },
+        {
+          "className": "SchedulerSidePanelComponent",
+          "file": "packages/components/ui/scheduler/sub/scheduler-side-panel.component.ts",
+          "kind": "component",
+          "selector": "ui-scheduler-side-panel",
+          "description": "A mini month to move by, and the calendars to show or hide.",
+          "inputs": [
+            {
+              "name": "class",
+              "type": "string",
+              "description": "",
+              "default": "''"
+            }
+          ],
+          "outputs": [],
+          "methods": []
+        },
+        {
+          "className": "SchedulerTimeGridComponent",
+          "file": "packages/components/ui/scheduler/sub/scheduler-time-grid.component.ts",
+          "kind": "component",
+          "selector": "ui-scheduler-time-grid",
+          "description": "The day, week, work week and N-day views: an all-day row over hour columns.",
+          "inputs": [
+            {
+              "name": "class",
+              "type": "string",
+              "description": "",
+              "default": "''"
+            }
+          ],
+          "outputs": [],
+          "methods": []
+        },
+        {
+          "className": "SchedulerToolbarComponent",
+          "file": "packages/components/ui/scheduler/sub/scheduler-toolbar.component.ts",
+          "kind": "component",
+          "selector": "ui-scheduler-toolbar",
+          "description": "The bar above the calendar. Empty, it holds the navigation, the view switcher and the zone; with content, the content replaces them.",
+          "inputs": [
+            {
+              "name": "class",
+              "type": "string",
+              "description": "",
+              "default": "''"
+            }
+          ],
+          "outputs": [],
+          "methods": []
+        },
+        {
+          "className": "SchedulerViewSwitcherComponent",
+          "file": "packages/components/ui/scheduler/sub/scheduler-view-switcher.component.ts",
+          "kind": "component",
+          "selector": "ui-scheduler-view-switcher",
+          "description": "The view buttons; a select below `sm`, where they would not fit.",
+          "inputs": [
+            {
+              "name": "class",
+              "type": "string",
+              "description": "",
+              "default": "''"
+            },
+            {
+              "name": "views",
+              "type": "readonly SchedulerView[]",
+              "description": "The views offered; default: the shell's `views`."
+            }
+          ],
+          "outputs": [],
+          "methods": []
+        },
+        {
+          "className": "SchedulerYearComponent",
+          "file": "packages/components/ui/scheduler/sub/scheduler-year.component.ts",
+          "kind": "component",
+          "selector": "ui-scheduler-year",
+          "description": "The year view: twelve small months; picking a day opens it.",
+          "inputs": [
+            {
+              "name": "class",
+              "type": "string",
+              "description": "",
+              "default": "''"
+            }
+          ],
+          "outputs": [],
+          "methods": []
+        }
+      ]
+    },
+    {
       "name": "scroll-area",
       "description": "Scrollable container with custom, cross-browser styled scrollbars.",
       "category": "layout",
