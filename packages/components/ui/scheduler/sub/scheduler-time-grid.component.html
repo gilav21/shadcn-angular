@@ -50,7 +50,7 @@
                         <span data-slot="scheduler-secondary-label">{{ label.secondary }}</span>
                     }
                     @if (label.name) {
-                        <span data-slot="scheduler-period-name">{{ label.name }}</span>
+                        <span data-slot="scheduler-period-name" [title]="label.name">{{ label.name }}</span>
                     }
                     <span>{{ label.text }}</span>
                 </span>

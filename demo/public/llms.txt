@@ -25,7 +25,7 @@ Rules that hold for every component:
 - Inputs marked `(required)` must be bound or the template will not compile.
 - A section without a snippet says so explicitly; do not invent one.
 
-## Index (193 components)
+## Index (194 components)
 
 - [accordion](#accordion): Vertically stacked, collapsible sections that expand one or more panels to reveal content.
 - [alert](#alert): Inline callout banner for important messages with title, description, and variants.
@@ -177,6 +177,7 @@ Rules that hold for every component:
 - [rich-text-view](#rich-text-view): Read-only renderer for rich-text-editor output (HTML or markdown) with the editor typography and sanitizer.
 - [ripple](#ripple): Directive adding a Material-style click ripple effect to any element.
 - [scatter-chart](#scatter-chart): Scatter plot over continuous x/y axes with nearest-point hover tooltip and an interactive legend.
+- [scheduler](#scheduler): Calendar over your own objects: day, week, month, year and agenda views, with time zones, recurrence and conflict rules.
 - [scroll-area](#scroll-area): Scrollable container with custom, cross-browser styled scrollbars.
 - [scroll-progress](#scroll-progress): Top-of-page bar that fills to reflect how far the user has scrolled.
 - [select](#select): Custom dropdown select with grouped, searchable, keyboard-navigable options.
@@ -1152,6 +1153,23 @@ Empty-state placeholder with media, title, description, and call-to-action.
 
 ```html
 <ui-empty />
+```
+
+### scheduler
+
+Calendar over your own objects: day, week, month, year and agenda views, with time zones, recurrence and conflict rules.
+
+- Install: `npx @gilav21/shadcn-angular@latest add scheduler`
+- Import: `import { SchedulerComponent } from '@/components/ui/scheduler';`
+- Selector: `ui-scheduler`
+- Category: data-display
+- Depends on: `button`, `checkbox`, `popover`, `select`, `sheet`, `virtual-scroll`
+- npm dependencies: none
+- Inputs: `adapter: SchedulerAdapter<T>`, `agendaDays: number = 30`, `blocks: readonly SchedulerBlock[] = []`, `calendars: readonly SchedulerCalendar[] = []`, `class: string = ''`, `colorBy: string`, `date: Date | string = new Date()`, `dayCount: number = 3`, `filter: SchedulerFilter = {}`, `hourHeight: number`, `itemClass: (occurrence: Occurrence<T>, violations: readonly SchedulerViolation[]) => string`, `items: readonly T[] = []`, `itemTypes: readonly SchedulerItemType<T>[] = []`, `loadedRange: SchedulerRange`, `locale: LocaleInput<SchedulerLocale>`, `markings: readonly SchedulerMarking[] = []`, `maxTime: string = '24:00'`, `minTime: string = '00:00'`, `mobileDayCount: number = 3`, `mobileView: SchedulerView = 'days'`, `overlap: OverlapConfig`, `ruleKeyData: RulesOptions<T>['keyData']`, `ruleKeys: RulesOptions<T>['keys']`, `rules: readonly SchedulerRule<T>[] = []`, `scrollTime: string`, `secondaryTimeZone: string`, `selectedDays: readonly string[] = []`, `showSkipped: unknown = false, { transform: booleanAttribute }`, `showWeekNumbers: unknown = false, { transform: booleanAttribute }`, `sideList: string = 'calendar'`, `sidePanel: unknown = false, { transform: booleanAttribute }`, `slotClass: (slot: SchedulerSlot) => string`, `slotDuration: number = 30`, `timeSlots: readonly SchedulerTimeSlot[] = []`, `timeZone: string`, `view: SchedulerView = 'week'`, `views: readonly SchedulerView[] = ALL_VIEWS`, `weekStartsOn: Weekday`, `workingDays: readonly number[]`, `workingHours: SchedulerHours = { start: '09:00', end: '17:00' }`
+- Outputs: `calendarsChange: SchedulerCalendar[]`, `dateChange: Date | string`, `eventClick: SchedulerEventClick<T>`, `rangeChange: SchedulerRange`, `selectedDaysChange: readonly string[]`, `slotClick: SchedulerSlotClick`, `viewChange: SchedulerView`, `violationsChange: readonly SchedulerViolation[]`
+
+```html
+<ui-scheduler>Content</ui-scheduler>
 ```
 
 ### stat-card

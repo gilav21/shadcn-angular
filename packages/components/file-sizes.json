@@ -3062,8 +3062,8 @@
       "lines": 2
     },
     "index.ts": {
-      "bytes": 6364,
-      "lines": 188
+      "bytes": 6393,
+      "lines": 189
     },
     "infinite-canvas/addons/node-editor-context-menu/index.ts": {
       "bytes": 156,
@@ -5817,6 +5817,186 @@
       "bytes": 3543,
       "lines": 94
     },
+    "scheduler/__fixtures__/team-week.ts": {
+      "bytes": 1981,
+      "lines": 32
+    },
+    "scheduler/index.ts": {
+      "bytes": 470,
+      "lines": 10
+    },
+    "scheduler/scheduler.a11y-touch.spec.ts": {
+      "bytes": 15582,
+      "lines": 309
+    },
+    "scheduler/scheduler.component.css": {
+      "bytes": 314,
+      "lines": 21
+    },
+    "scheduler/scheduler.component.html": {
+      "bytes": 1178,
+      "lines": 29
+    },
+    "scheduler/scheduler.component.spec.ts": {
+      "bytes": 20044,
+      "lines": 365
+    },
+    "scheduler/scheduler.component.ts": {
+      "bytes": 19191,
+      "lines": 380
+    },
+    "scheduler/scheduler.conflicts.ts": {
+      "bytes": 7553,
+      "lines": 138
+    },
+    "scheduler/scheduler.keyboard.ts": {
+      "bytes": 2412,
+      "lines": 46
+    },
+    "scheduler/scheduler.locales.ts": {
+      "bytes": 10820,
+      "lines": 113
+    },
+    "scheduler/scheduler.options.spec.ts": {
+      "bytes": 7442,
+      "lines": 138
+    },
+    "scheduler/scheduler.period-views.spec.ts": {
+      "bytes": 19808,
+      "lines": 349
+    },
+    "scheduler/scheduler.rules.spec.ts": {
+      "bytes": 17046,
+      "lines": 284
+    },
+    "scheduler/scheduler.store.ts": {
+      "bytes": 30751,
+      "lines": 634
+    },
+    "scheduler/scheduler.stories.ts": {
+      "bytes": 9014,
+      "lines": 167
+    },
+    "scheduler/scheduler.types.ts": {
+      "bytes": 2043,
+      "lines": 75
+    },
+    "scheduler/scheduler.utils.spec.ts": {
+      "bytes": 8157,
+      "lines": 148
+    },
+    "scheduler/scheduler.utils.ts": {
+      "bytes": 13113,
+      "lines": 303
+    },
+    "scheduler/scheduler.workload.spec.ts": {
+      "bytes": 5178,
+      "lines": 109
+    },
+    "scheduler/sub/scheduler-agenda.component.ts": {
+      "bytes": 4483,
+      "lines": 118
+    },
+    "scheduler/sub/scheduler-conflicts.component.css": {
+      "bytes": 1373,
+      "lines": 53
+    },
+    "scheduler/sub/scheduler-conflicts.component.html": {
+      "bytes": 1273,
+      "lines": 23
+    },
+    "scheduler/sub/scheduler-conflicts.component.ts": {
+      "bytes": 1871,
+      "lines": 43
+    },
+    "scheduler/sub/scheduler-day-header.directive.ts": {
+      "bytes": 626,
+      "lines": 16
+    },
+    "scheduler/sub/scheduler-event-block.component.css": {
+      "bytes": 3912,
+      "lines": 132
+    },
+    "scheduler/sub/scheduler-event-block.component.html": {
+      "bytes": 1906,
+      "lines": 46
+    },
+    "scheduler/sub/scheduler-event-block.component.ts": {
+      "bytes": 3253,
+      "lines": 55
+    },
+    "scheduler/sub/scheduler-event.directive.ts": {
+      "bytes": 839,
+      "lines": 21
+    },
+    "scheduler/sub/scheduler-item.directive.ts": {
+      "bytes": 848,
+      "lines": 17
+    },
+    "scheduler/sub/scheduler-mini-month.component.css": {
+      "bytes": 2147,
+      "lines": 97
+    },
+    "scheduler/sub/scheduler-mini-month.component.html": {
+      "bytes": 1298,
+      "lines": 24
+    },
+    "scheduler/sub/scheduler-mini-month.component.ts": {
+      "bytes": 5224,
+      "lines": 115
+    },
+    "scheduler/sub/scheduler-month.component.css": {
+      "bytes": 5339,
+      "lines": 217
+    },
+    "scheduler/sub/scheduler-month.component.html": {
+      "bytes": 4536,
+      "lines": 66
+    },
+    "scheduler/sub/scheduler-month.component.ts": {
+      "bytes": 7141,
+      "lines": 148
+    },
+    "scheduler/sub/scheduler-nav.component.ts": {
+      "bytes": 3589,
+      "lines": 49
+    },
+    "scheduler/sub/scheduler-side-panel.component.css": {
+      "bytes": 1434,
+      "lines": 62
+    },
+    "scheduler/sub/scheduler-side-panel.component.html": {
+      "bytes": 1810,
+      "lines": 26
+    },
+    "scheduler/sub/scheduler-side-panel.component.ts": {
+      "bytes": 2726,
+      "lines": 55
+    },
+    "scheduler/sub/scheduler-time-grid.component.css": {
+      "bytes": 7361,
+      "lines": 303
+    },
+    "scheduler/sub/scheduler-time-grid.component.html": {
+      "bytes": 6855,
+      "lines": 109
+    },
+    "scheduler/sub/scheduler-time-grid.component.ts": {
+      "bytes": 15246,
+      "lines": 310
+    },
+    "scheduler/sub/scheduler-toolbar.component.ts": {
+      "bytes": 1412,
+      "lines": 32
+    },
+    "scheduler/sub/scheduler-view-switcher.component.ts": {
+      "bytes": 3024,
+      "lines": 61
+    },
+    "scheduler/sub/scheduler-year.component.ts": {
+      "bytes": 2983,
+      "lines": 76
+    },
     "scroll-area/index.ts": {
       "bytes": 41,
       "lines": 1
@@ -8316,12 +8496,12 @@
       "lines": 252
     },
     "scheduler/week-start.spec.ts": {
-      "bytes": 4039,
-      "lines": 77
+      "bytes": 4799,
+      "lines": 91
     },
     "scheduler/week-start.ts": {
-      "bytes": 2567,
-      "lines": 53
+      "bytes": 3986,
+      "lines": 87
     },
     "scheduler/windows-zones.ts": {
       "bytes": 7569,

@@ -257,7 +257,7 @@ export class SchedulerComponent<T = unknown> {
     private focusItem(conflict: ShownConflict): void {
         afterNextRender(() => {
             const keys = conflict.violation.occurrenceKeys;
-            const blocks = [...this.element.querySelectorAll<HTMLElement>('[data-slot="scheduler-view"] [data-occurrence]')];
+            const blocks = Array.from(this.element.querySelectorAll<HTMLElement>('[data-slot="scheduler-view"] [data-occurrence]'));
             const target = blocks.find(each => keys.includes(each.dataset['occurrence'] ?? ''));
             if (!target) {
                 this.store.revealConflict(conflict);
@@ -311,7 +311,7 @@ export class SchedulerComponent<T = unknown> {
     }
 
     protected swipeStart(event: TouchEvent): void {
-        const [finger] = event.touches;
+        const finger = event.touches[0];
         // The list behind "+N more" sits inside the month, but dragging over it is not a swipe of it.
         const own = event.touches.length === 1 && !(event.target as Element).closest('[data-slot="scheduler-more"]');
         this.touch = own ? { x: finger.clientX, y: finger.clientY, at: event.timeStamp } : undefined;
@@ -321,7 +321,7 @@ export class SchedulerComponent<T = unknown> {
         const start = this.touch;
         this.touch = undefined;
         if (!start || event.timeStamp - start.at > SWIPE_MS) return;
-        const [finger] = event.changedTouches;
+        const finger = event.changedTouches[0];
         const dx = finger.clientX - start.x;
         if (Math.abs(dx) < SWIPE || Math.abs(dx) < 2 * Math.abs(finger.clientY - start.y)) return;
         // The next period comes in from the end side.

@@ -383,14 +383,14 @@ panel), `ui-tooltip` — barrel imports only.
 | 3 | Time-grid views (day/week/work-week/N-day): layout, all-day row, now line, zones, secondary gutter, event block | UC-1, UC-4…UC-8, UC-15 | PR 1: merged (#500) | — | — | — |
 | 4 | Write failing tests T-9…T-13; implement month (+N more popover), year, agenda | UC-10…UC-12 | PR 2: merged (#502) | — | — | — |
 | 5 | Side panel: mini-month + calendars list | UC-13, UC-14 | PR 2: merged (#502) | — | — | — |
-| 6 | Write failing T-15, T-17…T-20; keyboard, grid a11y, RTL, responsive/mobile, swipe, custom templates | UC-16…UC-21 | PR 3: reviewed, open (#503) | — | — | — |
-| 7 | Perf test T-22 and fixes | UC-23 | PR 4: built, in review | — | — | — |
+| 6 | Write failing T-15, T-17…T-20; keyboard, grid a11y, RTL, responsive/mobile, swipe, custom templates | UC-16…UC-21 | PR 3: merged (#503) | — | — | — |
+| 7 | Perf test T-22 and fixes | UC-23 | PR 4: merged (#504) | — | — | — |
 | 7a | (revision 2) Write failing T-25, T-26; generic `ui-scheduler<T>` with adapter and item types (do this **inside tasks 2–3** if they are not started yet; the store must be generic from its first line) | UC-24, UC-25 | PR 1: merged (#500) | — | — | — |
-| 7b | (revision 2) Write failing T-27…T-29, T-32; violation markings, conflicts panel, markings rendering | UC-26…UC-28 | PR 4: built, in review | — | — | — |
-| 7c | (revision 2) Write failing T-30, T-31; itemClass/slotClass, named time slots, dimension filter/colour/side list | UC-29…UC-31 | PR 4: built, in review | — | — | — |
-| 7d | Write failing T-33; default-off behaviour, `[doubleBooking]` and `[blocks]` inputs (⚠️ rev 3: the input is `[overlap]` with thresholds; T-33 reads `[overlap]`) | UC-32 | PR 4: built, in review | — | — | — |
-| 7e | (rev 5) Write failing T-34; violation explanation, grouping, partial note | UC-33 | PR 4: built, in review | — | — | — |
-| 8 | Storybook (T-23, plus roster and timetable fixtures with violations), demo page with copy-paste examples, e2e scaffold + extend (T-24), `sync-registry --fix` (verify lib/scheduler in `libFiles`), `docs:regen`, mutation check §2.4 | all | ⬜ Not started | — | — | — |
+| 7b | (revision 2) Write failing T-27…T-29, T-32; violation markings, conflicts panel, markings rendering | UC-26…UC-28 | PR 4: merged (#504) | — | — | — |
+| 7c | (revision 2) Write failing T-30, T-31; itemClass/slotClass, named time slots, dimension filter/colour/side list | UC-29…UC-31 | PR 4: merged (#504) | — | — | — |
+| 7d | Write failing T-33; default-off behaviour, `[doubleBooking]` and `[blocks]` inputs (⚠️ rev 3: the input is `[overlap]` with thresholds; T-33 reads `[overlap]`) | UC-32 | PR 4: merged (#504) | — | — | — |
+| 7e | (rev 5) Write failing T-34; violation explanation, grouping, partial note | UC-33 | PR 4: merged (#504) | — | — | — |
+| 8 | Storybook (T-23, plus roster and timetable fixtures with violations), demo page with copy-paste examples, e2e scaffold + extend (T-24), `sync-registry --fix` (verify lib/scheduler in `libFiles`), `docs:regen`, mutation check §2.4 | all | PR 5: built, in review | — | — | — |
 
 ## Definition of Done (per task)
 
@@ -532,3 +532,13 @@ Choices made where the text above leaves room or differs:
 
 - **PR 4 review, round 1.** Fixed: a short block refused the whole day (a whole day is refused only when blocks cover it); flagged items had no focus ring; picking a conflict did nothing in the year view or on a non-working day, and left the screen when its items were on it; switched-off keys came back when items changed; an unreadable block or a rule with a throwing `lookaround` blanked the calendar; with several keys filtered, one key's block applied to all; marking and month slot colour classes were overridden; `violationsChange` missed changes of items or severity; side-list colours did not reach the items.
 - **PR 4 review, round 2** (the fix commits). Fixed: a day blocked from midnight to midnight could be picked on the spring-change day; picking a conflict did nothing when its items were folded under "+N more" or outside the grid's hours (its day now opens).
+
+### 2026-12-26 — PR 5: installable, stories, e2e (branch `feat/scheduler-release`)
+
+- **Registry:** `scheduler` is installable (`data-display`); `sync-registry` lists all 28 `lib/scheduler` files.
+- **Shipped tests:** the scheduler is not in `portable-tests.json`, so `add --include-tests` ships none. Its specs measure layout in a real browser and read the library's fixtures, which an install does not have.
+- **T-23:** stories for every view, side panel, Hebrew, dark, dense, empty, many overlaps, custom templates, and the roster and timetable with violations.
+- **T-24:** `e2e/harness/scheduler/` switches views, navigates, opens "+N more" and switches a calendar off.
+- **Demo:** a fourth example with a projected toolbar, day header and event template.
+- **§2.4 mutation checks:** all six re-run. "View shortcuts fire outside the scheduler" survived, because the test only typed in a field, which ignores shortcuts anyway; it now also presses a key on the page itself.
+- **Review fixes:** the demo limits `views` on the scheduler, not on the switcher; its snippet defines `eventAdapter`; stories for the remaining options. Looking at them showed that period names (UC-30) were clipped out of the gutter since PR 4; they now sit above the time, and the test checks where they are drawn.
