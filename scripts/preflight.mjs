@@ -18,8 +18,9 @@
 // the coverage ratchets, which only evaluate under `--coverage` on a full run
 // and are therefore a RELEASE gate, not a per-push one.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { affectedBy } from './affected-selection.mjs';
 
 /** @typedef {{ id: string, label: string, command: string }} Stage */
 
@@ -46,20 +47,11 @@ const STAGES = [
   { id: 'test', label: 'Component unit tests (headless browser) + coverage ratchet', command: 'npm run test:ci:coverage' },
 ];
 
-/**
- * Files whose blast radius is the whole repo, so `--since` gives up on scoping
- * and runs the full stages. Mirrors the spirit of e2e/orchestrator/impact.ts:
- * shared lib and tooling can break anything, so a scoped pass there is a false
- * green.
- */
-const TRIPWIRES = [
-  /^packages\/components\/lib\//,
-  /^packages\/cli\//,
-  /^vitest\./,
+/** Config that changes what lint means for files the diff never touched. */
+const LINT_EVERYTHING = [
   /^tsconfig/,
   /^eslint\.config\.mjs$/,
   /^package(-lock)?\.json$/,
-  /^scripts\//,
 ];
 
 /**
@@ -72,74 +64,73 @@ const SAFE_PATH = /^[\w./-]+$/;
 
 /** Cap on interpolated paths — Windows command lines die past ~8k chars. */
 const MAX_SCOPED_FILES = 60;
+/** Room for spec filters on that command line. */
+const MAX_FILTER_CHARS = 7000;
 
 /** @returns {string[]} paths this branch adds on top of `base`. */
 function changedSince(base) {
-  const out = execFileSync('git', ['diff', '--name-only', '--diff-filter=ACMR', `${base}...HEAD`], {
+  const out = execFileSync('git', ['diff', '--name-only', '--no-renames', `${base}...HEAD`], {
     encoding: 'utf8',
   });
   return out.split('\n').map((l) => l.trim()).filter(Boolean);
 }
 
-/**
- * The full stage list as `--since` runs it: everything, but with the component
- * suite UNINSTRUMENTED. Coverage instrumentation inflates setup/import from
- * seconds to minutes across ~370 files and pushes timing-sensitive specs past
- * their timeouts, so the gate starts failing on the instrumentation rather than
- * on the code. The ratchet needs a full `npm run coverage` to mean anything and
- * gates releases; `--since` is the push-time gate and never instruments.
- *
- * @returns {Stage[]}
- */
-function fullStagesUninstrumented() {
-  return STAGES.map((stage) => (stage.id === 'test'
-    ? { ...stage, label: 'Component unit tests (headless browser)', command: 'npm run test:ci' }
-    : stage));
+/** @returns {Stage} */
+function lintStage(changed) {
+  const lintable = changed.filter((f) => /\.(ts|mts|cts|js|mjs|cjs)$/.test(f) && existsSync(f));
+  const everything = changed.some((f) => LINT_EVERYTHING.some((t) => t.test(f)))
+    || lintable.length > MAX_SCOPED_FILES
+    || lintable.some((f) => !SAFE_PATH.test(f));
+  // Not the full run's `check:all`: the typechecks have a stage of their own here.
+  if (everything) return { id: 'lint', label: 'ESLint (whole repo)', command: 'npm run lint' };
+  return {
+    id: 'lint',
+    label: `ESLint (${lintable.length} changed file(s))`,
+    command: lintable.length > 0
+      ? `npx eslint --cache --cache-location node_modules/.cache/eslint/ ${lintable.join(' ')}`
+      : 'node -e ""',
+  };
 }
 
 /**
- * The stage list for an impacted run, or `null` when the diff trips a wire (or
- * is too large / too odd to scope safely) and the caller should run everything.
+ * The component specs the diff can reach, or `null` when it reaches none (CLI,
+ * scripts, docs). Never instrumented: coverage inflates setup and import until
+ * timing-sensitive specs fail on the instrumentation rather than on the code.
  *
- * @param {string} base
- * @returns {Stage[] | null}
+ * @returns {Stage | null}
  */
+function testStage(base) {
+  const { tests } = affectedBy(base);
+  // Vitest filters match any part of a path, so the file name is enough and three times shorter.
+  const filters = tests === 'all' ? [] : [...new Set(tests.map((f) => basename(f)))];
+  const whole = tests === 'all' || filters.join(' ').length > MAX_FILTER_CHARS || filters.some((f) => !SAFE_PATH.test(f));
+  if (whole) return { id: 'test', label: 'Component unit tests (all of them)', command: 'npm run test:ci' };
+  if (tests.length === 0) return null;
+  return {
+    id: 'test',
+    label: `Component unit tests the diff reaches (${tests.length} file(s))`,
+    command: `npm run test:ci -- ${filters.join(' ')}`,
+  };
+}
+
+/** The stage list for `--since`: everything that can be affected, and no more. */
 function impactedStages(base) {
   const changed = changedSince(base);
   if (changed.length === 0) return [];
-  if (changed.some((f) => TRIPWIRES.some((t) => t.test(f)))) return null;
-  if (changed.some((f) => !SAFE_PATH.test(f))) return null;
 
-  const lintable = changed.filter((f) => /\.(ts|mts|cts|js|mjs|cjs)$/.test(f));
-  if (lintable.length > MAX_SCOPED_FILES) return null;
-
-  const stages = [];
-  if (lintable.length > 0) {
-    stages.push({
-      id: 'lint',
-      label: `ESLint (${lintable.length} changed file(s))`,
-      command: `npx eslint --cache --cache-location node_modules/.cache/eslint/ ${lintable.join(' ')}`,
-    });
-  }
-  // Whole-program by nature: a changed file can break a type anywhere, so these
-  // are NOT scoped. They are the floor on how fast this hook can get.
-  stages.push(
+  return [
+    lintStage(changed),
+    // Whole-program by nature: a changed file can break a type anywhere.
     { id: 'typecheck', label: 'tsc + Angular template typecheck', command: 'npm run typecheck && npm run typecheck:templates' },
-    { id: 'registry', label: 'Registry drift (sync-registry, report mode)', command: 'npm run check:registry' },
-    { id: 'i18n', label: 'No literal accessible names in component templates', command: 'npm run check:i18n' },
-    { id: 'completeness', label: 'Story / demo-route / e2e completeness gate', command: 'npm run check:completeness' },
-  { id: 'fixture', label: 'Pristine e2e fixture apps (no committed install output)', command: 'npm run check:fixture' },
+    ...STAGES.filter((stage) => ['registry', 'i18n', 'completeness', 'fixture'].includes(stage.id)),
     // Never scoped away: this suite holds the generated-docs drift detectors
     // (gen-llms / gen-component-docs / gen-readme compare the committed
     // artifacts byte-for-byte against a fresh build). A component that grows a
-    // public input invalidates those artifacts without touching one CLI file,
-    // so a diff-scoped push is exactly the push that has to run them. ~16s.
-    // No --coverage here either — see header.
+    // public input invalidates those artifacts without touching one CLI file.
+    // No --coverage: the ratchet needs a full run to mean anything.
     { id: 'test-cli', label: 'CLI unit tests (incl. generated-docs drift detectors)', command: 'npm run test:cli -- --run' },
-    // No --coverage: the ratchet needs a full run to mean anything. See header.
-    { id: 'test', label: 'Component unit tests related to the diff', command: `npm run test:ci -- --changed ${base}` },
-  );
-  return stages;
+    testStage(base),
+  ].filter(Boolean);
 }
 
 function parseSkips(argv) {
@@ -222,17 +213,12 @@ function main() {
 
   let selected = STAGES;
   if (base) {
-    const impacted = impactedStages(base);
-    if (impacted === null) {
-      console.log(`[preflight] diff vs ${base} touches shared/tooling files — running the FULL gate (no coverage).`);
-      selected = fullStagesUninstrumented();
-    } else if (impacted.length === 0) {
+    selected = impactedStages(base);
+    if (selected.length === 0) {
       console.log(`[preflight] no changes vs ${base} — nothing to verify.`);
       return;
-    } else {
-      console.log(`[preflight] scoped to the diff vs ${base}.`);
-      selected = impacted;
     }
+    console.log(`[preflight] scoped to the diff vs ${base}.`);
   }
 
   const stages = selected.filter((stage) => !skips.has(stage.id));
