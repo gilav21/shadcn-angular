@@ -14,6 +14,11 @@ const PERIODS: SchedulerTimeSlot[] = [
     { label: 'Period 3', start: '10:30', end: '12:00' },
 ];
 
+const SITTINGS: SchedulerTimeSlot[] = [
+    { label: 'First sitting', start: '12:00', end: '12:30' },
+    { label: 'Second sitting', start: '12:30', end: '13:00' },
+];
+
 const WARDS: SchedulerCalendar[] = [
     { id: 'ward-a', name: 'Ward A', color: 'rgb(200, 0, 0)' },
     { id: 'ward-b', name: 'Ward B', color: 'rgb(0, 128, 0)' },
@@ -142,5 +147,12 @@ describe('SchedulerComponent filters, colours, classes and time slots', () => {
         await click(11);
         expect(host.slots.map(each => [each.start.toISOString(), each.end.toISOString()])).toEqual([['2026-03-18T09:30:00.000Z', '2026-03-18T11:00:00.000Z']]);
         expect(all(column, '[data-slot="scheduler-break"]')).toHaveLength(2);
+
+        // Half-hour sittings back to back: each label ends before the next begins, and a cut name can still be read.
+        host.timeSlots.set(SITTINGS);
+        await settle(fixture);
+        const [first, second] = all(root, '[data-slot="scheduler-hour-label"]').map(each => each.getBoundingClientRect());
+        expect(first.bottom).toBeLessThanOrEqual(second.top + 0.5);
+        expect(all(root, '[data-slot="scheduler-period-name"]').map(each => each.title)).toEqual(['First sitting', 'Second sitting']);
     });
 });
