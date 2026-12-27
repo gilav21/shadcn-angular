@@ -30,7 +30,7 @@ const WARDS: SchedulerCalendar[] = [
         <div style="width: 1200px">
             <ui-scheduler [items]="items()" [adapter]="adapter" [(view)]="view" [(date)]="date" [timeZone]="zone" locale="en-GB" [sidePanel]="true"
                           [filter]="filter()" [colorBy]="colorBy()" [sideList]="sideList()" [calendars]="calendars()" [timeSlots]="timeSlots()"
-                          [itemClass]="itemClass" [slotClass]="slotClass" style="height: 700px" (slotClick)="slots.push($event)" />
+                          [itemClass]="itemClass" [slotClass]="slotClass" [hourHeight]="hourHeight()" style="height: 700px" (slotClick)="slots.push($event)" />
         </div>
     `,
 })
@@ -45,10 +45,14 @@ class Host {
     readonly sideList = signal('calendar');
     readonly calendars = signal<readonly SchedulerCalendar[]>([]);
     readonly timeSlots = signal<readonly SchedulerTimeSlot[]>([]);
+    readonly hourHeight = signal<number | undefined>(undefined);
     readonly slots: SchedulerSlotClick[] = [];
     readonly itemClass = (occurrence: { item: Shift }): string => (occurrence.item.role === 'doctor' ? 'doctor-shift' : '');
     readonly slotClass = (slot: { start: Date }): string => (slot.start.toISOString() === '2026-03-18T11:00:00.000Z' ? 'lunch-slot' : '');
 }
+
+/** Lets the scroll events of a layout change arrive: one arriving after a click closes what it opened. */
+const quiet = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 100));
 
 const settle = async (fixture: ComponentFixture<unknown>): Promise<void> => {
     await fixture.whenStable();
@@ -153,6 +157,116 @@ describe('SchedulerComponent filters, colours, classes and time slots', () => {
         await settle(fixture);
         const [first, second] = all(root, '[data-slot="scheduler-hour-label"]').map(each => each.getBoundingClientRect());
         expect(first.bottom).toBeLessThanOrEqual(second.top + 0.5);
-        expect(all(root, '[data-slot="scheduler-period-name"]').map(each => each.title)).toEqual(['First sitting', 'Second sitting']);
+        expect(all(root, '[data-slot="scheduler-period"]').map(each => each.title)).toEqual(['First sitting, 12:00 – 12:30', 'Second sitting, 12:30 – 13:00']);
+    });
+
+    it('keeps each period label inside its period, and a tap shows the whole of it', async () => {
+        const { fixture, root } = await render(each => {
+            each.timeSlots.set(SITTINGS);
+            each.hourHeight.set(30);
+        });
+        // Half an hour is 15px here: no room for two lines, so the time alone is drawn.
+        const [first, second] = all(root, '[data-slot="scheduler-period"]');
+        expect(first.getBoundingClientRect().height).toBeCloseTo(15, 0);
+        expect(first.getBoundingClientRect().bottom).toBeLessThanOrEqual(second.getBoundingClientRect().top + 0.5);
+        expect(one(first, '[data-slot="scheduler-period-name"]').getBoundingClientRect().height).toBe(0);
+        expect(first.innerText.trim()).toBe('12:00');
+
+        expect(first.getAttribute('aria-label')).toBe('First sitting, 12:00 – 12:30');
+        expect(first.closest('[aria-hidden="true"]')).toBeNull();
+        first.click();
+        await settle(fixture);
+        const details = all(root, '[data-slot="scheduler-period-details"] p').map(each => each.textContent!.trim());
+        expect(details).toEqual(['First sitting', '12:00 – 12:30']);
+    });
+
+    it('says the name of the period the keyboard moves to', async () => {
+        const { fixture, root } = await render(each => each.timeSlots.set(SITTINGS));
+        const column = one(root, '[data-slot="scheduler-column"]');
+        column.focus();
+        column.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+        await settle(fixture);
+        expect(one(root, '[data-slot="scheduler-slot-announcer"]').textContent!.trim()).toBe('Second sitting, 12:30');
+    });
+});
+
+describe('SchedulerComponent period details', () => {
+    it('opens them on screen from a gutter at either edge', async () => {
+        for (const dir of ['ltr', 'rtl']) {
+            const { fixture, root } = await render(each => each.timeSlots.set([{ label: 'First lesson of a long school day', start: '08:00', end: '08:45' }]));
+            root.dir = dir;
+            // Narrower than the window, so a panel the popover had to push back shows by no longer lining up.
+            (root.firstElementChild as HTMLElement).style.cssText = 'width:300px;margin-inline-start:20px';
+            await settle(fixture);
+            await quiet();
+            one(root, '[data-slot="scheduler-period"]').click();
+            await settle(fixture);
+            await new Promise(resolve => setTimeout(resolve, 250));
+            const panel = one(root, '[data-slot="popover-content"]').getBoundingClientRect();
+            const label = one(root, '[data-slot="scheduler-period"]').getBoundingClientRect();
+            const edge = dir === 'ltr' ? 'left' : 'right';
+            expect(Math.abs(panel[edge] - label[edge])).toBeLessThan(2);
+            expect(panel.left).toBeGreaterThanOrEqual(0);
+            expect(panel.right).toBeLessThanOrEqual(window.innerWidth);
+            fixture.destroy();
+        }
+    });
+
+    it('opens them above a label at the bottom of the window, and drops them when the grid scrolls', async () => {
+        const { fixture, root } = await render(each => {
+            each.timeSlots.set([{ label: 'First', start: '08:00', end: '09:00' }, { label: 'Last', start: '16:00', end: '17:00' }]);
+            each.hourHeight.set(100);
+        });
+        (root.firstElementChild as HTMLElement).style.cssText = 'position:fixed;inset-inline:0;bottom:0';
+        const scroller = one(root, '[data-slot="scheduler-scroller"]');
+        scroller.scrollTop = scroller.scrollHeight;
+        await settle(fixture);
+        await quiet();
+        const last = all(root, '[data-slot="scheduler-period"]')[1];
+        last.click();
+        await settle(fixture);
+        await new Promise(resolve => setTimeout(resolve, 250));
+        const panel = one(root, '[data-slot="popover-content"]').getBoundingClientRect();
+        expect(panel.top).toBeGreaterThanOrEqual(0);
+        expect(panel.bottom).toBeLessThanOrEqual(last.getBoundingClientRect().top + 1);
+
+        // Nothing focused the button, as with a tap in Safari: closing must not hand it the focus, which would scroll back to it.
+        scroller.scrollTop = 0;
+        await new Promise(resolve => setTimeout(resolve, 100));
+        await settle(fixture);
+        expect(root.querySelector('[data-slot="popover-content"]')).toBeNull();
+        expect(scroller.scrollTop).toBe(0);
+    });
+
+    it('takes slots that overlap or have no name', async () => {
+        const { fixture, host, root } = await render(each => each.timeSlots.set([
+            { label: 'First sitting', start: '12:00', end: '12:45' },
+            { label: 'Second sitting', start: '12:30', end: '13:15' },
+        ]));
+        const column = one(root, '[data-slot="scheduler-column"]');
+        const down = async (): Promise<string> => {
+            column.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+            await settle(fixture);
+            return one(root, '[data-slot="scheduler-slot-announcer"]').textContent!.trim();
+        };
+        column.focus();
+        expect(await down()).toBe('Second sitting, 12:30');
+
+        host.timeSlots.set([{ label: '', start: '08:00', end: '09:00' }, { label: '', start: '10:00', end: '11:00' }]);
+        await settle(fixture);
+        // The cursor was past both, so the first press lands on the first of the new slots.
+        expect(await down()).toBe('8:00');
+        expect(await down()).toBe('10:00');
+        // An unnamed slot's time sits astride its line, like an hour's.
+        const label = all(root, '[data-slot="scheduler-hour-label"]')[1].getBoundingClientRect();
+        // One line tall, not the slot's height, or the text sits at the top of a box centred on the line.
+        expect(label.height).toBeLessThan(20);
+        const box = column.getBoundingClientRect();
+        expect((label.top + label.bottom) / 2).toBeCloseTo(box.top + (box.height * 2) / 3, 0);
+
+        host.timeSlots.set([{ label: 'A', start: '12:00', end: '12:30' }, { label: 'B', start: '12:00', end: '13:00' }, { label: 'C', start: '14:00', end: '15:00' }]);
+        await settle(fixture);
+        expect(await down()).toBe('A, 12:00');
+        expect(await down()).toBe('C, 14:00');
     });
 });

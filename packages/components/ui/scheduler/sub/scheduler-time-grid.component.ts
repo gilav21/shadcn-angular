@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, input, linkedSignal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, input, linkedSignal, signal, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { PopoverComponent, PopoverContentComponent, PopoverTriggerComponent } from '../../popover';
 import { cn } from '../../../lib/utils';
 import { focusAfterRender, hasModifier, sideStep } from '../scheduler.keyboard';
 import { SchedulerStore } from '../scheduler.store';
@@ -12,7 +13,7 @@ const MINUTE = 60_000;
 @Component({
     selector: 'ui-scheduler-time-grid',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [NgTemplateOutlet, SchedulerEventBlockComponent],
+    imports: [NgTemplateOutlet, PopoverComponent, PopoverContentComponent, PopoverTriggerComponent, SchedulerEventBlockComponent],
     templateUrl: './scheduler-time-grid.component.html',
     styleUrl: './scheduler-time-grid.component.css',
 })
@@ -99,8 +100,11 @@ export class SchedulerTimeGridComponent {
         if (periods.length > 0) {
             return periods.filter(each => each.end > min && each.start < max).map(each => ({
                 top: this.percent(Math.max(min, each.start)),
+                // An unnamed slot has no label to fit: its time is drawn like an hour's.
+                height: each.label ? this.percent(Math.min(max, each.end)) - this.percent(Math.max(min, each.start)) : undefined,
                 name: each.label,
                 text: this.store.time(each.start * MINUTE),
+                range: `${this.store.time(each.start * MINUTE)} – ${this.store.time(each.end * MINUTE)}`,
                 secondary: '',
             }));
         }
@@ -116,7 +120,9 @@ export class SchedulerTimeGridComponent {
             const wall = day + minute * MINUTE;
             const hour = format.format(wall);
             return {
+                height: undefined,
                 name: '',
+                range: '',
                 top: ((minute - min) / (max - min)) * 100,
                 // A 24-hour locale writes the hour alone as "15", which does not read as a time.
                 text: /^\d+$/.test(hour) ? this.store.time(wall) : hour,
@@ -207,7 +213,8 @@ export class SchedulerTimeGridComponent {
 
     /** Up and down the slots; above the first one is the all-day row. */
     private toRow(day: number, direction: 1 | -1): void {
-        const starts = this.slots().map(each => each.start);
+        // Each once: slots sharing a start would be one row the arrows never leave.
+        const starts = [...new Set(this.slots().map(each => each.start))];
         const { minute } = this.cursor();
         const first = starts[0] ?? this.store.hours().min;
         let next: number | null;
@@ -217,9 +224,27 @@ export class SchedulerTimeGridComponent {
             const to = starts.indexOf(minute) + direction;
             next = to < 0 ? null : starts[Math.min(to, starts.length - 1)];
         }
-        this.store.notice.set(next === null ? this.store.t().allDay : this.store.time(day + next * MINUTE));
+        this.store.notice.set(next === null ? this.store.t().allDay : this.slotName(day, next));
         this.focus(day, next);
         if (next !== null) afterNextRender(() => this.element.querySelector('[data-slot="scheduler-cursor"]')?.scrollIntoView({ block: 'nearest' }), { injector: this.injector });
+    }
+
+    /** Which edge of a period label its details line up with. */
+    protected readonly detailsAlign = signal<'start' | 'end'>('start');
+
+    /** The details open into the page from whichever side the gutter is on; centred, they would leave a phone screen. */
+    protected alignDetails(event: Event): void {
+        const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+        this.detailsAlign.set(box.left + box.width / 2 > globalThis.innerWidth / 2 ? 'end' : 'start');
+    }
+
+    /** What is said of a slot: its time, after the period's name where it has one. */
+    private slotName(day: number, minute: number): string {
+        const time = this.store.time(day + minute * MINUTE);
+        // By start, as the slot is picked: overlapping periods both hold the minute.
+        const { min } = this.store.hours();
+        const period = this.store.periods().find(each => each.end > min && Math.max(min, each.start) === minute);
+        return period?.label ? `${period.label}, ${time}` : time;
     }
 
     private focus(day: number, minute: number | null): void {

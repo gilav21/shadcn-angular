@@ -45,14 +45,31 @@
     <tr #body data-slot="scheduler-body" [style.--scheduler-hours]="hourCount()" [style.--scheduler-hour-input.px]="store.inputs.hourHeight()">
         <td data-slot="scheduler-gutter">
             @for (label of hourLabels(); track label.top) {
-                <span data-slot="scheduler-hour-label" aria-hidden="true" [attr.data-first]="label.top === 0 ? '' : null" [style.top.%]="label.top">
-                    @if (label.secondary) {
-                        <span data-slot="scheduler-secondary-label">{{ label.secondary }}</span>
-                    }
+                <span data-slot="scheduler-hour-label" [attr.aria-hidden]="label.name ? null : true" [attr.data-first]="label.top === 0 ? '' : null"
+                      [style.top.%]="label.top" [style.height.%]="label.height">
                     @if (label.name) {
-                        <span data-slot="scheduler-period-name" [title]="label.name">{{ label.name }}</span>
+                        <!-- The gutter cuts a name, and a short period leaves no room for it: a tap shows both in full.
+                             The popup takes no focus, and handing it back after a scroll would scroll the grid back. -->
+                        <ui-popover class="block size-full" [closeOnScroll]="true">
+                            <ui-popover-trigger class="block size-full">
+                                <button type="button" data-slot="scheduler-period" (click)="alignDetails($event)" [attr.aria-label]="label.name + ', ' + label.range" [title]="label.name + ', ' + label.range">
+                                    <span data-slot="scheduler-period-name" dir="auto">{{ label.name }}</span>
+                                    <span>{{ label.text }}</span>
+                                </button>
+                            </ui-popover-trigger>
+                            <ui-popover-content strategy="fixed" [align]="detailsAlign()" [restoreFocus]="false" class="w-max max-w-[calc(100vw-2rem)] p-2 text-start text-sm whitespace-normal">
+                                <div data-slot="scheduler-period-details">
+                                    <p class="font-semibold" dir="auto">{{ label.name }}</p>
+                                    <p dir="auto">{{ label.range }}</p>
+                                </div>
+                            </ui-popover-content>
+                        </ui-popover>
+                    } @else {
+                        @if (label.secondary) {
+                            <span data-slot="scheduler-secondary-label">{{ label.secondary }}</span>
+                        }
+                        <span>{{ label.text }}</span>
                     }
-                    <span>{{ label.text }}</span>
                 </span>
             }
         </td>
