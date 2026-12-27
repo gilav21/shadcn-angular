@@ -550,3 +550,4 @@ Choices made where the text above leaves room or differs:
 - A label is a button that opens the name and the period's start and end. It is a tab stop, before the grid's one.
 - The keyboard announcement starts with the period's name.
 - The button is as tall as its period, which for a short period is under the 44px touch minimum: a taller one would cover the next period.
+- **Review fixes:** an unnamed slot keeps the label an hour has; the keyboard matches a period by its start, so overlapping ones are named right; the hover text moved to the button, since the name can be hidden; the details close when something else scrolls.

@@ -100,7 +100,8 @@ export class SchedulerTimeGridComponent {
         if (periods.length > 0) {
             return periods.filter(each => each.end > min && each.start < max).map(each => ({
                 top: this.percent(Math.max(min, each.start)),
-                height: this.percent(Math.min(max, each.end)) - this.percent(Math.max(min, each.start)),
+                // An unnamed slot has no label to fit: its time is drawn like an hour's.
+                height: each.label ? this.percent(Math.min(max, each.end)) - this.percent(Math.max(min, each.start)) : undefined,
                 name: each.label,
                 text: this.store.time(each.start * MINUTE),
                 range: `${this.store.time(each.start * MINUTE)} – ${this.store.time(each.end * MINUTE)}`,
@@ -239,8 +240,10 @@ export class SchedulerTimeGridComponent {
     /** What is said of a slot: its time, after the period's name where it has one. */
     private slotName(day: number, minute: number): string {
         const time = this.store.time(day + minute * MINUTE);
-        const period = this.store.periods().find(each => minute >= each.start && minute < each.end);
-        return period ? `${period.label}, ${time}` : time;
+        // By start, as the slot is picked: overlapping periods both hold the minute.
+        const { min } = this.store.hours();
+        const period = this.store.periods().find(each => each.end > min && Math.max(min, each.start) === minute);
+        return period?.label ? `${period.label}, ${time}` : time;
     }
 
     private focus(day: number, minute: number | null): void {
