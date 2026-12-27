@@ -390,7 +390,7 @@ panel), `ui-tooltip` — barrel imports only.
 | 7c | (revision 2) Write failing T-30, T-31; itemClass/slotClass, named time slots, dimension filter/colour/side list | UC-29…UC-31 | PR 4: merged (#504) | — | — | — |
 | 7d | Write failing T-33; default-off behaviour, `[doubleBooking]` and `[blocks]` inputs (⚠️ rev 3: the input is `[overlap]` with thresholds; T-33 reads `[overlap]`) | UC-32 | PR 4: merged (#504) | — | — | — |
 | 7e | (rev 5) Write failing T-34; violation explanation, grouping, partial note | UC-33 | PR 4: merged (#504) | — | — | — |
-| 8 | Storybook (T-23, plus roster and timetable fixtures with violations), demo page with copy-paste examples, e2e scaffold + extend (T-24), `sync-registry --fix` (verify lib/scheduler in `libFiles`), `docs:regen`, mutation check §2.4 | all | PR 5: built, in review | — | — | — |
+| 8 | Storybook (T-23, plus roster and timetable fixtures with violations), demo page with copy-paste examples, e2e scaffold + extend (T-24), `sync-registry --fix` (verify lib/scheduler in `libFiles`), `docs:regen`, mutation check §2.4 | all | PR 5: merged (#505) | — | — | — |
 
 ## Definition of Done (per task)
 
@@ -542,3 +542,11 @@ Choices made where the text above leaves room or differs:
 - **Demo:** a fourth example with a projected toolbar, day header and event template.
 - **§2.4 mutation checks:** all six re-run. "View shortcuts fire outside the scheduler" survived, because the test only typed in a field, which ignores shortcuts anyway; it now also presses a key on the page itself.
 - **Review fixes:** the demo limits `views` on the scheduler, not on the switcher; its snippet defines `eventAdapter`; stories for the remaining options. Looking at them showed that period names (UC-30) were clipped out of the gutter since PR 4; they now sit above the time, and the test checks where they are drawn.
+
+### 2026-12-27 — period labels (branch `fix/scheduler-period-labels`)
+
+- **Closes the two items PR 5 left:** period labels overlapped with hour rows under 48px, and period names could not be read by touch or by a screen reader.
+- A label now fills exactly its period. Where two lines do not fit, the time alone is drawn.
+- A label is a button that opens the name and the period's start and end. It is a tab stop, before the grid's one.
+- The keyboard announcement starts with the period's name.
+- The button is as tall as its period, which for a short period is under the 44px touch minimum: a taller one would cover the next period.
