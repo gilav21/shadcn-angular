@@ -228,12 +228,14 @@ describe('SchedulerComponent period details', () => {
         await new Promise(resolve => setTimeout(resolve, 250));
         const panel = one(root, '[data-slot="popover-content"]').getBoundingClientRect();
         expect(panel.top).toBeGreaterThanOrEqual(0);
-        expect(panel.bottom).toBeLessThanOrEqual(window.innerHeight);
+        expect(panel.bottom).toBeLessThanOrEqual(last.getBoundingClientRect().top + 1);
 
+        // Nothing focused the button, as with a tap in Safari: closing must not hand it the focus, which would scroll back to it.
         scroller.scrollTop = 0;
         await new Promise(resolve => setTimeout(resolve, 100));
         await settle(fixture);
         expect(root.querySelector('[data-slot="popover-content"]')).toBeNull();
+        expect(scroller.scrollTop).toBe(0);
     });
 
     it('takes slots that overlap or have no name', async () => {
@@ -261,5 +263,10 @@ describe('SchedulerComponent period details', () => {
         expect(label.height).toBeLessThan(20);
         const box = column.getBoundingClientRect();
         expect((label.top + label.bottom) / 2).toBeCloseTo(box.top + (box.height * 2) / 3, 0);
+
+        host.timeSlots.set([{ label: 'A', start: '12:00', end: '12:30' }, { label: 'B', start: '12:00', end: '13:00' }, { label: 'C', start: '14:00', end: '15:00' }]);
+        await settle(fixture);
+        expect(await down()).toBe('A, 12:00');
+        expect(await down()).toBe('C, 14:00');
     });
 });

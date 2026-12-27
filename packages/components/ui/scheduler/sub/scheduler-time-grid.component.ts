@@ -213,7 +213,8 @@ export class SchedulerTimeGridComponent {
 
     /** Up and down the slots; above the first one is the all-day row. */
     private toRow(day: number, direction: 1 | -1): void {
-        const starts = this.slots().map(each => each.start);
+        // Each once: slots sharing a start would be one row the arrows never leave.
+        const starts = [...new Set(this.slots().map(each => each.start))];
         const { minute } = this.cursor();
         const first = starts[0] ?? this.store.hours().min;
         let next: number | null;
